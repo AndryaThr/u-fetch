@@ -139,7 +139,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [ ] [20 GraphQL de base](20-graphql-base.md)
 - [ ] [21 Git de base](21-git-base.md)
 - [ ] [22 Import / export (socle)](22-import-export-socle.md)
-- [ ] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1)
+- [x] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1) (curl, fetch, python-requests)
 - [ ] [24 Installeurs (build local)](24-packaging-local.md)
 - [ ] [25 Site de documentation](25-site-documentation.md)
 

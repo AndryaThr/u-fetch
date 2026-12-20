@@ -68,3 +68,4 @@ error-history-unknown = Esta entrada del historial ya no existe.
 error-history-replay-mode = Modo de reproducción no admitido: { $mode }
 error-cookie-invalid = Cookie no válida: { $message }
 error-cookie-store-failed = No se pudieron guardar las cookies: { $message }
+error-codegen-unknown = Generador de código desconocido: { $generator }

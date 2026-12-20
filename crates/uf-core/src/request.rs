@@ -735,6 +735,46 @@ pub fn resolve(request: &EffectiveRequest, root: &Path) -> Result<ResolvedReques
     Ok(resolved)
 }
 
+/// Convertit une requête résolue pour la génération de code (plan 23).
+pub fn codegen_request(request: &ResolvedRequest) -> uf_convert::codegen::CodegenRequest {
+    use uf_convert::codegen::{CodegenBody, CodegenHeader, CodegenPart, CodegenRequest};
+    let body = match &request.body {
+        RequestBody::None => CodegenBody::None,
+        RequestBody::Bytes(bytes) => CodegenBody::Text(String::from_utf8_lossy(bytes).into_owned()),
+        RequestBody::File(path) => CodegenBody::File(path.to_string_lossy().into_owned()),
+        RequestBody::Form(parts) => CodegenBody::Form(
+            parts
+                .iter()
+                .map(|part| CodegenPart {
+                    name: part.name.clone(),
+                    value: match &part.value {
+                        PartValue::Text(text) => Some(text.clone()),
+                        PartValue::File(_) => None,
+                    },
+                    file: match &part.value {
+                        PartValue::File(path) => Some(path.to_string_lossy().into_owned()),
+                        PartValue::Text(_) => None,
+                    },
+                    content_type: part.content_type.clone(),
+                })
+                .collect(),
+        ),
+    };
+    CodegenRequest {
+        method: request.method.clone(),
+        url: request.url.clone(),
+        headers: request
+            .headers
+            .iter()
+            .map(|header| CodegenHeader {
+                name: header.name.clone(),
+                value: header.value.clone(),
+            })
+            .collect(),
+        body,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

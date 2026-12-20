@@ -118,6 +118,8 @@ export const commands = {
 	requestCancel: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("request_cancel", { execId }, options),
 	/** Auth effective (héritage résolu) et sa provenance pour l'onglet Auth. */
 	requestAuth: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveAuth_Serialize>("request_auth", { collectionId, path, request }, options),
+	/** Génère du code (curl, fetch, python-requests) pour la requête résolue. */
+	codegen: (collectionId: string, path: string, request: JsonValue, generator: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("codegen", { collectionId, path, request, generator }, options),
 	/** Filtre JSONPath sur le body d'une réponse (plan 17). */
 	responseJsonpath: (execId: number, expression: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue[]>("response_jsonpath", { execId, expression }, options),
 	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */

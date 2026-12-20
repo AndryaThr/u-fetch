@@ -68,3 +68,4 @@ error-history-unknown = Cette entrée d’historique n’existe plus.
 error-history-replay-mode = Mode de rejeu non pris en charge : { $mode }
 error-cookie-invalid = Cookie invalide : { $message }
 error-cookie-store-failed = Impossible d’enregistrer les cookies : { $message }
+error-codegen-unknown = Générateur de code inconnu : { $generator }

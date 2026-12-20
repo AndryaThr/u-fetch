@@ -16,6 +16,7 @@ import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
 import { SecretPromptDialog } from "../variables/SecretPromptDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
 import { AuthTab } from "./AuthTab";
+import { CodegenDialog } from "./CodegenDialog";
 import { BodyTab } from "./BodyTab";
 import { CodeEditor } from "./CodeEditor";
 import { KeyValueTable } from "./KeyValueTable";
@@ -74,6 +75,7 @@ export function RequestEditor(props: {
   const [authInfo, setAuthInfo] = createSignal<EffectiveAuth>();
   const [varsOpen, setVarsOpen] = createSignal(false);
   const [diagOpen, setDiagOpen] = createSignal(false);
+  const [codegenOpen, setCodegenOpen] = createSignal(false);
   const [envError, setEnvError] = createSignal<CoreError>();
   const [confirmSend, setConfirmSend] = createSignal(false);
   const [secretPrompt, setSecretPrompt] = createSignal<string>();
@@ -482,6 +484,9 @@ export function RequestEditor(props: {
             <button type="button" class="uf-link" onClick={() => setDiagOpen(true)}>
               {t("diagnostics-title")}
             </button>
+            <button type="button" class="uf-link" onClick={() => setCodegenOpen(true)}>
+              {t("codegen-title")}
+            </button>
             <Show when={envError()}>
               {(reason) => (
                 <span class="uf-error" role="alert">
@@ -715,6 +720,14 @@ export function RequestEditor(props: {
       </Show>
       <Show when={diagOpen()}>
         <DiagnosticsDialog collectionId={props.collectionId} onClose={() => setDiagOpen(false)} />
+      </Show>
+      <Show when={codegenOpen() && draft()}>
+        <CodegenDialog
+          collectionId={props.collectionId}
+          path={path()}
+          request={draft()!}
+          onClose={() => setCodegenOpen(false)}
+        />
       </Show>
       <Show when={confirmSend()}>
         <Dialog

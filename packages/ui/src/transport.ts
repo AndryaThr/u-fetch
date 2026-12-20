@@ -144,6 +144,13 @@ export interface Transport {
   ): Promise<number>;
   /** Interrompt un envoi. */
   requestCancel(execId: number): Promise<void>;
+  /** Code généré (curl, fetch, python-requests) pour la requête résolue (plan 23). */
+  codegen(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+    generator: string,
+  ): Promise<string>;
   /** Filtre JSONPath sur le body d'une réponse (plan 17). */
   responseJsonpath(execId: number, expression: string): Promise<JsonValue[]>;
   /** Page du tableau JSON d'une réponse ; `path` nul = racine. */

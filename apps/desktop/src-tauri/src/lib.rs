@@ -706,6 +706,33 @@ fn request_cancel(http: State<'_, Http>, exec_id: ExecId) {
     http.engine.cancel(exec_id);
 }
 
+/// Génère du code (curl, fetch, python-requests) pour la requête résolue.
+#[tauri::command]
+async fn codegen(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+    generator: String,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let item = item_from_json(&path, &request.0)?;
+        let effective = {
+            let settings = &app.state::<Settings>().store;
+            tree.effective(&path, &item, settings)?
+        };
+        let loaded = load_variables(&app, &tree, &collection_id, &path)?;
+        let rendered = uf_core::request::render_variables(&effective, &loaded)?;
+        let resolved = uf_core::request::resolve(&rendered, tree.root())?;
+        let request = uf_core::request::codegen_request(&resolved);
+        let options = uf_core::convert::codegen::CodegenOptions {
+            secrets: uf_core::variables::secret_entries(&loaded),
+        };
+        uf_core::convert::codegen::generate(&generator, &request, &options)
+    })
+    .await
+}
 /// Auth effective (héritage résolu) et sa provenance pour l'onglet Auth.
 #[tauri::command]
 async fn request_auth(
@@ -1465,6 +1492,7 @@ fn builder() -> Builder<tauri::Wry> {
                 request_send,
                 request_cancel,
                 request_auth,
+                codegen,
                 response_jsonpath,
                 response_table,
                 history_query,

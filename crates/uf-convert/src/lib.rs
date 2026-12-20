@@ -1,3 +1,5 @@
 //! Importeurs et exportateurs (un module par format), génération de code.
 //!
 //! Crate **portable**.
+
+pub mod codegen;

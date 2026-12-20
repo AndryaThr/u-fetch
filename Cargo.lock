@@ -7071,6 +7071,11 @@ dependencies = [
 [[package]]
 name = "uf-convert"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "uf-model",
+ "uf-testkit",
+]
 
 [[package]]
 name = "uf-core"
@@ -7094,6 +7099,7 @@ dependencies = [
  "specta",
  "specta-typescript",
  "sys-locale",
+ "uf-convert",
  "uf-db",
  "uf-exec",
  "uf-git",

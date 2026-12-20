@@ -17,6 +17,7 @@ uf-db.workspace = true
 uf-git.workspace = true
 uf-exec.workspace = true
 uf-vars.workspace = true
+uf-convert.workspace = true
 keyring = "4.2"
 age = "0.13"
 serde_json_path = "0.7"
