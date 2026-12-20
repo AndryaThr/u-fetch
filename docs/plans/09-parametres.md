@@ -1,69 +1,67 @@
 # 09 : Paramètres
 
-> Une section **Paramètres** pour les options générales : langue (en, fr, es), configuration par défaut des requêtes, éditeur, réponses, historique… Un fichier YAML documenté par un JSON Schema, modifiable dans l'UI, à la main ou par le CLI, en plusieurs niveaux superposés.
+**Phase** P1 (socle) · **Statut** à faire · **Dépend de** 06, 07 · Chaque plan suivant ajoute ses paramètres ici.
 
-**Phase :** P1 (socle) · **Dépend de :** [06](06-i18n.md), [07](07-identite-visuelle.md) · Chaque plan ultérieur ajoute les paramètres de sa fonction.
+## But
+Paramètres en couches superposées, un fichier YAML validé par un schéma généré, écran généré depuis le schéma, provenance de chaque valeur affichée.
 
-## 1. Niveaux et priorité
+## Niveaux (du plus faible au plus fort)
 
-Du plus faible au plus fort :
-
-| Niveau | Où | Usage |
+| Niveau | Source | Contenu permis |
 |---|---|---|
-| Défauts intégrés | Dans le binaire | Valeurs de référence |
-| Défauts de l'installation | `config\settings.default.yaml` (Windows) / `/etc/u-fetch/settings.yaml` (Linux) | Un administrateur fixe des valeurs pour le poste (proxy d'entreprise, CA interne…) |
-| Utilisateur | `%APPDATA%\u-fetch\settings.yaml` / `~/.config/u-fetch/settings.yaml` ; localStorage dans la version web | Préférences personnelles |
-| Collection | `ufetch.yaml > settings` (commité) | Valeurs partagées par l'équipe : **requêtes par défaut**, automatisations, runner ; jamais l'apparence |
-| Dossier / requête / étape | Fichiers de la collection | Réglages propres à une requête ([03](03-format-fichiers.md)) |
-| Ligne de commande | Options et profils du CLI ([34](34-cli-profils.md)) | Pour une exécution donnée |
+| `builtin` | défauts dans le binaire | tout |
+| `install` | Windows `<dossier d'install>\config\settings.default.yaml` ; Linux `/etc/u-fetch/settings.yaml` | tout (proxy d'entreprise, CA…) |
+| `user` | `%APPDATA%\u-fetch\settings.yaml` ; `~/.config/u-fetch/settings.yaml` (crate `dirs`) ; web : localStorage | tout |
+| `collection` | `ufetch.yaml > settings` (commité) | requêtes par défaut, runner, automatisations ; **jamais l'apparence** |
+| `folder` / `request` | fichiers de la collection (plan 03) | réglages de requête |
+| `cli` | options et profils (plan 34) | tout ce qui s'applique à une exécution |
 
-Chaque paramètre affiche sa **valeur effective et sa provenance** (« 30 000 ms ← collection *mon-api* »), avec « revenir à la valeur héritée ».
+## À construire
 
-## 2. Catégories livrées en P1
+### Modèle (`crates/uf-model/src/settings.rs`, portable)
+- `record!` `AppSettings` avec sous-records : `General`, `Fonts` (4 zones × family/size/lineHeight/ligatures/weight), `RequestDefaults`, `EditorSettings`, `ResponseSettings`, `HistorySettings`, `GitSettings`, `SecuritySettings`, `Shortcuts` (`Vec<KeyBinding { action, keys }>`).
+- **Fusionner** `uf_model::collection::Settings` (actuellement `timeoutMs`, `followRedirects`) dans `RequestDefaults` : la collection réutilise le même type pour ses requêtes par défaut. Mettre à jour le corpus canonique et les schémas.
+- Tous les champs en `opt` (une couche partielle) ; les défauts vivent dans `builtin()`.
 
-### Général
-| Paramètre | Valeurs | Défaut |
-|---|---|---|
-| `language` | `en`, `fr`, `es` | Langue du système si disponible, sinon `en` |
-| `theme`, `colorScheme.*`, `accentColor` | Voir [10](10-schemas-couleurs.md) | `system` |
-| `density` | `compact` / `comfortable` | `comfortable` |
-| `fonts.*` | Une police par zone ([07](07-identite-visuelle.md#3-polices-par-zone)) | Inter, JetBrains Mono, IBM Plex Mono, Cascadia Code |
-| `startup` | rouvrir les dernières collections / gestionnaire de collections | rouvrir |
-| `collections.defaultFolder`, `collections.openIn` | Voir [11](11-gestionnaire-collections.md) | `~/u-fetch/collections`, fenêtre courante |
-| `confirmations` | fermeture d'un onglet modifié, suppression, envoi vers un environnement protégé | toutes activées |
+### Couches (`crates/uf-core/src/settings.rs`)
+- `enum Layer { Builtin, Install, User, Collection, Folder, Request, Cli }`.
+- Chaque couche = `uf_model::node::Node` partiel lu par `uf_store::yaml::parse`. Fusion profonde clé par clé (les listes remplacent, ne fusionnent pas).
+- `Effective { value: AppSettings, origin: BTreeMap<String /*chemin "requestDefaults.timeoutMs"*/, Layer> }`.
+- `fn resolve(layers: &[(Layer, Node)]) -> (Effective, Vec<CoreError /*settings-invalid*/>)` : valeur invalide ignorée avec avertissement `settings-invalid { path, line, value }`, jamais bloquant.
+- `fn set(scope: Layer, path: &str, value: Node)` / `reset(scope, path)` : réécrit seulement le fichier de cette couche, en forme canonique.
+- Rechargement à chaud : `notify` sur le fichier utilisateur (debounce 50 ms) → événement `settings_changed` par Channel.
+- Couche collection refusée pour les clés d'apparence (`settings-scope-forbidden`).
 
-### Requêtes par défaut
-Valeurs utilisées par toute requête qui ne précise rien, et par le CLI.
+### Schéma
+- `schemas/settings.schema.json` généré par le test `crates/uf-model/tests/schemas.rs` (même mécanisme, `cargo xtask gen`). Le fichier utilisateur peut porter `# yaml-language-server: $schema=…`.
 
-| Paramètre | Défaut |
+### IPC et UI
+- Commandes : `settings_get() -> Effective`, `settings_schema() -> String`, `settings_set(scope, path, value)`, `settings_reset(scope, path?)`, `settings_import(yaml)`, `settings_export(scope) -> String`.
+- `packages/ui/src/settings/SettingsView.tsx` : formulaire **généré depuis le schéma** (type → widget : booléen, enum, nombre, texte, liste), recherche, groupes par catégorie, provenance (« 30 000 ms ← collection *mon-api* ») et bouton « revenir à la valeur héritée ».
+- Libellés Fluent : `setting-<chemin>` et `setting-<chemin>-help` (chemin avec `-` au lieu de `.`) dans `locales/*/settings.ftl`. Le contrôle i18n vérifie la parité ; ajouter un test qui vérifie qu'une clé existe pour chaque chemin du schéma.
+- Appliquer : langue (`I18n.setLanguage`), polices et densité (variables CSS du plan 07).
+
+## Paramètres P1
+
+| Catégorie | Paramètres (défaut) |
 |---|---|
-| `timeoutMs`, `connectTimeoutMs` | 30 000, 10 000 |
-| `followRedirects`, `maxRedirects`, `keepMethodOnRedirect`, `authOnRedirect` | oui, 10, non, non |
-| `verifyTls`, `tlsMinVersion` | oui, TLS 1.2 |
-| `httpVersion` | `auto` (`1.1`, `2`, `3`) |
-| `userAgent` | `u-fetch/<version>` |
-| `defaultHeaders` | vide |
-| `encodeUrl`, `cookieJar`, `decompress` | oui |
-| `proxy` | `system` (réglages complets : plan [29](29-certificats-proxy.md)) |
-| `dnsOverrides`, `ipPreference` | vide, `auto` |
-| `maxResponseInMemoryMb` | 1 (au-delà, body sur disque) |
+| Général | `language` (système sinon `en`), `theme`/`colorScheme.*`/`accentColor` (plan 10), `density` (`comfortable`), `fonts.*` (plan 07), `startup` (rouvrir les dernières), `collections.defaultFolder` (`~/u-fetch/collections`), `collections.openIn` (fenêtre courante), `confirmations.*` (toutes activées) |
+| Requêtes par défaut | `timeoutMs` 30000, `connectTimeoutMs` 10000, `followRedirects` true, `maxRedirects` 10, `keepMethodOnRedirect` false, `authOnRedirect` false, `verifyTls` true, `tlsMinVersion` `1.2`, `httpVersion` `auto` (`1.1`/`2`/`3`), `userAgent` `u-fetch/<version>`, `defaultHeaders` [], `encodeUrl` true, `cookieJar` true, `decompress` true, `proxy` `system`, `dnsOverrides` [], `ipPreference` `auto`, `maxResponseInMemoryMb` 1 |
+| Éditeur | taille, tabulation, retour à la ligne, mode Vim, fermeture des crochets, formatage JSON au collage |
+| Réponses | vue par défaut, formatage auto, seuil du visualiseur virtuel (5 Mo), scripts dans la preview HTML (false) |
+| Historique | conservation, taille max, enregistrer les bodies, **enregistrer les valeurs secrètes (false)**, emplacement, vider le cache |
+| Git | identité, branche par défaut, pull `merge`/`rebase`, **fetch automatique (false)** |
+| Sécurité | vérifier les mises à jour (**false**), masquer les secrets (true) |
+| Raccourcis | remappage, détection de conflits, jeux u-fetch / VS Code / Postman |
 
-### Autres catégories P1
-- **Éditeur :** taille, tabulation, retour à la ligne, **mode Vim**, fermeture des crochets, formatage JSON au collage.
-- **Réponses :** vue par défaut, formatage automatique, seuil du visualiseur virtuel (5 Mo), scripts dans la preview HTML (désactivés).
-- **Historique et données :** conservation, taille maximale, enregistrement des bodies, **enregistrement des valeurs secrètes (désactivé)**, emplacement, vidage du cache.
-- **Git :** identité, branche par défaut, pull `merge`/`rebase`, **fetch automatique désactivé**.
-- **Sécurité :** vérification des mises à jour (**désactivée**), masquage des secrets.
-- **Raccourcis :** remappage complet, détection des conflits, jeux prédéfinis (u-fetch, façon VS Code, façon Postman).
+CLI `ufetch settings list|get|set|reset|edit|path --scope user|collection` : plan 34 (logique déjà dans le cœur).
 
-Catégories ajoutées plus tard par leur plan : scripts (plan 26), automatisations et runner (plans 30 à 33), git avancé et scan (plans 37 et 38), serveur MCP (plan 52), proxy de capture (plan 61).
-
-## 3. Stockage et outils
-- **Un fichier YAML**, validé par `settings.schema.json` **généré depuis les types Rust** (`schemars`), installé dans `schemas/` et publié sur le site. Avec `$schema`, le fichier s'édite à la main avec autocomplétion.
-- **L'écran est généré depuis le schéma** (groupes, libellés traduits, aides, valeurs permises), avec une recherche. Ajouter un paramètre ne demande pas d'écrire un formulaire.
-- Import/export (YAML), réinitialisation par catégorie.
-- **CLI :** `ufetch settings list|get|set|reset|edit|path --scope user|collection` (livré avec le CLI, plan 34 ; la logique est dans le cœur dès P1).
-- Modification externe : rechargement à chaud. Valeur invalide : ignorée avec un avertissement (paramètre, ligne, valeur retenue), sans bloquer le démarrage.
+## Tests
+- Fusion et provenance sur les 6 niveaux (table de cas).
+- Valeur invalide ignorée avec avertissement, les autres valeurs restent.
+- Écriture d'une couche : seul son fichier change, forme canonique.
+- Couche collection : clé d'apparence refusée.
+- Vitest : un widget par type de schéma, bouton « valeur héritée ».
 
 ## Critères d'acceptation
 - [ ] Langue et requêtes par défaut modifiables dans l'UI et dans le fichier, avec effet immédiat.

@@ -1,47 +1,77 @@
 # 13 : Éditeur et envoi de requêtes HTTP
 
-> Le cœur du produit : éditer une requête HTTP complète et l'envoyer par libcurl, avec un surcoût inférieur à 1 ms par rapport à `curl`.
+**Phase** P1 · **Statut** à faire · **Dépend de** 02 (libcurl, IPC), 03, 09 (requêtes par défaut)
 
-**Phase :** P1 · **Dépend de :** [02](02-spikes-techniques.md) (libcurl, IPC), [03](03-format-fichiers.md), [09](09-parametres.md) (requêtes par défaut)
+## But
+Éditer une requête HTTP complète et l'envoyer par libcurl, surcoût < 1 ms (p50) par rapport à `curl`. Événements en flux, body lu par `uf://`, annulation immédiate.
 
-## 1. Éditeur
-| Partie | Détail |
-|---|---|
-| Méthodes | GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, TRACE, CONNECT et **méthodes personnalisées** (PURGE, PROPFIND…) |
-| URL | Paramètres de requête synchronisés avec l'URL dans les deux sens ; paramètres de chemin `:id` ; encodage automatique désactivable |
-| Headers | Tableau clé/valeur/description activables un à un ; édition en masse (texte) ; autocomplétion des noms et valeurs courantes ; affichage des headers implicites (User-Agent, Content-Length…) |
-| Body | none, form-data (texte et fichiers, content-type par champ), x-www-form-urlencoded, raw (JSON, XML, texte, HTML, JS), binary. Éditeurs CodeMirror 6 |
-| Réglages par requête | Timeout ; redirections (suivre, max, conserver la méthode, Authorization sur redirection) ; vérification TLS ; version HTTP forcée ; protocoles et chiffrements TLS ; désactiver le cookie jar ; supprimer le Referer |
-| Docs | Champ `docs` Markdown par requête, dossier et collection |
+## Réutiliser
+- `bench/src/spikes/http.rs` : configuration curl (HTTP/2, timings, callback de debug).
+- `apps/desktop/src-tauri/src/spike.rs` : protocole `uf://` et Channel ; `uf_core::body::LineIndex`.
+- `uf_model::collection::{Request, Body, KeyValue, FormField}` ; `RequestDefaults` du plan 09.
 
-Les valeurs non précisées viennent des **requêtes par défaut** (plan 09) puis de `_folder.yaml`.
+## À construire
 
-### SOAP brut
-Une requête `.soap.yaml` minimale : POST XML + `SOAPAction` (SOAP 1.1) ou `action` dans le Content-Type (1.2), éditeur XML. Suffit pour exécuter les requêtes SOAP importées de Postman. Le SOAP complet (WSDL, XSD) est le plan [46](46-soap-complet.md).
+### Modèle (`uf-model`)
+- `Request` : ajouter `settings: Option<RequestSettings>` (timeoutMs, connectTimeoutMs, followRedirects, maxRedirects, keepMethodOnRedirect, authOnRedirect, verifyTls, httpVersion, tlsMinVersion, tlsCiphers, cookieJar, removeReferer, encodeUrl). Réutiliser les champs de `RequestDefaults` (même type si possible).
+- `FormField` : ajouter `contentType`.
+- Méthode = chaîne libre (méthodes personnalisées : PURGE, PROPFIND…).
+- `.soap.yaml` minimal : `record!` `SoapRequest { format, id, name, order, url, soapVersion: "1.1"|"1.2", action, headers, envelope (bloc |), docs }` + `Kind::Soap`. Plan 46 l'étend (WSDL, XSD). Corpus canonique + schéma.
 
-## 2. Cycle d'un envoi
-1. L'UI appelle `send(request_id, overrides)` et reçoit un `exec_id` immédiatement.
-2. Le cœur fusionne collection → dossier → requête (auth, headers, variables).
+### Requête effective (`crates/uf-core/src/request.rs`)
+- `effective(collection, request_id, overrides) -> EffectiveRequest` : fusion défauts (plan 09) → collection → dossiers → requête (headers, auth, réglages). Les variables (plan 14), scripts (26) et auth (16) se brancheront ici, dans l'ordre du cycle ci-dessous.
+- `implicit_headers(&EffectiveRequest) -> Vec<KeyValue>` : User-Agent, Content-Type, Content-Length, Accept-Encoding, Host (affichés grisés dans l'éditeur).
+
+### Moteur HTTP (`crates/uf-exec/src/http.rs`)
+- Un thread dédié possède un `curl::multi::Multi` ; l'API communique par canaux (`crossbeam-channel` ou `std::sync::mpsc`).
+- `HttpEngine::start() -> HttpEngine` ; `send(req: ResolvedRequest, sink: impl Fn(ExecEvent)) -> ExecId` ; `cancel(ExecId)` (retire le handle du multi immédiatement).
+- `ExecEvent` : `Dns`, `Connected`, `Tls`, `Headers { status, version, headers }`, `Progress { down, up }`, `Done { meta: ResponseMeta }`, `Failed(CoreError)`, `Cancelled`.
+- `ResponseMeta` : statut, version HTTP, headers, taille, timings (`namelookup`, `connect`, `appconnect`, `pretransfer`, `starttransfer`, `total`), IP distante, `body: BodyRef`.
+- Body : en mémoire si < `maxResponseInMemoryMb` (1 Mo), sinon fichier `.ufetch/tmp/<exec_id>.body` (ou dossier temporaire OS hors collection). `BodyStore` garde `exec_id → (Vec<u8> | PathBuf)`.
+- Réutilisation des handles `Easy2` (pool) : keep-alive, session TLS, cache DNS. Aucune sérialisation JSON entre la résolution et curl. Pas de QuickJS sans script.
+- Bodies : none, form-data (`curl::easy::Form`, fichiers, content-type par champ), urlencoded, raw (Content-Type selon le type), binary (lecture du fichier `src`).
+- Réglages : timeout, redirections (`follow_location`, `max_redirections`, `post301/302/303`, `unrestricted_auth`), vérif TLS, version HTTP forcée, TLS min et chiffrements, pas de cookie jar, pas de Referer.
+- Erreurs curl → `CoreError` (`http-timeout`, `http-dns`, `http-connect`, `http-tls`, `http-cancelled`, `http-failed { message }`) + clés Fluent.
+
+### IPC (desktop)
+- Commandes : `send(request_id, overrides) -> ExecId` (retour immédiat) + Channel d'`ExecEvent` ; `cancel(exec_id)`.
+- Protocole `uf://body/{exec_id}?offset=&len=` (`register_asynchronous_uri_scheme_protocol`) : lit le `BodyStore`, jamais un chemin. Étendre la CSP si besoin (déjà `uf: http://uf.localhost`).
+
+### UI (`packages/ui/src/request/`)
+- `RequestEditor.tsx` : méthode (liste + saisie libre), URL, onglets Params / Path / Headers / Body / Auth (plan 16) / Réglages / Docs.
+- `url.ts` : synchronisation params ↔ URL dans les deux sens, paramètres de chemin `:id`, encodage désactivable (fonctions pures, testées).
+- Tableaux clé/valeur/description activables, édition en masse (texte `nom: valeur`), autocomplétion des headers courants, headers implicites affichés.
+- Éditeurs CodeMirror 6 (`@codemirror/lang-json`, `lang-xml`, `lang-html`, `lang-javascript`), thème du plan 07. Docs en Markdown.
+- Bouton Envoyer / Annuler, raccourci `Ctrl+Entrée`.
+
+## Cycle d'un envoi
+1. UI → `send` → `exec_id` immédiat.
+2. Fusion collection → dossier → requête.
 3. (Scripts pre-request : plan 26.)
 4. Templates résolus (plan 14), puis auth appliquée (plan 16).
-5. Transfert libcurl (boucle `curl::multi` sur un thread dédié). Événements `dns`, `connected`, `tls`, `headers`, `progress`, `done` poussés sur un **Channel**.
-6. Body en mémoire s'il fait moins de 1 Mo, sinon dans un fichier temporaire.
-7. (Scripts post-response et tests : plans 26 et 27.)
-8. Écriture asynchrone dans l'historique (plan 18).
-9. L'UI reçoit `done` et lit le body via `uf://body/{exec_id}?offset=&len=`.
+5. Transfert ; événements sur le Channel.
+6. Body en mémoire < 1 Mo, sinon fichier.
+7. (Post-response et tests : plans 26, 27.)
+8. Historique asynchrone (plan 18).
+9. `Done` → l'UI lit le body par `uf://`.
 
-Annulation : `cancel(exec_id)` retire le handle du multi, sans attendre le timeout.
+## Backend de test (`tests/server/src/routes/http.js`)
+Echo enrichi (JSON, urlencoded, multipart résumé par champ : taille + SHA-256, binaire : taille + SHA-256), `/get`, `/post`, `/put`, `/patch`, `/delete`, `/headers`, `/redirect/:n`, `/redirect-to?url=&status=`, `/drip?bytes=&duration=&delay=`, `POST /soap/raw` (vérifie SOAPAction ou `action` du Content-Type, renvoie une enveloppe). Tests `node:test`.
 
-### Performance
-- Handles curl réutilisés (keep-alive, session TLS, cache DNS).
-- Pas de JSON intermédiaire entre la résolution et curl ; requête sans script = aucun passage par QuickJS.
-- HTTP/1.1 et HTTP/2 (nghttp2) dès P1.
+## Banc
+- Sous-commande `measure http` : passer par `HttpEngine` (et non plus curl brut) ; mesure `http/overhead_vs_curl_p50`, budget 1 ms dans `bench/budgets.json`.
+- Frappe → affichage < 16 ms : mesure Performance API dans un test Vitest/Playwright de l'éditeur (à brancher au harnais E2E).
 
-## Backend de test
-Echo enrichi (JSON, urlencoded, multipart résumé par taille + SHA-256, binaire), `/get`, `/post`…, `/headers`, `/redirect/:n`, `/redirect-to`, `/drip`, `POST /soap/raw` ([04](04-backend-de-test.md)).
+## Tests
+- Intégration (`uf_testkit::TestServer`) : chaque type de body arrive intact (SHA-256 comparé), redirections, timeout, annulation de `/drip` (< 100 ms), HTTP/2 sur `start_https()` avec `ca_cert()`.
+- Unitaires : `effective` (fusion), `implicit_headers`, `url.ts`.
 
 ## Critères d'acceptation
 - [ ] Chaque type de body arrive intact au backend de test (vérifié par l'echo).
 - [ ] Surcoût d'envoi < 1 ms au p50 par rapport à `curl` (banc).
 - [ ] L'annulation interrompt un `/drip` immédiatement.
 - [ ] Une requête SOAP brute importée de Postman s'exécute.
+
+## Pièges
+- `curl::multi` n'est pas `Send` dans tous ses usages : tout garder sur le thread du moteur.
+- Le dernier critère dépend de l'import Postman (plan 22) : le tester d'abord avec un `.soap.yaml` écrit à la main, cocher après le plan 22.

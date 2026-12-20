@@ -1,30 +1,55 @@
 # 12 : Arbre de la collection et recherche
 
-> L'arbre des requêtes d'une collection, synchronisé avec le disque, et la recherche globale. Le remplacement dans toute la collection arrive en P2.
+**Phase** P1 + lot P2 (remplacement) · **Statut** à faire · **Dépend de** 03, 11
 
-**Phase :** P1 + lot P2 (remplacement) · **Dépend de :** [03](03-format-fichiers.md), [11](11-gestionnaire-collections.md)
+## But
+Arbre virtualisé des éléments d'une collection, synchronisé avec le disque (cache d'index + watcher), recherche dans une ou toutes les collections. Lot P2 : rechercher et remplacer.
 
-## Périmètre
-### Arbre
-- Dossiers et éléments de tous types (icône par type, couleur de méthode).
-- Créer, renommer (`git mv` + champ `name`), dupliquer, supprimer, **déplacer par glisser-déposer** (seule la clé `order` du fichier déplacé change).
-- Liste **virtualisée** (TanStack Virtual) : 10 000+ éléments sans ralentissement.
-- Badges d'état git par élément (fournis par le plan 21).
+## À construire
 
-### Chargement et synchronisation
-- Parsing parallèle (rayon) ; index en mémoire compact (ids, noms, méthode, URL) ; bodies et scripts chargés à la demande.
-- **Cache d'index** SQLite (chemin, mtime, taille, hash) : seuls les fichiers modifiés sont relus ; l'arbre du cache s'affiche avant la fin de la vérification.
-- **Watcher** (`notify`, debounce 50 ms) : ne réindexe que les fichiers touchés ; un `git checkout` de 2 000 fichiers = une seule réconciliation. Élément ouvert et modifié des deux côtés : bandeau « recharger / garder la mienne / comparer ».
+### Index en mémoire (`crates/uf-store/src/index.rs`, portable)
+- `IndexEntry { id, path, kind, name, order, parent: Option<id>, method, url }` (compact, sans body ni script).
+- `Index::from(&Collection)`, `apply(changes: &[Change])`, `children(parent) -> &[id]` trié par `order` puis nom.
+- Opérations sur disque (via `Storage`) : `create(kind, parent, name)` (ULID + slug, plan 11), `rename(id, name)` (nouveau slug + `name` ; le `git mv` est fait par `uf-git::mv` si le fichier est suivi, sinon simple déplacement), `duplicate(id)` (nouvel ULID, nom « … copie »), `delete(id)` (dossier : récursif, confirmation côté UI), `move_to(id, parent, before, after)` (réutilise `collection::move_item` ; changement de dossier = déplacement du fichier + `order`).
+- Ajouter `Storage::rename` et `Storage::remove` (FsStorage : `fs::rename`, `remove_file`/`remove_dir_all` ; MemStorage).
 
-### Recherche globale
-- Dans la collection courante ou **dans toutes les collections** du gestionnaire : noms, URL, headers, bodies, scripts. Résultats avec la collection d'origine.
-- Recherche floue (`nucleo`) sur les noms, plein texte sur le contenu.
+### Cache d'index (`crates/uf-db`, base locale `.ufetch/local.db`)
+- Table `index_cache(path PRIMARY KEY, mtime, size, hash, entry BLOB)` (entry = `IndexEntry` sérialisé, ex. `postcard` ou JSON).
+- Ouverture : 1) lire le cache → envoyer l'arbre à l'UI ; 2) lister les fichiers (`Storage::list` + métadonnées) ; 3) relire seulement ceux dont mtime/taille diffèrent (rayon) ; 4) envoyer les différences.
+- Ajouter à `FsStorage` une méthode `metadata(path) -> (mtime, size)`.
+
+### Watcher (`crates/uf-core/src/watch.rs`)
+- `notify` (recommandé : `notify-debouncer-full`), debounce 50 ms, regroupement : un `git checkout` de 2 000 fichiers = un seul lot `Vec<Change>` → une réconciliation.
+- Ignorer `SKIPPED_DIRS` et les fichiers temporaires de l'écriture atomique.
+- Conflit : élément ouvert, modifié dans l'UI et sur disque → événement `item_conflict { id }` ; l'UI affiche le bandeau « recharger / garder la mienne / comparer » (comparer = diff texte simple, sémantique au plan 36).
+
+### Recherche (`crates/uf-core/src/search.rs`)
+- Noms : `nucleo-matcher` sur l'index (réutiliser `fuzzy` du plan 07).
+- Contenu (URL, headers, bodies, scripts) : parcours parallèle des fichiers (rayon) avec `memchr::memmem`, résultats `{ collection_id, item_id, path, line, column, preview }`, envoyés au fil de l'eau par Channel, annulables.
+- Portée : collection courante ou toutes les collections du gestionnaire (plan 11).
+
+### IPC et UI
+- Commandes : `collection_open(id) -> exec` + Channel d'événements `{tree_snapshot | tree_diff | item_conflict}`, `item_create`, `item_rename`, `item_duplicate`, `item_delete`, `item_move`, `item_read(id) -> ItemFile` (à la demande), `search(query, scope)` (Channel).
+- `packages/ui/src/tree/Tree.tsx` : `@tanstack/solid-virtual`, icône par type (registre du plan 07), couleur de méthode, glisser-déposer (calcul de `before`/`after` depuis les voisins), menu contextuel, clavier (flèches, Entrée, F2, Suppr). Badges git : emplacement prévu, rempli par le plan 21.
+- `packages/ui/src/search/SearchView.tsx`.
 
 ### Lot P2 : rechercher et remplacer
-- Remplacement dans toute la collection (texte ou regex), avec aperçu des changements par fichier et annulation.
+- `search::replace_plan(query, replacement, regex: bool) -> Vec<FileEdit>` (aperçu par fichier, lignes avant/après) puis `apply(plan)` ; annulation = réécrire le contenu d'origine conservé en mémoire (et `git checkout` possible). Seuls les fichiers concernés sont écrits, en forme canonique.
+
+## Banc
+- `store/open_10000_cold` (sans cache) et `store/open_10000_warm` (cache valide) dans `bench/benches/store.rs` ; budgets 1 s et 300 ms dans `bench/budgets.json`.
+- Latence watcher : test d'intégration qui modifie un fichier et mesure l'arrivée de l'événement (< 200 ms).
+
+## Tests
+- Index : ordre `order` puis nom ; déplacement entre dossiers.
+- Cache : seuls les fichiers modifiés sont relus (compter les lectures avec un `Storage` instrumenté).
+- Watcher : 2 000 modifications → une seule réconciliation.
+- Déplacer = un seul fichier modifié (`MemStorage::snapshot` avant/après).
 
 ## Critères d'acceptation
 - [ ] Ouverture d'une collection de 10 000 requêtes en < 1 s à froid, < 300 ms à chaud avec cache (banc, plan 05).
 - [ ] Une modification externe d'un fichier se reflète dans l'arbre en < 200 ms.
 - [ ] Déplacer un élément ne modifie qu'un fichier sur disque.
+
+### Lot P2 : rechercher et remplacer
 - [ ] Lot P2 : remplacement avec aperçu, sans toucher aux fichiers non concernés.

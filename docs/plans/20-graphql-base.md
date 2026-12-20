@@ -1,21 +1,19 @@
 # 20 : GraphQL de base
 
-> GraphQL en type de requête dédié, guidé par le schéma : requêtes et mutations, variables vérifiées, autocomplétion, erreurs reliées à leur position. La suite est le plan [45](45-graphql-avance.md).
+**Phase** P1 · **Statut** à faire · **Dépend de** 13, 14 · **Suite** 45
 
-**Phase :** P1 · **Dépend de :** [13](13-editeur-requete-http.md), [14](14-variables-environnements.md)
+## But
+Type de requête GraphQL guidé par le schéma : requêtes, mutations, variables vérifiées, autocomplétion, erreurs reliées à leur position. Une requête GraphQL = une requête HTTP enrichie (URL, headers, auth héritée, réglages, scripts, tests, exemples).
 
-## Principe
-- **Une requête GraphQL est une requête HTTP enrichie** : URL, headers, auth héritée, réglages, scripts, tests, exemples, plus sa requête et ses variables. Tout ce qui marche pour HTTP marche pour elle.
-- Fichier `*.gql.yaml` : schéma de `.req.yaml` + bloc `graphql:`. Le type de body « GraphQL » de l'éditeur HTTP convertit la requête en `.gql.yaml` (une seule représentation possible).
-- **Le schéma est un fichier de la collection** (`specs/*.graphql`, SDL), versionné, utilisable hors ligne. Une requête y est liée par `schema:`.
-
+## Format disque `*.gql.yaml`
+Champs de `.req.yaml` (sans `body`) + :
 ```yaml
 format: 1
 id: 01JFS0GQL0000000000000000A
 name: Produits (GraphQL)
 url: "{{baseUrl}}/graphql"
-schema: specs/catalogue.graphql      # facultatif ; sinon introspection à la demande
-transport: post                      # post | get (ws | sse | multipart : plan 45)
+schema: specs/catalogue.graphql   # facultatif ; sinon introspection à la demande
+transport: post                   # post | get  (ws | sse | multipart : plan 45)
 operationName: Produits
 graphql:
   query: |
@@ -28,25 +26,35 @@ graphql:
   variables: |
     { "first": 50, "after": null }
 ```
+- `record!` `GraphqlRequest` + `Kind::Graphql` (`.gql.yaml`), corpus canonique, schéma.
+- Le type de body « GraphQL » de l'éditeur HTTP convertit la requête en `.gql.yaml` (une seule représentation).
+- Schéma = fichier SDL de la collection (`specs/*.graphql`), lié par `schema:`.
 
-## Fonctions (P1)
-| Fonction | Détail |
-|---|---|
-| Requêtes et mutations | POST JSON (défaut) ou GET ; plusieurs opérations par document, choix par `operationName` ; fragments |
-| Variables | Éditeur JSON **vérifié contre les types du schéma** (champs manquants, types, non-null) ; `{{variables}}` acceptées dans les valeurs |
-| Schéma | Introspection (avec l'auth de la requête) ou fichier SDL ; enregistrement dans `specs/` en un clic ; rafraîchissement manuel ou à l'ouverture |
-| Éditeur | Coloration, **autocomplétion** des champs, arguments et énumérations, validation en direct, doc au survol, aller à la définition, alerte `@deprecated` |
-| Réponse | Vue séparée `data` / `errors` ; chaque erreur reliée à sa position (`locations`) et à son chemin (`path`) ; réponses partielles signalées |
+## À construire
 
-## Choix techniques
-- Cœur : `apollo-compiler` + `apollo-parser` (parsing, validation, introspection), pour que le CLI, le runner et le MCP valident aussi.
-- Éditeur : `cm6-graphql`, chargé **seulement** à l'ouverture d'une requête GraphQL ; le schéma passe une fois à l'UI puis reste en cache.
+### Cœur (`crates/uf-exec/src/graphql.rs`)
+- `apollo-parser` + `apollo-compiler` : parsing, validation de la requête contre le schéma, liste des opérations (choix par `operationName`), fragments.
+- Introspection : requête standard envoyée avec l'URL, les headers et l'auth de la requête ; conversion du résultat en SDL ; `save_schema(collection, path)` dans `specs/`.
+- Vérification des variables JSON contre les types (champs manquants, types, non-null) ; `{{variables}}` rendues avant vérification.
+- Envoi : POST `{"query","variables","operationName"}` (Content-Type JSON) ou GET (query string), via le moteur HTTP du plan 13.
+- Réponse : séparer `data` et `errors` ; relier `errors[].locations` à la requête, exposer `path` ; signaler les réponses partielles.
+- Commandes : `graphql_schema(request_id) -> String /*SDL*/` (fichier ou introspection), `graphql_validate(request_id, query, variables) -> Vec<Diagnostic>`, `graphql_save_schema`.
 
-## Import/export
-Body GraphQL et requêtes GraphQL dédiées de Postman, Insomnia, Bruno → `.gql.yaml` ; schéma SDL ou introspection JSON en import (plan 22).
+### UI
+- `packages/ui/src/graphql/` chargé à la demande (`lazy(() => import(...))`) : CodeMirror + `cm6-graphql` (coloration, autocomplétion champs/arguments/énumérations, validation en direct, doc au survol, aller à la définition, alerte `@deprecated`). Le schéma passe une fois à l'UI puis reste en cache.
+- Éditeur de variables JSON avec diagnostics du cœur.
+- Réponse : onglets `data` / `errors`, clic sur une erreur → position dans la requête.
 
-## Backend de test
-`POST/GET /graphql` : requêtes, mutations, variables, erreurs partielles, introspection protégée par l'auth ([04](04-backend-de-test.md)).
+### Import
+Postman/Insomnia/Bruno (body GraphQL ou requête dédiée) → `.gql.yaml` : au plan 22. Schéma SDL ou introspection JSON importable.
+
+## Backend de test (`tests/server/src/routes/graphql.js`)
+`POST/GET /graphql` sur un schéma catalogue (produits paginés relay, catégories, mutation `createProduct`, énumérations, un champ `@deprecated`), erreurs partielles, introspection protégée (Bearer). Implémentation sans dépendance si possible (petit exécuteur) ; sinon paquet `graphql` (seule dépendance autorisée pour ce protocole). Tests `node:test`.
+
+## Tests
+- Validation : requête invalide → diagnostic avec position.
+- Erreur serveur → position et chemin corrects.
+- Bundle : le code GraphQL est dans un chunk séparé (vérifier `dist/assets` : `cm6-graphql` absent du chunk principal).
 
 ## Critères d'acceptation
 - [ ] Sur le schéma du backend de test, l'autocomplétion propose champs, arguments et énumérations ; une requête invalide est soulignée avant l'envoi.

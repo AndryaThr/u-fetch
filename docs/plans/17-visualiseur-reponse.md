@@ -1,32 +1,47 @@
 # 17 : Visualiseur de réponse
 
-> Afficher toute réponse, y compris de plusieurs centaines de Mo, sans geler l'interface : vues Pretty, Raw, Preview, Hex, timings, filtres JSONPath et vue tableau.
+**Phase** P1 · **Statut** à faire · **Dépend de** 02 (spike gros bodies, IPC), 13
 
-**Phase :** P1 · **Dépend de :** [02](02-spikes-techniques.md) (spike gros bodies, IPC), [13](13-editeur-requete-http.md)
+## But
+Afficher toute réponse, jusqu'à plusieurs centaines de Mo, sans geler : Pretty, Raw, Preview, Hex, headers, cookies, timings ; JSONPath, jq et vue tableau calculés dans le cœur.
 
-## 1. Vues
-| Vue | Détail |
-|---|---|
-| Pretty | Formatée et colorée (JSON, XML, HTML, JS), repli de blocs |
-| Raw | Octets tels que reçus, avec la callback de debug libcurl (requête et réponse brutes) |
-| Preview | HTML rendu dans une iframe `sandbox` sans scripts par défaut (option par onglet), origine opaque, sans accès à l'IPC ; images ; PDF |
-| Hex | Vue hexadécimale virtualisée |
-| Headers, cookies reçus, statut | Taille (headers et body, compressé et décompressé), durée |
-| **Timings** | Cascade DNS, TCP, TLS, TTFB, téléchargement |
+## Réutiliser
+- `crates/uf-core/src/body.rs` : `LineIndex` (index creux, `STRIDE = 256`, `build`, `read(start, count)`).
+- `apps/desktop/src-tauri/src/spike.rs` + `apps/desktop/src/spike.ts` : protocole `uf://` par fenêtres de lignes, visualiseur virtuel (défilement mis à l'échelle au-delà de 8 M px). Les reprendre proprement dans le code livré, puis supprimer la feature `spike`.
+- `BodyStore` et `uf://body/{exec_id}` du plan 13.
 
-- Décompression gzip, deflate, brotli.
-- **Enregistrer la réponse** dans un fichier, ou comme **exemple** de la requête (`*.examples/`, [03](03-format-fichiers.md#4-schémas-de-base-exemples)).
+## À construire
 
-## 2. Gros bodies
-- Body sur disque au-delà de 1 Mo, lu par mmap.
-- Le cœur calcule l'**index des lignes** et, pour JSON, une version reformatée en flux (sans arbre complet en mémoire).
-- Jusqu'à 5 Mo (paramètre) : CodeMirror classique. Au-delà : **visualiseur virtuel maison** ; seules les lignes visibles sont demandées au cœur (`uf://`, lecture par plages) et colorées côté UI.
-- Recherche, **JSONPath et jq** s'exécutent dans le cœur, en flux, et renvoient des positions.
-- **Vue tableau** automatique pour les tableaux d'objets, paginée côté cœur.
-- Onglets inactifs : la réponse est déchargée au-delà de N onglets et relue depuis l'historique au besoin.
+### Cœur (`crates/uf-core/src/response/`)
+- Décompression gzip, deflate, brotli (option libcurl `accept_encoding("")` ou décodage en flux `flate2`/`brotli` pour garder aussi la taille compressée).
+- Body > 1 Mo sur disque, lecture par mmap (`memmap2`) ; `LineIndex` construit en tâche de fond.
+- JSON reformaté **en flux** (sans arbre complet) : tokenizer en flux qui écrit une version indentée dans un fichier voisin + son `LineIndex`.
+- `find(exec_id, query, regex) -> Channel<Position>`, `jsonpath(exec_id, expr)` (crate `serde_json_path` sur flux découpé ou implémentation en flux pour les chemins simples), `jq(exec_id, expr)` (crate `jaq-core`). Résultats envoyés au fil de l'eau, annulables.
+- Vue tableau : détecte un tableau d'objets (racine ou chemin), `table_page(exec_id, path, offset, limit) -> { columns, rows }`.
+- Enregistrer la réponse : `save_body(exec_id, path)` (dialogue côté UI) ; `save_as_example(exec_id, request_id, name)` → fichier `<requête>.examples/<slug>.yaml` (plan 03).
+- Décharger les réponses des onglets inactifs au-delà de N (`responses.keepInMemory`), relues depuis l'historique (plan 18).
 
-## Backend de test
-`/gzip`, `/deflate`, `/brotli`, `/html`, `/xml`, `/image/png`, `/pdf`, `/json/large` ([04](04-backend-de-test.md)).
+### UI (`packages/ui/src/response/`)
+- `Pretty` : CodeMirror jusqu'au seuil `responses.virtualViewerThresholdMb` (5 Mo), repli de blocs.
+- `VirtualViewer` (> 5 Mo) : seules les lignes visibles demandées par `uf://` et colorées côté UI.
+- `Raw` : octets reçus + trace de la callback de debug (requête et réponse brutes).
+- `Preview` : iframe `sandbox=""` (sans `allow-scripts`, option par onglet), `srcdoc` ou URL `uf://` d'origine opaque, jamais d'accès à l'IPC ; images ; PDF.
+- `Hex` virtualisé ; `Headers` ; `Cookies` reçus ; statut, tailles (headers, body compressé et décompressé), durée ; `Timings` en cascade (DNS, TCP, TLS, TTFB, téléchargement).
+
+### Mémoire de la webview (point ouvert du spike : +110 à +150 Mo pour un budget de +100 Mo)
+Pistes à mesurer dans l'ordre : fenêtres plus grandes (≥ 1 024 lignes) et regroupement des requêtes ; préchargement d'une seule fenêtre de chaque côté ; livraison par Channel au lieu de `fetch` ; réutilisation des nœuds DOM ; mesure sur un défilement réaliste (pas un balayage complet de 8 s).
+
+## Backend de test (`tests/server/src/routes/content.js`)
+`/gzip`, `/deflate`, `/brotli`, `/html`, `/xml`, `/image/png`, `/pdf` (+ `/json/large` existe). Tests `node:test`.
+
+## Banc
+- `body/index_500mb`, `body/read_window` existent. Ajouter `response/jsonpath_first_result` (temps jusqu'au premier résultat sur 500 Mo).
+- Défilement 60 fps et RAM webview < +100 Mo : mesure E2E (Performance API + RSS de l'arbre de process), dans `measure.rs`.
+
+## Tests
+- Sécurité Preview : un HTML contenant `<script>` qui tente `window.__TAURI__`/`fetch("ipc://…")` ne s'exécute pas (test Vitest sur l'attribut `sandbox` + test E2E).
+- Décompression des trois codages ; tailles compressée/décompressée.
+- JSONPath/jq : résultats corrects sur petit fichier, premiers résultats rapides sur gros fichier.
 
 ## Critères d'acceptation
 - [ ] Réponse JSON de 500 Mo : défilement à 60 fps, RAM de l'UI < +100 Mo (banc).
