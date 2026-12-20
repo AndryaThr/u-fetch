@@ -16,15 +16,20 @@ use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::{Builder, collect_commands};
 use uf_core::collections::{
-    Added, CloneProgress, CollectionInfo, Collections, ImportReport, ItemRef,
+    Added, CloneProgress, CollectionInfo, Collections, GlobalVariable, ImportReport, ItemRef,
 };
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
-use uf_core::request::{ImplicitHeader, implicit_headers, item_from_json, item_to_json};
+use uf_core::lint::Diagnostic;
+use uf_core::request::{
+    EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
+};
 use uf_core::search::{Match, SearchHit};
+use uf_core::secrets::{KeyringStore, SecretStore};
 use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
 };
 use uf_core::tree::{Tree, TreeSnapshot};
+use uf_core::variables::{self, EnvironmentsState, TemplatePreview};
 use uf_core::watch::Watcher as TreeWatcher;
 use uf_core::{CoreError, EntryKind};
 
@@ -581,8 +586,13 @@ async fn request_implicit_headers(
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         let item = item_from_json(&path, &request.0)?;
-        let settings = &app.state::<Settings>().store;
-        Ok(implicit_headers(&tree.effective(&path, &item, settings)?))
+        let effective = {
+            let settings = &app.state::<Settings>().store;
+            tree.effective(&path, &item, settings)?
+        };
+        let loaded = load_variables(&app, &tree, &collection_id, &path)?;
+        let rendered = uf_core::request::render_variables(&effective, &loaded)?;
+        Ok(implicit_headers(&rendered))
     })
     .await
 }
@@ -600,9 +610,13 @@ async fn request_send(
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         let item = item_from_json(&path, &request.0)?;
-        let settings = &app.state::<Settings>().store;
-        let effective = tree.effective(&path, &item, settings)?;
-        let resolved = uf_core::request::resolve(&effective, tree.root())?;
+        let effective = {
+            let settings = &app.state::<Settings>().store;
+            tree.effective(&path, &item, settings)?
+        };
+        let loaded = load_variables(&app, &tree, &collection_id, &path)?;
+        let rendered = uf_core::request::render_variables(&effective, &loaded)?;
+        let resolved = uf_core::request::resolve(&rendered, tree.root())?;
         Ok(app.state::<Http>().engine.send(resolved, move |event| {
             let _ = on_event.send(event);
         }))
@@ -616,9 +630,256 @@ fn request_cancel(http: State<'_, Http>, exec_id: ExecId) {
     http.engine.cancel(exec_id);
 }
 
+/// Auth effective (héritage résolu) et sa provenance pour l'onglet Auth.
+#[tauri::command]
+async fn request_auth(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<EffectiveAuth, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let item = item_from_json(&path, &request.0)?;
+        let settings = &app.state::<Settings>().store;
+        uf_core::request::effective_auth(tree.storage(), tree.root(), &path, &item, settings)
+    })
+    .await
+}
+
 /// Moteur HTTP de l'application.
 struct Http {
     engine: HttpEngine,
+}
+
+/// Trousseau des secrets personnels (plan 15).
+struct AppSecrets {
+    store: Arc<dyn SecretStore>,
+}
+
+/// Charge les variables applicables à `path` (globales, collection, environnement, CI).
+fn load_variables(
+    app: &tauri::AppHandle,
+    tree: &Tree,
+    collection_id: &str,
+    path: &str,
+) -> Result<variables::LoadedVariables, CoreError> {
+    let globals = app.state::<CollectionsState>().collections.globals()?;
+    let extra = variables::ci_from_env().into_iter().collect();
+    let secrets = app.state::<AppSecrets>();
+    variables::load_variables(
+        tree.storage(),
+        path,
+        &globals,
+        secrets.store.as_ref(),
+        collection_id,
+        extra,
+    )
+}
+
+fn environments_state(
+    app: &tauri::AppHandle,
+    collection_id: &str,
+    tree: &Tree,
+) -> Result<EnvironmentsState, CoreError> {
+    let globals = app.state::<CollectionsState>().collections.globals()?;
+    let secrets = app.state::<AppSecrets>();
+    variables::state(
+        tree.storage(),
+        collection_id,
+        &globals,
+        secrets.store.as_ref(),
+    )
+}
+
+/// Aperçu d'un gabarit : texte rendu et provenance de chaque variable.
+#[tauri::command]
+async fn resolve_preview(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    template: String,
+) -> Result<TemplatePreview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let loaded = load_variables(&app, &tree, &collection_id, &path)?;
+        variables::preview_template(&loaded, &template)
+    })
+    .await
+}
+
+/// Environnements, variables globales et portée collection.
+#[tauri::command]
+async fn environments_list(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<EnvironmentsState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        environments_state(&app, &collection_id, &tree)
+    })
+    .await
+}
+
+/// Active un environnement (`None` : aucun).
+#[tauri::command]
+async fn environment_activate(
+    app: tauri::AppHandle,
+    collection_id: String,
+    id: Option<String>,
+) -> Result<EnvironmentsState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        variables::activate_environment(tree.storage(), id.as_deref())?;
+        environments_state(&app, &collection_id, &tree)
+    })
+    .await
+}
+
+/// Enregistre un environnement (créé si `path` est absent).
+#[tauri::command]
+async fn environment_save(
+    app: tauri::AppHandle,
+    collection_id: String,
+    environment: JsonValue,
+    path: Option<String>,
+) -> Result<EnvironmentsState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        variables::save_environment(tree.storage(), &environment.0, path.as_deref())?;
+        environments_state(&app, &collection_id, &tree)
+    })
+    .await
+}
+
+/// Supprime un environnement.
+#[tauri::command]
+async fn environment_delete(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+) -> Result<EnvironmentsState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        variables::delete_environment(tree.storage(), &path)?;
+        environments_state(&app, &collection_id, &tree)
+    })
+    .await
+}
+
+/// Change la valeur courante d'une variable (`scope`: `collection` ou `environment`).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn variable_set_current(
+    app: tauri::AppHandle,
+    collection_id: String,
+    scope: String,
+    environment_id: Option<String>,
+    name: String,
+    value: Option<String>,
+) -> Result<EnvironmentsState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        variables::set_current(
+            tree.storage(),
+            &scope,
+            environment_id.as_deref(),
+            &name,
+            value.as_deref(),
+        )?;
+        environments_state(&app, &collection_id, &tree)
+    })
+    .await
+}
+
+/// Remplace (ou crée) une variable globale dans la base globale.
+#[tauri::command]
+async fn global_set(
+    app: tauri::AppHandle,
+    name: String,
+    value: String,
+    secret: bool,
+) -> Result<Vec<GlobalVariable>, CoreError> {
+    blocking(move || {
+        let collections = &app.state::<CollectionsState>().collections;
+        collections.set_global(&name, &value, secret)?;
+        collections.globals()
+    })
+    .await
+}
+
+/// Supprime une variable globale.
+#[tauri::command]
+async fn global_delete(
+    app: tauri::AppHandle,
+    name: String,
+) -> Result<Vec<GlobalVariable>, CoreError> {
+    blocking(move || {
+        let collections = &app.state::<CollectionsState>().collections;
+        collections.delete_global(&name)?;
+        collections.globals()
+    })
+    .await
+}
+
+/// Enregistre un secret personnel dans le trousseau (jamais renvoyé en clair).
+#[tauri::command]
+fn secret_set(
+    app: tauri::AppHandle,
+    collection_id: String,
+    env_id: String,
+    name: String,
+    value: String,
+) -> Result<(), CoreError> {
+    let key = uf_core::secrets::secret_key(&collection_id, &env_id, &name);
+    app.state::<AppSecrets>().store.set(&key, &value)
+}
+
+/// Supprime un secret personnel du trousseau.
+#[tauri::command]
+fn secret_delete(
+    app: tauri::AppHandle,
+    collection_id: String,
+    env_id: String,
+    name: String,
+) -> Result<(), CoreError> {
+    let key = uf_core::secrets::secret_key(&collection_id, &env_id, &name);
+    app.state::<AppSecrets>().store.delete(&key)
+}
+
+/// Vrai si le secret personnel existe dans le trousseau (sans le révéler).
+#[tauri::command]
+fn secret_status(
+    app: tauri::AppHandle,
+    collection_id: String,
+    env_id: String,
+    name: String,
+) -> bool {
+    let key = uf_core::secrets::secret_key(&collection_id, &env_id, &name);
+    app.state::<AppSecrets>().store.get(&key).is_some()
+}
+
+/// Diagnostics de la collection (variables non définies, URL en dur, secrets en clair…).
+#[tauri::command]
+async fn collection_lint(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<Vec<Diagnostic>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let globals = app.state::<CollectionsState>().collections.globals()?;
+        let secrets = app.state::<AppSecrets>();
+        let settings = &app.state::<Settings>().store;
+        uf_core::lint::collection(
+            tree.storage(),
+            tree.root(),
+            &collection_id,
+            &globals,
+            secrets.store.as_ref(),
+            settings,
+        )
+    })
+    .await
 }
 
 /// Taille maximale d'un morceau lu par `uf://body`.
@@ -809,6 +1070,19 @@ fn builder() -> Builder<tauri::Wry> {
                 request_implicit_headers,
                 request_send,
                 request_cancel,
+                request_auth,
+                resolve_preview,
+                environments_list,
+                environment_activate,
+                environment_save,
+                environment_delete,
+                variable_set_current,
+                global_set,
+                global_delete,
+                secret_set,
+                secret_delete,
+                secret_status,
+                collection_lint,
                 $($extra)*
             ]
         };
@@ -859,7 +1133,12 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<TreeSnapshot>()
         .register::<SearchHit>()
         .register::<ExecEvent>()
-        .register::<ImplicitHeader>();
+        .register::<ImplicitHeader>()
+        .register::<EffectiveAuth>()
+        .register::<GlobalVariable>()
+        .register::<EnvironmentsState>()
+        .register::<TemplatePreview>()
+        .register::<Diagnostic>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;
@@ -885,6 +1164,9 @@ pub fn run() {
             cancel: AtomicBool::new(false),
         })
         .manage(Trees::default())
+        .manage(AppSecrets {
+            store: Arc::new(KeyringStore::new()),
+        })
         .manage(Http {
             engine: HttpEngine::start(),
         });

@@ -1,0 +1,12 @@
+abstract
+animals
+business
+cats
+city
+food
+nightlife
+fashion
+people
+nature
+sports
+transport

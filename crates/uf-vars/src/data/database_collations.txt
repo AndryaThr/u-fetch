@@ -1,0 +1,6 @@
+utf8_general_ci
+cp1250_bin
+utf8mb4_unicode_ci
+latin1_swedish_ci
+utf8_bin
+ascii_general_ci

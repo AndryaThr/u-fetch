@@ -18,6 +18,11 @@
     "color": {
       "type": "string"
     },
+    "protected": {
+      "description": "Envoi soumis à confirmation (environnement de production…).",
+      "type": "boolean",
+      "default": false
+    },
     "variables": {
       "type": "array",
       "items": {
@@ -28,7 +33,8 @@
   "required": [
     "format",
     "id",
-    "name"
+    "name",
+    "protected"
   ],
   "$defs": {
     "Variable": {
@@ -39,6 +45,9 @@
           "type": "string"
         },
         "value": {
+          "type": "string"
+        },
+        "description": {
           "type": "string"
         },
         "secret": {

@@ -21,7 +21,7 @@ use uf_store::file::{Item, ItemFile, Kind};
 use uf_store::storage::FsStorage;
 use uf_store::yaml;
 
-pub use uf_db::{CollectionRow, ItemKind, ItemRef};
+pub use uf_db::{CollectionRow, GlobalVariable, ItemKind, ItemRef};
 pub use uf_git::Progress;
 
 /// Message du commit initial d'une collection créée.
@@ -479,6 +479,19 @@ impl Collections {
 
     pub fn recents(&self) -> Result<Vec<ItemRef>, CoreError> {
         self.db().recents()
+    }
+
+    /// Variables globales (plan 14), communes à toutes les collections.
+    pub fn globals(&self) -> Result<Vec<GlobalVariable>, CoreError> {
+        self.db().globals()
+    }
+
+    pub fn set_global(&self, name: &str, value: &str, secret: bool) -> Result<(), CoreError> {
+        self.db().set_global(name, value, secret)
+    }
+
+    pub fn delete_global(&self, name: &str) -> Result<(), CoreError> {
+        self.db().delete_global(name)
     }
 
     pub fn ui_state(&self, key: &str) -> Result<Option<String>, CoreError> {

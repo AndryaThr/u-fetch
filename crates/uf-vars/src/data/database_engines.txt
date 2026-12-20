@@ -1,0 +1,6 @@
+InnoDB
+MyISAM
+Memory
+CSV
+Archive
+Blackhole

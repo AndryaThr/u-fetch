@@ -3,9 +3,13 @@ import type {
   AppInfo,
   CloneProgress,
   CollectionInfo,
+  Diagnostic,
   Effective,
+  EffectiveAuth,
   EntryKind,
   ExecEvent,
+  EnvironmentsState,
+  GlobalVariable,
   ImplicitHeader,
   ImportReport,
   ItemRef,
@@ -13,6 +17,7 @@ import type {
   Layer,
   Match,
   SearchHit,
+  TemplatePreview,
   TreeSnapshot,
 } from "./bindings";
 
@@ -132,4 +137,34 @@ export interface Transport {
   ): Promise<number>;
   /** Interrompt un envoi. */
   requestCancel(execId: number): Promise<void>;
+
+  // Variables, environnements et diagnostics (plan 14).
+  /** Auth effective et sa provenance (héritage `inherit` résolu). */
+  requestAuth(collectionId: string, path: string, request: JsonValue): Promise<EffectiveAuth>;
+  /** Aperçu d'un gabarit `{{nom}}` : texte rendu et provenance de chaque variable. */
+  resolvePreview(collectionId: string, path: string, template: string): Promise<TemplatePreview>;
+  environmentsList(collectionId: string): Promise<EnvironmentsState>;
+  environmentActivate(collectionId: string, id: string | null): Promise<EnvironmentsState>;
+  environmentSave(
+    collectionId: string,
+    environment: JsonValue,
+    path: string | null,
+  ): Promise<EnvironmentsState>;
+  environmentDelete(collectionId: string, path: string): Promise<EnvironmentsState>;
+  variableSetCurrent(
+    collectionId: string,
+    scope: string,
+    environmentId: string | null,
+    name: string,
+    value: string | null,
+  ): Promise<EnvironmentsState>;
+  globalSet(name: string, value: string, secret: boolean): Promise<GlobalVariable[]>;
+  globalDelete(name: string): Promise<GlobalVariable[]>;
+  /** Variables non définies, URL en dur, secrets en clair… */
+  collectionLint(collectionId: string): Promise<Diagnostic[]>;
+
+  // Secrets personnels (plan 15) : le trousseau ne renvoie jamais la valeur en clair.
+  secretSet(collectionId: string, envId: string, name: string, value: string): Promise<null>;
+  secretDelete(collectionId: string, envId: string, name: string): Promise<null>;
+  secretStatus(collectionId: string, envId: string, name: string): Promise<boolean>;
 }

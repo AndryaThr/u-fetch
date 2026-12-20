@@ -18,7 +18,6 @@ request-tab-body = Body
 request-tab-auth = Auth
 request-tab-settings = Settings
 request-tab-docs = Docs
-request-auth-placeholder = Authentication settings are coming with plan 16.
 request-docs = Documentation
 request-docs-hint = Markdown is supported.
 request-split-label = Resize the response pane

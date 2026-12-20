@@ -1,0 +1,10 @@
+war
+book
+fsc
+gdoc
+cpio
+xpi
+odt
+ttf
+sqlite
+vnd.ms-excel

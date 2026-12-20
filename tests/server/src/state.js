@@ -71,6 +71,8 @@ export class State {
     this.faults = [];
     this.faultSeq = 0;
     this.rateWindow = { start: 0, count: 0 };
+    this.tokens = new Map();
+    this.tokenSeq = 0;
   }
 
   patchConfig(patch) {

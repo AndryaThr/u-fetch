@@ -66,6 +66,19 @@ export const tauriTransport: Transport = {
   requestSend: (collectionId, path, request, onEvent) =>
     commands.requestSend(collectionId, path, request, channelOf(onEvent)),
   requestCancel: commands.requestCancel,
+  requestAuth: commands.requestAuth,
+  resolvePreview: commands.resolvePreview,
+  environmentsList: commands.environmentsList,
+  environmentActivate: commands.environmentActivate,
+  environmentSave: commands.environmentSave,
+  environmentDelete: commands.environmentDelete,
+  variableSetCurrent: commands.variableSetCurrent,
+  globalSet: commands.globalSet,
+  globalDelete: commands.globalDelete,
+  collectionLint: commands.collectionLint,
+  secretSet: commands.secretSet,
+  secretDelete: commands.secretDelete,
+  secretStatus: commands.secretStatus,
 };
 
 function channelOf<T>(listener: (message: T) => void) {

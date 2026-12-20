@@ -97,6 +97,11 @@ impl Tree {
         &self.root
     }
 
+    /// Stockage de la collection (lecture des environnements, surcharges…).
+    pub fn storage(&self) -> &dyn Storage {
+        &self.storage
+    }
+
     /// Ferme le cache (`local.db`) : à faire avant de supprimer le dossier,
     /// car un fichier ouvert ne peut pas être supprimé sous Windows.
     pub fn close(&self) {

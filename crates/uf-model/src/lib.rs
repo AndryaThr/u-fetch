@@ -3,6 +3,7 @@
 //! Crate **portable** (compilée en `wasm32-unknown-unknown`) et sans aucune E/S.
 //! Elle ne dépend d'aucune autre crate interne.
 
+pub mod auth;
 pub mod collection;
 pub mod error;
 pub mod id;

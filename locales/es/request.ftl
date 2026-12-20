@@ -18,7 +18,6 @@ request-tab-body = Cuerpo
 request-tab-auth = Auth.
 request-tab-settings = Ajustes
 request-tab-docs = Docs
-request-auth-placeholder = Los ajustes de autenticación llegan con el plan 16.
 request-docs = Documentación
 request-docs-hint = Se admite Markdown.
 request-split-label = Cambiar el tamaño del panel de respuesta

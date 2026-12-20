@@ -82,6 +82,16 @@ fn now() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// Variable globale de la base globale (plan 14).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct GlobalVariable {
+    pub name: String,
+    pub value: String,
+    pub secret: bool,
+}
+
 /// Type d'élément favori ou récent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -458,6 +468,45 @@ impl Db {
             .collect())
     }
 
+    // --- Variables globales (plan 14) ---
+
+    /// Variables globales, par nom. Leur valeur vit dans la base globale, jamais
+    /// dans une collection.
+    pub fn globals(&self) -> Result<Vec<GlobalVariable>, CoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT name, value, secret FROM globals ORDER BY name COLLATE NOCASE, name")
+            .map_err(db_error)?;
+        stmt.query_map([], |r| {
+            Ok(GlobalVariable {
+                name: r.get(0)?,
+                value: r.get(1)?,
+                secret: r.get::<_, i64>(2)? != 0,
+            })
+        })
+        .map_err(db_error)?
+        .collect::<Result<_, _>>()
+        .map_err(db_error)
+    }
+
+    pub fn set_global(&self, name: &str, value: &str, secret: bool) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO globals (name, value, secret) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (name) DO UPDATE SET value = excluded.value, secret = excluded.secret",
+                params![name, value, secret],
+            )
+            .map_err(db_error)
+            .map(drop)
+    }
+
+    pub fn delete_global(&self, name: &str) -> Result<(), CoreError> {
+        self.conn
+            .execute("DELETE FROM globals WHERE name = ?1", [name])
+            .map_err(db_error)
+            .map(drop)
+    }
+
     // --- État de l'interface ---
 
     pub fn ui_state(&self, key: &str) -> Result<Option<String>, CoreError> {
@@ -701,5 +750,32 @@ mod tests {
         db.set_ui_state("shell", "{}").unwrap();
         db.set_ui_state("shell", "{\"a\":1}").unwrap();
         assert_eq!(db.ui_state("shell").unwrap().as_deref(), Some("{\"a\":1}"));
+    }
+
+    #[test]
+    fn globals_are_upserted_sorted_and_deleted() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(db.globals().unwrap().is_empty());
+        db.set_global("z", "last", false).unwrap();
+        db.set_global("a", "first", true).unwrap();
+        db.set_global("z", "updated", true).unwrap();
+        let globals = db.globals().unwrap();
+        assert_eq!(
+            globals,
+            vec![
+                GlobalVariable {
+                    name: "a".into(),
+                    value: "first".into(),
+                    secret: true
+                },
+                GlobalVariable {
+                    name: "z".into(),
+                    value: "updated".into(),
+                    secret: true
+                }
+            ]
+        );
+        db.delete_global("a").unwrap();
+        assert_eq!(db.globals().unwrap().len(), 1);
     }
 }

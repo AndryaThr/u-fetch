@@ -1,0 +1,8 @@
+/usr/bin
+/usr/local/bin
+/home/user
+/tmp
+/var/log
+/opt/app
+/etc
+/srv/data

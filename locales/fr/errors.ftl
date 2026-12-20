@@ -46,3 +46,10 @@ error-http-body-file = Impossible de lire le fichier « { $path } » : { $messag
 error-http-body-outside = Le fichier « { $path } » doit se trouver dans la collection.
 error-http-url-missing = L’URL de la requête est vide.
 error-http-version-unsupported = La version HTTP { $version } n’est pas gérée par cette version.
+error-vars-cycle = Cycle de variables : « { $name } » se référence elle-même en boucle (profondeur maximale atteinte).
+error-vars-override-invalid = Surcharge invalide « { $value } » : format nom=valeur attendu.
+error-secret-missing = Le secret « { $name } » n’a pas de valeur pour l’environnement « { $environment } ».
+error-secret-store-unavailable = Le trousseau de l’OS est indisponible ; utilisez UFETCH_VAR_* à la place.
+error-secret-store-failed = Le trousseau de l’OS a échoué : { $message }
+error-environment-unknown = Environnement inconnu (id « { $id } »).
+error-vars-scope-unknown = Portée de variables inconnue « { $scope } ».

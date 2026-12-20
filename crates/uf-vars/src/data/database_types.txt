@@ -1,0 +1,10 @@
+int
+tinyint
+text
+varchar
+boolean
+timestamp
+decimal
+uuid
+json
+bigint

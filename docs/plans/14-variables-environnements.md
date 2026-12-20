@@ -1,6 +1,6 @@
 # 14 : Variables et environnements
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 03, 13 · **Suite** 15
+**Phase** P1 · **Statut** fait (Windows ; Linux et app lancée à vérifier) · **Dépend de** 03, 13 · **Suite** 15
 
 ## But
 Portées de variables de Postman, templates `{{nom}}`, variables dynamiques `$random*` hors ligne, résolution visible (valeur + portée d'origine) et diagnostics de collection.
@@ -46,7 +46,17 @@ Valeur initiale (commitée) vs valeur courante : la valeur courante vit dans `.u
 - Intégration : login → variable `token` → `/products` 200.
 
 ## Critères d'acceptation
-- [ ] L'ordre de priorité des portées est identique à Postman (tests sur un corpus de cas).
-- [ ] Les valeurs courantes ne sont jamais écrites dans un fichier commité.
-- [ ] Chaque `$random*` de Postman est supporté (liste testée).
-- [ ] Le survol affiche la bonne portée d'origine ; le lint signale les variables non définies.
+- [x] L'ordre de priorité des portées est identique à Postman (tests sur un corpus de cas). `crates/uf-vars/tests/precedence.rs` (global < collection < environment < data < local, dossiers, CI).
+- [x] Les valeurs courantes ne sont jamais écrites dans un fichier commité. `.ufetch/overrides.yaml`, `git status` propre après surcharge.
+- [x] Chaque `$random*` de Postman est supporté (liste testée). 118 noms dans `uf-vars::dynamic::NAMES`, format testé et graine fixe.
+- [x] Le survol affiche la bonne portée d'origine ; le lint signale les variables non définies. Extension CodeMirror `editor/variables.ts`, jetons de l'URL avec provenance, panneau Diagnostics.
+## Écarts (implémentation)
+- `Resolver::render` retourne `Result<Rendered, CoreError>` (pour `vars-cycle`) ; `Rendered.refs` décrit les jetons du premier niveau (positions en octets) ; `ScopeKind::Dynamic` n'est qu'une provenance.
+- `request::effective` garde la fusion ; `request::render_variables(effective, loaded)` est l'étape 4 séparée (URL, paramètres, chemin, en-têtes, corps/champs, auth, réglages textuels). `apply_query_params` ajoute les `params` actifs absents de l'URL.
+- `overrides.yaml` : clé `activeEnvironment` absente = `defaultEnvironment` du manifeste ; chaîne vide = aucun environnement choisi explicitement. Les surcharges de collection s'appliquent à tous les dossiers ; un dossier plus proche gagne à portée égale.
+- `Folder.variables` reste `Vec<KeyValue>` : seuls les environnements ont des `Variable` avec `secret`. Ajout de `Variable.description`, `Environment.protected` et `confirmations.sendProtected` (défaut vrai).
+- Le lint inclut aussi `auth-inherit-missing` (plan 16). La détection d'URL en dur cherche la valeur d'une variable non secrète d'au moins 4 caractères dans l'URL.
+- Commandes : `resolve_preview(collection_id, path, template)` (un gabarit) au lieu d'un `request_id` ; `environments_list`, `environment_activate`, `environment_save(..., path?)`, `variable_set_current`, `collection_lint` ; ajouts `global_set` / `global_delete`.
+- UI : le gestionnaire édite les environnements (nom, couleur, protégé, tableau nom / valeur initiale / valeur courante / secret / description) ; la portée collection ne modifie que la valeur courante (l'initiale reste dans `_folder.yaml`) ; les variables globales ont leur propre tableau. Le survol vient de l'extension CodeMirror (corps) et du `title` des jetons de l'URL.
+- `UFETCH_VAR_*` et `--env-var` existent dans `uf-vars` (`ci_scope`, `cli_scope`) ; `UFETCH_VAR_*` est branché dans les commandes desktop ; le CLI arrive au plan 34.
+- Traductions des diagnostics dans `locales/*/lint.ftl`.

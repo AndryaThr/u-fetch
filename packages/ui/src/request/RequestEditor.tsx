@@ -1,8 +1,21 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import type { CoreError, ExecEvent, ImplicitHeader } from "../bindings";
+import type {
+  CoreError,
+  EffectiveAuth,
+  EnvironmentsState,
+  ExecEvent,
+  ImplicitHeader,
+  ResolvedVarView,
+  TemplatePreview,
+} from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
+import { Dialog } from "../shell/Dialog";
 import { Splitter } from "../shell/Splitter";
+import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
+import { SecretPromptDialog } from "../variables/SecretPromptDialog";
+import { VariablesDialog } from "../variables/VariablesDialog";
+import { AuthTab } from "./AuthTab";
 import { BodyTab } from "./BodyTab";
 import { CodeEditor } from "./CodeEditor";
 import { KeyValueTable } from "./KeyValueTable";
@@ -42,7 +55,7 @@ export function RequestEditor(props: {
   splitSize: number;
   onSplitResize(size: number): void;
 }) {
-  const { i18n, transport, trees } = useApp();
+  const { i18n, transport, trees, settings } = useApp();
   const { t } = i18n;
   const tree = trees.get(props.collectionId);
   const entry = createMemo(() => tree.entries().find((item) => item.id === props.requestId));
@@ -55,6 +68,15 @@ export function RequestEditor(props: {
   const [implicit, setImplicit] = createSignal<readonly ImplicitHeader[]>([]);
   const [saveState, setSaveState] = createSignal<SaveState>("idle");
   const [saveError, setSaveError] = createSignal<CoreError>();
+  const [envState, setEnvState] = createSignal<EnvironmentsState>();
+  const [varsVersion, setVarsVersion] = createSignal(0);
+  const [urlPreview, setUrlPreview] = createSignal<TemplatePreview>();
+  const [authInfo, setAuthInfo] = createSignal<EffectiveAuth>();
+  const [varsOpen, setVarsOpen] = createSignal(false);
+  const [diagOpen, setDiagOpen] = createSignal(false);
+  const [envError, setEnvError] = createSignal<CoreError>();
+  const [confirmSend, setConfirmSend] = createSignal(false);
+  const [secretPrompt, setSecretPrompt] = createSignal<string>();
   const methodListId = `uf-methods-${++editorSequence}`;
 
   const httpDraft = () => {
@@ -67,6 +89,71 @@ export function RequestEditor(props: {
   };
   const tabs = (): readonly TabName[] => (soapDraft() ? SOAP_TABS : HTTP_TABS);
   const isSending = () => response().phase === "sending";
+  const activeEnv = () => envState()?.environments.find((env) => env.active);
+
+  // Environnements de la collection (sélecteur et gestionnaire).
+  createEffect(() => {
+    const id = props.collectionId;
+    transport
+      .environmentsList(id)
+      .then((state) => setEnvState(state))
+      .catch(() => {});
+  });
+
+  // Aperçu des variables de l'URL : jetons cliquables et URL résolue.
+  let urlPreviewSeq = 0;
+  let urlPreviewTimer: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    const value = draft()?.url ?? "";
+    const target = path();
+    varsVersion();
+    const seq = ++urlPreviewSeq;
+    if (urlPreviewTimer !== undefined) clearTimeout(urlPreviewTimer);
+    if (!target || !draft()) {
+      setUrlPreview(undefined);
+      return;
+    }
+    urlPreviewTimer = setTimeout(() => {
+      transport
+        .resolvePreview(props.collectionId, target, value)
+        .then((preview) => {
+          if (seq === urlPreviewSeq) setUrlPreview(preview);
+        })
+        .catch(() => {
+          if (seq === urlPreviewSeq) setUrlPreview(undefined);
+        });
+    }, 200);
+  });
+  onCleanup(() => {
+    if (urlPreviewTimer !== undefined) clearTimeout(urlPreviewTimer);
+    urlPreviewSeq += 1;
+  });
+
+  // Auth effective (héritage résolu) pour l'onglet Auth.
+  let authSeq = 0;
+  let authTimer: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    const current = draft();
+    const target = path();
+    const active = tab();
+    if (!current || !target || active !== "auth" || isSoap(current)) return;
+    const seq = ++authSeq;
+    if (authTimer !== undefined) clearTimeout(authTimer);
+    authTimer = setTimeout(() => {
+      transport
+        .requestAuth(props.collectionId, target, current)
+        .then((info) => {
+          if (seq === authSeq) setAuthInfo(info);
+        })
+        .catch(() => {
+          if (seq === authSeq) setAuthInfo(undefined);
+        });
+    }, 150);
+  });
+  onCleanup(() => {
+    if (authTimer !== undefined) clearTimeout(authTimer);
+    authSeq += 1;
+  });
 
   // Chargement initial du brouillon depuis le fichier.
   createEffect(() => {
@@ -177,7 +264,7 @@ export function RequestEditor(props: {
   // Envoi / annulation.
   let sendGeneration = 0;
   let cancelPending = false;
-  const send = () => {
+  const sendNow = () => {
     const current = draft();
     const target = entry();
     if (!current || !target || isSending()) return;
@@ -201,7 +288,25 @@ export function RequestEditor(props: {
       .catch((error: CoreError) => {
         if (generation !== sendGeneration) return;
         setResponse({ phase: "failed", stages: {}, error });
+        if (error.code === "secret-missing") {
+          const name = error.args.name;
+          if (typeof name === "string" && name !== "") setSecretPrompt(name);
+        }
       });
+  };
+  const send = () => {
+    if (!draft() || !entry() || isSending()) return;
+    const protectedEnv = activeEnv()?.protected === true;
+    const ask = settings.get<boolean>("general.confirmations.sendProtected") !== false;
+    if (protectedEnv && ask) {
+      setConfirmSend(true);
+      return;
+    }
+    sendNow();
+  };
+  const confirmProtectedSend = () => {
+    setConfirmSend(false);
+    sendNow();
   };
   const cancel = () => {
     if (!isSending()) return;
@@ -257,6 +362,34 @@ export function RequestEditor(props: {
   };
   const methodColor = (method: string) =>
     `var(--uf-color-method-${method.trim().toLowerCase()}, var(--uf-color-fg))`;
+  const variableTooltip = (reference: ResolvedVarView): string => {
+    if (reference.value === null || reference.value === undefined) {
+      return t("variables-undefined", { name: reference.name });
+    }
+    const scope = reference.scope ? t(`variables-scope-${reference.scope}`) : "";
+    return t("variables-hover", {
+      name: reference.name,
+      scope,
+      scopeName: reference.scopeName ?? "",
+      value: reference.value,
+    });
+  };
+  const previewTemplate = (template: string) =>
+    transport.resolvePreview(props.collectionId, path(), template);
+  const changeEnvironment = (id: string | null) => {
+    setEnvError(undefined);
+    transport
+      .environmentActivate(props.collectionId, id)
+      .then((state) => {
+        setEnvState(state);
+        setVarsVersion((version) => version + 1);
+      })
+      .catch((reason: CoreError) => setEnvError(reason));
+  };
+  const variablesChanged = (state: EnvironmentsState) => {
+    setEnvState(state);
+    setVarsVersion((version) => version + 1);
+  };
 
   return (
     <div class="uf-request" data-zone="ui" onKeyDown={onKeyDown}>
@@ -326,6 +459,53 @@ export function RequestEditor(props: {
               </button>
             </Show>
           </div>
+          <div class="uf-request-env">
+            <label class="uf-request-field">
+              <span>{t("variables-environment")}</span>
+              <select
+                aria-label={t("variables-environment")}
+                value={envState()?.active ?? ""}
+                onChange={(e) => changeEnvironment(e.currentTarget.value || null)}
+              >
+                <option value="">{t("variables-no-environment")}</option>
+                <For each={envState()?.environments ?? []}>
+                  {(env) => <option value={env.id}>{env.name}</option>}
+                </For>
+              </select>
+            </label>
+            <Show when={activeEnv()?.protected}>
+              <Icon name="env.protected" label={t("variables-protected")} />
+            </Show>
+            <button type="button" class="uf-link" onClick={() => setVarsOpen(true)}>
+              {t("variables-manage")}
+            </button>
+            <button type="button" class="uf-link" onClick={() => setDiagOpen(true)}>
+              {t("diagnostics-title")}
+            </button>
+            <Show when={envError()}>
+              {(reason) => (
+                <span class="uf-error" role="alert">
+                  {i18n.error(reason())}
+                </span>
+              )}
+            </Show>
+          </div>
+          <Show when={urlPreview() && urlPreview()!.refs.length > 0}>
+            <p class="uf-var-preview" aria-label={t("variables-preview")}>
+              <For each={urlPreview()!.refs}>
+                {(reference) => (
+                  <span
+                    class="uf-var-chip"
+                    classList={{ "uf-var-undefined": reference.value == null }}
+                    title={variableTooltip(reference)}
+                  >
+                    {reference.name}
+                  </span>
+                )}
+              </For>
+              <span class="uf-muted uf-var-preview-text">{urlPreview()!.text}</span>
+            </p>
+          </Show>
           <p class="uf-request-save" role="status">
             {saveText()}
           </p>
@@ -428,6 +608,9 @@ export function RequestEditor(props: {
                         <BodyTab
                           body={http().body ?? ({ type: "none" } as BodyDraft)}
                           onChange={(body) => editHttp((d) => ({ ...d, body }))}
+                          preview={previewTemplate}
+                          variableLabel={variableTooltip}
+                          previewKey={varsVersion()}
                         />
                       )}
                     </Show>
@@ -476,8 +659,15 @@ export function RequestEditor(props: {
                   )}
                 </Show>
               </Show>
-              <Show when={tab() === "auth"}>
-                <p class="uf-muted">{t("request-auth-placeholder")}</p>
+              <Show when={tab() === "auth" && httpDraft()}>
+                {(http) => (
+                  <AuthTab
+                    auth={http().auth}
+                    effective={authInfo()}
+                    path={path()}
+                    onChange={(auth) => editHttp((d) => ({ ...d, auth }))}
+                  />
+                )}
               </Show>
               <Show when={tab() === "settings"}>
                 <SettingsTab settings={draft()?.settings ?? {}} onChange={setSettings} />
@@ -515,6 +705,46 @@ export function RequestEditor(props: {
             <ResponsePane state={response()} execId={execId()} />
           </div>
         </div>
+      </Show>
+      <Show when={varsOpen()}>
+        <VariablesDialog
+          collectionId={props.collectionId}
+          onClose={() => setVarsOpen(false)}
+          onState={variablesChanged}
+        />
+      </Show>
+      <Show when={diagOpen()}>
+        <DiagnosticsDialog collectionId={props.collectionId} onClose={() => setDiagOpen(false)} />
+      </Show>
+      <Show when={confirmSend()}>
+        <Dialog
+          title={t("variables-protected-confirm-title")}
+          onClose={() => setConfirmSend(false)}
+        >
+          <p>{t("variables-protected-confirm-body", { name: activeEnv()?.name ?? "" })}</p>
+          <div class="uf-dialog-actions">
+            <button type="button" onClick={() => setConfirmSend(false)}>
+              {t("request-cancel")}
+            </button>
+            <button type="button" class="uf-primary" onClick={confirmProtectedSend}>
+              {t("request-send")}
+            </button>
+          </div>
+        </Dialog>
+      </Show>
+      <Show when={secretPrompt()}>
+        {(name) => (
+          <SecretPromptDialog
+            collectionId={props.collectionId}
+            envId={activeEnv()?.id ?? "collection"}
+            name={name()}
+            onClose={() => setSecretPrompt(undefined)}
+            onSaved={() => {
+              setSecretPrompt(undefined);
+              sendNow();
+            }}
+          />
+        )}
       </Show>
     </div>
   );

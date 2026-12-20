@@ -144,6 +144,10 @@
         },
         "closeUnsaved": {
           "type": "boolean"
+        },
+        "sendProtected": {
+          "description": "Demander confirmation avant d'envoyer avec un environnement protégé.",
+          "type": "boolean"
         }
       }
     },

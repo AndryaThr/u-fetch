@@ -1,0 +1,10 @@
+application/json
+text/plain
+text/html
+application/pdf
+image/png
+image/jpeg
+audio/mpeg
+video/mp4
+application/xml
+application/octet-stream

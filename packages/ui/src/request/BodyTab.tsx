@@ -1,4 +1,5 @@
-import { Index, Show } from "solid-js";
+import { createEffect, createSignal, Index, onCleanup, Show } from "solid-js";
+import type { ResolvedVarView, TemplatePreview } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { CodeEditor } from "./CodeEditor";
@@ -12,8 +13,19 @@ import {
 } from "./model";
 
 /** Onglet Corps : texte (CodeMirror), champs urlencoded / form-data, fichier binaire. */
-export function BodyTab(props: { body: BodyDraft; onChange(body: BodyDraft): void }) {
+export function BodyTab(props: {
+  body: BodyDraft;
+  onChange(body: BodyDraft): void;
+  /** Rend un gabarit avec ses variables (coloration et infobulle CodeMirror). */
+  preview?: (template: string) => Promise<TemplatePreview>;
+  variableLabel?: (reference: ResolvedVarView) => string;
+  /** Change quand l'environnement actif change : force un nouvel aperçu. */
+  previewKey?: unknown;
+}) {
   const { t } = useApp().i18n;
+  const [varRefs, setVarRefs] = createSignal<readonly ResolvedVarView[]>([]);
+  let previewSeq = 0;
+  let previewTimer: ReturnType<typeof setTimeout> | undefined;
   const type = () => props.body.type;
   const fields = () => props.body.fields ?? [];
 
@@ -29,6 +41,31 @@ export function BodyTab(props: { body: BodyDraft; onChange(body: BodyDraft): voi
   };
   const addField = () => setFields([...fields(), { name: "", value: "", enabled: true }]);
   const removeField = (index: number) => setFields(fields().filter((_, i) => i !== index));
+
+  // Aperçu asynchrone des variables du corps (débouncé, réponses obsolètes ignorées).
+  createEffect(() => {
+    const body = props.body;
+    const preview = props.preview;
+    void props.previewKey;
+    if (!preview || !bodyLanguage(body.type)) {
+      setVarRefs([]);
+      return;
+    }
+    const text = body.content ?? "";
+    const seq = ++previewSeq;
+    if (previewTimer !== undefined) clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => {
+      preview(text)
+        .then((result) => {
+          if (seq === previewSeq) setVarRefs(result.refs);
+        })
+        .catch(() => {});
+    }, 120);
+  });
+  onCleanup(() => {
+    if (previewTimer !== undefined) clearTimeout(previewTimer);
+    previewSeq += 1;
+  });
 
   return (
     <div class="uf-body-tab">
@@ -50,6 +87,8 @@ export function BodyTab(props: { body: BodyDraft; onChange(body: BodyDraft): voi
               value={props.body.content ?? ""}
               language={language()}
               label={t("request-body-content")}
+              variableRefs={varRefs()}
+              variableLabel={props.variableLabel}
               onChange={setContent}
             />
           </div>

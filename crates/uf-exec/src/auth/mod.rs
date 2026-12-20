@@ -1,0 +1,122 @@
+//! Authentification de base (plan 16) : schémas appliqués APRÈS les variables.
+
+use uf_model::CoreError;
+use uf_model::collection::AuthConfig;
+
+use crate::http::{Header, ResolvedRequest};
+
+pub mod apikey;
+pub mod basic;
+pub mod bearer;
+pub mod digest;
+
+/// Identifiants Digest à faire négocier par libcurl.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DigestAuth {
+    pub username: String,
+    pub password: String,
+}
+
+/// Provenance de l'authentification (pour les diagnostics et l'UI).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AuthContext {
+    pub item_id: Option<String>,
+    pub path: Option<String>,
+}
+
+/// Un schéma d'authentification capable de modifier la requête résolue.
+pub trait AuthScheme {
+    fn apply(&self, req: &mut ResolvedRequest, ctx: &AuthContext) -> Result<(), CoreError>;
+}
+
+/// Applique la configuration effective (jamais `inherit` : déjà résolue).
+pub fn apply_auth(
+    req: &mut ResolvedRequest,
+    config: &AuthConfig,
+    ctx: &AuthContext,
+) -> Result<(), CoreError> {
+    match config {
+        AuthConfig::None | AuthConfig::Inherit | AuthConfig::Other(_) => Ok(()),
+        AuthConfig::ApiKey { key, value, place } => apikey::ApiKeyScheme {
+            key: key.clone(),
+            value: value.clone(),
+            place: *place,
+        }
+        .apply(req, ctx),
+        AuthConfig::Bearer { token, prefix } => bearer::BearerScheme {
+            token: token.clone(),
+            prefix: prefix.clone(),
+        }
+        .apply(req, ctx),
+        AuthConfig::Basic { username, password } => basic::BasicScheme {
+            username: username.clone(),
+            password: password.clone(),
+        }
+        .apply(req, ctx),
+        AuthConfig::Digest { username, password } => digest::DigestScheme {
+            username: username.clone(),
+            password: password.clone(),
+        }
+        .apply(req, ctx),
+    }
+}
+
+/// Remplace un en-tête (casse ignorée) ou l'ajoute.
+pub(crate) fn set_header(req: &mut ResolvedRequest, name: &str, value: String) {
+    if let Some(header) = req
+        .headers
+        .iter_mut()
+        .find(|header| header.name.eq_ignore_ascii_case(name))
+    {
+        header.value = value;
+    } else {
+        req.headers.push(Header::new(name, value));
+    }
+}
+
+pub(crate) fn encode_component(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Ajoute `nom=valeur` à la requête de l'URL, avant le fragment.
+pub(crate) fn append_query(req: &mut ResolvedRequest, name: &str, value: &str) {
+    let (before_hash, hash) = match req.url.find('#') {
+        Some(at) => (&req.url[..at], &req.url[at..]),
+        None => (req.url.as_str(), ""),
+    };
+    let separator = if !before_hash.contains('?') {
+        "?"
+    } else if before_hash.ends_with('?') || before_hash.ends_with('&') {
+        ""
+    } else {
+        "&"
+    };
+    let pair = format!(
+        "{}{}={}{}",
+        separator,
+        encode_component(name),
+        encode_component(value),
+        hash
+    );
+    req.url = format!("{before_hash}{pair}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_query_components() {
+        assert_eq!(encode_component("a b"), "a%20b");
+        assert_eq!(encode_component("é&"), "%C3%A9%26");
+        assert_eq!(encode_component("x.y-z_"), "x.y-z_");
+    }
+}

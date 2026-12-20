@@ -2,6 +2,7 @@
 //!
 //! Crate de **plateforme** : non compilée pour le web.
 
+pub mod auth;
 pub mod body;
 pub mod http;
 

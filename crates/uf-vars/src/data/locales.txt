@@ -1,0 +1,16 @@
+en
+fr
+es
+de
+pt
+it
+nl
+sv
+no
+ja
+zh
+ru
+ar
+hi
+tr
+pl

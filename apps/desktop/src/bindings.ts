@@ -116,6 +116,32 @@ export const commands = {
 	requestSend: (collectionId: string, path: string, request: JsonValue, onEvent: Channel<ExecEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("request_send", { collectionId, path, request, onEvent }, options),
 	/** Interrompt un envoi. */
 	requestCancel: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("request_cancel", { execId }, options),
+	/** Auth effective (héritage résolu) et sa provenance pour l'onglet Auth. */
+	requestAuth: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveAuth_Serialize>("request_auth", { collectionId, path, request }, options),
+	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
+	resolvePreview: (collectionId: string, path: string, template: string, options?: InvokeOptions) => __TAURI_INVOKE<TemplatePreview_Serialize>("resolve_preview", { collectionId, path, template }, options),
+	/** Environnements, variables globales et portée collection. */
+	environmentsList: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<EnvironmentsState_Serialize>("environments_list", { collectionId }, options),
+	/** Active un environnement (`None` : aucun). */
+	environmentActivate: (collectionId: string, id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EnvironmentsState_Serialize>("environment_activate", { collectionId, id }, options),
+	/** Enregistre un environnement (créé si `path` est absent). */
+	environmentSave: (collectionId: string, environment: JsonValue, path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EnvironmentsState_Serialize>("environment_save", { collectionId, environment, path }, options),
+	/** Supprime un environnement. */
+	environmentDelete: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<EnvironmentsState_Serialize>("environment_delete", { collectionId, path }, options),
+	/** Change la valeur courante d'une variable (`scope`: `collection` ou `environment`). */
+	variableSetCurrent: (collectionId: string, scope: string, environmentId: string | null, name: string, value: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EnvironmentsState_Serialize>("variable_set_current", { collectionId, scope, environmentId, name, value }, options),
+	/** Remplace (ou crée) une variable globale dans la base globale. */
+	globalSet: (name: string, value: string, secret: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GlobalVariable[]>("global_set", { name, value, secret }, options),
+	/** Supprime une variable globale. */
+	globalDelete: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<GlobalVariable[]>("global_delete", { name }, options),
+	/** Enregistre un secret personnel dans le trousseau (jamais renvoyé en clair). */
+	secretSet: (collectionId: string, envId: string, name: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_set", { collectionId, envId, name, value }, options),
+	/** Supprime un secret personnel du trousseau. */
+	secretDelete: (collectionId: string, envId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_delete", { collectionId, envId, name }, options),
+	/** Vrai si le secret personnel existe dans le trousseau (sans le révéler). */
+	secretStatus: (collectionId: string, envId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("secret_status", { collectionId, envId, name }, options),
+	/** Diagnostics de la collection (variables non définies, URL en dur, secrets en clair…). */
+	collectionLint: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<Diagnostic[]>("collection_lint", { collectionId }, options),
 };
 
 /** Built-in Tauri events */
@@ -176,6 +202,12 @@ export type AppInfo = {
 	version: string,
 	/**  Langue du système si elle est livrée (`en`, `fr`, `es`), sinon `en`. */
 	systemLanguage: string,
+};
+
+/**  Provenance de l'authentification effective. */
+export type AuthProvenance = {
+	itemId: string,
+	path: string,
 };
 
 /**  Progression d'un clone, pour l'UI. */
@@ -242,6 +274,16 @@ export type CoreError = {
 	args: { [key in string]: ErrorArg },
 };
 
+/**  Un problème signale dans un fichier de la collection. */
+export type Diagnostic = {
+	itemId: string,
+	path: string,
+	span: TextSpan,
+	code: string,
+	/**  Arguments du message Fluent `lint-<code>`. `field` nomme le champ visé. */
+	args: { [key in string]: string },
+};
+
 /**  Paramètres effectifs, prêts pour l'UI. */
 export type Effective = {
 	/**  Tous les paramètres, en JSON (même forme que `settings.yaml`). */
@@ -252,8 +294,75 @@ export type Effective = {
 	warnings: CoreError[],
 };
 
+/**  Auth effective (héritage résolu) et provenance, pour l'onglet Auth de l'UI. */
+export type EffectiveAuth = EffectiveAuth_Serialize | EffectiveAuth_Deserialize;
+
+/**  Auth effective (héritage résolu) et provenance, pour l'onglet Auth de l'UI. */
+export type EffectiveAuth_Deserialize = {
+	config: JsonValue,
+	kind: string,
+	source?: AuthProvenance | null,
+};
+
+/**  Auth effective (héritage résolu) et provenance, pour l'onglet Auth de l'UI. */
+export type EffectiveAuth_Serialize = {
+	config: JsonValue,
+	kind: string,
+	source: AuthProvenance | null,
+};
+
 /**  Type d'un nœud de l'arbre. */
 export type EntryKind = "folder" | "request" | "soap" | "example";
+
+/**  Environnement et son brouillon JSON (même forme que le fichier). */
+export type EnvironmentView = EnvironmentView_Serialize | EnvironmentView_Deserialize;
+
+/**  Environnement et son brouillon JSON (même forme que le fichier). */
+export type EnvironmentView_Deserialize = {
+	id: string,
+	name: string,
+	color?: string | null,
+	protected: boolean,
+	active: boolean,
+	path: string,
+	draft: JsonValue,
+	variables: VariableView_Deserialize[],
+};
+
+/**  Environnement et son brouillon JSON (même forme que le fichier). */
+export type EnvironmentView_Serialize = {
+	id: string,
+	name: string,
+	color: string | null,
+	protected: boolean,
+	active: boolean,
+	path: string,
+	draft: JsonValue,
+	variables: VariableView_Serialize[],
+};
+
+/**  État complet pour l'éditeur de variables. */
+export type EnvironmentsState = EnvironmentsState_Serialize | EnvironmentsState_Deserialize;
+
+/**  État complet pour l'éditeur de variables. */
+export type EnvironmentsState_Deserialize = {
+	environments: EnvironmentView_Deserialize[],
+	active?: string | null,
+	defaultEnvironment?: string | null,
+	globals: GlobalVariable[],
+	/**  Variables du `_folder.yaml` racine (portée collection). */
+	collection: VariableView_Deserialize[],
+};
+
+/**  État complet pour l'éditeur de variables. */
+export type EnvironmentsState_Serialize = {
+	environments: EnvironmentView_Serialize[],
+	active: string | null,
+	defaultEnvironment: string | null,
+	globals: GlobalVariable[],
+	/**  Variables du `_folder.yaml` racine (portée collection). */
+	collection: VariableView_Serialize[],
+};
 
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
@@ -271,6 +380,13 @@ export type ExecEvent_Serialize = { event: "dns"; ms: number | null } | { event:
 export type FileIssue = {
 	path: string,
 	error: CoreError,
+};
+
+/**  Variable globale de la base globale (plan 14). */
+export type GlobalVariable = {
+	name: string,
+	value: string,
+	secret: boolean,
 };
 
 /**  Header HTTP envoyé ou reçu. */
@@ -381,6 +497,31 @@ export type Match = {
 	positions: number[],
 };
 
+/**  Variable résolue, prête pour l'UI (valeurs secrètes masquées). */
+export type ResolvedVarView = ResolvedVarView_Serialize | ResolvedVarView_Deserialize;
+
+/**  Variable résolue, prête pour l'UI (valeurs secrètes masquées). */
+export type ResolvedVarView_Deserialize = {
+	name: string,
+	start: number | null,
+	end: number | null,
+	value?: string | null,
+	scope?: string | null,
+	scopeName?: string | null,
+	secret: boolean,
+};
+
+/**  Variable résolue, prête pour l'UI (valeurs secrètes masquées). */
+export type ResolvedVarView_Serialize = {
+	name: string,
+	start: number | null,
+	end: number | null,
+	value: string | null,
+	scope: string | null,
+	scopeName: string | null,
+	secret: boolean,
+};
+
 /**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
 export type ResponseMeta = ResponseMeta_Serialize | ResponseMeta_Deserialize;
 
@@ -449,6 +590,27 @@ export type SearchHit_Serialize = {
 	preview: string,
 };
 
+/**  Texte rendu d'un gabarit et provenance de ses variables. */
+export type TemplatePreview = TemplatePreview_Serialize | TemplatePreview_Deserialize;
+
+/**  Texte rendu d'un gabarit et provenance de ses variables. */
+export type TemplatePreview_Deserialize = {
+	text: string,
+	refs: ResolvedVarView_Deserialize[],
+};
+
+/**  Texte rendu d'un gabarit et provenance de ses variables. */
+export type TemplatePreview_Serialize = {
+	text: string,
+	refs: ResolvedVarView_Serialize[],
+};
+
+/**  Position d'un diagnostic dans le texte d'un champ (octets). */
+export type TextSpan = {
+	start: number | null,
+	end: number | null,
+};
+
 /**  Temps écoulés depuis le début de l'envoi, en millisecondes. */
 export type Timings = {
 	namelookup: number | null,
@@ -472,6 +634,41 @@ export type TreeSnapshot_Deserialize = {
 export type TreeSnapshot_Serialize = {
 	entries: IndexEntry_Serialize[],
 	issues: FileIssue[],
+};
+
+/**  Vue éditable d'une variable pour l'UI (la valeur secrète n'est jamais renvoyée). */
+export type VariableView = VariableView_Serialize | VariableView_Deserialize;
+
+/**  Vue éditable d'une variable pour l'UI (la valeur secrète n'est jamais renvoyée). */
+export type VariableView_Deserialize = {
+	name: string,
+	description?: string | null,
+	secret: boolean,
+	enabled: boolean,
+	/**  Valeur écrite dans le fichier (jamais pour un secret). */
+	initial?: string | null,
+	/**  Valeur courante lisible (jamais pour un secret). */
+	current?: string | null,
+	/**  Vraie si une surcharge locale remplace la valeur initiale. */
+	overridden: boolean,
+	/**  Vraie si une valeur est disponible (trousseau compris pour un secret). */
+	defined: boolean,
+};
+
+/**  Vue éditable d'une variable pour l'UI (la valeur secrète n'est jamais renvoyée). */
+export type VariableView_Serialize = {
+	name: string,
+	description: string | null,
+	secret: boolean,
+	enabled: boolean,
+	/**  Valeur écrite dans le fichier (jamais pour un secret). */
+	initial: string | null,
+	/**  Valeur courante lisible (jamais pour un secret). */
+	current: string | null,
+	/**  Vraie si une surcharge locale remplace la valeur initiale. */
+	overridden: boolean,
+	/**  Vraie si une valeur est disponible (trousseau compris pour un secret). */
+	defined: boolean,
 };
 
 /* Tauri Specta runtime */

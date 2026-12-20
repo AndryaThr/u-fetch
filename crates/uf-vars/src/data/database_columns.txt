@@ -1,0 +1,15 @@
+id
+name
+email
+createdAt
+updatedAt
+group
+token
+status
+price
+userId
+slug
+description
+amount
+role
+deletedAt

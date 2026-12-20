@@ -17,6 +17,7 @@ uf-core = { path = "crates/uf-core" }
 uf-db = { path = "crates/uf-db" }
 uf-git = { path = "crates/uf-git" }
 uf-exec = { path = "crates/uf-exec" }
+uf-vars = { path = "crates/uf-vars" }
 uf-testkit = { path = "crates/uf-testkit" }
 
 curl = { version = "0.4", features = ["static-curl", "static-ssl", "http2", "ntlm", "poll_7_68_0"] }

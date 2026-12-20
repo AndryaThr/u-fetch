@@ -1,0 +1,92 @@
+ability
+access
+adapter
+algorithm
+alliance
+analyzer
+application
+approach
+architecture
+archive
+attitude
+benchmark
+capability
+capacity
+challenge
+circuit
+collaboration
+complexity
+concept
+congestion
+contingency
+core
+customer loyalty
+database
+data-warehouse
+definition
+emulation
+encoding
+encryption
+extranet
+firmware
+flexibility
+focus group
+forecast
+frame
+framework
+function
+functionalities
+groupware
+hardware
+help-desk
+hierarchy
+hub
+implementation
+info-mediaries
+infrastructure
+initiative
+installation
+instruction set
+interface
+intranet
+knowledge base
+knowledge user
+leverage
+local area network
+matrix
+methodology
+middleware
+migration
+model
+moderator
+monitoring
+moratorium
+neural-net
+open architecture
+open system
+orchestration
+paradigm
+policy
+portal
+pricing structure
+projector
+protocol
+service-desk
+software
+solution
+standard
+standardization
+strategy
+structure
+success
+superstructure
+support
+synergy
+system engine
+task-force
+throughput
+time-frame
+toolset
+utilization
+web services
+website

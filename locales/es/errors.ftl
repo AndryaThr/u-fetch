@@ -46,3 +46,10 @@ error-http-body-file = No se pudo leer el archivo «{ $path }»: { $message }
 error-http-body-outside = El archivo «{ $path }» debe estar dentro de la colección.
 error-http-url-missing = La URL de la solicitud está vacía.
 error-http-version-unsupported = La versión HTTP { $version } no es compatible con esta compilación.
+error-vars-cycle = Ciclo de variables: «{ $name }» se referencia a sí misma en bucle (profundidad máxima alcanzada).
+error-vars-override-invalid = Sobrescritura no válida «{ $value }»: se espera nombre=valor.
+error-secret-missing = El secreto «{ $name }» no tiene valor para el entorno «{ $environment }».
+error-secret-store-unavailable = El llavero del SO no está disponible; use UFETCH_VAR_* en su lugar.
+error-secret-store-failed = El llavero del SO ha fallado: { $message }
+error-environment-unknown = Entorno desconocido (id «{ $id }»).
+error-vars-scope-unknown = Ámbito de variables desconocido «{ $scope }».

@@ -16,6 +16,12 @@ export type AppInfo = {
 	systemLanguage: string,
 };
 
+/**  Provenance de l'authentification effective. */
+export type AuthProvenance = {
+	itemId: string,
+	path: string,
+};
+
 /**  Progression d'un clone, pour l'UI. */
 export type CloneProgress = {
 	/**  Collection en cours (utile pendant un import). */
@@ -53,6 +59,16 @@ export type CoreError = {
 	args: { [key in string]: ErrorArg },
 };
 
+/**  Un problème signale dans un fichier de la collection. */
+export type Diagnostic = {
+	itemId: string,
+	path: string,
+	span: TextSpan,
+	code: string,
+	/**  Arguments du message Fluent `lint-<code>`. `field` nomme le champ visé. */
+	args: { [key in string]: string },
+};
+
 /**  Paramètres effectifs, prêts pour l'UI. */
 export type Effective = {
 	/**  Tous les paramètres, en JSON (même forme que `settings.yaml`). */
@@ -63,8 +79,37 @@ export type Effective = {
 	warnings: CoreError[],
 };
 
+/**  Auth effective (héritage résolu) et provenance, pour l'onglet Auth de l'UI. */
+export type EffectiveAuth = {
+	config: JsonValue,
+	kind: string,
+	source?: AuthProvenance | null,
+};
+
 /**  Type d'un nœud de l'arbre. */
 export type EntryKind = "folder" | "request" | "soap" | "example";
+
+/**  Environnement et son brouillon JSON (même forme que le fichier). */
+export type EnvironmentView = {
+	id: string,
+	name: string,
+	color?: string | null,
+	protected: boolean,
+	active: boolean,
+	path: string,
+	draft: JsonValue,
+	variables: VariableView[],
+};
+
+/**  État complet pour l'éditeur de variables. */
+export type EnvironmentsState = {
+	environments: EnvironmentView[],
+	active?: string | null,
+	defaultEnvironment?: string | null,
+	globals: GlobalVariable[],
+	/**  Variables du `_folder.yaml` racine (portée collection). */
+	collection: VariableView[],
+};
 
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
@@ -76,6 +121,13 @@ export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connecte
 export type FileIssue = {
 	path: string,
 	error: CoreError,
+};
+
+/**  Variable globale de la base globale (plan 14). */
+export type GlobalVariable = {
+	name: string,
+	value: string,
+	secret: boolean,
 };
 
 /**  Header HTTP envoyé ou reçu. */
@@ -138,6 +190,17 @@ export type Match = {
 	positions: number[],
 };
 
+/**  Variable résolue, prête pour l'UI (valeurs secrètes masquées). */
+export type ResolvedVarView = {
+	name: string,
+	start: number | null,
+	end: number | null,
+	value?: string | null,
+	scope?: string | null,
+	scopeName?: string | null,
+	secret: boolean,
+};
+
 /**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
 export type ResponseMeta = {
 	status: number,
@@ -169,6 +232,18 @@ export type SearchHit = {
 	preview: string,
 };
 
+/**  Texte rendu d'un gabarit et provenance de ses variables. */
+export type TemplatePreview = {
+	text: string,
+	refs: ResolvedVarView[],
+};
+
+/**  Position d'un diagnostic dans le texte d'un champ (octets). */
+export type TextSpan = {
+	start: number | null,
+	end: number | null,
+};
+
 /**  Temps écoulés depuis le début de l'envoi, en millisecondes. */
 export type Timings = {
 	namelookup: number | null,
@@ -183,4 +258,20 @@ export type Timings = {
 export type TreeSnapshot = {
 	entries: IndexEntry[],
 	issues: FileIssue[],
+};
+
+/**  Vue éditable d'une variable pour l'UI (la valeur secrète n'est jamais renvoyée). */
+export type VariableView = {
+	name: string,
+	description?: string | null,
+	secret: boolean,
+	enabled: boolean,
+	/**  Valeur écrite dans le fichier (jamais pour un secret). */
+	initial?: string | null,
+	/**  Valeur courante lisible (jamais pour un secret). */
+	current?: string | null,
+	/**  Vraie si une surcharge locale remplace la valeur initiale. */
+	overridden: boolean,
+	/**  Vraie si une valeur est disponible (trousseau compris pour un secret). */
+	defined: boolean,
 };

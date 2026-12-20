@@ -1,0 +1,54 @@
+## Variables et environnements (plan 14)
+variables-title = Variables et environnements
+variables-loading = Chargement des variables…
+variables-scopes = Portées de variables
+variables-environment = Environnement
+variables-no-environment = Aucun environnement
+variables-manage = Gérer les variables
+variables-preview = Variables résolues
+variables-active = Actif
+variables-protected = Environnement protégé
+variables-new-environment = Nouvel environnement
+variables-new-default-name = Nouvel environnement
+variables-collection = Collection
+variables-globals = Globales
+variables-name = Nom
+variables-color = Couleur
+variables-color-placeholder = nom de couleur ou #rrggbb
+variables-activate = Activer
+variables-delete-environment = Supprimer l’environnement
+variables-delete-confirm = Supprimer l’environnement « { $name } » ?
+variables-initial = Valeur initiale
+variables-current = Valeur courante
+variables-secret = Secret
+variables-secret-stored-in-keyring = Stocké dans le trousseau de l’OS
+variables-secret-defined = Secret enregistré
+variables-secret-missing = Aucun secret défini
+variables-secret-new-value = Nouvelle valeur secrète
+variables-secret-show = Afficher
+variables-secret-hide = Masquer
+variables-secret-prompt-title = Secret manquant
+variables-secret-prompt-body = Le secret « { $name } » est manquant. Saisissez sa valeur ; elle sera enregistrée dans le trousseau de l’OS.
+variables-secret-prompt-save = Enregistrer le secret
+variables-add = Ajouter une variable
+variables-save-environment = Enregistrer l’environnement
+variables-collection-hint = Les valeurs initiales vivent dans collection/_folder.yaml ; la valeur courante est stockée dans .ufetch/overrides.yaml.
+variables-add-global = Ajouter une variable globale
+variables-save-globals = Enregistrer les globales
+variables-undefined = { $name } n’est pas définie
+variables-hover = { $name } ← { $scope } { $scopeName } = { $value }
+variables-scope-global = globale
+variables-scope-collection = collection
+variables-scope-environment = env
+variables-scope-data = données
+variables-scope-local = locale
+variables-scope-dynamic = dynamique
+variables-protected-confirm-title = Environnement protégé
+variables-protected-confirm-body = L’environnement « { $name } » est protégé. Envoyer la requête quand même ?
+
+## Diagnostics (plan 14)
+diagnostics-title = Diagnostics
+diagnostics-loading = Analyse en cours…
+diagnostics-empty = Aucun problème détecté.
+diagnostics-refresh = Relancer
+diagnostics-close = Fermer

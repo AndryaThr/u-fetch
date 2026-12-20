@@ -1,0 +1,12 @@
+com
+net
+org
+io
+dev
+co
+fr
+de
+es
+info
+biz
+app

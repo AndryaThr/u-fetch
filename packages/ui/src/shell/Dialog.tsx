@@ -11,6 +11,7 @@ export function Dialog(props: {
   title: string;
   onClose(): void;
   busy?: boolean;
+  class?: string;
   children: JSX.Element;
 }) {
   const id = createUniqueId();
@@ -41,7 +42,7 @@ export function Dialog(props: {
     <div class="uf-backdrop">
       <div
         ref={(el) => (box = el)}
-        class="uf-dialog"
+        class={`uf-dialog${props.class ? ` ${props.class}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}

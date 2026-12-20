@@ -5,10 +5,13 @@ pub mod body;
 pub mod collections;
 pub mod fonts;
 pub mod i18n;
+pub mod lint;
 pub mod request;
 pub mod search;
+pub mod secrets;
 pub mod settings;
 pub mod tree;
+pub mod variables;
 pub mod watch;
 
 use serde::Serialize;

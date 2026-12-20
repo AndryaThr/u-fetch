@@ -1,0 +1,16 @@
+red
+blue
+green
+yellow
+purple
+orange
+pink
+teal
+black
+white
+gray
+brown
+cyan
+magenta
+gold
+silver

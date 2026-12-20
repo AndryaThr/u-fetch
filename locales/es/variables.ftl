@@ -1,0 +1,54 @@
+## Variables y entornos (plan 14)
+variables-title = Variables y entornos
+variables-loading = Cargando variables…
+variables-scopes = Ámbitos de variables
+variables-environment = Entorno
+variables-no-environment = Sin entorno
+variables-manage = Gestionar variables
+variables-preview = Variables resueltas
+variables-active = Activo
+variables-protected = Entorno protegido
+variables-new-environment = Nuevo entorno
+variables-new-default-name = Nuevo entorno
+variables-collection = Colección
+variables-globals = Globales
+variables-name = Nombre
+variables-color = Color
+variables-color-placeholder = nombre de color o #rrggbb
+variables-activate = Activar
+variables-delete-environment = Eliminar entorno
+variables-delete-confirm = ¿Eliminar el entorno «{ $name }»?
+variables-initial = Valor inicial
+variables-current = Valor actual
+variables-secret = Secreto
+variables-secret-stored-in-keyring = Guardado en el llavero del SO
+variables-secret-defined = Secreto guardado
+variables-secret-missing = Ningún secreto definido
+variables-secret-new-value = Nuevo valor secreto
+variables-secret-show = Mostrar
+variables-secret-hide = Ocultar
+variables-secret-prompt-title = Secreto faltante
+variables-secret-prompt-body = Falta el secreto «{ $name }». Introduzca su valor; se guardará en el llavero del SO.
+variables-secret-prompt-save = Guardar el secreto
+variables-add = Añadir variable
+variables-save-environment = Guardar entorno
+variables-collection-hint = Los valores iniciales viven en collection/_folder.yaml; el valor actual se guarda en .ufetch/overrides.yaml.
+variables-add-global = Añadir global
+variables-save-globals = Guardar globales
+variables-undefined = { $name } no está definida
+variables-hover = { $name } ← { $scope } { $scopeName } = { $value }
+variables-scope-global = global
+variables-scope-collection = colección
+variables-scope-environment = entorno
+variables-scope-data = datos
+variables-scope-local = local
+variables-scope-dynamic = dinámico
+variables-protected-confirm-title = Entorno protegido
+variables-protected-confirm-body = El entorno «{ $name }» está protegido. ¿Enviar la solicitud de todos modos?
+
+## Diagnósticos (plan 14)
+diagnostics-title = Diagnósticos
+diagnostics-loading = Analizando…
+diagnostics-empty = No se encontraron problemas.
+diagnostics-refresh = Volver a analizar
+diagnostics-close = Cerrar

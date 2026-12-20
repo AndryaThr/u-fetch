@@ -12,8 +12,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use curl::easy::{
-    Easy2, Form, Handler, HttpVersion as CurlHttp, IpResolve, List, PostRedirections, ReadError,
-    SslOpt, SslVersion, WriteError,
+    Auth as CurlAuth, Easy2, Form, Handler, HttpVersion as CurlHttp, IpResolve, List,
+    PostRedirections, ReadError, SslOpt, SslVersion, WriteError,
 };
 use curl::multi::{Easy2Handle, Multi, MultiWaker};
 use serde::Serialize;
@@ -85,6 +85,8 @@ pub struct ResolvedRequest {
     pub settings: RequestDefaults,
     /// CA supplémentaire (PEM), pour les tests.
     pub ca_file: Option<PathBuf>,
+    /// Identifiants Digest à négocier par libcurl (vide sinon).
+    pub digest: Option<crate::auth::DigestAuth>,
 }
 
 /// Temps écoulés depuis le début de l'envoi, en millisecondes.
@@ -446,6 +448,12 @@ fn configure(
 
 fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreError> {
     let s = &req.settings;
+    if let Some(digest) = &req.digest {
+        easy.username(&digest.username).map_err(curl_error)?;
+        easy.password(&digest.password).map_err(curl_error)?;
+        easy.http_auth(CurlAuth::new().digest(true))
+            .map_err(curl_error)?;
+    }
     easy.signal(false).map_err(curl_error)?;
     easy.url(&req.url).map_err(curl_error)?;
     easy.progress(true).map_err(curl_error)?;

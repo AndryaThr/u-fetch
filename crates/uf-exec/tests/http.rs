@@ -45,6 +45,7 @@ fn request(s: &TestServer, method: &str, path: &str) -> ResolvedRequest {
         body: RequestBody::None,
         settings: settings(),
         ca_file: None,
+        digest: None,
     }
 }
 
@@ -379,4 +380,73 @@ fn soap_envelope_is_accepted() {
     let (_, meta, body) = done(req);
     assert_eq!(meta.status, 200, "{}", String::from_utf8_lossy(&body));
     assert!(String::from_utf8_lossy(&body).contains("urn:Echo"));
+}
+#[test]
+fn auth_schemes_work_against_the_test_server() {
+    use uf_exec::auth::{AuthContext, apply_auth};
+    use uf_model::collection::{ApiKeyIn, AuthConfig};
+
+    let s = server();
+    let status = |path: &str, config: &AuthConfig| {
+        let mut req = request(&s, "GET", path);
+        apply_auth(&mut req, config, &AuthContext::default()).unwrap();
+        done(req).1.status
+    };
+    let basic = AuthConfig::Basic {
+        username: "demo".into(),
+        password: "demo".into(),
+    };
+    assert_eq!(status("/basic-auth/demo/demo", &basic), 200);
+    let wrong = AuthConfig::Basic {
+        username: "demo".into(),
+        password: "faux".into(),
+    };
+    assert_eq!(status("/basic-auth/demo/demo", &wrong), 401);
+    assert_eq!(status("/basic-auth/demo/demo", &AuthConfig::None), 401);
+
+    let bearer = AuthConfig::Bearer {
+        token: "test-token".into(),
+        prefix: None,
+    };
+    assert_eq!(status("/bearer", &bearer), 200);
+    let prefixed = AuthConfig::Bearer {
+        token: "test-token".into(),
+        prefix: Some("Token".into()),
+    };
+    assert_eq!(status("/bearer", &prefixed), 401);
+    let bad_bearer = AuthConfig::Bearer {
+        token: "faux".into(),
+        prefix: None,
+    };
+    assert_eq!(status("/bearer", &bad_bearer), 401);
+
+    let api_header = AuthConfig::ApiKey {
+        key: "X-Api-Key".into(),
+        value: "test-api-key".into(),
+        place: ApiKeyIn::Header,
+    };
+    assert_eq!(status("/api-key", &api_header), 200);
+    let api_query = AuthConfig::ApiKey {
+        key: "api_key".into(),
+        value: "test-api-key".into(),
+        place: ApiKeyIn::Query,
+    };
+    assert_eq!(status("/api-key", &api_query), 200);
+    let api_bad = AuthConfig::ApiKey {
+        key: "X-Api-Key".into(),
+        value: "fausse".into(),
+        place: ApiKeyIn::Header,
+    };
+    assert_eq!(status("/api-key", &api_bad), 401);
+
+    let digest = AuthConfig::Digest {
+        username: "demo".into(),
+        password: "demo".into(),
+    };
+    assert_eq!(status("/digest-auth/demo/demo", &digest), 200);
+    let digest_wrong = AuthConfig::Digest {
+        username: "demo".into(),
+        password: "faux".into(),
+    };
+    assert_eq!(status("/digest-auth/demo/demo", &digest_wrong), 401);
 }

@@ -1,0 +1,16 @@
+png
+jpg
+jpeg
+pdf
+txt
+json
+html
+csv
+zip
+mp4
+mp3
+gif
+svg
+xml
+yaml
+md

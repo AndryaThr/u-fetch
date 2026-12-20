@@ -46,3 +46,10 @@ error-http-body-file = Could not read the file “{ $path }”: { $message }
 error-http-body-outside = The file “{ $path }” must be inside the collection.
 error-http-url-missing = The request URL is empty.
 error-http-version-unsupported = HTTP version { $version } is not supported by this build.
+error-vars-cycle = Variable cycle: “{ $name }” keeps referring to itself (maximum depth reached).
+error-vars-override-invalid = Invalid override “{ $value }”: expected name=value.
+error-secret-missing = The secret “{ $name }” has no value for environment “{ $environment }”.
+error-secret-store-unavailable = The OS secret store is unavailable; use UFETCH_VAR_* instead.
+error-secret-store-failed = The OS secret store failed: { $message }
+error-environment-unknown = Unknown environment (id “{ $id }”).
+error-vars-scope-unknown = Unknown variable scope “{ $scope }”.

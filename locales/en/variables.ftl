@@ -1,0 +1,54 @@
+## Variables and environments (plan 14)
+variables-title = Variables and environments
+variables-loading = Loading variables…
+variables-scopes = Variable scopes
+variables-environment = Environment
+variables-no-environment = No environment
+variables-manage = Manage variables
+variables-preview = Resolved variables
+variables-active = Active
+variables-protected = Protected environment
+variables-new-environment = New environment
+variables-new-default-name = New environment
+variables-collection = Collection
+variables-globals = Globals
+variables-name = Name
+variables-color = Color
+variables-color-placeholder = color name or #rrggbb
+variables-activate = Activate
+variables-delete-environment = Delete environment
+variables-delete-confirm = Delete the environment “{ $name }”?
+variables-initial = Initial value
+variables-current = Current value
+variables-secret = Secret
+variables-secret-stored-in-keyring = Stored in the OS keyring
+variables-secret-defined = Secret stored
+variables-secret-missing = No secret set
+variables-secret-new-value = New secret value
+variables-secret-show = Show
+variables-secret-hide = Hide
+variables-secret-prompt-title = Missing secret
+variables-secret-prompt-body = The secret “{ $name }” is missing. Enter its value; it will be stored in the OS keyring.
+variables-secret-prompt-save = Store the secret
+variables-add = Add variable
+variables-save-environment = Save environment
+variables-collection-hint = Initial values live in collection/_folder.yaml; the current value is stored in .ufetch/overrides.yaml.
+variables-add-global = Add global
+variables-save-globals = Save globals
+variables-undefined = { $name } is not defined
+variables-hover = { $name } ← { $scope } { $scopeName } = { $value }
+variables-scope-global = global
+variables-scope-collection = collection
+variables-scope-environment = env
+variables-scope-data = data
+variables-scope-local = local
+variables-scope-dynamic = dynamic
+variables-protected-confirm-title = Protected environment
+variables-protected-confirm-body = The environment “{ $name }” is protected. Send the request anyway?
+
+## Diagnostics (plan 14)
+diagnostics-title = Diagnostics
+diagnostics-loading = Running diagnostics…
+diagnostics-empty = No problems found.
+diagnostics-refresh = Run again
+diagnostics-close = Close

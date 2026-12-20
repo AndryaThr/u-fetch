@@ -14,11 +14,11 @@ Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte n
 ## Carte du dépôt (état actuel)
 
 ```
-crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, order (indexation fractionnaire), settings (AppSettings, builtin), id (ulid), slug, CoreError. Aucune E/S. wasm32.
+crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, auth (AuthConfig typée), order (indexation fractionnaire), settings (AppSettings, builtin), id (ulid), slug, CoreError. Aucune E/S. wasm32.
 crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (FsStorage, MemStorage ; rename, remove, metadata), file (Kind, Item, ItemFile), collection (load/save/move_item), index (Index, IndexEntry, create/rename/duplicate/delete/move_to). wasm32.
-crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), watch (surveillance regroupée). Seule crate appelée par l'app et le CLI.
-crates/uf-vars      vide (plan 14). wasm32.
-crates/uf-exec      vide (plan 13).
+crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), request (effective, variables, auth), variables (environnements, overrides), secrets (trousseau, masquage), lint, watch (surveillance regroupée). Seule crate appelée par l'app et le CLI.
+crates/uf-vars      portées, résolution {{nom}} récursive, provenance et variables dynamiques $random* (plan 14). wasm32.
+crates/uf-exec      exécution : moteur HTTP multi libcurl, BodyStore, schémas d'auth (plans 13, 16).
 crates/uf-convert   vide (plan 22). wasm32.
 crates/uf-db        SQLite (rusqlite bundled), migrations user_version. Db : base globale (collections, favoris, récents, globals, ui_state). LocalDb : .ufetch/local.db (index_cache).
 crates/uf-git       git par la CLI : init, commit_all, clone (progression, annulation), toplevel, branch, remote_url, has_unpushed.
@@ -27,9 +27,10 @@ apps/desktop        Tauri : src-tauri/src/lib.rs (commandes), src/transport.ts (
 packages/ui         UI SolidJS partagée : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
                     icons.tsx (registre <Icon>), theme/ (tokens.css, fonts.css + fonts/, fonts.ts, apply.ts + schemes/*.yaml), shell/ (Shell, TabBar, tabs,
                     CommandPalette, Splitter, keymap, Dialog), settings/ (settings.ts, SettingsView), collections/ (store,
-                    CollectionsView, CollectionView, dialogs), tree/ (store, Tree virtualisé), search/ (SearchView), views/, illustrations.tsx, uiState.ts (table ui_state),
+                    CollectionsView, CollectionView, dialogs), tree/ (store, Tree virtualisé), search/ (SearchView), request/ (RequestEditor, AuthTab, BodyTab, CodeEditor…),
+                    editor/ (extension variables), variables/ (environnements, diagnostics, secret manquant), views/, illustrations.tsx, uiState.ts (table ui_state),
                     testing.ts (transport, paramètres et collections factices, axe).
-locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl, settings.ftl, collections.ftl.
+locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl, settings.ftl, collections.ftl, request.ftl, variables.ftl, auth.ftl, lint.ftl.
 tests/server        backend de test Node (sans dépendance) : src/routes/*.js, test/*.test.js.
 bench               uf-bench : benches criterion, src/bin/measure.rs, data.rs (générateurs), spikes/, budgets.json, baseline/<os>.json.
 xtask               cargo xtask check | gen | bench | icons | fuzz | hooks.
@@ -128,10 +129,10 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
 - [x] [11 Gestionnaire de collections](11-gestionnaire-collections.md) (Linux et app lancée à vérifier)
 - [x] [12 Arbre de la collection et recherche](12-arbre-collection.md) (bancs au plan 65 ; Linux et app lancée à vérifier)
-- [ ] [13 Éditeur et envoi HTTP](13-editeur-requete-http.md)
-- [ ] [14 Variables et environnements](14-variables-environnements.md)
-- [ ] [15 Secrets (trousseau)](15-secrets.md)
-- [ ] [16 Authentification de base](16-auth-base.md)
+- [x] [13 Éditeur et envoi HTTP](13-editeur-requete-http.md)
+- [x] [14 Variables et environnements](14-variables-environnements.md) (Windows ; Linux et app lancée à vérifier)
+- [ ] [15 Secrets (trousseau)](15-secrets.md) (P1 fait, Windows ; lot P2 age à faire)
+- [x] [16 Authentification de base](16-auth-base.md) (Windows ; Linux et app lancée à vérifier)
 - [ ] [17 Visualiseur de réponse](17-visualiseur-reponse.md)
 - [ ] [18 Historique et rejeu](18-historique.md)
 - [ ] [19 Cookies](19-cookies.md)
@@ -162,7 +163,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [ ] [40 Mode watch](40-mode-watch.md)
 - [ ] [10 Schémas de couleurs, lot 2](10-schemas-couleurs.md#lot-2-p2)
 - [ ] [12 Rechercher et remplacer](12-arbre-collection.md#lot-p2--rechercher-et-remplacer)
-- [ ] [15 Secrets d'équipe `age`](15-secrets.md#lot-p2--secrets-déquipe-age)
+- [ ] [15 Secrets d'équipe `age`](15-secrets.md#lot-p2--secrets-déquipe-age) (lot P2)
 - [ ] [23 Génération de code, lot 2](23-generation-code.md#lot-2-p2)
 
 Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus ; `ufetch` < 20 Mo ; cas de référence des automatisations (login, pagination, délai, timeout, export CSV) ; merge sans conflit de deux champs différents.

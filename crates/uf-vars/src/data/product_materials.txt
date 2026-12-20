@@ -1,0 +1,10 @@
+Steel
+Plastic
+Frozen
+Wooden
+Cotton
+Concrete
+Rubber
+Granite
+Leather
+Silk

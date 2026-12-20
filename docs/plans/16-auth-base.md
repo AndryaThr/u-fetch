@@ -1,6 +1,6 @@
 # 16 : Authentification de base
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 13, 14
+**Phase** P1 · **Statut** fait (Windows ; Linux et app lancée à vérifier) · **Dépend de** 13, 14
 
 ## But
 No auth, Inherit, API Key, Bearer, Basic, Digest ; héritage collection → dossier → requête avec provenance ; appliquée après la résolution des variables. Base du trait `AuthScheme` réutilisé par le plan 28 et les plugins (64).
@@ -37,5 +37,12 @@ Modèle : remplacer `Auth { kind }` par un enum interne (`AuthConfig::{None, Inh
 - Héritage sur 3 niveaux (collection → dossier → requête) et provenance.
 
 ## Critères d'acceptation
-- [ ] Chaque type passe contre sa route du backend de test ; un mauvais identifiant donne 401.
-- [ ] L'héritage sur trois niveaux est correct et la provenance affichée.
+- [x] Chaque type passe contre sa route du backend de test ; un mauvais identifiant donne 401. `uf-exec/tests/http.rs` et `tests/server/test/auth.test.js`.
+- [x] L'héritage sur trois niveaux est correct et la provenance affichée. `uf-core/tests/auth.rs` (requête, dossiers, collection) + onglet Auth.
+## Écarts (implémentation)
+- `AuthConfig` remplace `Auth { kind }` : variantes typées + `Other(Map)` pour les types inconnus. Les clés inconnues à l'intérieur d'un type connu sont ignorées ; seul `Other` est conservé tel quel.
+- Champs requis par type dans le schéma `oneOf` (`token`, `key`/`value`, `username`/`password`) ; `in` vaut `header` par défaut. Corpus canonique : `_folder.yaml` (bearer) et `collection/users/api-key.req.yaml`.
+- `AuthScheme` vit dans `uf-exec::auth` (à extraire en `uf-auth` au plan 28). Digest utilise libcurl (`CURLOPT_HTTPAUTH` digest + username/password) ; Basic est encodé en base64 maison.
+- `effective` calcule l'auth héritée et sa provenance (`AuthProvenance { item_id, path }`) ; `resolve()` applique les schémas après le rendu des variables. Commande `request_auth` pour l'UI.
+- `Other` sans schéma connu et `inherit` sans parent : aucune auth appliquée ; le lint émet `auth-inherit-missing`.
+- Le marquage des en-têtes d'auth issus d'un secret pour le masquage (plan 15) n'est pas branché.

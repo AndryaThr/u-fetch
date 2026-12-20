@@ -1,0 +1,16 @@
+United States Dollar
+Euro
+Pound Sterling
+Japanese Yen
+Canadian Dollar
+Australian Dollar
+Swiss Franc
+Chinese Yuan
+Indian Rupee
+Brazilian Real
+Swedish Krona
+Norwegian Krone
+Mexican Peso
+South Korean Won
+Singapore Dollar
+New Zealand Dollar

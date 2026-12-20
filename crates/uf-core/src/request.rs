@@ -9,7 +9,7 @@ use std::path::{Component, Path};
 use serde::Serialize;
 use uf_exec::{FormPart, Header, PartValue, RequestBody, ResolvedRequest};
 use uf_model::CoreError;
-use uf_model::collection::{Auth, Body, BodyType, FieldType, KeyValue, SoapVersion};
+use uf_model::collection::{Auth, AuthConfig, Body, BodyType, FieldType, KeyValue, SoapVersion};
 use uf_model::node::{Map, Node};
 use uf_model::record::ToNode;
 use uf_model::settings::RequestDefaults;
@@ -29,9 +29,51 @@ pub struct EffectiveRequest {
     /// Headers actifs ; un nom repris par une couche plus proche remplace l'ancien.
     pub headers: Vec<KeyValue>,
     pub body: Option<Body>,
+    /// Paramètres de requête déclarés dans le fichier (`params`).
+    pub params: Vec<KeyValue>,
+    /// Paramètres de chemin déclarés (`pathParams`).
+    pub path_params: Vec<KeyValue>,
     /// Auth la plus proche qui n'est pas `inherit`.
     pub auth: Option<Auth>,
+    /// Fichier d'où vient cette auth (requête ou dossier).
+    pub auth_source: Option<AuthProvenance>,
     pub settings: RequestDefaults,
+}
+
+/// Provenance de l'authentification effective.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct AuthProvenance {
+    pub item_id: String,
+    pub path: String,
+}
+
+/// Auth effective (héritage résolu) et provenance, pour l'onglet Auth de l'UI.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct EffectiveAuth {
+    pub config: settings::JsonValue,
+    pub kind: String,
+    pub source: Option<AuthProvenance>,
+}
+
+/// Calcule l'auth effective d'un brouillon d'après les règles d'héritage.
+pub fn effective_auth(
+    storage: &dyn Storage,
+    root: &Path,
+    path: &str,
+    item: &Item,
+    settings_store: &SettingsStore,
+) -> Result<EffectiveAuth, CoreError> {
+    let effective = effective(storage, root, path, item, settings_store)?;
+    let config = effective.auth.clone().unwrap_or(AuthConfig::None);
+    Ok(EffectiveAuth {
+        config: settings::JsonValue(settings::to_json(&config.to_node())),
+        kind: config.kind_code().to_owned(),
+        source: effective.auth_source,
+    })
 }
 
 /// Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur).
@@ -56,11 +98,11 @@ pub fn item_to_json(item: &Item) -> serde_json::Value {
     settings::to_json(&item.to_node())
 }
 
-/// Dossiers `_folder.yaml` de la racine jusqu'au dossier de `path`.
-fn folders(
+/// Dossiers `_folder.yaml` de la racine jusqu'au dossier de `path`, avec leur chemin.
+pub fn folder_chain(
     storage: &dyn Storage,
     path: &str,
-) -> Result<Vec<uf_model::collection::Folder>, CoreError> {
+) -> Result<Vec<(String, uf_model::collection::Folder)>, CoreError> {
     let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
     let mut out = Vec::new();
     let mut current = String::new();
@@ -76,7 +118,7 @@ fn folders(
         if storage.exists(&file)
             && let Item::Folder(folder) = read_file(storage, &file)?.item
         {
-            out.push(folder);
+            out.push((file, folder));
         }
     }
     Ok(out)
@@ -137,7 +179,9 @@ pub fn effective(
     item: &Item,
     settings: &SettingsStore,
 ) -> Result<EffectiveRequest, CoreError> {
-    let folders = folders(storage, path)?;
+    let chain = folder_chain(storage, path)?;
+    let folders: Vec<uf_model::collection::Folder> =
+        chain.iter().map(|(_, folder)| folder.clone()).collect();
     let wrap = |defaults: &RequestDefaults| {
         let mut map = Map::new();
         map.push("requestDefaults", defaults.to_node());
@@ -166,26 +210,48 @@ pub fn effective(
         merge_headers(&mut headers, &folder.headers);
     }
     let inherited = || {
-        folders
-            .iter()
-            .rev()
-            .filter_map(|f| f.auth.clone())
-            .find(|a| a.kind != "inherit")
-    };
-    let pick_auth = |own: &Option<Auth>| match own {
-        Some(a) if a.kind != "inherit" => Some(a.clone()),
-        _ => inherited(),
+        chain.iter().rev().find_map(|(folder_path, folder)| {
+            folder
+                .auth
+                .as_ref()
+                .filter(|auth| !auth.is_inherit())
+                .map(|auth| {
+                    (
+                        auth.clone(),
+                        AuthProvenance {
+                            item_id: folder.id.clone(),
+                            path: folder_path.clone(),
+                        },
+                    )
+                })
+        })
     };
 
     Ok(match item {
         Item::Request(r) => {
             merge_headers(&mut headers, &r.headers);
+            let (auth, auth_source) = match &r.auth {
+                Some(auth) if !auth.is_inherit() => (
+                    Some(auth.clone()),
+                    Some(AuthProvenance {
+                        item_id: r.id.clone(),
+                        path: path.to_owned(),
+                    }),
+                ),
+                _ => match inherited() {
+                    Some((auth, source)) => (Some(auth), Some(source)),
+                    None => (None, None),
+                },
+            };
             EffectiveRequest {
                 method: r.method.trim().to_owned(),
                 url: apply_path_params(r.url.trim(), &r.path_params),
                 headers,
                 body: r.body.clone().filter(|b| b.kind != BodyType::None),
-                auth: pick_auth(&r.auth),
+                params: r.params.clone(),
+                path_params: r.path_params.clone(),
+                auth,
+                auth_source,
                 settings: defaults,
             }
         }
@@ -217,7 +283,10 @@ pub fn effective(
                     fields: Vec::new(),
                     extra: Map::new(),
                 }),
+                params: Vec::new(),
+                path_params: Vec::new(),
                 auth: None,
+                auth_source: None,
                 settings: defaults,
             }
         }
@@ -283,6 +352,213 @@ pub fn encode_url(url: &str) -> String {
         }
     }
     out
+}
+
+fn percent_decode(text: &str) -> Vec<u8> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
+        i += 1;
+    }
+    out
+}
+
+/// Ajoute à la requête de l'URL les paramètres actifs qui n'y figurent pas
+/// déjà (le nom est comparé décodé), sans toucher au fragment ni à l'ordre.
+pub fn apply_query_params(url: &str, params: &[KeyValue]) -> String {
+    let (before_hash, hash) = match url.find('#') {
+        Some(at) => (&url[..at], &url[at..]),
+        None => (url, ""),
+    };
+    let (base, query) = match before_hash.find('?') {
+        Some(at) => (&before_hash[..at], Some(&before_hash[at + 1..])),
+        None => (before_hash, None),
+    };
+    let mut parts: Vec<String> = query
+        .unwrap_or("")
+        .split('&')
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let mut names: Vec<String> = parts
+        .iter()
+        .map(|part| part.split('=').next().unwrap_or("").to_owned())
+        .collect();
+    for param in params.iter().filter(|p| p.enabled && !p.name.is_empty()) {
+        let already = names.iter().any(|raw| {
+            raw == &param.name || String::from_utf8_lossy(&percent_decode(raw)) == param.name
+        });
+        if already {
+            continue;
+        }
+        let mut pair = String::new();
+        form_encode(&param.name, &mut pair);
+        pair.push('=');
+        form_encode(param.value.as_deref().unwrap_or_default(), &mut pair);
+        names.push(param.name.clone());
+        parts.push(pair);
+    }
+    if parts.is_empty() {
+        return format!("{base}{hash}");
+    }
+    format!("{base}?{}{hash}", parts.join("&"))
+}
+
+fn missing_secret_error(missing: &crate::variables::MissingSecret) -> CoreError {
+    CoreError::new("secret-missing")
+        .arg("name", missing.name.clone())
+        .arg(
+            "environment",
+            missing
+                .environment
+                .clone()
+                .unwrap_or_else(|| "collection".to_owned()),
+        )
+}
+
+fn check_missing_secrets(
+    loaded: &crate::variables::LoadedVariables,
+    rendered_text: &str,
+    refs: &[uf_vars::VarRef],
+) -> Result<(), CoreError> {
+    for reference in refs {
+        if reference.resolved.is_none()
+            && let Some(missing) = loaded
+                .missing_secrets
+                .iter()
+                .find(|missing| missing.name == reference.name)
+        {
+            return Err(missing_secret_error(missing));
+        }
+    }
+    // Un secret manquant peut être imbriqué dans la valeur d'une autre variable.
+    for name in uf_vars::token_names(rendered_text) {
+        if let Some(missing) = loaded
+            .missing_secrets
+            .iter()
+            .find(|missing| missing.name == name)
+        {
+            return Err(missing_secret_error(missing));
+        }
+    }
+    Ok(())
+}
+
+fn render_text(
+    loaded: &crate::variables::LoadedVariables,
+    template: &str,
+) -> Result<String, CoreError> {
+    let rendered = loaded.resolver.render(template)?;
+    check_missing_secrets(loaded, &rendered.text, &rendered.refs)?;
+    Ok(rendered.text)
+}
+
+fn render_auth(
+    auth: &AuthConfig,
+    loaded: &crate::variables::LoadedVariables,
+) -> Result<AuthConfig, CoreError> {
+    Ok(match auth {
+        AuthConfig::None => AuthConfig::None,
+        AuthConfig::Inherit => AuthConfig::Inherit,
+        AuthConfig::ApiKey { key, value, place } => AuthConfig::ApiKey {
+            key: render_text(loaded, key)?,
+            value: render_text(loaded, value)?,
+            place: *place,
+        },
+        AuthConfig::Bearer { token, prefix } => AuthConfig::Bearer {
+            token: render_text(loaded, token)?,
+            prefix: match prefix {
+                Some(prefix) => Some(render_text(loaded, prefix)?),
+                None => None,
+            },
+        },
+        AuthConfig::Basic { username, password } => AuthConfig::Basic {
+            username: render_text(loaded, username)?,
+            password: render_text(loaded, password)?,
+        },
+        AuthConfig::Digest { username, password } => AuthConfig::Digest {
+            username: render_text(loaded, username)?,
+            password: render_text(loaded, password)?,
+        },
+        AuthConfig::Other(map) => AuthConfig::Other(map.clone()),
+    })
+}
+
+/// Étape 4 du cycle : rend les variables dans l'URL, les paramètres, les
+/// en-têtes, le corps, l'auth et les réglages textuels de la requête effective.
+pub fn render_variables(
+    request: &EffectiveRequest,
+    loaded: &crate::variables::LoadedVariables,
+) -> Result<EffectiveRequest, CoreError> {
+    let mut out = request.clone();
+    out.url = render_text(loaded, &request.url)?;
+    for header in &mut out.headers {
+        header.name = render_text(loaded, &header.name)?;
+        if let Some(value) = &header.value {
+            header.value = Some(render_text(loaded, value)?);
+        }
+    }
+    for param in out.params.iter_mut().chain(out.path_params.iter_mut()) {
+        if !param.enabled {
+            continue;
+        }
+        param.name = render_text(loaded, &param.name)?;
+        if let Some(value) = &param.value {
+            param.value = Some(render_text(loaded, value)?);
+        }
+    }
+    if let Some(body) = &mut out.body {
+        if let Some(content) = &body.content {
+            body.content = Some(render_text(loaded, content)?);
+        }
+        if let Some(src) = &body.src {
+            body.src = Some(render_text(loaded, src)?);
+        }
+        for field in &mut body.fields {
+            if !field.enabled {
+                continue;
+            }
+            field.name = render_text(loaded, &field.name)?;
+            if let Some(value) = &field.value {
+                field.value = Some(render_text(loaded, value)?);
+            }
+            if let Some(src) = &field.src {
+                field.src = Some(render_text(loaded, src)?);
+            }
+            if let Some(content_type) = &field.content_type {
+                field.content_type = Some(render_text(loaded, content_type)?);
+            }
+        }
+    }
+    for text in [
+        &mut out.settings.user_agent,
+        &mut out.settings.tls_ciphers,
+        &mut out.settings.proxy,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        *text = render_text(loaded, text)?;
+    }
+    for entry in &mut out.settings.dns_overrides {
+        entry.host = render_text(loaded, &entry.host)?;
+        entry.address = render_text(loaded, &entry.address)?;
+    }
+    if let Some(auth) = &request.auth {
+        out.auth = Some(render_auth(auth, loaded)?);
+    }
+    out.url = apply_query_params(&out.url, &out.params);
+    Ok(out)
 }
 
 fn host_of(url: &str) -> Option<&str> {
@@ -410,14 +686,29 @@ pub fn resolve(request: &EffectiveRequest, root: &Path) -> Result<ResolvedReques
     } else {
         request.url.clone()
     };
-    Ok(ResolvedRequest {
+    let mut resolved = ResolvedRequest {
         method: request.method.clone(),
         url,
         headers,
         body,
         settings: request.settings.clone(),
         ca_file: None,
-    })
+        digest: None,
+    };
+    if let Some(auth) = &request.auth {
+        let context = uf_exec::auth::AuthContext {
+            item_id: request
+                .auth_source
+                .as_ref()
+                .map(|source| source.item_id.clone()),
+            path: request
+                .auth_source
+                .as_ref()
+                .map(|source| source.path.clone()),
+        };
+        uf_exec::auth::apply_auth(&mut resolved, auth, &context)?;
+    }
+    Ok(resolved)
 }
 
 #[cfg(test)]
@@ -430,7 +721,7 @@ mod tests {
         let files = |p: &str, t: &str| s.write(p, t.as_bytes()).unwrap();
         files(
             "collection/_folder.yaml",
-            "format: 1\nid: R\nheaders:\n  - name: X-Root\n    value: r\n  - name: X-Shared\n    value: root\nauth:\n  type: bearer\nsettings:\n  timeoutMs: 1000\n  followRedirects: false\n",
+            "format: 1\nid: R\nheaders:\n  - name: X-Root\n    value: r\n  - name: X-Shared\n    value: root\nauth:\n  type: bearer\n  token: tok\nsettings:\n  timeoutMs: 1000\n  followRedirects: false\n",
         );
         files(
             "collection/users/_folder.yaml",
@@ -464,7 +755,7 @@ mod tests {
             .map(|h| format!("{}={}", h.name, h.value.clone().unwrap_or_default()))
             .collect();
         assert_eq!(names, ["X-Root=r", "x-shared=users", "X-Req=q"]);
-        assert_eq!(e.auth.unwrap().kind, "bearer");
+        assert_eq!(e.auth.unwrap().kind_code(), "bearer");
         assert_eq!(e.settings.timeout_ms, Some(3000));
         assert_eq!(e.settings.follow_redirects, Some(false));
         // Défaut intégré non surchargé.

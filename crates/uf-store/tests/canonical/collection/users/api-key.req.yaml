@@ -1,0 +1,10 @@
+format: 1
+id: 01JFQ40E5F6G7H8J9K0M1N2P3
+name: API key
+method: GET
+url: https://api.example.com/private
+auth:
+  type: apikey
+  key: X-Api-Key
+  value: "{{apiKey}}"
+  in: query

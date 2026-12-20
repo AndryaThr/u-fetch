@@ -1,6 +1,6 @@
 # 15 : Secrets
 
-**Phase** P1 (trousseau) + lot P2 (`age`) · **Statut** à faire · **Dépend de** 14 · **Lié à** 38
+**Phase** P1 (trousseau) + lot P2 (`age`) · **Statut** P1 fait (Windows ; Linux et app lancée à vérifier) — lot P2 à faire · **Dépend de** 14 · **Lié à** 38
 
 ## But
 Aucune valeur sensible en clair dans git. Trousseau de l'OS (P1), fichiers chiffrés `age` partagés en équipe (P2). Masquage partout.
@@ -39,8 +39,8 @@ Une variable `secret: true` n'a pas de `value` dans le fichier (déjà dans `uf_
 - P2 : fichier chiffré pour deux destinataires, lisible par chacune des deux clés, illisible par une troisième.
 
 ## Critères d'acceptation
-- [ ] Une variable secrète n'apparaît jamais dans un fichier de la collection, ni dans l'historique par défaut.
-- [ ] Valeur manquante : invite dans l'UI, erreur explicite (code 1) dans le CLI.
+- [x] Une variable secrète n'apparaît jamais dans un fichier de la collection, ni dans l'historique par défaut. Fichiers : testé (`save_environment` efface la valeur, scan du lint) ; historique à revérifier au plan 18.
+- [x] Valeur manquante : invite dans l'UI, erreur explicite (code 1) dans le CLI. Invite testée et `secret-missing` explicite ; code de sortie CLI à vérifier au plan 34.
 
 ### Lot P2 : secrets d'équipe `age`
 - [ ] Lot P2 : un environnement `.age` chiffré pour deux destinataires est lisible par chacun, illisible sans clé.
@@ -48,3 +48,11 @@ Une variable `secret: true` n'a pas de `value` dans le fichier (déjà dans `uf_
 ## Pièges
 - Secret Service absent (Linux sans trousseau) : erreur explicite `secret-store-unavailable`, proposer `UFETCH_VAR_*`.
 - Le critère CLI se vérifie au plan 34.
+## Écarts (implémentation, P1)
+- `SecretStore` vit dans `uf-core::secrets` avec `MemSecretStore` (tests) et `KeyringStore` (crate `keyring` 4.2 : Windows Credential Manager, Secret Service Linux). Le trousseau réel n'est pas exercé par les tests automatisés.
+- Clé : `ufetch/{collectionId}/{envId}/{var}`. Les variables secrètes ne concernent que les environnements (`Folder.variables` est `KeyValue`).
+- Ordre : une surcharge CI `UFETCH_VAR_<nom>` (portée local, plus forte) gagne sur le trousseau. Le format `.age` (P2) n'est pas implémenté.
+- Masquage : `mask()` et valeurs masquées dans les aperçus (`••••`) ; console, historique et exports restent à brancher (plans 18 / 26 / 34).
+- Permissions : les bases SQLite restent en 0600 sous Unix ; les ACL Windows « utilisateur seul » et les permissions de `.ufetch/` ne sont pas ajoutées.
+- UI : saisie/masquage/affichage du secret dans l'éditeur d'environnement ; commandes `secret_set`, `secret_delete`, `secret_status` ; invite `secret-missing` qui enregistre puis relance l'envoi.
+- `save_environment` retire la `value` de toute variable `secret` avant d'écrire le fichier ; le brouillon JSON peut porter une valeur, elle n'est jamais persistée.

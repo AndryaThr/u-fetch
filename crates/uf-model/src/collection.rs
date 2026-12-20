@@ -6,6 +6,8 @@
 use crate::settings::{CollectionSettings, RequestDefaults};
 use crate::{record, string_enum};
 
+pub use crate::auth::{ApiKeyIn, AuthConfig, AuthConfig as Auth};
+
 /// Version courante du format de fichiers.
 pub const FORMAT: u32 = 1;
 
@@ -28,14 +30,6 @@ record! {
         req name: String = "name",
         opt default_environment: Option<String> = "defaultEnvironment",
         opt settings: Option<CollectionSettings> = "settings",
-    }
-}
-
-record! {
-    /// Authentification. Seuls `none` et `inherit` sont définis en P0 ; les autres
-    /// types (plan 16) gardent leurs champs dans `extra`.
-    pub struct Auth {
-        req kind: String = "type",
     }
 }
 
@@ -171,6 +165,7 @@ record! {
     pub struct Variable {
         req name: String = "name",
         opt value: Option<String> = "value",
+        opt description: Option<String> = "description",
         #[schemars(extend("default" = false))]
         def(false) secret: bool = "secret",
         #[schemars(extend("default" = true))]
@@ -185,6 +180,9 @@ record! {
         req id: String = "id",
         req name: String = "name",
         opt color: Option<String> = "color",
+        /// Envoi soumis à confirmation (environnement de production…).
+        #[schemars(extend("default" = false))]
+        def(false) protected: bool = "protected",
         #[schemars(default)]
         list variables: Vec<Variable> = "variables",
     }

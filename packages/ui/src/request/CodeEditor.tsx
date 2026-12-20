@@ -6,6 +6,8 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { createEffect, onCleanup, onMount } from "solid-js";
+import type { ResolvedVarView } from "../bindings";
+import { setVariableRefs, variablesExtension } from "../editor/variables";
 import { ufEditorTheme } from "../theme/codemirror";
 
 export type EditorLanguage = "json" | "xml" | "html" | "javascript";
@@ -34,6 +36,10 @@ export function CodeEditor(props: {
   language?: EditorLanguage;
   label: string;
   readOnly?: boolean;
+  /** Références de variables du gabarit affiché (coloration, infobulle). */
+  variableRefs?: readonly ResolvedVarView[];
+  /** Texte de l'infobulle d'une variable (provenance ou « non définie »). */
+  variableLabel?: (reference: ResolvedVarView) => string;
   onChange(value: string): void;
 }) {
   let host: HTMLDivElement | undefined;
@@ -54,6 +60,7 @@ export function CodeEditor(props: {
         extensions: [
           basicSetup,
           ufEditorTheme,
+          variablesExtension((reference) => props.variableLabel?.(reference) ?? reference.name),
           language.of(languageExtension(props.language)),
           editable.of(editableExtension(props.readOnly === true)),
           EditorView.contentAttributes.of({ "aria-label": props.label, spellcheck: "false" }),
@@ -63,6 +70,12 @@ export function CodeEditor(props: {
         ],
       }),
     });
+    view.dispatch({ effects: setVariableRefs.of(props.variableRefs ?? []) });
+  });
+
+  createEffect(() => {
+    const refs = props.variableRefs ?? [];
+    view?.dispatch({ effects: setVariableRefs.of(refs) });
   });
 
   createEffect(() => {

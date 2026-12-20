@@ -1,0 +1,16 @@
+Chair
+Towels
+Pizza
+Pants
+Ball
+Keyboard
+Car
+Shoes
+Cheese
+Gloves
+Mouse
+Hat
+Soap
+Table
+Bike
+Lamp

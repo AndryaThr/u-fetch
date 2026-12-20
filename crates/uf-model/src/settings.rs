@@ -74,6 +74,8 @@ record! {
         opt delete_item: Option<bool> = "deleteItem",
         opt delete_collection: Option<bool> = "deleteCollection",
         opt close_unsaved: Option<bool> = "closeUnsaved",
+        /// Demander confirmation avant d'envoyer avec un environnement protégé.
+        opt send_protected: Option<bool> = "sendProtected",
     }
 }
 
@@ -271,6 +273,7 @@ pub fn builtin(version: &str) -> AppSettings {
                 delete_item: Some(true),
                 delete_collection: Some(true),
                 close_unsaved: Some(true),
+                send_protected: Some(true),
                 extra: Default::default(),
             }),
             extra: Default::default(),

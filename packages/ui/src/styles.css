@@ -1160,3 +1160,183 @@ button:disabled {
   font-family: var(--uf-font-editor-family);
   overflow-wrap: anywhere;
 }
+/* Variables et environnements (plan 14) */
+
+.uf-dialog-wide {
+  width: min(1040px, 96vw);
+}
+
+.uf-request-env {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uf-space-3);
+}
+
+.uf-request-env select {
+  min-width: 10em;
+}
+
+.uf-var-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uf-space-2);
+  margin: 0;
+}
+
+.uf-var-chip {
+  padding: 0 var(--uf-space-2);
+  border: 1px solid var(--uf-color-border);
+  border-radius: var(--uf-radius-sm);
+  color: var(--uf-syntax-variable);
+  font-family: var(--uf-font-editor-family);
+}
+
+.uf-var-chip.uf-var-undefined {
+  color: var(--uf-color-danger);
+  text-decoration: underline wavy var(--uf-color-danger);
+}
+
+.uf-var-preview-text {
+  font-family: var(--uf-font-editor-family);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.uf-vars-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--uf-space-4);
+  min-height: 320px;
+}
+
+.uf-vars-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uf-space-1);
+  padding-right: var(--uf-space-3);
+  border-right: 1px solid var(--uf-color-border);
+}
+
+.uf-vars-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--uf-space-2);
+  text-align: start;
+}
+
+.uf-vars-nav hr {
+  width: 100%;
+  margin: var(--uf-space-2) 0;
+  border: none;
+  border-top: 1px solid var(--uf-color-border);
+}
+
+.uf-vars-selected {
+  border-color: var(--uf-color-accent);
+  background: var(--uf-color-bg-selected);
+}
+
+.uf-vars-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.uf-vars-editor {
+  min-width: 0;
+}
+
+.uf-vars-editor h3 {
+  margin-top: 0;
+}
+
+.uf-vars-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uf-space-3);
+  margin-bottom: var(--uf-space-3);
+}
+
+.uf-var-table input[type="text"],
+.uf-var-table input[type="password"],
+.uf-var-table select {
+  width: 100%;
+  min-width: 0;
+}
+
+.uf-vars-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--uf-space-3);
+  margin-top: var(--uf-space-3);
+}
+
+.uf-diagnostics {
+  display: grid;
+  gap: var(--uf-space-2);
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.uf-diagnostics li {
+  display: grid;
+  gap: 2px;
+  padding-bottom: var(--uf-space-2);
+  border-bottom: 1px solid var(--uf-color-border);
+}
+.uf-secret-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--uf-space-1);
+}
+
+.uf-secret-cell input {
+  flex: 1;
+  min-width: 0;
+}
+/* Authentification (plan 16) */
+
+.uf-auth-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uf-space-4);
+  max-width: 680px;
+}
+
+.uf-auth-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uf-space-3);
+}
+
+.uf-auth-fields .uf-request-field {
+  justify-content: space-between;
+}
+
+.uf-auth-fields .uf-request-field input,
+.uf-auth-fields .uf-request-field select {
+  min-width: 18em;
+}
+
+.uf-auth-effective {
+  padding-top: var(--uf-space-3);
+  border-top: 1px solid var(--uf-color-border);
+}
+
+.uf-auth-effective h3 {
+  margin: 0 0 var(--uf-space-2);
+  font-size: 1em;
+}
+
+.uf-auth-effective p {
+  margin: 0 0 var(--uf-space-1);
+}

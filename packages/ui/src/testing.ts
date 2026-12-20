@@ -2,9 +2,13 @@ import axe from "axe-core";
 import schema from "../../../schemas/settings.schema.json?raw";
 import type {
   CollectionInfo,
+  Diagnostic,
   Effective,
+  EffectiveAuth,
   EntryKind,
+  EnvironmentsState,
   ExecEvent,
+  GlobalVariable,
   ImplicitHeader,
   IndexEntry,
   JsonValue,
@@ -12,6 +16,7 @@ import type {
   Layer,
   Match,
   SearchHit,
+  TemplatePreview,
   TreeSnapshot,
 } from "./bindings";
 import { DEFAULT_FONTS } from "./theme/fonts";
@@ -430,6 +435,137 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
   };
 }
 
+/** Variables, environnements et diagnostics en mémoire (plan 14). */
+export function fakeVariables(initial: Partial<EnvironmentsState> = {}) {
+  let state: EnvironmentsState = {
+    environments: [],
+    active: null,
+    defaultEnvironment: null,
+    globals: [],
+    collection: [],
+    ...structuredClone(initial),
+  };
+  const calls: unknown[][] = [];
+  const secrets = new Map<string, string>();
+  const snapshot = () => structuredClone(state);
+  return {
+    calls,
+    secrets,
+    state: () => state,
+    transport: {
+      environmentsList: async (collectionId: string) => {
+        calls.push(["envs", collectionId]);
+        return snapshot();
+      },
+      environmentActivate: async (collectionId: string, id: string | null) => {
+        calls.push(["activate", collectionId, id]);
+        state.active = id;
+        for (const env of state.environments) env.active = env.id === id;
+        return snapshot();
+      },
+      environmentSave: async (
+        collectionId: string,
+        environment: JsonValue,
+        path: string | null,
+      ) => {
+        calls.push(["envSave", collectionId, environment, path]);
+        const draft = environment as {
+          id?: string;
+          name?: string;
+          color?: string | null;
+          protected?: boolean;
+          variables?: EnvironmentsState["collection"];
+        };
+        const existing = draft.id ? state.environments.find((e) => e.id === draft.id) : undefined;
+        if (existing) {
+          existing.name = draft.name ?? existing.name;
+          existing.color = draft.color ?? existing.color;
+          existing.protected = draft.protected ?? existing.protected;
+          existing.draft = structuredClone(environment);
+          return snapshot();
+        }
+        const id = draft.id || "ENV-new";
+        state.environments.push({
+          id,
+          name: draft.name ?? "env",
+          color: draft.color ?? null,
+          protected: draft.protected ?? false,
+          active: false,
+          path: path ?? `environments/${id}.yaml`,
+          draft: structuredClone(environment),
+          variables: draft.variables ? structuredClone(draft.variables) : [],
+        });
+        return snapshot();
+      },
+      environmentDelete: async (collectionId: string, path: string) => {
+        calls.push(["envDelete", collectionId, path]);
+        state.environments = state.environments.filter((e) => e.path !== path);
+        return snapshot();
+      },
+      variableSetCurrent: async (
+        collectionId: string,
+        scope: string,
+        environmentId: string | null,
+        name: string,
+        value: string | null,
+      ) => {
+        calls.push(["current", collectionId, scope, environmentId, name, value]);
+        const list =
+          scope === "environment"
+            ? state.environments.find((e) => e.id === environmentId)?.variables
+            : state.collection;
+        const variable = list?.find((v) => v.name === name);
+        if (variable) {
+          variable.current = value;
+          variable.overridden = value !== null;
+          variable.defined = value !== null || variable.defined;
+        }
+        return snapshot();
+      },
+      globalSet: async (name: string, value: string, secret: boolean) => {
+        calls.push(["globalSet", name, value, secret]);
+        const existing = state.globals.find((g) => g.name === name);
+        if (existing) Object.assign(existing, { value, secret });
+        else state.globals.push({ name, value, secret });
+        return structuredClone(state.globals) satisfies GlobalVariable[];
+      },
+      globalDelete: async (name: string) => {
+        calls.push(["globalDelete", name]);
+        state.globals = state.globals.filter((g) => g.name !== name);
+        return structuredClone(state.globals);
+      },
+      collectionLint: async (collectionId: string) => {
+        calls.push(["lint", collectionId]);
+        return [] satisfies Diagnostic[];
+      },
+      secretSet: async (collectionId: string, envId: string, name: string, value: string) => {
+        calls.push(["secretSet", collectionId, envId, name]);
+        secrets.set(`${collectionId}/${envId}/${name}`, value);
+        return null;
+      },
+      secretDelete: async (collectionId: string, envId: string, name: string) => {
+        calls.push(["secretDelete", collectionId, envId, name]);
+        secrets.delete(`${collectionId}/${envId}/${name}`);
+        return null;
+      },
+      secretStatus: async (collectionId: string, envId: string, name: string) =>
+        secrets.has(`${collectionId}/${envId}/${name}`),
+      resolvePreview: async (collectionId: string, path: string, template: string) => {
+        calls.push(["preview", collectionId, path, template]);
+        return { text: template, refs: [] } satisfies TemplatePreview;
+      },
+      requestAuth: async (_collectionId: string, path: string, request: JsonValue) => {
+        const type = (request as { auth?: { type?: string } } | null)?.auth?.type ?? "inherit";
+        return {
+          config: { type },
+          kind: type,
+          source: type === "inherit" ? null : { itemId: "R1", path },
+        } satisfies EffectiveAuth;
+      },
+    } satisfies Partial<Transport>,
+  };
+}
+
 /** Transport factice pour les tests : recherche par sous-chaîne, paramètres en mémoire. */
 export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
   return {
@@ -448,6 +584,7 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     ...fakeCollections().transport,
     ...fakeTrees().transport,
     ...fakeRequests().transport,
+    ...fakeVariables().transport,
     ...overrides,
   };
 }
