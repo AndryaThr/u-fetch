@@ -90,10 +90,15 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
   };
   const isHtml = () => bodyText().trimStart().toLowerCase().startsWith("<!doctype html");
   const hexText = createMemo(() => hexDump(bodyText()));
-  const cookies = () =>
-    (props.state.meta?.headers ?? [])
-      .filter((header) => header.name.toLowerCase() === "set-cookie")
-      .map((header) => header.value.split(";")[0] ?? header.value);
+  const cookies = () => {
+    const received = props.state.meta?.setCookies ?? [];
+    const headers = received.length
+      ? received
+      : (props.state.meta?.headers ?? []).filter(
+          (header) => header.name.toLowerCase() === "set-cookie",
+        );
+    return headers.map((header) => header.value.split(";")[0] ?? header.value);
+  };
   const timingRows = () => {
     const timing = props.state.meta?.timings;
     if (!timing) return [];

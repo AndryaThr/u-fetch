@@ -92,6 +92,11 @@ const LOCAL_MIGRATIONS: &[&str] = &[
     CREATE VIRTUAL TABLE history_fts USING fts5(
         url, request_text, response_text, tokenize = 'unicode61'
     );",
+    // 3 : jar de cookies par collection (plan 19), une ligne JSON unique.
+    "CREATE TABLE cookies (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        data TEXT NOT NULL
+    );",
 ];
 
 /// Récents conservés par type d'élément.
@@ -823,6 +828,29 @@ impl LocalDb {
             .map_err(db_error)?;
         tx.commit().map_err(db_error)?;
         Ok(removed > 0)
+    }
+}
+
+impl LocalDb {
+    /// Jar de cookies sérialisé (plan 19), s'il existe.
+    pub fn cookies_load(&self) -> Result<Option<String>, CoreError> {
+        self.conn
+            .query_row("SELECT data FROM cookies WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(db_error)
+    }
+
+    /// Remplace le jar de cookies sérialisé.
+    pub fn cookies_save(&self, json: &str) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO cookies (id, data) VALUES (1, ?1) ON CONFLICT (id) DO UPDATE SET data = excluded.data",
+                [json],
+            )
+            .map_err(db_error)
+            .map(drop)
     }
 }
 /// Fichier connu du cache d'index.

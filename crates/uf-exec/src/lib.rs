@@ -4,6 +4,7 @@
 
 pub mod auth;
 pub mod body;
+pub mod cookies;
 pub mod http;
 
 pub use body::BodyStore;

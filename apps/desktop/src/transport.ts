@@ -74,6 +74,12 @@ export const tauriTransport: Transport = {
   historyReplay: (collectionId, id, mode, onEvent) =>
     commands.historyReplay(collectionId, id, mode, channelOf(onEvent)),
   historyDiff: commands.historyDiff,
+  cookiesList: commands.cookiesList,
+  cookieSet: commands.cookieSet,
+  cookieDelete: commands.cookieDelete,
+  cookiesClear: commands.cookiesClear,
+  cookiesImport: commands.cookiesImport,
+  cookiesExport: commands.cookiesExport,
   requestAuth: commands.requestAuth,
   resolvePreview: commands.resolvePreview,
   environmentsList: commands.environmentsList,

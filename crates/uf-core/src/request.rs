@@ -613,6 +613,30 @@ pub fn implicit_headers(request: &EffectiveRequest) -> Vec<ImplicitHeader> {
 /// `Accept-Encoding` envoyé quand la décompression est active (décodé par uf-exec).
 pub const ACCEPT_ENCODING: &str = "gzip, deflate, br";
 
+/// Ajoute le `Cookie` du jar à une requête rendue, en fusionnant un `Cookie` déjà présent.
+pub fn add_cookie_header(request: &mut EffectiveRequest, cookie: &str) {
+    if let Some(existing) = request
+        .headers
+        .iter_mut()
+        .find(|header| header.enabled && header.name.eq_ignore_ascii_case("cookie"))
+    {
+        let value = existing.value.clone().unwrap_or_default();
+        existing.value = Some(if value.is_empty() {
+            cookie.to_owned()
+        } else {
+            format!("{value}; {cookie}")
+        });
+    } else {
+        request.headers.push(KeyValue {
+            name: "Cookie".to_owned(),
+            value: Some(cookie.to_owned()),
+            enabled: true,
+            description: None,
+            extra: Map::new(),
+        });
+    }
+}
+
 /// Fichier référencé par la collection (`./collection/…`), qui doit y rester.
 fn collection_file(root: &Path, src: &str) -> Result<std::path::PathBuf, CoreError> {
     let relative = Path::new(src);

@@ -15,6 +15,9 @@ uf-model.workspace = true
 curl.workspace = true
 flate2 = "1"
 brotli = "8"
+cookie_store = "0.22"
+url = "2"
+time = { version = "0.3", features = ["formatting"] }
 serde.workspace = true
 specta = { workspace = true, optional = true }
 

@@ -8,6 +8,7 @@ import { adminRoutes } from "./routes/admin.js";
 import { basicRoutes } from "./routes/basics.js";
 import { authRoutes } from "./routes/auth.js";
 import { contentRoutes } from "./routes/content.js";
+import { cookiesRoutes } from "./routes/cookies.js";
 import { httpRoutes } from "./routes/http.js";
 import { takeFault } from "./routes/faults.js";
 import { DEFAULT_CONFIG, LOG_BODY_BYTES, State } from "./state.js";
@@ -29,6 +30,7 @@ export function createTestServer(options = {}) {
   httpRoutes(router);
   authRoutes(router);
   contentRoutes(router);
+  cookiesRoutes(router);
 
   const onRequest = (req, res) => handle(req, res).catch((err) => fail(res, err));
   const server = http.createServer(onRequest);

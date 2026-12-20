@@ -3,6 +3,8 @@ import type {
   AppInfo,
   CloneProgress,
   CollectionInfo,
+  CookieDraft,
+  CookieView,
   Diagnostic,
   Effective,
   EffectiveAuth,
@@ -162,6 +164,17 @@ export interface Transport {
     onEvent: (event: ExecEvent) => void,
   ): Promise<number>;
   historyDiff(collectionId: string, a: number, b: number): Promise<string>;
+  cookiesList(collectionId: string, domain: string | null): Promise<CookieView[]>;
+  cookieSet(collectionId: string, cookie: CookieDraft): Promise<CookieView[]>;
+  cookieDelete(
+    collectionId: string,
+    domain: string,
+    path: string,
+    name: string,
+  ): Promise<CookieView[]>;
+  cookiesClear(collectionId: string, domain: string | null): Promise<CookieView[]>;
+  cookiesImport(collectionId: string, text: string): Promise<CookieView[]>;
+  cookiesExport(collectionId: string): Promise<string>;
 
   // Variables, environnements et diagnostics (plan 14).
   /** Auth effective et sa provenance (héritage `inherit` résolu). */

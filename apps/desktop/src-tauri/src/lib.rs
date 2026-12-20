@@ -19,6 +19,7 @@ use uf_core::collections::{
     Added, CloneProgress, CollectionInfo, Collections, GlobalVariable, ImportReport, ItemRef,
 };
 use uf_core::db::{HistoryRow, LocalDb};
+use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery, HistoryRecord};
 use uf_core::lint::Diagnostic;
@@ -619,7 +620,17 @@ async fn request_send(
             tree.effective(&path, &item, settings)?
         };
         let loaded = load_variables(&app, &tree, &collection_id, &path)?;
-        let rendered = uf_core::request::render_variables(&effective, &loaded)?;
+        let mut rendered = uf_core::request::render_variables(&effective, &loaded)?;
+        let cookies_enabled = rendered.settings.cookie_jar.unwrap_or(true);
+        if cookies_enabled
+            && let Ok(db) = local_history_db(&tree)
+            && let Ok(Some(json)) = db.cookies_load()
+        {
+            let jar = CookieJar::from_json(&json);
+            if let Some(cookie) = jar.header_for(&rendered.url) {
+                uf_core::request::add_cookie_header(&mut rendered, &cookie);
+            }
+        }
         let resolved = uf_core::request::resolve(&rendered, tree.root())?;
         // Historique : la politique vient des paramètres, le masquage des secrets du résolveur.
         let policy = {
@@ -644,17 +655,32 @@ async fn request_send(
             }
             let _ = on_event.send(event);
         });
-        // L'écriture de l'historique est hors du chemin d'envoi.
+        // L'écriture de l'historique et des cookies est hors du chemin d'envoi.
         let collection_for_history = collection_id.clone();
         std::thread::spawn(move || {
             let Ok(meta) = meta_rx.recv() else { return };
+            let Ok(db) = LocalDb::open(&history_root.join(".ufetch").join("local.db")) else {
+                return;
+            };
+            if cookies_enabled && !meta.set_cookies.is_empty() {
+                let stored = db.cookies_load().ok().flatten();
+                let mut jar = stored
+                    .map(|json| CookieJar::from_json(&json))
+                    .unwrap_or_default();
+                let values: Vec<String> = meta
+                    .set_cookies
+                    .iter()
+                    .map(|header| header.value.clone())
+                    .collect();
+                jar.ingest(&meta.url, &values);
+                if let Ok(json) = jar.to_json() {
+                    let _ = db.cookies_save(&json);
+                }
+            }
             let Some(len) = history_store.len(exec_id) else {
                 return;
             };
             let Some(Ok(body)) = history_store.read(exec_id, 0, len) else {
-                return;
-            };
-            let Ok(db) = LocalDb::open(&history_root.join(".ufetch").join("local.db")) else {
                 return;
             };
             let payload = HistoryRecord {
@@ -825,6 +851,125 @@ async fn history_diff(
                 .and_then(|entry| entry.response_body)
                 .unwrap_or_default(),
         ))
+    })
+    .await
+}
+/// Cookies de la collection, filtrés par domaine si demandé.
+#[tauri::command]
+async fn cookies_list(
+    app: tauri::AppHandle,
+    collection_id: String,
+    domain: Option<String>,
+) -> Result<Vec<CookieView>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        let jar = db
+            .cookies_load()?
+            .map(|json| CookieJar::from_json(&json))
+            .unwrap_or_default();
+        Ok(jar.list(domain.as_deref()))
+    })
+    .await
+}
+
+/// Ajoute ou remplace un cookie puis persiste le jar.
+#[tauri::command]
+async fn cookie_set(
+    app: tauri::AppHandle,
+    collection_id: String,
+    cookie: CookieDraft,
+) -> Result<Vec<CookieView>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        let mut jar = db
+            .cookies_load()?
+            .map(|json| CookieJar::from_json(&json))
+            .unwrap_or_default();
+        jar.set(&cookie)?;
+        db.cookies_save(&jar.to_json()?)?;
+        Ok(jar.list(None))
+    })
+    .await
+}
+
+/// Supprime un cookie par domaine, chemin et nom.
+#[tauri::command]
+async fn cookie_delete(
+    app: tauri::AppHandle,
+    collection_id: String,
+    domain: String,
+    path: String,
+    name: String,
+) -> Result<Vec<CookieView>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        let mut jar = db
+            .cookies_load()?
+            .map(|json| CookieJar::from_json(&json))
+            .unwrap_or_default();
+        jar.delete(&domain, &path, &name);
+        db.cookies_save(&jar.to_json()?)?;
+        Ok(jar.list(None))
+    })
+    .await
+}
+
+/// Vide tous les cookies ou seulement un domaine.
+#[tauri::command]
+async fn cookies_clear(
+    app: tauri::AppHandle,
+    collection_id: String,
+    domain: Option<String>,
+) -> Result<Vec<CookieView>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        let mut jar = db
+            .cookies_load()?
+            .map(|json| CookieJar::from_json(&json))
+            .unwrap_or_default();
+        jar.clear(domain.as_deref());
+        db.cookies_save(&jar.to_json()?)?;
+        Ok(jar.list(None))
+    })
+    .await
+}
+
+/// Importe un jar Netscape.
+#[tauri::command]
+async fn cookies_import(
+    app: tauri::AppHandle,
+    collection_id: String,
+    text: String,
+) -> Result<Vec<CookieView>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        let mut jar = db
+            .cookies_load()?
+            .map(|json| CookieJar::from_json(&json))
+            .unwrap_or_default();
+        jar.import_netscape(&text);
+        db.cookies_save(&jar.to_json()?)?;
+        Ok(jar.list(None))
+    })
+    .await
+}
+
+/// Exporte le jar au format Netscape.
+#[tauri::command]
+async fn cookies_export(app: tauri::AppHandle, collection_id: String) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        let jar = db
+            .cookies_load()?
+            .map(|json| CookieJar::from_json(&json))
+            .unwrap_or_default();
+        Ok(jar.export_netscape())
     })
     .await
 }
@@ -1327,6 +1472,12 @@ fn builder() -> Builder<tauri::Wry> {
                 history_clear,
                 history_replay,
                 history_diff,
+                cookies_list,
+                cookie_set,
+                cookie_delete,
+                cookies_clear,
+                cookies_import,
+                cookies_export,
                 resolve_preview,
                 environments_list,
                 environment_activate,
@@ -1399,6 +1550,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<HistoryDetail>()
         .register::<HistoryQuery>()
         .register::<HistoryRow>()
+        .register::<CookieDraft>()
+        .register::<CookieView>()
         .register::<GlobalVariable>()
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()

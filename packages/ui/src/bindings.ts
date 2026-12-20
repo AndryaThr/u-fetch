@@ -52,6 +52,33 @@ export type CollectionRow = {
 	lastOpenedAt?: number | null,
 };
 
+/**  Brouillon d'ajout depuis le gestionnaire. */
+export type CookieDraft = {
+	name?: string,
+	value?: string,
+	domain?: string,
+	path?: string,
+	secure?: boolean,
+	httpOnly?: boolean,
+	session?: boolean,
+	expires?: number | null,
+};
+
+/**  Vue d'un cookie pour le gestionnaire de l'UI. */
+export type CookieView = {
+	name: string,
+	value: string,
+	domain: string,
+	path: string,
+	secure: boolean,
+	httpOnly: boolean,
+	hostOnly: boolean,
+	/**  `lax`, `strict` ou `none` ; absent en Netscape. */
+	sameSite?: string | null,
+	/**  Millisecondes Unix ; `None` pour un cookie de session. */
+	expires?: number | null,
+};
+
 /**  Erreur du cœur, sérialisable et traduisible. */
 export type CoreError = {
 	/**  Code stable, en kebab-case : la clé Fluent est `error-<code>`. */
@@ -263,6 +290,8 @@ export type ResponseMeta = {
 	onDisk: boolean,
 	/**  Taille du body sur le fil quand il a été décompressé (`None` sans codage). */
 	compressedSize?: number | null,
+	/**  Tous les `Set-Cookie` reçus, redirections comprises (plan 19). */
+	setCookies: Header[],
 };
 
 /**  Occurrence trouvée dans un fichier de collection. */

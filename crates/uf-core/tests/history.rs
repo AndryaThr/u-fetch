@@ -39,6 +39,7 @@ fn meta(status: u16) -> ResponseMeta {
         redirects: 0,
         on_disk: false,
         compressed_size: None,
+        set_cookies: Vec::new(),
     }
 }
 

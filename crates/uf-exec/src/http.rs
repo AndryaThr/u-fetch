@@ -123,6 +123,8 @@ pub struct ResponseMeta {
     pub on_disk: bool,
     /// Taille du body sur le fil quand il a été décompressé (`None` sans codage).
     pub compressed_size: Option<f64>,
+    /// Tous les `Set-Cookie` reçus, redirections comprises (plan 19).
+    pub set_cookies: Vec<Header>,
 }
 
 /// Événement d'un envoi, dans l'ordre où il survient.
@@ -264,6 +266,7 @@ struct Transfer {
     https: bool,
     decompress: bool,
     limit: u64,
+    set_cookies: Vec<Header>,
 }
 
 impl Handler for Transfer {
@@ -310,6 +313,10 @@ impl Handler for Transfer {
                 });
             }
         } else if let Some((name, value)) = line.split_once(':') {
+            if name.trim().eq_ignore_ascii_case("set-cookie") {
+                self.set_cookies
+                    .push(Header::new("Set-Cookie", value.trim()));
+            }
             self.headers.push(Header::new(name.trim(), value.trim()));
         }
         true
@@ -396,6 +403,7 @@ fn recycle(mut easy: Easy2<Transfer>, pool: &mut Vec<Easy2<Transfer>>) {
     transfer.body = None;
     transfer.upload = None;
     transfer.headers.clear();
+    transfer.set_cookies.clear();
     easy.reset();
     if pool.len() < MAX_IDLE_HANDLES {
         pool.push(easy);
@@ -433,6 +441,7 @@ fn configure(
             .is_some_and(|p| p.eq_ignore_ascii_case("https://")),
         decompress: req.settings.decompress.unwrap_or(true),
         limit,
+        set_cookies: Vec::new(),
     };
     let mut easy = match pool.pop() {
         Some(mut easy) => {
@@ -789,6 +798,7 @@ fn finish(
                     redirects: redirects.max(transfer.redirects),
                     on_disk,
                     compressed_size,
+                    set_cookies: std::mem::take(&mut transfer.set_cookies),
                 })
             })();
             match outcome {

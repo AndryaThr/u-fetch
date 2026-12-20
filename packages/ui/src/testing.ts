@@ -423,6 +423,7 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
           redirects: 0,
           onDisk: false,
           compressedSize: null,
+          setCookies: [],
         };
         queueMicrotask(() => {
           onEvent({ event: "headers", status: 200, version: "HTTP/1.1", headers: [] });
@@ -622,6 +623,12 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     historyClear: async () => 0,
     historyReplay: async () => 0,
     historyDiff: async () => "",
+    cookiesList: async () => [],
+    cookieSet: async () => [],
+    cookieDelete: async () => [],
+    cookiesClear: async () => [],
+    cookiesImport: async () => [],
+    cookiesExport: async () => "",
     ...overrides,
   };
 }

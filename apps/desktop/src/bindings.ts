@@ -132,6 +132,18 @@ export const commands = {
 	historyReplay: (collectionId: string, id: number | null, mode: string, onEvent: Channel<ExecEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("history_replay", { collectionId, id, mode, onEvent }, options),
 	/** Diff texte entre deux entrées (réponses), pour la comparaison. */
 	historyDiff: (collectionId: string, a: number | null, b: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("history_diff", { collectionId, a, b }, options),
+	/** Cookies de la collection, filtrés par domaine si demandé. */
+	cookiesList: (collectionId: string, domain: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CookieView_Serialize[]>("cookies_list", { collectionId, domain }, options),
+	/** Ajoute ou remplace un cookie puis persiste le jar. */
+	cookieSet: (collectionId: string, cookie: CookieDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CookieView_Serialize[]>("cookie_set", { collectionId, cookie }, options),
+	/** Supprime un cookie par domaine, chemin et nom. */
+	cookieDelete: (collectionId: string, domain: string, path: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<CookieView_Serialize[]>("cookie_delete", { collectionId, domain, path, name }, options),
+	/** Vide tous les cookies ou seulement un domaine. */
+	cookiesClear: (collectionId: string, domain: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CookieView_Serialize[]>("cookies_clear", { collectionId, domain }, options),
+	/** Importe un jar Netscape. */
+	cookiesImport: (collectionId: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<CookieView_Serialize[]>("cookies_import", { collectionId, text }, options),
+	/** Exporte le jar au format Netscape. */
+	cookiesExport: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("cookies_export", { collectionId }, options),
 	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
 	resolvePreview: (collectionId: string, path: string, template: string, options?: InvokeOptions) => __TAURI_INVOKE<TemplatePreview_Serialize>("resolve_preview", { collectionId, path, template }, options),
 	/** Environnements, variables globales et portée collection. */
@@ -287,6 +299,66 @@ export type CollectionRow_Serialize = {
 	tags: string[],
 	addedAt: number | null,
 	lastOpenedAt: number | null,
+};
+
+/**  Brouillon d'ajout depuis le gestionnaire. */
+export type CookieDraft = CookieDraft_Serialize | CookieDraft_Deserialize;
+
+/**  Brouillon d'ajout depuis le gestionnaire. */
+export type CookieDraft_Deserialize = {
+	name?: string,
+	value?: string,
+	domain?: string,
+	path?: string,
+	secure?: boolean,
+	httpOnly?: boolean,
+	session?: boolean,
+	expires?: number | null,
+};
+
+/**  Brouillon d'ajout depuis le gestionnaire. */
+export type CookieDraft_Serialize = {
+	name: string,
+	value: string,
+	domain: string,
+	path: string,
+	secure: boolean,
+	httpOnly: boolean,
+	session: boolean,
+	expires: number | null,
+};
+
+/**  Vue d'un cookie pour le gestionnaire de l'UI. */
+export type CookieView = CookieView_Serialize | CookieView_Deserialize;
+
+/**  Vue d'un cookie pour le gestionnaire de l'UI. */
+export type CookieView_Deserialize = {
+	name: string,
+	value: string,
+	domain: string,
+	path: string,
+	secure: boolean,
+	httpOnly: boolean,
+	hostOnly: boolean,
+	/**  `lax`, `strict` ou `none` ; absent en Netscape. */
+	sameSite?: string | null,
+	/**  Millisecondes Unix ; `None` pour un cookie de session. */
+	expires?: number | null,
+};
+
+/**  Vue d'un cookie pour le gestionnaire de l'UI. */
+export type CookieView_Serialize = {
+	name: string,
+	value: string,
+	domain: string,
+	path: string,
+	secure: boolean,
+	httpOnly: boolean,
+	hostOnly: boolean,
+	/**  `lax`, `strict` ou `none` ; absent en Netscape. */
+	sameSite: string | null,
+	/**  Millisecondes Unix ; `None` pour un cookie de session. */
+	expires: number | null,
 };
 
 /**  Erreur du cœur, sérialisable et traduisible. */
@@ -656,6 +728,8 @@ export type ResponseMeta_Deserialize = {
 	onDisk: boolean,
 	/**  Taille du body sur le fil quand il a été décompressé (`None` sans codage). */
 	compressedSize?: number | null,
+	/**  Tous les `Set-Cookie` reçus, redirections comprises (plan 19). */
+	setCookies: Header[],
 };
 
 /**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
@@ -676,6 +750,8 @@ export type ResponseMeta_Serialize = {
 	onDisk: boolean,
 	/**  Taille du body sur le fil quand il a été décompressé (`None` sans codage). */
 	compressedSize: number | null,
+	/**  Tous les `Set-Cookie` reçus, redirections comprises (plan 19). */
+	setCookies: Header[],
 };
 
 /**  Occurrence trouvée dans un fichier de collection. */

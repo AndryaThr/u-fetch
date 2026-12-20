@@ -66,3 +66,5 @@ error-response-expired = This response is no longer available.
 error-history-failed = History error ({ $context }): { $message }
 error-history-unknown = This history entry no longer exists.
 error-history-replay-mode = Unsupported replay mode: { $mode }
+error-cookie-invalid = Invalid cookie: { $message }
+error-cookie-store-failed = Could not save the cookies: { $message }

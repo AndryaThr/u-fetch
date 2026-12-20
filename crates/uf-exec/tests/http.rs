@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use uf_exec::cookies::CookieJar;
 use uf_exec::{
     ExecEvent, FormPart, Header, HttpEngine, PartValue, RequestBody, ResolvedRequest, ResponseMeta,
 };
@@ -463,4 +464,28 @@ fn compressed_response_bodies_are_decoded() {
         // Le body exposé est décompressé par libcurl (taille du contenu clair).
         assert!(meta.size >= body.len() as f64);
     }
+}
+#[test]
+fn set_cookie_from_redirect_is_collected_and_sent_back() {
+    let s = server();
+    let (_, meta, _) = done(request(&s, "GET", "/cookies/set?session=abc"));
+    assert!(
+        meta.set_cookies
+            .iter()
+            .any(|h| h.value.starts_with("session=abc")),
+        "{:?}",
+        meta.set_cookies
+    );
+    let mut jar = CookieJar::new();
+    let values: Vec<String> = meta.set_cookies.iter().map(|h| h.value.clone()).collect();
+    jar.ingest(&meta.url, &values);
+    let cookie = jar.header_for(&meta.url).expect("cookie du jar");
+    assert!(cookie.contains("session=abc"));
+    let other_host = meta.url.replacen("127.0.0.1", "localhost", 1);
+    assert!(jar.header_for(&other_host).is_none());
+    let mut next = request(&s, "GET", "/cookies");
+    next.headers.push(Header::new("Cookie", cookie));
+    let (_, _, body) = done(next);
+    let value: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(value["cookies"]["session"], "abc");
 }

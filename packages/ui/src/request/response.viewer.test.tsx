@@ -67,6 +67,7 @@ async function openWithResponse(
           redirects: 0,
           onDisk: false,
           compressedSize: null,
+          setCookies: [],
         },
       });
       return 1;

@@ -1489,3 +1489,36 @@ button:disabled {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Cookies (plan 19) */
+
+.uf-cookie-filters,
+.uf-cookie-add,
+.uf-cookie-netscape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--uf-space-2);
+  margin: var(--uf-space-2) 0;
+}
+
+.uf-cookie-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+  margin: var(--uf-space-2) 0;
+}
+
+.uf-cookie-table th,
+.uf-cookie-table td {
+  border-bottom: 1px solid var(--uf-color-border);
+  padding: var(--uf-space-1) var(--uf-space-2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.uf-cookie-netscape .uf-request-field {
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1 0 100%;
+}
