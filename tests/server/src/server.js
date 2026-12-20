@@ -1,0 +1,131 @@
+import http from "node:http";
+import { describeBody, readBody } from "./body.js";
+import { HttpError, sendError, sendJson, sleep } from "./http.js";
+import { Router } from "./router.js";
+import { adminRoutes } from "./routes/admin.js";
+import { basicRoutes } from "./routes/basics.js";
+import { takeFault } from "./routes/faults.js";
+import { DEFAULT_CONFIG, LOG_BODY_BYTES, State } from "./state.js";
+
+const now = () => performance.timeOrigin + performance.now();
+
+/**
+ * Crée le backend de test. `options.config` complète la configuration par défaut.
+ * Renvoie `{ listen(port, host) → url, close(), state, router }`.
+ */
+export function createTestServer(options = {}) {
+  const state = new State({ ...DEFAULT_CONFIG, ...options.config });
+  const router = new Router();
+  router.add("GET", "/", "Liste des routes", (ctx) =>
+    sendJson(ctx.res, 200, { name: "u-fetch test server", routes: router.describe() }),
+  );
+  adminRoutes(router, state);
+  basicRoutes(router);
+
+  const server = http.createServer((req, res) => handle(req, res).catch((err) => fail(res, err)));
+
+  async function handle(req, res) {
+    const receivedAt = now();
+    const url = new URL(req.url, "http://localhost");
+    const admin = url.pathname.startsWith("/__admin");
+    const controller = new AbortController();
+    const ctx = {
+      req,
+      res,
+      url,
+      params: {},
+      state,
+      signal: controller.signal,
+      body: Buffer.alloc(0),
+    };
+
+    res.on("close", () => {
+      const aborted = !res.writableFinished;
+      if (aborted) controller.abort();
+      if (admin) return;
+      const { body, bodyEncoding } = describeBody(ctx.body.subarray(0, LOG_BODY_BYTES));
+      state.record({
+        receivedAt,
+        method: req.method,
+        path: url.pathname,
+        query: Object.fromEntries(url.searchParams),
+        headers: req.headers,
+        body,
+        bodyEncoding,
+        bodyTruncated: ctx.body.length > LOG_BODY_BYTES,
+        status: res.statusCode,
+        durationMs: Math.round((now() - receivedAt) * 1000) / 1000,
+        aborted,
+      });
+    });
+
+    ctx.body = await readBody(req);
+
+    if (!admin) {
+      const wait = state.rateLimited(Date.now());
+      if (wait > 0) {
+        const retry = String(Math.ceil(wait / 1000));
+        return sendError(res, 429, "rate-limited", "trop de requêtes", { "retry-after": retry });
+      }
+      const fault = takeFault(state, req.method, url.pathname, url.searchParams);
+      if (fault) {
+        if (fault.delayMs) await sleep(fault.delayMs, ctx.signal);
+        if (fault.drop) return req.socket.destroy();
+        if (fault.body === undefined) {
+          return sendError(res, fault.status, "injected-fault", "panne injectée", fault.headers);
+        }
+        return typeof fault.body === "string"
+          ? res.writeHead(fault.status, fault.headers).end(fault.body)
+          : sendJson(res, fault.status, fault.body, fault.headers);
+      }
+      if (state.config.latencyMs) await sleep(state.config.latencyMs, ctx.signal);
+      if (state.config.failRate && state.random() < state.config.failRate) {
+        return sendError(res, 503, "injected-failure", "échec simulé (failRate)");
+      }
+    }
+
+    const found = router.match(req.method, url.pathname);
+    if (!found) return sendError(res, 404, "not-found", `aucune route pour ${url.pathname}`);
+    if (found.methodNotAllowed) {
+      return sendError(
+        res,
+        405,
+        "method-not-allowed",
+        `${req.method} non accepté sur ${url.pathname}`,
+      );
+    }
+    ctx.params = found.params;
+    await found.route.handler(ctx);
+  }
+
+  return {
+    state,
+    router,
+    listen(port = 0, host = "127.0.0.1") {
+      return new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(port, host, () => {
+          const { port } = server.address();
+          resolve(`http://${host}:${port}`);
+        });
+      });
+    },
+    close() {
+      server.closeAllConnections();
+      return new Promise((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+function fail(res, err) {
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  if (err instanceof HttpError) {
+    sendError(res, err.status, err.code, err.message);
+  } else {
+    console.error(err);
+    sendError(res, 500, "internal", "erreur interne du serveur de test");
+  }
+}

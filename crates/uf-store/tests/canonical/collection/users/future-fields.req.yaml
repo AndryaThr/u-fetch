@@ -1,0 +1,12 @@
+format: 1
+id: 01JFQ40D4E5F6G7H8J9K0M1N2P
+name: "Clés inconnues : conservées"
+method: DELETE
+url: "{{baseUrl}}/users/42"
+headers:
+  - name: X-Trace
+    value: "on"
+    futureFlag: yes
+retry:
+  attempts: 3
+  backoff: exponential

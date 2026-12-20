@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Manifest",
+  "description": "Manifeste `ufetch.yaml`.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "defaultEnvironment": {
+      "type": "string"
+    },
+    "settings": {
+      "$ref": "#/$defs/Settings"
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "name"
+  ],
+  "$defs": {
+    "Settings": {
+      "description": "Réglages partagés de la collection.",
+      "type": "object",
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "followRedirects": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

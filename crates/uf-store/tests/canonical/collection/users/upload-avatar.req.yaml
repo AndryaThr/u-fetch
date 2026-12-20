@@ -1,0 +1,13 @@
+format: 1
+id: 01JFQ40C3D4E5F6G7H8J9K0M1N
+name: Upload avatar
+method: PUT
+url: "{{baseUrl}}/users/:userId/avatar"
+body:
+  type: form
+  fields:
+    - name: avatar
+      type: file
+      src: ./fixtures/avatar.png
+    - name: label
+      value: profil

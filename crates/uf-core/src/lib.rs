@@ -1,0 +1,41 @@
+//! Façade publique d'u-fetch : réunit les autres crates. L'app desktop et le CLI
+//! n'utilisent que cette API, ce qui garantit un comportement identique.
+
+pub mod i18n;
+
+use serde::Serialize;
+
+pub use uf_model::{CoreError, ErrorArg};
+
+/// Identité de l'application, telle que l'affiche l'UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    pub name: String,
+    pub version: String,
+    /// Langue du système si elle est livrée (`en`, `fr`, `es`), sinon `en`.
+    pub system_language: String,
+}
+
+/// Renvoie le nom, la version du cœur (unique pour l'app et le CLI) et la langue du système.
+pub fn app_info() -> AppInfo {
+    AppInfo {
+        name: "u-fetch".to_owned(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        system_language: i18n::Lang::system().code().to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_info_reports_workspace_version() {
+        let info = app_info();
+        assert_eq!(info.name, "u-fetch");
+        assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
+        assert!(["en", "fr", "es"].contains(&info.system_language.as_str()));
+    }
+}

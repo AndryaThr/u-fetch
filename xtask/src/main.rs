@@ -1,0 +1,329 @@
+//! Commandes locales de vérification et d'outillage : `cargo xtask <commande>`.
+//!
+//! La CI (plan 69) se contentera d'appeler ces mêmes commandes.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Output};
+use std::time::Instant;
+use std::{env, fs, thread};
+
+mod i18n;
+
+/// Crates du cœur portable : elles doivent compiler en `wasm32-unknown-unknown` (version web).
+const PORTABLE_CRATES: &[&str] = &["uf-model", "uf-store", "uf-vars", "uf-convert"];
+
+const USAGE: &str = "\
+usage : cargo xtask <commande>
+
+  check     format, lint, tests, portabilité wasm, licences et audits (Rust et TS)
+  gen       régénère les fichiers dérivés de Rust (bindings TypeScript, JSON Schemas)
+  fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
+  hooks     installe les hooks git facultatifs (pre-commit, pre-push)";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let result = match args.first().map(String::as_str) {
+        Some("check") => check(),
+        Some("gen") => generate(),
+        Some("fuzz") => fuzz(args.get(1).map(String::as_str)),
+        Some("hooks") => hooks(),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("\nerreur : {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+type Result<T = ()> = std::result::Result<T, String>;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("xtask est dans le workspace")
+        .to_path_buf()
+}
+
+/// Une étape de vérification : un libellé et une commande.
+struct Step {
+    label: String,
+    program: &'static str,
+    args: Vec<String>,
+    envs: Vec<(&'static str, &'static str)>,
+}
+
+fn step(label: &str, program: &'static str, args: &[&str]) -> Step {
+    Step {
+        label: label.to_owned(),
+        program,
+        args: args.iter().map(|a| a.to_string()).collect(),
+        envs: Vec::new(),
+    }
+}
+
+fn command(program: &str, args: &[String]) -> Command {
+    // Sous Windows, yarn est un script `.cmd` que `Command` ne résout pas seul.
+    let mut cmd = if cfg!(windows) && program == "yarn" {
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", "yarn"]);
+        cmd
+    } else {
+        Command::new(program)
+    };
+    cmd.args(args).current_dir(root());
+    cmd
+}
+
+fn run_captured(step: &Step) -> std::io::Result<Output> {
+    let mut cmd = command(step.program, &step.args);
+    cmd.envs(step.envs.iter().copied());
+    cmd.output()
+}
+
+/// Exécute les étapes l'une après l'autre ; s'arrête à la première qui échoue.
+/// Renvoie le libellé et la sortie de l'étape en échec.
+fn run_lane(steps: &[Step]) -> std::result::Result<(), (String, String)> {
+    for step in steps {
+        let start = Instant::now();
+        let output = run_captured(step).map_err(|e| {
+            (
+                step.label.clone(),
+                format!("impossible de lancer `{}` : {e}", step.program),
+            )
+        })?;
+        let secs = start.elapsed().as_secs_f32();
+        if output.status.success() {
+            println!("  ok    {:<44} {secs:>6.1} s", step.label);
+        } else {
+            println!("  ÉCHEC {:<44} {secs:>6.1} s", step.label);
+            let mut log = String::from_utf8_lossy(&output.stdout).into_owned();
+            log.push_str(&String::from_utf8_lossy(&output.stderr));
+            return Err((step.label.clone(), log));
+        }
+    }
+    Ok(())
+}
+
+fn check() -> Result {
+    require_tool(
+        "cargo",
+        &["deny", "--version"],
+        "cargo install cargo-deny --locked",
+    )?;
+    require_tool("yarn", &["--version"], "corepack enable")?;
+
+    let mut wasm = vec!["check", "--target", "wasm32-unknown-unknown"];
+    for krate in PORTABLE_CRATES {
+        wasm.extend(["-p", krate]);
+    }
+
+    // Deux files indépendantes lancées en parallèle : Rust (verrou partagé sur
+    // `target/`) et TypeScript.
+    let rust = vec![
+        step("cargo fmt --check", "cargo", &["fmt", "--all", "--check"]),
+        step(
+            "cargo clippy -D warnings",
+            "cargo",
+            &[
+                "clippy",
+                "--workspace",
+                "--all-targets",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        ),
+        step(
+            "cargo test (dont fichiers générés à jour)",
+            "cargo",
+            &["test", "--workspace"],
+        ),
+        step("cœur portable en wasm32", "cargo", &wasm),
+        step(
+            "cargo deny (licences, avis de sécurité)",
+            "cargo",
+            &["deny", "--log-level", "error", "check"],
+        ),
+    ];
+    let ts = vec![
+        step(
+            "yarn install --immutable",
+            "yarn",
+            &["install", "--immutable"],
+        ),
+        step("oxlint + prettier", "yarn", &["lint"]),
+        step("tsc", "yarn", &["typecheck"]),
+        step("vitest", "yarn", &["test"]),
+        step(
+            "backend de test (node --test)",
+            "node",
+            &["--test", "tests/server/test/*.test.js"],
+        ),
+        step(
+            "yarn npm audit",
+            "yarn",
+            &[
+                "npm",
+                "audit",
+                "--all",
+                "--recursive",
+                "--severity",
+                "moderate",
+            ],
+        ),
+    ];
+
+    println!("cargo xtask check");
+    let start = Instant::now();
+    let (rust, ts) = thread::scope(|s| {
+        let ts = s.spawn(|| run_lane(&ts));
+        let rust = run_lane(&rust);
+        (rust, ts.join().expect("file TypeScript"))
+    });
+    let i18n = check_i18n();
+
+    let failures: Vec<_> = [rust, ts, i18n]
+        .into_iter()
+        .filter_map(|r| r.err())
+        .collect();
+    for (label, log) in &failures {
+        eprintln!("\n──── {label} ────\n{}", log.trim_end());
+    }
+    if failures.is_empty() {
+        println!("tout est vert en {:.1} s", start.elapsed().as_secs_f32());
+        Ok(())
+    } else {
+        let labels: Vec<_> = failures.iter().map(|(l, _)| l.as_str()).collect();
+        Err(format!("échec : {}", labels.join(", ")))
+    }
+}
+
+fn check_i18n() -> std::result::Result<(), (String, String)> {
+    let label = "traductions (clés, textes en dur)";
+    let (errors, warnings) = i18n::check(&root());
+    for warning in &warnings {
+        println!("  avert. {warning}");
+    }
+    if errors.is_empty() {
+        println!("  ok    {label:<44}");
+        Ok(())
+    } else {
+        println!("  ÉCHEC {label:<44}");
+        Err((label.to_owned(), errors.join("\n")))
+    }
+}
+
+fn require_tool(program: &str, args: &[&str], install: &str) -> Result {
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    match command(program, &args).output() {
+        Ok(out) if out.status.success() => Ok(()),
+        _ => Err(format!(
+            "`{program} {}` est introuvable ; l'installer avec : {install}",
+            args.join(" ")
+        )),
+    }
+}
+
+/// Régénère les fichiers dérivés des types Rust : chaque test de fraîcheur
+/// les réécrit quand `UF_UPDATE_GENERATED` est défini.
+fn generate() -> Result {
+    let args: Vec<String> = [
+        "test",
+        "-p",
+        "uf-desktop",
+        "--test",
+        "bindings",
+        "-p",
+        "uf-model",
+        "--test",
+        "schemas",
+    ]
+    .iter()
+    .map(|a| a.to_string())
+    .collect();
+    let status = command("cargo", &args)
+        .env("UF_UPDATE_GENERATED", "1")
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err("la génération a échoué".into());
+    }
+    println!(
+        "régénérés : bindings TypeScript (apps/desktop, packages/ui) et schemas/*.schema.json"
+    );
+    Ok(())
+}
+
+/// Fuzzing par mutation des parseurs (sans libFuzzer : Windows et Linux).
+fn fuzz(seconds: Option<&str>) -> Result {
+    let seconds = seconds.unwrap_or("60");
+    if seconds.parse::<u64>().is_err() {
+        return Err(format!("durée invalide : {seconds}"));
+    }
+    let args: Vec<String> = [
+        "test",
+        "--release",
+        "-p",
+        "uf-store",
+        "--test",
+        "fuzz",
+        "--",
+        "--ignored",
+        "--nocapture",
+    ]
+    .iter()
+    .map(|a| a.to_string())
+    .collect();
+    let status = command("cargo", &args)
+        .env("UF_FUZZ_SECONDS", seconds)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("le fuzzing a trouvé une entrée fautive".into())
+    }
+}
+
+const PRE_COMMIT: &str =
+    "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo fmt --all --check\nyarn lint\n";
+const PRE_PUSH: &str =
+    "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo xtask check\n";
+
+fn hooks() -> Result {
+    let out = command(
+        "git",
+        &["rev-parse".into(), "--git-path".into(), "hooks".into()],
+    )
+    .output()
+    .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err("pas de dépôt git".into());
+    }
+    let dir = root().join(String::from_utf8_lossy(&out.stdout).trim());
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    for (name, content) in [("pre-commit", PRE_COMMIT), ("pre-push", PRE_PUSH)] {
+        let path = dir.join(name);
+        fs::write(&path, content).map_err(|e| format!("{} : {e}", path.display()))?;
+        make_executable(&path)?;
+        println!("hook installé : {}", path.display());
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) -> Result {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())
+}
+
+#[cfg(not(unix))]
+fn make_executable(_: &Path) -> Result {
+    Ok(())
+}

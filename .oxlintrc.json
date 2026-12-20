@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["**/bindings.ts", "**/dist/**"],
+  "overrides": [
+    {
+      "files": ["packages/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@tauri-apps/",
+                "message": "L'UI ne parle au cœur que par l'interface Transport (plan 01)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

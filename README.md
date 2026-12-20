@@ -1,0 +1,29 @@
+# u-fetch
+
+Client API desktop **libre, gratuit et local**. Les collections sont des fichiers texte versionnés dans git ; aucun compte, aucune télémétrie.
+
+> Projet en cours de construction (phase P0). Les plans sont dans [docs/plans](docs/plans/00-index.md).
+
+## Démarrer
+
+Prérequis : Rust stable, Node ≥ 22 avec Corepack (`corepack enable`), et les [prérequis Tauri 2](https://v2.tauri.app/start/prerequisites/) de votre OS. Détails dans [CONTRIBUTING.md](CONTRIBUTING.md).
+
+```sh
+yarn install
+yarn tauri dev        # lance l'application
+cargo xtask check     # toutes les vérifications, à passer avant chaque commit
+```
+
+## Organisation
+
+| Dossier         | Contenu                                                             |
+| --------------- | ------------------------------------------------------------------- |
+| `crates/`       | Cœur Rust (`uf-core` et ses crates)                                 |
+| `packages/ui/`  | Interface SolidJS, partagée par le desktop et la future version web |
+| `apps/desktop/` | Application Tauri 2                                                 |
+| `xtask/`        | Commandes `cargo xtask`                                             |
+| `docs/plans/`   | Plans du projet                                                     |
+
+## Licence
+
+Au choix, [MIT](LICENSE-MIT) ou [Apache-2.0](LICENSE-APACHE).

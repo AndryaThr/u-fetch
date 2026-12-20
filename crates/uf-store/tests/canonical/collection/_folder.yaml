@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../schemas/folder.schema.json
+format: 1
+id: 01JFQ3ZQ0A1B2C3D4E5F6G7H8J
+headers:
+  - name: User-Agent
+    value: u-fetch
+variables:
+  - name: apiVersion
+    value: v2
+auth:
+  type: bearer
+  token: "{{token}}"
+scripts:
+  preRequest: |
+    pm.variables.set("ts", Date.now());

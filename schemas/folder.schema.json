@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Folder",
+  "description": "Dossier `_folder.yaml` (à la racine `collection/` : réglages de la collection).",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "order": {
+      "type": "string"
+    },
+    "headers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyValue"
+      }
+    },
+    "variables": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyValue"
+      }
+    },
+    "auth": {
+      "$ref": "#/$defs/Auth"
+    },
+    "scripts": {
+      "$ref": "#/$defs/Scripts"
+    },
+    "docs": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "id"
+  ],
+  "$defs": {
+    "KeyValue": {
+      "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "Auth": {
+      "description": "Authentification. Seuls `none` et `inherit` sont définis en P0 ; les autres\ntypes (plan 16) gardent leurs champs dans `extra`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "Scripts": {
+      "description": "Scripts d'un élément (plan 26).",
+      "type": "object",
+      "properties": {
+        "preRequest": {
+          "type": "string"
+        },
+        "postResponse": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

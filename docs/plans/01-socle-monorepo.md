@@ -57,7 +57,7 @@ L'implémentation se fait **d'abord en local** : tout contrôle que les plans d�
 
 ## Critères d'acceptation
 - [ ] `yarn install && yarn tauri dev` lance l'application vide sous Windows et sous Linux.
-- [ ] Une commande Rust appelée depuis l'UI passe par l'interface de transport, avec des types TS générés.
-- [ ] Les crates portables compilent pour `wasm32-unknown-unknown`.
+- [x] Une commande Rust appelée depuis l'UI passe par l'interface de transport, avec des types TS générés.
+- [x] Les crates portables compilent pour `wasm32-unknown-unknown`.
 - [ ] `cargo xtask check` passe sous Windows et sous Linux, et échoue sur une erreur clippy, un test cassé ou une dépendance non portable dans une crate portable.
-- [ ] Licence, CONTRIBUTING et conventions sont en place.
+- [x] Licence, CONTRIBUTING et conventions sont en place.

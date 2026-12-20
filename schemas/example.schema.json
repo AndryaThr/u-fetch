@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Example",
+  "description": "Exemple enregistré `<requête>.examples/*.yaml`.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "order": {
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/RequestOverride"
+    },
+    "response": {
+      "$ref": "#/$defs/ExampleResponse"
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "name",
+    "response"
+  ],
+  "$defs": {
+    "RequestOverride": {
+      "description": "Surcharge facultative de la requête dans un exemple.",
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/Body"
+        }
+      }
+    },
+    "KeyValue": {
+      "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "Body": {
+      "description": "Body d'une requête. `src` : fichier relatif à la collection (binaire, ou body\nvolumineux externalisé dans un fichier voisin).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/BodyType"
+        },
+        "content": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FormField"
+          }
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "BodyType": {
+      "description": "Type de body.",
+      "type": "string",
+      "enum": [
+        "none",
+        "json",
+        "xml",
+        "text",
+        "html",
+        "javascript",
+        "form",
+        "urlencoded",
+        "binary"
+      ]
+    },
+    "FormField": {
+      "description": "Champ d'un body `form` ou `urlencoded`.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/FieldType"
+        },
+        "value": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "FieldType": {
+      "description": "Type d'un champ de formulaire.",
+      "type": "string",
+      "enum": [
+        "text",
+        "file"
+      ]
+    },
+    "ExampleResponse": {
+      "description": "Réponse enregistrée dans un exemple.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ]
+    }
+  }
+}

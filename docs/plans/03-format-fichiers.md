@@ -185,8 +185,8 @@ L'app vérifie à l'ouverture que `.ufetch/` est bien ignoré et le signale sino
 - `ufetch fmt` réécrit en forme canonique ; `ufetch fmt --check` sert de contrôle (hooks, CI). En P0, ces deux fonctions existent dans `uf-store` et sont testées ; la commande CLI arrive avec le plan 34.
 
 ## Critères d'acceptation
-- [ ] Aller-retour lecture → écriture **à l'octet près** sur un corpus de fichiers canoniques.
-- [ ] Clés inconnues conservées ; fichiers d'une version future ouverts en lecture seule.
-- [ ] Déplacer un élément ne modifie qu'un fichier (clé `order`).
+- [x] Aller-retour lecture → écriture **à l'octet près** sur un corpus de fichiers canoniques.
+- [x] Clés inconnues conservées ; fichiers d'une version future ouverts en lecture seule.
+- [x] Déplacer un élément ne modifie qu'un fichier (clé `order`).
 - [ ] 10 000 fichiers chargés en < 500 ms (mesuré par le banc, plan 05).
-- [ ] JSON Schemas générés et vérifiés par `cargo xtask check` ; le parseur est couvert par `cargo xtask fuzz`.
+- [x] JSON Schemas générés et vérifiés par `cargo xtask check` ; le parseur est couvert par `cargo xtask fuzz`.

@@ -1,0 +1,27 @@
+[package]
+name = "uf-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Dérive `specta::Type` sur les types exposés à l'UI (génération des types TypeScript).
+specta = ["dep:specta", "uf-model/specta"]
+
+[dependencies]
+uf-model.workspace = true
+uf-store.workspace = true
+uf-vars.workspace = true
+uf-exec.workspace = true
+uf-convert.workspace = true
+uf-db.workspace = true
+fluent-bundle.workspace = true
+serde.workspace = true
+specta = { workspace = true, optional = true }
+sys-locale.workspace = true
+unic-langid.workspace = true
+
+[lints]
+workspace = true

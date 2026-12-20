@@ -1,0 +1,10 @@
+import type { AppInfo } from "./bindings";
+
+/**
+ * Seule interface entre l'UI et le cœur. L'UI n'importe jamais Tauri : chaque
+ * hôte (desktop par l'IPC Tauri, puis Worker WASM et agent local pour le web)
+ * fournit sa propre implémentation.
+ */
+export interface Transport {
+  appInfo(): Promise<AppInfo>;
+}

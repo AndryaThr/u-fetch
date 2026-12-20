@@ -1,0 +1,5 @@
+# Sous Windows, utiliser la chaîne MSVC (voir CONTRIBUTING.md).
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

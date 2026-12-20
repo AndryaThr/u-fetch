@@ -1,0 +1,265 @@
+//! Types des fichiers d'une collection (plan 03, format 1).
+//!
+//! L'ordre des champs de chaque `record!` est l'ordre canonique des clés.
+//! Les autres types de fichiers (`.gql.yaml`, `.ws.yaml`…) arrivent avec leur plan.
+
+use crate::{record, string_enum};
+
+/// Version courante du format de fichiers.
+pub const FORMAT: u32 = 1;
+
+record! {
+    /// Paire nom/valeur (paramètre, header, variable de dossier).
+    pub struct KeyValue {
+        req name: String = "name",
+        opt value: Option<String> = "value",
+        #[schemars(extend("default" = true))]
+        def(true) enabled: bool = "enabled",
+        opt description: Option<String> = "description",
+    }
+}
+
+record! {
+    /// Réglages partagés de la collection.
+    pub struct Settings {
+        opt timeout_ms: Option<u64> = "timeoutMs",
+        opt follow_redirects: Option<bool> = "followRedirects",
+    }
+}
+
+record! {
+    /// Manifeste `ufetch.yaml`.
+    pub struct Manifest {
+        req format: u32 = "format",
+        req id: String = "id",
+        req name: String = "name",
+        opt default_environment: Option<String> = "defaultEnvironment",
+        opt settings: Option<Settings> = "settings",
+    }
+}
+
+record! {
+    /// Authentification. Seuls `none` et `inherit` sont définis en P0 ; les autres
+    /// types (plan 16) gardent leurs champs dans `extra`.
+    pub struct Auth {
+        req kind: String = "type",
+    }
+}
+
+record! {
+    /// Scripts d'un élément (plan 26).
+    pub struct Scripts {
+        opt pre_request: Option<String> = "preRequest",
+        opt post_response: Option<String> = "postResponse",
+    }
+}
+
+string_enum! {
+    /// Type de body.
+    pub enum BodyType {
+        None = "none",
+        Json = "json",
+        Xml = "xml",
+        Text = "text",
+        Html = "html",
+        Javascript = "javascript",
+        Form = "form",
+        Urlencoded = "urlencoded",
+        Binary = "binary",
+    }
+}
+
+string_enum! {
+    /// Type d'un champ de formulaire.
+    pub enum FieldType {
+        Text = "text",
+        File = "file",
+    }
+}
+
+record! {
+    /// Champ d'un body `form` ou `urlencoded`.
+    pub struct FormField {
+        req name: String = "name",
+        opt kind: Option<FieldType> = "type",
+        opt value: Option<String> = "value",
+        opt src: Option<String> = "src",
+        #[schemars(extend("default" = true))]
+        def(true) enabled: bool = "enabled",
+    }
+}
+
+record! {
+    /// Body d'une requête. `src` : fichier relatif à la collection (binaire, ou body
+    /// volumineux externalisé dans un fichier voisin).
+    pub struct Body {
+        req kind: BodyType = "type",
+        opt content: Option<String> = "content",
+        opt src: Option<String> = "src",
+        #[schemars(default)]
+        list fields: Vec<FormField> = "fields",
+    }
+}
+
+record! {
+    /// Requête HTTP `*.req.yaml`.
+    pub struct Request {
+        req format: u32 = "format",
+        req id: String = "id",
+        req name: String = "name",
+        opt order: Option<String> = "order",
+        req method: String = "method",
+        req url: String = "url",
+        #[schemars(default)]
+        list path_params: Vec<KeyValue> = "pathParams",
+        #[schemars(default)]
+        list params: Vec<KeyValue> = "params",
+        #[schemars(default)]
+        list headers: Vec<KeyValue> = "headers",
+        opt body: Option<Body> = "body",
+        opt auth: Option<Auth> = "auth",
+        opt scripts: Option<Scripts> = "scripts",
+        opt docs: Option<String> = "docs",
+    }
+}
+
+record! {
+    /// Dossier `_folder.yaml` (à la racine `collection/` : réglages de la collection).
+    pub struct Folder {
+        req format: u32 = "format",
+        req id: String = "id",
+        opt name: Option<String> = "name",
+        opt order: Option<String> = "order",
+        #[schemars(default)]
+        list headers: Vec<KeyValue> = "headers",
+        #[schemars(default)]
+        list variables: Vec<KeyValue> = "variables",
+        opt auth: Option<Auth> = "auth",
+        opt scripts: Option<Scripts> = "scripts",
+        opt docs: Option<String> = "docs",
+    }
+}
+
+record! {
+    /// Variable d'environnement. Une variable `secret` n'a pas de valeur dans le fichier.
+    pub struct Variable {
+        req name: String = "name",
+        opt value: Option<String> = "value",
+        #[schemars(extend("default" = false))]
+        def(false) secret: bool = "secret",
+        #[schemars(extend("default" = true))]
+        def(true) enabled: bool = "enabled",
+    }
+}
+
+record! {
+    /// Environnement `environments/*.yaml`.
+    pub struct Environment {
+        req format: u32 = "format",
+        req id: String = "id",
+        req name: String = "name",
+        opt color: Option<String> = "color",
+        #[schemars(default)]
+        list variables: Vec<Variable> = "variables",
+    }
+}
+
+record! {
+    /// Surcharge facultative de la requête dans un exemple.
+    pub struct RequestOverride {
+        opt method: Option<String> = "method",
+        opt url: Option<String> = "url",
+        #[schemars(default)]
+        list params: Vec<KeyValue> = "params",
+        #[schemars(default)]
+        list headers: Vec<KeyValue> = "headers",
+        opt body: Option<Body> = "body",
+    }
+}
+
+record! {
+    /// Réponse enregistrée dans un exemple.
+    pub struct ExampleResponse {
+        req status: u16 = "status",
+        #[schemars(default)]
+        list headers: Vec<KeyValue> = "headers",
+        opt body: Option<String> = "body",
+    }
+}
+
+record! {
+    /// Exemple enregistré `<requête>.examples/*.yaml`.
+    pub struct Example {
+        req format: u32 = "format",
+        req id: String = "id",
+        req name: String = "name",
+        opt order: Option<String> = "order",
+        opt request: Option<RequestOverride> = "request",
+        req response: ExampleResponse = "response",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::node::{Map, Node};
+    use crate::record::{FromNode, ToNode};
+
+    fn map(entries: Vec<(&str, Node)>) -> Node {
+        Node::Map(Map(entries
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect()))
+    }
+
+    #[test]
+    fn omits_defaults_and_keeps_unknown_keys_last() {
+        let node = map(vec![
+            ("future", Node::plain("1")),
+            ("enabled", Node::plain("true")),
+            ("name", Node::plain("Accept")),
+        ]);
+        let kv = KeyValue::from_node(node, "headers[0]").unwrap();
+        assert_eq!(kv.name, "Accept");
+        assert!(kv.enabled);
+        let Node::Map(out) = kv.to_node() else {
+            panic!()
+        };
+        let keys: Vec<_> = out.0.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, ["name", "future"]);
+    }
+
+    #[test]
+    fn schema_types_plain_scalars() {
+        // `no` est une chaîne si le schéma attend une chaîne, jamais un booléen.
+        let kv = KeyValue::from_node(
+            map(vec![
+                ("name", Node::plain("no")),
+                ("value", Node::plain("yes")),
+            ]),
+            "x",
+        )
+        .unwrap();
+        assert_eq!(kv.value.as_deref(), Some("yes"));
+        let err = KeyValue::from_node(
+            map(vec![
+                ("name", Node::plain("a")),
+                ("enabled", Node::plain("no")),
+            ]),
+            "headers[2]",
+        )
+        .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            r#"format-invalid expected="boolean" field="headers[2].enabled""#
+        );
+    }
+
+    #[test]
+    fn reports_missing_fields_and_bad_enums() {
+        let err = Request::from_node(map(vec![("format", Node::plain("1"))]), "").unwrap_err();
+        assert_eq!(err.code, "format-missing-field");
+        let err = Body::from_node(map(vec![("type", Node::plain("yaml"))]), "body").unwrap_err();
+        assert_eq!(err.code, "format-invalid");
+    }
+}

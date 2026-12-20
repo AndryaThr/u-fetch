@@ -1,0 +1,12 @@
+//! Types canoniques (IR) d'u-fetch, versions du schéma et migrations.
+//!
+//! Crate **portable** (compilée en `wasm32-unknown-unknown`) et sans aucune E/S.
+//! Elle ne dépend d'aucune autre crate interne.
+
+pub mod collection;
+pub mod error;
+pub mod node;
+pub mod order;
+pub mod record;
+
+pub use error::{CoreError, ErrorArg};

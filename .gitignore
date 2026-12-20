@@ -1,0 +1,19 @@
+# Rust
+/target/
+
+# Node / Yarn
+node_modules/
+dist/
+.yarn/*
+!.yarn/releases
+*.tsbuildinfo
+
+# Tauri (schémas générés au build)
+apps/desktop/src-tauri/gen/
+
+# Bancs locaux (plan 05)
+/bench/history/
+
+# Éditeurs, OS
+.DS_Store
+Thumbs.db

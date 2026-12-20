@@ -1,0 +1,9 @@
+target/
+dist/
+.yarn/
+yarn.lock
+**/bindings.ts
+apps/desktop/src-tauri/gen/
+docs/plans/
+crates/*/tests/canonical/
+schemas/

@@ -1,0 +1,10 @@
+format: 1
+id: 01JFQ40B2C3D4E5F6G7H8J9K0M
+name: Create user
+order: a1V
+method: POST
+url: "{{baseUrl}}/users"
+body:
+  type: json
+  content: |
+    { "name": "{{$randomFullName}}" }

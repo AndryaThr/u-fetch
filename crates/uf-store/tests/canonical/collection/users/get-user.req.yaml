@@ -1,0 +1,25 @@
+format: 1
+id: 01JFQ40A1B2C3D4E5F6G7H8J9K
+name: Get user
+order: a1
+method: GET
+url: "{{baseUrl}}/users/:userId"
+pathParams:
+  - name: userId
+    value: "{{userId}}"
+params:
+  - name: expand
+    value: profile
+  - name: debug
+    value: "true"
+    enabled: false
+headers:
+  - name: Accept
+    value: application/json
+auth:
+  type: inherit
+scripts:
+  postResponse: |
+    pm.test("status 200", () => pm.response.to.have.status(200));
+docs: |
+  Renvoie un utilisateur. `expand=profile` inclut le profil complet.

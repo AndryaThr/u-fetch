@@ -1,0 +1,133 @@
+//! Fixtures partagées par les tests Rust.
+//!
+//! [`TestServer`] lance le backend de test Node.js (`tests/server`) sur un port
+//! libre, et l'arrête quand la valeur est libérée : une instance par test.
+
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+const START_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Instance du backend de test, arrêtée au `drop`.
+#[derive(Debug)]
+pub struct TestServer {
+    url: String,
+    addr: String,
+    child: Child,
+}
+
+/// Réponse brute d'un appel à l'API d'administration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdminResponse {
+    pub status: u16,
+    pub body: String,
+}
+
+impl TestServer {
+    /// Démarre une instance (`PORT=0`), attend l'URL affichée en première ligne,
+    /// puis réinitialise l'état.
+    pub fn start() -> io::Result<Self> {
+        Self::start_with_env(&[])
+    }
+
+    /// Comme [`start`](Self::start), avec des variables d'environnement
+    /// (`PRODUCT_COUNT`, `LATENCY_MS`…).
+    pub fn start_with_env(env: &[(&str, &str)]) -> io::Result<Self> {
+        let entry = server_dir().join("src").join("index.js");
+        let mut child = Command::new("node")
+            .arg(entry)
+            .env("PORT", "0")
+            .env("HOST", "127.0.0.1")
+            .envs(env.iter().copied())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .map_err(|e| io::Error::new(e.kind(), format!("lancement de `node` : {e}")))?;
+
+        let stdout = child.stdout.take().expect("stdout capturé");
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut lines = BufReader::new(stdout).lines();
+            let _ = tx.send(lines.next());
+            // Continue de lire pour ne jamais bloquer le serveur sur un tube plein.
+            for _ in lines {}
+        });
+        let line = match rx.recv_timeout(START_TIMEOUT) {
+            Ok(Some(Ok(line))) => line,
+            other => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(io::Error::other(format!(
+                    "le backend de test n'a pas démarré : {other:?}"
+                )));
+            }
+        };
+        let url = line
+            .split_whitespace()
+            .find(|w| w.starts_with("http://"))
+            .ok_or_else(|| io::Error::other(format!("URL absente de « {line} »")))?
+            .to_owned();
+        let addr = url.trim_start_matches("http://").to_owned();
+        let server = Self { url, addr, child };
+        server.reset()?;
+        Ok(server)
+    }
+
+    /// URL de base, par exemple `http://127.0.0.1:53124`.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    /// `POST /__admin/reset`.
+    pub fn reset(&self) -> io::Result<()> {
+        let res = self.admin("POST", "/reset", None)?;
+        if res.status == 200 {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("reset : statut {}", res.status)))
+        }
+    }
+
+    /// Appel à l'API d'administration : `path` est relatif à `/__admin`.
+    pub fn admin(&self, method: &str, path: &str, json: Option<&str>) -> io::Result<AdminResponse> {
+        let mut stream = TcpStream::connect(&self.addr)?;
+        stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+        let body = json.unwrap_or("");
+        write!(
+            stream,
+            "{method} /__admin{path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            self.addr,
+            body.len()
+        )?;
+        let mut raw = String::new();
+        stream.read_to_string(&mut raw)?;
+        let status = raw
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| io::Error::other("réponse HTTP invalide"))?;
+        let body = raw
+            .split_once("\r\n\r\n")
+            .map(|(_, b)| b.to_owned())
+            .unwrap_or_default();
+        Ok(AdminResponse { status, body })
+    }
+}
+
+impl Drop for TestServer {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Dossier `tests/server` du dépôt.
+pub fn server_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/server")
+}

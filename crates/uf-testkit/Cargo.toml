@@ -1,0 +1,11 @@
+[package]
+name = "uf-testkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Fixtures de test : backend de test Node.js (plan 04)"
+
+[lints]
+workspace = true

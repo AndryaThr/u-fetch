@@ -1,0 +1,42 @@
+# Contribuer à u-fetch
+
+Merci de votre intérêt ! Ce document décrit l'environnement et les conventions du projet.
+
+## Environnement
+
+- **Rust** stable (voir `rust-toolchain.toml` ; la cible `wasm32-unknown-unknown` est installée automatiquement).
+  - Sous **Windows**, utiliser la chaîne **MSVC** (`x86_64-pc-windows-msvc`) avec les _Build Tools_ de Visual Studio. Si votre chaîne par défaut est GNU : `rustup override set stable-x86_64-pc-windows-msvc` à la racine du dépôt.
+  - Sous **Linux**, les paquets requis par Tauri 2 (WebKitGTK 4.1, etc.) : voir les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/).
+- **Node ≥ 22** avec **Corepack** activé (`corepack enable`) : la version de Yarn est fixée par `package.json`.
+- **cargo-deny** : `cargo install cargo-deny --locked`.
+
+## Vérification locale
+
+Tout se vérifie en local avec `cargo xtask` :
+
+| Commande            | Rôle                                                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `cargo xtask check` | Format, clippy, tests Rust et TS, lint TS, portabilité wasm du cœur, licences et audits. **À passer avant chaque commit.** |
+| `cargo xtask gen`   | Régénère les types TypeScript depuis les types Rust (après toute modification d'une commande ou d'un type exposé à l'UI)   |
+| `cargo xtask hooks` | Installe les hooks git facultatifs (`pre-commit` : format et lint ; `pre-push` : `check`)                                  |
+
+## Règles d'architecture
+
+- Toute la logique métier vit dans `uf-core` ; l'app desktop n'expose que des commandes fines.
+- L'UI (`packages/ui`) ne parle au cœur que par l'interface `Transport` et n'importe jamais `@tauri-apps/*` (un lint le vérifie).
+- Les crates `uf-model`, `uf-store`, `uf-vars` et `uf-convert` doivent compiler en `wasm32-unknown-unknown` : pas d'accès direct au système de fichiers, au réseau ni à du code C.
+- Pas de crate ni de module vide « pour plus tard ».
+
+## Conventions
+
+- Messages de commit au format [Conventional Commits](https://www.conventionalcommits.org/fr/) ; versions en SemVer (une version unique pour l'app et le CLI).
+- Une PR qui ajoute une fonction contient ses tests, sa documentation utilisateur (en/fr/es) et les routes du backend de test qui servent à la tester.
+- Rust : `cargo fmt`, `clippy -D warnings`. TypeScript : `oxlint` et Prettier.
+
+## Certificat d'origine (DCO)
+
+Chaque commit doit être signé (`git commit -s`), ce qui ajoute une ligne `Signed-off-by`. Vous certifiez ainsi le [Developer Certificate of Origin](https://developercertificate.org/) : vous avez le droit de soumettre cette contribution sous les licences du projet.
+
+## Licence
+
+En contribuant, vous acceptez que votre contribution soit distribuée sous la double licence MIT / Apache-2.0 du projet, sans condition supplémentaire.

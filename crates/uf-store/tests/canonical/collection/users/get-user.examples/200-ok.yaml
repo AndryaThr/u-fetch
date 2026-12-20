@@ -1,0 +1,14 @@
+format: 1
+id: 01JFQ42A1B2C3D4E5F6G7H8J9K
+name: 200 OK
+request:
+  params:
+    - name: expand
+      value: profile
+response:
+  status: 200
+  headers:
+    - name: Content-Type
+      value: application/json
+  body: |
+    { "id": 42, "name": "Ada" }

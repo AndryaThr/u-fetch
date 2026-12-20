@@ -110,7 +110,7 @@ NTLM et Kerberos sont testés contre un conteneur dédié (IIS ou Samba), hors d
 Ces identifiants sont **factices et publics** ; le backend n'écoute que sur la boucle locale.
 
 ## Critères d'acceptation
-- [ ] `npm start` démarre le serveur ; `GET /` liste les routes ; le README est à jour.
-- [ ] La fixture `uf-testkit` lance et arrête une instance par test Rust, sur un port libre.
-- [ ] Chaque route a au moins un test `node:test`, lancé par `cargo xtask check`.
-- [ ] Toute entrée invalide donne un 400 explicite, jamais un 500 ; limites de taille appliquées (body ≤ 50 Mo, `bytes` ≤ 100 Mo, journal ≤ 10 000 entrées).
+- [x] `npm start` démarre le serveur ; `GET /` liste les routes ; le README est à jour.
+- [x] La fixture `uf-testkit` lance et arrête une instance par test Rust, sur un port libre.
+- [x] Chaque route a au moins un test `node:test`, lancé par `cargo xtask check`.
+- [x] Toute entrée invalide donne un 400 explicite, jamais un 500 ; limites de taille appliquées (body ≤ 50 Mo, `bytes` ≤ 100 Mo, journal ≤ 10 000 entrées).
