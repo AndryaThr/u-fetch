@@ -1,17 +1,18 @@
 # 54 : Inférence de schéma et contrôle des contrats
 
-> Déduire un schéma de réponses réelles, valider chaque réponse contre la spec (OpenAPI, schéma GraphQL, XSD) et signaler les écarts au contrat. Diff de schéma GraphQL avec classement des changements.
+**Phase** P4 · **Statut** à faire · **Dépend de** 27, 45, 46, 53
 
-**Phase :** P4 · **Dépend de :** [27](27-tests-assertions.md), [45](45-graphql-avance.md), [46](46-soap-complet.md), [53](53-openapi-spec.md)
+## But
+Inférer un JSON Schema depuis des réponses réelles ; valider chaque réponse contre la spec liée (OpenAPI, schéma GraphQL, XSD) et signaler les écarts ; diff de schémas GraphQL classé cassant / dangereux / sûr.
 
-## Périmètre
-- **Inférence** : un JSON Schema est déduit d'une ou plusieurs réponses réelles et peut devenir une assertion en un clic.
-- **Contrats OpenAPI** : si une spec est liée, chaque réponse est validée contre le schéma de son opération et de son statut ; **écarts** signalés (champ manquant, type différent, statut non documenté). Option : échec de test en CI.
-- **XSD** : validation des réponses SOAP, écarts signalés.
-- **Schéma GraphQL** : validation des réponses ; **diff de schéma** entre deux environnements, branches ou introspections, avec classement **cassant / dangereux / sûr**.
+## À construire (`crates/uf-convert/src/contract/`, portable)
+- Inférence : `infer(samples: &[serde_json::Value]) -> JsonSchema` (types, `required` = présents dans tous les échantillons, `enum` pour les petites cardinalités, formats `date-time`/`uuid`/`email` détectés, tableaux par fusion des éléments). Action « en faire une assertion » (test `pm` + ajv, ou validation native).
+- Contrat OpenAPI : après chaque réponse d'une requête liée (`ext.openapi.operationId`), valider statut et body contre le schéma de l'opération (crate `jsonschema`) ; écarts : champ manquant, type différent, statut non documenté, propriété en trop si `additionalProperties: false`. Affichés dans l'onglet Tests ; option `contracts.failOnMismatch` (échec de test en CI).
+- XSD : validation des réponses SOAP avec le module du plan 46.
+- GraphQL : validation des réponses contre le schéma (plan 45) ; `graphql_schema_diff(a, b) -> Vec<SchemaChange { path, kind, severity: Breaking | Dangerous | Safe }>` (règles de graphql-inspector : type supprimé = cassant, argument requis ajouté = cassant, valeur d'enum ajoutée = dangereux, champ ajouté = sûr…). Sources : deux environnements, branches ou introspections.
 
 ## Backend de test
-Variante `/v2/…` qui s'écarte volontairement de `openapi.json` ; schéma GraphQL v2 avec changements cassants ; réponses SOAP hors XSD ([04](04-backend-de-test.md)).
+`/v2/…` qui s'écarte volontairement de `openapi.json` (une route par type d'écart) ; schéma GraphQL v2 avec changements cassants (`POST /graphql/v2`) ; réponses SOAP hors XSD (`?invalid=1`).
 
 ## Critères d'acceptation
 - [ ] Chaque écart volontaire de `/v2/…` est détecté, sans faux positif sur `/…`.
