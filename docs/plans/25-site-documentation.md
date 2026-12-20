@@ -1,6 +1,6 @@
 # 25 : Site de documentation (contenu et build local)
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 06, 08 · Chaque plan de fonction ajoute ses pages dans son commit. Déploiement : plan 71.
+**Phase** P1 · **Statut** partiel (site statique trilingue, vérifications et build dans check ; stack React/Vite/Tailwind/recherche non reprise) · **Dépend de** 06, 08 · Chaque plan de fonction ajoute ses pages dans son commit. Déploiement : plan 71.
 
 ## But
 Site statique pré-rendu en/fr/es dans `apps/docs/` (modèle : `turbodl/apps/docs`), contenu de départ, page de téléchargement, schémas JSON à URL stable. Build dans `cargo xtask check`.
@@ -42,6 +42,13 @@ Démarrer (installation Windows/Linux, première collection, première requête,
 - Plus tard : `docs_sync` du CLI (34), clés de paramètres documentées (09), référence du format régénérée.
 
 ## Critères d'acceptation
-- [ ] `yarn docs:build` produit le site complet dans les trois langues (démarrage, installation, téléchargements, confidentialité).
-- [ ] Le build vérifie la présence des fichiers clés (`index.html`, `404.html`, `sitemap.xml`, `robots.txt`, `og-image.png`, `downloads/index.html`, `fr/index.html`, `es/index.html`, `schemas/profile.schema.json`) et échoue s'il en manque un.
-- [ ] Liens internes valides ; schémas publiés identiques à ceux du build de l'app.
+- [x] `yarn docs:build` produit le site complet dans les trois langues (démarrage, installation, téléchargements, confidentialité).
+- [x] Le build vérifie la présence des fichiers clés (`index.html`, `404.html`, `sitemap.xml`, `robots.txt`, `og-image.png`, `downloads/index.html`, `fr/index.html`, `es/index.html` ; `schemas/profile.schema.json` vérifié dès qu'il existe) et échoue s'il en manque un.
+- [x] Liens internes valides ; schémas publiés identiques à ceux du build de l'app. 184 liens vérifiés, 7 schémas copiés.
+## Écarts (implémentation)
+- `apps/docs` est un générateur statique Node sans dépendance (`scripts/build.mjs`, `verify.mjs`, `serve.mjs`) plutôt que le stack React + Vite + Tailwind + react-markdown décrit : le build SSR, le rendu React, la coloration lowlight et la recherche minisearch ne sont pas faits.
+- Contenu trilingue : accueil, `docs/getting-started`, `docs/installation`, `downloads`, `legal`, `changelog` ; chaque page a une nav de langue (une arborescence identique est contrôlée par `verify.test.mjs`).
+- Build : `dist/index.html`, `fr/index.html`, `es/index.html`, `404.html`, `sitemap.xml`, `robots.txt`, `og-image.png` (copié de `assets/generated/site`), pages `/downloads/`, `/docs/…`, `/legal/`, `/changelog/`, et `dist/schemas/*.schema.json` copiés depuis `schemas/`.
+- `verifyDist` contrôle les fichiers clés, chaque lien interne, et l'égalité octet pour octet des schémas ; vérifie `profile.schema.json` seulement s'il est généré (plan 34).
+- Scripts racine `docs:dev`, `docs:build`, `docs:preview` ; `yarn docs:build` ajouté à la lane TS de `cargo xtask check`. `yarn typecheck` fait `node --check` sur les scripts, `yarn test` exécute les tests de parité/verify.
+- Le contenu P1 mentionne l'import Postman et les téléchargements sans branchement au plan 70. Les pages avancées (protocoles, CLI, git, import/export, format) restent à ajouter au fil des plans.

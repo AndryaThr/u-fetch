@@ -8,14 +8,18 @@
   },
   "workspaces": [
     "packages/*",
-    "apps/desktop"
+    "apps/desktop",
+    "apps/docs"
   ],
   "scripts": {
     "tauri": "yarn workspace @u-fetch/desktop tauri",
     "lint": "oxlint --deny-warnings && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "yarn workspaces foreach -A --parallel run typecheck",
-    "test": "yarn workspaces foreach -A --parallel run test"
+    "test": "yarn workspaces foreach -A --parallel run test",
+    "docs:dev": "yarn workspace @u-fetch/docs dev",
+    "docs:build": "yarn workspace @u-fetch/docs build",
+    "docs:preview": "yarn workspace @u-fetch/docs preview"
   },
   "devDependencies": {
     "chai": "^4.5.0",

@@ -175,6 +175,11 @@ fn check() -> Result {
             &["workspace", "@u-fetch/desktop", "build"],
         ),
         step(
+            "site de documentation (docs:build)",
+            "yarn",
+            &["docs:build"],
+        ),
+        step(
             "backend de test (node --test)",
             "node",
             &["--test", "tests/server/test/*.test.js"],

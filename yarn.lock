@@ -1200,6 +1200,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@u-fetch/docs@workspace:apps/docs":
+  version: 0.0.0-use.local
+  resolution: "@u-fetch/docs@workspace:apps/docs"
+  languageName: unknown
+  linkType: soft
+
 "@u-fetch/ui@workspace:*, @u-fetch/ui@workspace:packages/ui":
   version: 0.0.0-use.local
   resolution: "@u-fetch/ui@workspace:packages/ui"
