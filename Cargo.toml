@@ -13,10 +13,6 @@ publish = false
 [workspace.dependencies]
 uf-model = { path = "crates/uf-model" }
 uf-store = { path = "crates/uf-store" }
-uf-vars = { path = "crates/uf-vars" }
-uf-exec = { path = "crates/uf-exec" }
-uf-convert = { path = "crates/uf-convert" }
-uf-db = { path = "crates/uf-db" }
 uf-core = { path = "crates/uf-core" }
 uf-testkit = { path = "crates/uf-testkit" }
 

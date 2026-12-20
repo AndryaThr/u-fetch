@@ -14,7 +14,6 @@ name = "measure"
 bench = false
 
 [dependencies]
-uf-core.workspace = true
 uf-model.workspace = true
 uf-store.workspace = true
 curl = { version = "0.4", features = ["static-curl", "static-ssl", "http2", "ntlm"] }
@@ -25,6 +24,7 @@ uf-testkit.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
+uf-core.workspace = true
 
 [[bench]]
 name = "store"

@@ -4999,12 +4999,7 @@ dependencies = [
  "serde",
  "specta",
  "sys-locale",
- "uf-convert",
- "uf-db",
- "uf-exec",
  "uf-model",
- "uf-store",
- "uf-vars",
  "unic-langid",
 ]
 

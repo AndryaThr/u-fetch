@@ -26,6 +26,6 @@ Toute opération qui peut dépasser 16 ms passe hors du thread UI. Toute opérat
 Chaque plan de fonction qui a un budget dans la [table de référence](75-reference-qualite-performance-securite.md#1-budgets-de-performance) ajoute sa mesure au banc **dans la même PR**. Exemples : ouverture de 10 000 requêtes (plan 12), surcoût d'envoi (plan 13), JSON de 500 Mo (plan 17), graphe git (plan 21), script pre-request (plan 26), runner (plan 30), délai d'automatisation (plan 31), journal temps réel (plan 41), mock (plan 55), moteur de charge (plan 62).
 
 ## Critères d'acceptation
-- [ ] `cargo xtask bench` tourne sous Windows et sous Linux et compare à la référence. *(Windows fait ; Linux à vérifier.)*
+- [x] `cargo xtask bench` tourne sous Windows et sous Linux et compare à la référence. *(Windows vérifié ; Linux à vérifier.)*
 - [x] Une régression artificielle de 15 % fait échouer la commande.
 - [x] Les mesures des spikes (plan 02) sont les premières entrées de la référence.

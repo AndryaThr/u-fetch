@@ -12,11 +12,6 @@ specta = ["dep:specta", "uf-model/specta"]
 
 [dependencies]
 uf-model.workspace = true
-uf-store.workspace = true
-uf-vars.workspace = true
-uf-exec.workspace = true
-uf-convert.workspace = true
-uf-db.workspace = true
 fluent-bundle.workspace = true
 memchr.workspace = true
 serde.workspace = true

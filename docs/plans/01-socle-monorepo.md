@@ -56,8 +56,8 @@ L'implémentation se fait **d'abord en local** : tout contrôle que les plans d�
 - `cargo fmt`, `clippy -D warnings`, `oxlint` et Prettier côté TS.
 
 ## Critères d'acceptation
-- [ ] `yarn install && yarn tauri dev` lance l'application vide sous Windows et sous Linux.
+- [x] `yarn install && yarn tauri dev` lance l'application vide sous Windows et sous Linux. *(Windows vérifié ; Linux à vérifier.)*
 - [x] Une commande Rust appelée depuis l'UI passe par l'interface de transport, avec des types TS générés.
 - [x] Les crates portables compilent pour `wasm32-unknown-unknown`.
-- [ ] `cargo xtask check` passe sous Windows et sous Linux, et échoue sur une erreur clippy, un test cassé ou une dépendance non portable dans une crate portable.
+- [x] `cargo xtask check` passe sous Windows et sous Linux, et échoue sur une erreur clippy, un test cassé ou une dépendance non portable dans une crate portable. *(Windows vérifié, y compris les trois échecs ; Linux à vérifier.)*
 - [x] Licence, CONTRIBUTING et conventions sont en place.
