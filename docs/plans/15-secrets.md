@@ -1,6 +1,6 @@
 # 15 : Secrets
 
-**Phase** P1 (trousseau) + lot P2 (`age`) · **Statut** P1 fait (Windows ; Linux et app lancée à vérifier) — lot P2 à faire · **Dépend de** 14 · **Lié à** 38
+**Phase** P1 (trousseau) + lot P2 (`age`) · **Statut** fait (Windows ; Linux et app lancée à vérifier) · **Dépend de** 14 · **Lié à** 38
 
 ## But
 Aucune valeur sensible en clair dans git. Trousseau de l'OS (P1), fichiers chiffrés `age` partagés en équipe (P2). Masquage partout.
@@ -43,7 +43,7 @@ Une variable `secret: true` n'a pas de `value` dans le fichier (déjà dans `uf_
 - [x] Valeur manquante : invite dans l'UI, erreur explicite (code 1) dans le CLI. Invite testée et `secret-missing` explicite ; code de sortie CLI à vérifier au plan 34.
 
 ### Lot P2 : secrets d'équipe `age`
-- [ ] Lot P2 : un environnement `.age` chiffré pour deux destinataires est lisible par chacun, illisible sans clé.
+- [x] Lot P2 : un environnement `.age` chiffré pour deux destinataires est lisible par chacun, illisible sans clé. `uf-core/tests/team.rs` (X25519, deux clés, tiers refusé, re-chiffrement).
 
 ## Pièges
 - Secret Service absent (Linux sans trousseau) : erreur explicite `secret-store-unavailable`, proposer `UFETCH_VAR_*`.
@@ -51,8 +51,17 @@ Une variable `secret: true` n'a pas de `value` dans le fichier (déjà dans `uf_
 ## Écarts (implémentation, P1)
 - `SecretStore` vit dans `uf-core::secrets` avec `MemSecretStore` (tests) et `KeyringStore` (crate `keyring` 4.2 : Windows Credential Manager, Secret Service Linux). Le trousseau réel n'est pas exercé par les tests automatisés.
 - Clé : `ufetch/{collectionId}/{envId}/{var}`. Les variables secrètes ne concernent que les environnements (`Folder.variables` est `KeyValue`).
-- Ordre : une surcharge CI `UFETCH_VAR_<nom>` (portée local, plus forte) gagne sur le trousseau. Le format `.age` (P2) n'est pas implémenté.
+- Ordre : une surcharge CI `UFETCH_VAR_<nom>` (portée local, plus forte) gagne sur le trousseau ; le fichier `.age` d'équipe est consulté après le trousseau (voir P2).
 - Masquage : `mask()` et valeurs masquées dans les aperçus (`••••`) ; console, historique et exports restent à brancher (plans 18 / 26 / 34).
 - Permissions : les bases SQLite restent en 0600 sous Unix ; les ACL Windows « utilisateur seul » et les permissions de `.ufetch/` ne sont pas ajoutées.
 - UI : saisie/masquage/affichage du secret dans l'éditeur d'environnement ; commandes `secret_set`, `secret_delete`, `secret_status` ; invite `secret-missing` qui enregistre puis relance l'envoi.
 - `save_environment` retire la `value` de toute variable `secret` avant d'écrire le fichier ; le brouillon JSON peut porter une valeur, elle n'est jamais persistée.
+
+## Écarts (implémentation, lot P2)
+- `Manifest.recipients: Vec<Recipient { name, publicKey }>` (omis quand vide) ; clé publique `age1…` X25519 classique, identité `AGE-SECRET-KEY-1…` générée à la demande et conservée au trousseau sous `ufetch/identity/x25519`.
+- Cryptographie dans `uf-core::team` avec le crate `age` 0.13 (fonctions x25519). Les fichiers `environments/{stem}.secrets.age` sont binaires : YAML clair `{ variable: valeur }` chiffré pour tous les destinataires du manifeste.
+- Lecture d'une variable secrète : `UFETCH_VAR_<nom>` (portée locale) > trousseau personnel > fichier `.age` déchiffré en mémoire > `secret-missing`.
+- Ajout/retrait d'un destinataire : `team_recipient_add` / `team_recipient_remove` ; chaque opération re-chiffre tous les `.secrets.age` (échec si un fichier n'est pas déchiffrable par l'identité locale) puis écrit `ufetch.yaml`. Ajout d'une clé déjà présente : sans effet.
+- `team_state` expose la clé publique, les destinataires et les fichiers chiffrés ; `team_secret_set` écrit/retire une valeur d'équipe (retire le fichier quand la table devient vide). UI : onglet « Team secrets » (clé publique, destinataires, fichiers) ; l'édition des valeurs d'équipe n'est pour l'instant accessible que par l'IPC. CLI au plan 34.
+- Le retrait du dernier destinataire est refusé (`secret-team-no-recipient`) puisque plus personne ne pourrait chiffrer/déchiffrer.
+- Le masquage/console/historique reste à brancher (plans 18/26/34) ; les critères P2 sont couverts par les tests crypto.

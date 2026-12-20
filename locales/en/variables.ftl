@@ -52,3 +52,16 @@ diagnostics-loading = Running diagnostics…
 diagnostics-empty = No problems found.
 diagnostics-refresh = Run again
 diagnostics-close = Close
+
+team-title = Team secrets
+team-hint = Team secrets are stored encrypted with age in environments/*.secrets.age. Adding or removing a recipient re-encrypts every file.
+team-public-key-hint = Your public key (share it so a colleague can add you as a recipient):
+team-recipients = Recipients
+team-no-recipients = No recipient yet. Add your public key first.
+team-recipient-name = Recipient name
+team-recipient-key = Public key (age1…)
+team-recipient-key-placeholder = age1…
+team-add-recipient = Add recipient
+team-remove-recipient = Remove
+team-files = Encrypted files
+team-no-files = No team secrets file yet.

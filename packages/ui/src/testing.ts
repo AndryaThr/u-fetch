@@ -16,6 +16,7 @@ import type {
   Layer,
   Match,
   SearchHit,
+  TeamState,
   TemplatePreview,
   TreeSnapshot,
 } from "./bindings";
@@ -447,6 +448,7 @@ export function fakeVariables(initial: Partial<EnvironmentsState> = {}) {
   };
   const calls: unknown[][] = [];
   const secrets = new Map<string, string>();
+  const team: TeamState = { publicKey: "age1test", recipients: [], files: [] };
   const snapshot = () => structuredClone(state);
   return {
     calls,
@@ -550,6 +552,27 @@ export function fakeVariables(initial: Partial<EnvironmentsState> = {}) {
       },
       secretStatus: async (collectionId: string, envId: string, name: string) =>
         secrets.has(`${collectionId}/${envId}/${name}`),
+      teamState: async () => structuredClone(team),
+      teamRecipientAdd: async (_collectionId: string, name: string, publicKey: string) => {
+        team.recipients = [...team.recipients, { name, publicKey }];
+        return structuredClone(team);
+      },
+      teamRecipientRemove: async (_collectionId: string, nameOrKey: string) => {
+        team.recipients = team.recipients.filter(
+          (recipient) => recipient.name !== nameOrKey && recipient.publicKey !== nameOrKey,
+        );
+        return structuredClone(team);
+      },
+      teamSecretSet: async (
+        _collectionId: string,
+        environmentPath: string,
+        _name: string,
+        _value: string | null,
+      ) => {
+        const file = environmentPath.replace(/\.yaml$/, ".secrets.age");
+        if (!team.files.includes(file)) team.files = [...team.files, file];
+        return structuredClone(team);
+      },
       resolvePreview: async (collectionId: string, path: string, template: string) => {
         calls.push(["preview", collectionId, path, template]);
         return { text: template, refs: [] } satisfies TemplatePreview;

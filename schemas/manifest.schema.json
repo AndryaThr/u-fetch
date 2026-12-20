@@ -18,6 +18,12 @@
     "defaultEnvironment": {
       "type": "string"
     },
+    "recipients": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Recipient"
+      }
+    },
     "settings": {
       "$ref": "#/$defs/CollectionSettings"
     }
@@ -28,6 +34,22 @@
     "name"
   ],
   "$defs": {
+    "Recipient": {
+      "description": "Destinataire d'un secret d'équipe `age` (plan 15, P2).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "publicKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "publicKey"
+      ]
+    },
     "CollectionSettings": {
       "description": "`ufetch.yaml > settings` : seulement ce qu'une collection partage (jamais l'apparence).",
       "type": "object",

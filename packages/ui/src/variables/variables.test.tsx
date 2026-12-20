@@ -147,6 +147,20 @@ describe("environnements (plan 14)", () => {
     expect(within(dialog).getAllByDisplayValue("https://dev.example").length).toBeGreaterThan(0);
     expect(within(dialog).getAllByLabelText("Secret").length).toBeGreaterThan(0);
   });
+
+  it("gère les destinataires des secrets d'équipe age", async () => {
+    await openRequest({ envs: envState() });
+    fireEvent.click(screen.getByRole("button", { name: "Manage variables" }));
+    const dialog = await screen.findByRole("dialog", { name: "Variables and environments" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Team secrets" }));
+    expect(await within(dialog).findByText("age1test")).toBeTruthy();
+    fireEvent.input(within(dialog).getByLabelText("Recipient name"), { target: { value: "Bob" } });
+    fireEvent.input(within(dialog).getByLabelText("Public key (age1…)"), {
+      target: { value: "age1bob" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add recipient" }));
+    expect(await within(dialog).findByText("Bob")).toBeTruthy();
+  });
 });
 
 describe("authentification (plan 16)", () => {

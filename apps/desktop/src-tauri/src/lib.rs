@@ -28,6 +28,7 @@ use uf_core::secrets::{KeyringStore, SecretStore};
 use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
 };
+use uf_core::team::{self, TeamState};
 use uf_core::tree::{Tree, TreeSnapshot};
 use uf_core::variables::{self, EnvironmentsState, TemplatePreview};
 use uf_core::watch::Watcher as TreeWatcher;
@@ -792,6 +793,74 @@ async fn variable_set_current(
     .await
 }
 
+/// État des secrets d'équipe `age` (clé publique, destinataires, fichiers).
+#[tauri::command]
+async fn team_state(app: tauri::AppHandle, collection_id: String) -> Result<TeamState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let secrets = app.state::<AppSecrets>();
+        team::state(tree.storage(), secrets.store.as_ref())
+    })
+    .await
+}
+
+/// Ajoute un destinataire aux secrets d'équipe et re-chiffre les fichiers `.age`.
+#[tauri::command]
+async fn team_recipient_add(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+    public_key: String,
+) -> Result<TeamState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let secrets = app.state::<AppSecrets>();
+        team::add_recipient(tree.storage(), secrets.store.as_ref(), &name, &public_key)?;
+        team::state(tree.storage(), secrets.store.as_ref())
+    })
+    .await
+}
+
+/// Retire un destinataire (nom ou clé publique) et re-chiffre les fichiers `.age`.
+#[tauri::command]
+async fn team_recipient_remove(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name_or_key: String,
+) -> Result<TeamState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let secrets = app.state::<AppSecrets>();
+        team::remove_recipient(tree.storage(), secrets.store.as_ref(), &name_or_key)?;
+        team::state(tree.storage(), secrets.store.as_ref())
+    })
+    .await
+}
+
+/// Écrit (ou retire) un secret d'équipe pour un environnement, chiffré pour tous.
+#[tauri::command]
+async fn team_secret_set(
+    app: tauri::AppHandle,
+    collection_id: String,
+    environment_path: String,
+    name: String,
+    value: Option<String>,
+) -> Result<TeamState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let secrets = app.state::<AppSecrets>();
+        team::set_team_secret(
+            tree.storage(),
+            secrets.store.as_ref(),
+            &environment_path,
+            &name,
+            value.as_deref(),
+        )?;
+        team::state(tree.storage(), secrets.store.as_ref())
+    })
+    .await
+}
+
 /// Remplace (ou crée) une variable globale dans la base globale.
 #[tauri::command]
 async fn global_set(
@@ -1077,6 +1146,10 @@ fn builder() -> Builder<tauri::Wry> {
                 environment_save,
                 environment_delete,
                 variable_set_current,
+                team_state,
+                team_recipient_add,
+                team_recipient_remove,
+                team_secret_set,
                 global_set,
                 global_delete,
                 secret_set,
@@ -1138,7 +1211,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<GlobalVariable>()
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()
-        .register::<Diagnostic>();
+        .register::<Diagnostic>()
+        .register::<TeamState>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;

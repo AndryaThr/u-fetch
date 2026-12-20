@@ -23,12 +23,22 @@ record! {
 }
 
 record! {
+    /// Destinataire d'un secret d'équipe `age` (plan 15, P2).
+    pub struct Recipient {
+        req name: String = "name",
+        req public_key: String = "publicKey",
+    }
+}
+
+record! {
     /// Manifeste `ufetch.yaml`.
     pub struct Manifest {
         req format: u32 = "format",
         req id: String = "id",
         req name: String = "name",
         opt default_environment: Option<String> = "defaultEnvironment",
+        #[schemars(default)]
+        list recipients: Vec<Recipient> = "recipients",
         opt settings: Option<CollectionSettings> = "settings",
     }
 }

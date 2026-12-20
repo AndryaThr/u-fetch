@@ -130,6 +130,14 @@ export const commands = {
 	environmentDelete: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<EnvironmentsState_Serialize>("environment_delete", { collectionId, path }, options),
 	/** Change la valeur courante d'une variable (`scope`: `collection` ou `environment`). */
 	variableSetCurrent: (collectionId: string, scope: string, environmentId: string | null, name: string, value: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EnvironmentsState_Serialize>("variable_set_current", { collectionId, scope, environmentId, name, value }, options),
+	/** État des secrets d'équipe `age` (clé publique, destinataires, fichiers). */
+	teamState: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TeamState>("team_state", { collectionId }, options),
+	/** Ajoute un destinataire aux secrets d'équipe et re-chiffre les fichiers `.age`. */
+	teamRecipientAdd: (collectionId: string, name: string, publicKey: string, options?: InvokeOptions) => __TAURI_INVOKE<TeamState>("team_recipient_add", { collectionId, name, publicKey }, options),
+	/** Retire un destinataire (nom ou clé publique) et re-chiffre les fichiers `.age`. */
+	teamRecipientRemove: (collectionId: string, nameOrKey: string, options?: InvokeOptions) => __TAURI_INVOKE<TeamState>("team_recipient_remove", { collectionId, nameOrKey }, options),
+	/** Écrit (ou retire) un secret d'équipe pour un environnement, chiffré pour tous. */
+	teamSecretSet: (collectionId: string, environmentPath: string, name: string, value: string | null, options?: InvokeOptions) => __TAURI_INVOKE<TeamState>("team_secret_set", { collectionId, environmentPath, name, value }, options),
 	/** Remplace (ou crée) une variable globale dans la base globale. */
 	globalSet: (name: string, value: string, secret: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GlobalVariable[]>("global_set", { name, value, secret }, options),
 	/** Supprime une variable globale. */
@@ -497,6 +505,12 @@ export type Match = {
 	positions: number[],
 };
 
+/**  Destinataire affiché dans l'UI. */
+export type RecipientView = {
+	name: string,
+	publicKey: string,
+};
+
 /**  Variable résolue, prête pour l'UI (valeurs secrètes masquées). */
 export type ResolvedVarView = ResolvedVarView_Serialize | ResolvedVarView_Deserialize;
 
@@ -588,6 +602,13 @@ export type SearchHit_Serialize = {
 	column: number,
 	/**  Ligne de l'occurrence, raccourcie. */
 	preview: string,
+};
+
+/**  État des secrets d'équipe : identité publique, destinataires, fichiers chiffrés. */
+export type TeamState = {
+	publicKey: string,
+	recipients: RecipientView[],
+	files: string[],
 };
 
 /**  Texte rendu d'un gabarit et provenance de ses variables. */

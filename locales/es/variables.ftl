@@ -52,3 +52,16 @@ diagnostics-loading = Analizando…
 diagnostics-empty = No se encontraron problemas.
 diagnostics-refresh = Volver a analizar
 diagnostics-close = Cerrar
+
+team-title = Secretos de equipo
+team-hint = Los secretos de equipo se cifran con age en environments/*.secrets.age. Añadir o quitar un destinatario vuelve a cifrar todos los archivos.
+team-public-key-hint = Su clave pública (compártala para que un compañero le añada como destinatario):
+team-recipients = Destinatarios
+team-no-recipients = Ningún destinatario. Añada primero su clave pública.
+team-recipient-name = Nombre del destinatario
+team-recipient-key = Clave pública (age1…)
+team-recipient-key-placeholder = age1…
+team-add-recipient = Añadir destinatario
+team-remove-recipient = Quitar
+team-files = Archivos cifrados
+team-no-files = Aún no hay archivo de secretos de equipo.

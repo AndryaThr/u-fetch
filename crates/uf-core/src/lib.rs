@@ -10,6 +10,7 @@ pub mod request;
 pub mod search;
 pub mod secrets;
 pub mod settings;
+pub mod team;
 pub mod tree;
 pub mod variables;
 pub mod watch;

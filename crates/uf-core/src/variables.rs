@@ -325,6 +325,7 @@ fn view_variables(
     scope_id: &str,
     collection_id: &str,
     secrets: &dyn SecretStore,
+    team: Option<&BTreeMap<String, String>>,
 ) -> Vec<VariableView> {
     vars.iter()
         .map(|var| {
@@ -341,6 +342,7 @@ fn view_variables(
                 secrets
                     .get(&secrets::secret_key(collection_id, scope_id, &var.name))
                     .is_some()
+                    || team.is_some_and(|map| map.contains_key(&var.name))
             } else {
                 value.is_some()
             };
@@ -404,21 +406,27 @@ pub fn state(
     let active = active_id(&overrides, manifest.as_ref(), &entries);
     let environments = entries
         .iter()
-        .map(|entry| EnvironmentView {
-            id: entry.env.id.clone(),
-            name: entry.env.name.clone(),
-            color: entry.env.color.clone(),
-            protected: entry.env.protected,
-            active: active.as_deref() == Some(entry.env.id.as_str()),
-            path: entry.path.clone(),
-            draft: crate::settings::JsonValue(crate::settings::to_json(&entry.env.to_node())),
-            variables: view_variables(
-                &entry.env.variables,
-                overrides.environments.get(&entry.env.id),
-                &entry.env.id,
-                collection_id,
-                secrets,
-            ),
+        .map(|entry| {
+            let team = crate::team::read_team_map(storage, &entry.path, secrets)
+                .ok()
+                .flatten();
+            EnvironmentView {
+                id: entry.env.id.clone(),
+                name: entry.env.name.clone(),
+                color: entry.env.color.clone(),
+                protected: entry.env.protected,
+                active: active.as_deref() == Some(entry.env.id.as_str()),
+                path: entry.path.clone(),
+                draft: crate::settings::JsonValue(crate::settings::to_json(&entry.env.to_node())),
+                variables: view_variables(
+                    &entry.env.variables,
+                    overrides.environments.get(&entry.env.id),
+                    &entry.env.id,
+                    collection_id,
+                    secrets,
+                    team.as_ref(),
+                ),
+            }
         })
         .collect();
     Ok(EnvironmentsState {
@@ -640,17 +648,25 @@ pub fn load_variables(
         .find(|entry| active.as_deref() == Some(&entry.env.id))
     {
         let env_overrides = overrides.environments.get(&env.env.id);
+        let team = crate::team::read_team_map(storage, &env.path, secrets)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
         let mut scope = Scope::new(ScopeKind::Environment, env.env.name.clone());
         for variable in &env.env.variables {
             if !variable.enabled {
                 continue;
             }
             if variable.secret {
-                match secrets.get(&secrets::secret_key(
-                    collection_id,
-                    &env.env.id,
-                    &variable.name,
-                )) {
+                // Ordre : trousseau personnel, puis fichier d'équipe `age`.
+                let value = secrets
+                    .get(&secrets::secret_key(
+                        collection_id,
+                        &env.env.id,
+                        &variable.name,
+                    ))
+                    .or_else(|| team.get(&variable.name).cloned());
+                match value {
                     Some(value) => scope
                         .vars
                         .push((variable.name.clone(), Value::secret(value))),

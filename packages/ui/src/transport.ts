@@ -17,6 +17,7 @@ import type {
   Layer,
   Match,
   SearchHit,
+  TeamState,
   TemplatePreview,
   TreeSnapshot,
 } from "./bindings";
@@ -167,4 +168,15 @@ export interface Transport {
   secretSet(collectionId: string, envId: string, name: string, value: string): Promise<null>;
   secretDelete(collectionId: string, envId: string, name: string): Promise<null>;
   secretStatus(collectionId: string, envId: string, name: string): Promise<boolean>;
+
+  // Secrets d'équipe `age` (plan 15, lot P2).
+  teamState(collectionId: string): Promise<TeamState>;
+  teamRecipientAdd(collectionId: string, name: string, publicKey: string): Promise<TeamState>;
+  teamRecipientRemove(collectionId: string, nameOrKey: string): Promise<TeamState>;
+  teamSecretSet(
+    collectionId: string,
+    environmentPath: string,
+    name: string,
+    value: string | null,
+  ): Promise<TeamState>;
 }

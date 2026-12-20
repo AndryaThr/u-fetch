@@ -190,6 +190,12 @@ export type Match = {
 	positions: number[],
 };
 
+/**  Destinataire affiché dans l'UI. */
+export type RecipientView = {
+	name: string,
+	publicKey: string,
+};
+
 /**  Variable résolue, prête pour l'UI (valeurs secrètes masquées). */
 export type ResolvedVarView = {
 	name: string,
@@ -230,6 +236,13 @@ export type SearchHit = {
 	column: number,
 	/**  Ligne de l'occurrence, raccourcie. */
 	preview: string,
+};
+
+/**  État des secrets d'équipe : identité publique, destinataires, fichiers chiffrés. */
+export type TeamState = {
+	publicKey: string,
+	recipients: RecipientView[],
+	files: string[],
 };
 
 /**  Texte rendu d'un gabarit et provenance de ses variables. */

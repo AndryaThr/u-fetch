@@ -18,6 +18,7 @@ uf-git.workspace = true
 uf-exec.workspace = true
 uf-vars.workspace = true
 keyring = "4.2"
+age = "0.13"
 dirs.workspace = true
 fluent-bundle.workspace = true
 fontdb.workspace = true

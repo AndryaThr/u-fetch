@@ -131,7 +131,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [12 Arbre de la collection et recherche](12-arbre-collection.md) (bancs au plan 65 ; Linux et app lancée à vérifier)
 - [x] [13 Éditeur et envoi HTTP](13-editeur-requete-http.md)
 - [x] [14 Variables et environnements](14-variables-environnements.md) (Windows ; Linux et app lancée à vérifier)
-- [ ] [15 Secrets (trousseau)](15-secrets.md) (P1 fait, Windows ; lot P2 age à faire)
+- [x] [15 Secrets (trousseau)](15-secrets.md) (Windows ; Linux et app lancée à vérifier)
 - [x] [16 Authentification de base](16-auth-base.md) (Windows ; Linux et app lancée à vérifier)
 - [ ] [17 Visualiseur de réponse](17-visualiseur-reponse.md)
 - [ ] [18 Historique et rejeu](18-historique.md)
@@ -163,7 +163,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [ ] [40 Mode watch](40-mode-watch.md)
 - [ ] [10 Schémas de couleurs, lot 2](10-schemas-couleurs.md#lot-2-p2)
 - [ ] [12 Rechercher et remplacer](12-arbre-collection.md#lot-p2--rechercher-et-remplacer)
-- [ ] [15 Secrets d'équipe `age`](15-secrets.md#lot-p2--secrets-déquipe-age) (lot P2)
+- [x] [15 Secrets d'équipe `age`](15-secrets.md#lot-p2--secrets-déquipe-age) (Windows ; Linux et app lancée à vérifier)
 - [ ] [23 Génération de code, lot 2](23-generation-code.md#lot-2-p2)
 
 Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus ; `ufetch` < 20 Mo ; cas de référence des automatisations (login, pagination, délai, timeout, export CSV) ; merge sans conflit de deux champs différents.

@@ -1340,3 +1340,43 @@ button:disabled {
 .uf-auth-effective p {
   margin: 0 0 var(--uf-space-1);
 }
+/* Secrets d'équipe age (plan 15, lot P2) */
+
+.uf-team-key {
+  font-family: var(--uf-font-editor-family);
+  overflow-wrap: anywhere;
+}
+
+.uf-team-recipients,
+.uf-team-files {
+  display: grid;
+  gap: var(--uf-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.uf-team-recipients li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uf-space-2);
+}
+
+.uf-team-recipients code {
+  font-family: var(--uf-font-editor-family);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.uf-team-add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--uf-space-2);
+  margin: var(--uf-space-3) 0;
+}
+
+.uf-vars-editor h4 {
+  margin: var(--uf-space-4) 0 var(--uf-space-2);
+}

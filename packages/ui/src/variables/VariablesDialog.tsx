@@ -1,5 +1,11 @@
 import { createSignal, For, Index, Match, onMount, Show, Switch } from "solid-js";
-import type { CoreError, EnvironmentsState, EnvironmentView, JsonValue } from "../bindings";
+import type {
+  CoreError,
+  EnvironmentsState,
+  EnvironmentView,
+  JsonValue,
+  TeamState,
+} from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { Dialog } from "../shell/Dialog";
@@ -47,6 +53,9 @@ export function VariablesDialog(props: {
   const [revealed, setRevealed] = createSignal<Record<number, boolean>>({});
   const [error, setError] = createSignal<CoreError>();
   const [busy, setBusy] = createSignal(false);
+  const [team, setTeam] = createSignal<TeamState>();
+  const [teamName, setTeamName] = createSignal("");
+  const [teamKey, setTeamKey] = createSignal("");
 
   const applyState = (next: EnvironmentsState) => {
     setState(next);
@@ -89,7 +98,26 @@ export function VariablesDialog(props: {
       const first = active ?? next.environments[0]?.id;
       select(first ? `env:${first}` : "globals");
     });
+    transport
+      .teamState(props.collectionId)
+      .then(setTeam)
+      .catch(() => {});
   });
+
+  const addRecipient = () => {
+    const name = teamName().trim();
+    const key = teamKey().trim();
+    if (name === "" || key === "") return;
+    run(async () => {
+      setTeam(await transport.teamRecipientAdd(props.collectionId, name, key));
+      setTeamName("");
+      setTeamKey("");
+    });
+  };
+  const removeRecipient = (nameOrKey: string) =>
+    run(async () => {
+      setTeam(await transport.teamRecipientRemove(props.collectionId, nameOrKey));
+    });
 
   const vars = () => draft()?.variables ?? [];
   const patchDraft = (patch: Partial<EnvDraft>) => {
@@ -264,6 +292,14 @@ export function VariablesDialog(props: {
               onClick={() => select("globals")}
             >
               {t("variables-globals")}
+            </button>
+            <button
+              type="button"
+              classList={{ "uf-vars-selected": selected() === "team" }}
+              aria-pressed={selected() === "team"}
+              onClick={() => select("team")}
+            >
+              {t("team-title")}
             </button>
           </nav>
           <div class="uf-vars-editor">
@@ -593,6 +629,77 @@ export function VariablesDialog(props: {
                     {t("variables-save-globals")}
                   </button>
                 </div>
+              </Match>
+              <Match when={selected() === "team"}>
+                <h3>{t("team-title")}</h3>
+                <p class="uf-muted">{t("team-hint")}</p>
+                <Show when={team()} fallback={<p class="uf-muted">{t("variables-loading")}</p>}>
+                  <p>{t("team-public-key-hint")}</p>
+                  <p>
+                    <code class="uf-team-key">{team()!.publicKey}</code>
+                  </p>
+                  <h4>{t("team-recipients")}</h4>
+                  <Show
+                    when={team()!.recipients.length > 0}
+                    fallback={<p class="uf-muted">{t("team-no-recipients")}</p>}
+                  >
+                    <ul class="uf-team-recipients">
+                      <For each={team()!.recipients}>
+                        {(recipient) => (
+                          <li>
+                            <span>{recipient.name}</span>
+                            <code>{recipient.publicKey}</code>
+                            <button
+                              type="button"
+                              class="uf-link"
+                              onClick={() => removeRecipient(recipient.publicKey)}
+                            >
+                              {t("team-remove-recipient")}
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </Show>
+                  <div class="uf-team-add">
+                    <label class="uf-request-field">
+                      <span>{t("team-recipient-name")}</span>
+                      <input
+                        type="text"
+                        value={teamName()}
+                        onInput={(e) => setTeamName(e.currentTarget.value)}
+                      />
+                    </label>
+                    <label class="uf-request-field">
+                      <span>{t("team-recipient-key")}</span>
+                      <input
+                        type="text"
+                        value={teamKey()}
+                        spellcheck={false}
+                        placeholder={t("team-recipient-key-placeholder")}
+                        onInput={(e) => setTeamKey(e.currentTarget.value)}
+                      />
+                    </label>
+                    <button type="button" class="uf-primary" onClick={addRecipient}>
+                      {t("team-add-recipient")}
+                    </button>
+                  </div>
+                  <h4>{t("team-files")}</h4>
+                  <Show
+                    when={team()!.files.length > 0}
+                    fallback={<p class="uf-muted">{t("team-no-files")}</p>}
+                  >
+                    <ul class="uf-team-files">
+                      <For each={team()!.files}>
+                        {(file) => (
+                          <li>
+                            <code>{file}</code>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </Show>
+                </Show>
               </Match>
             </Switch>
           </div>

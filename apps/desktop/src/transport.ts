@@ -79,6 +79,10 @@ export const tauriTransport: Transport = {
   secretSet: commands.secretSet,
   secretDelete: commands.secretDelete,
   secretStatus: commands.secretStatus,
+  teamState: commands.teamState,
+  teamRecipientAdd: commands.teamRecipientAdd,
+  teamRecipientRemove: commands.teamRecipientRemove,
+  teamSecretSet: commands.teamSecretSet,
 };
 
 function channelOf<T>(listener: (message: T) => void) {

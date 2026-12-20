@@ -184,6 +184,7 @@ pub fn create(dir: &Path, name: &str) -> Result<Inspected, CoreError> {
             id: id.clone(),
             name: name.to_owned(),
             default_environment: None,
+            recipients: Vec::new(),
             settings: None,
             extra: Map::new(),
         }),
