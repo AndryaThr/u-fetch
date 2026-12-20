@@ -118,6 +118,10 @@ export const commands = {
 	requestCancel: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("request_cancel", { execId }, options),
 	/** Auth effective (héritage résolu) et sa provenance pour l'onglet Auth. */
 	requestAuth: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveAuth_Serialize>("request_auth", { collectionId, path, request }, options),
+	/** Filtre JSONPath sur le body d'une réponse (plan 17). */
+	responseJsonpath: (execId: number, expression: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue[]>("response_jsonpath", { execId, expression }, options),
+	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */
+	responseTable: (execId: number, path: string | null, offset: number | null, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("response_table", { execId, path, offset, limit }, options),
 	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
 	resolvePreview: (collectionId: string, path: string, template: string, options?: InvokeOptions) => __TAURI_INVOKE<TemplatePreview_Serialize>("resolve_preview", { collectionId, path, template }, options),
 	/** Environnements, variables globales et portée collection. */
@@ -555,6 +559,8 @@ export type ResponseMeta_Deserialize = {
 	redirects: number,
 	/**  Body écrit sur disque (au-delà de `maxResponseInMemoryMb`). */
 	onDisk: boolean,
+	/**  Taille du body sur le fil quand il a été décompressé (`None` sans codage). */
+	compressedSize?: number | null,
 };
 
 /**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
@@ -573,6 +579,8 @@ export type ResponseMeta_Serialize = {
 	redirects: number,
 	/**  Body écrit sur disque (au-delà de `maxResponseInMemoryMb`). */
 	onDisk: boolean,
+	/**  Taille du body sur le fil quand il a été décompressé (`None` sans codage). */
+	compressedSize: number | null,
 };
 
 /**  Occurrence trouvée dans un fichier de collection. */
@@ -602,6 +610,15 @@ export type SearchHit_Serialize = {
 	column: number,
 	/**  Ligne de l'occurrence, raccourcie. */
 	preview: string,
+};
+
+/**  Page d'un tableau d'objets (racine ou chemin JSONPath). */
+export type TablePage = {
+	columns: string[],
+	/**  Cellules, ligne par ligne, dans l'ordre de `columns` (valeur JSON ou `null`). */
+	rows: JsonValue[][],
+	total: number | null,
+	offset: number | null,
 };
 
 /**  État des secrets d'équipe : identité publique, destinataires, fichiers chiffrés. */

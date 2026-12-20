@@ -121,6 +121,8 @@ pub struct ResponseMeta {
     pub redirects: u32,
     /// Body écrit sur disque (au-delà de `maxResponseInMemoryMb`).
     pub on_disk: bool,
+    /// Taille du body sur le fil quand il a été décompressé (`None` sans codage).
+    pub compressed_size: Option<f64>,
 }
 
 /// Événement d'un envoi, dans l'ordre où il survient.
@@ -260,6 +262,8 @@ struct Transfer {
     /// Phases déjà signalées : 1 DNS, 2 connexion, 3 TLS.
     phase: u8,
     https: bool,
+    decompress: bool,
+    limit: u64,
 }
 
 impl Handler for Transfer {
@@ -427,6 +431,8 @@ fn configure(
             .url
             .get(..8)
             .is_some_and(|p| p.eq_ignore_ascii_case("https://")),
+        decompress: req.settings.decompress.unwrap_or(true),
+        limit,
     };
     let mut easy = match pool.pop() {
         Some(mut easy) => {
@@ -460,8 +466,10 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
 
     let mut headers = List::new();
     let mut has_expect = false;
+    let mut has_accept_encoding = false;
     for h in &req.headers {
         has_expect |= h.name.eq_ignore_ascii_case("expect");
+        has_accept_encoding |= h.name.eq_ignore_ascii_case("accept-encoding");
         let line = if h.value.is_empty() {
             format!("{};", h.name)
         } else {
@@ -472,6 +480,12 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
     if !has_expect {
         // Pas d'attente `100-continue` : la requête part d'un bloc.
         headers.append("Expect:").map_err(curl_error)?;
+    }
+    // Décompression gérée par uf-exec (libcurl peut ne pas connaître brotli).
+    if s.decompress.unwrap_or(true) && !has_accept_encoding {
+        headers
+            .append("Accept-Encoding: gzip, deflate, br")
+            .map_err(curl_error)?;
     }
     easy.http_headers(headers).map_err(curl_error)?;
 
@@ -576,9 +590,6 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
         }
     };
     easy.http_version(version).map_err(curl_error)?;
-    if s.decompress.unwrap_or(true) {
-        easy.accept_encoding("").map_err(curl_error)?;
-    }
     match s.proxy.as_deref() {
         None | Some("system") => {}
         Some("none") => easy.noproxy("*").map_err(curl_error)?,
@@ -660,7 +671,7 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, store: BodyStore) {
             if let Some(handle) = active.remove(&id)
                 && let Ok(easy) = multi.remove2(handle)
             {
-                finish(easy, result, &store, &mut pool);
+                finish(id, easy, result, &store, &mut pool);
             }
         }
         for handle in active.values_mut() {
@@ -702,6 +713,7 @@ fn phases(handle: &mut Easy2Handle<Transfer>) {
 }
 
 fn finish(
+    id: ExecId,
     mut easy: Easy2<Transfer>,
     result: Result<(), curl::Error>,
     store: &BodyStore,
@@ -738,28 +750,106 @@ fn finish(
         },
         (Ok(()), None) => {
             let body = transfer.body.take().expect("body");
-            let size = body.len();
-            match body.finish(store) {
-                Ok(on_disk) => ExecEvent::Done {
-                    meta: ResponseMeta {
-                        status: transfer.status,
-                        reason: transfer.reason.clone(),
-                        version: transfer.version.clone(),
-                        headers: std::mem::take(&mut transfer.headers),
-                        size: size as f64,
-                        timings,
-                        remote_ip,
-                        url,
-                        redirects: redirects.max(transfer.redirects),
-                        on_disk,
-                    },
-                },
-                Err(e) => ExecEvent::Failed {
-                    error: CoreError::new("http-body-write").arg("message", e.to_string()),
-                },
+            let raw_size = body.len();
+            let encoding = content_encoding(&transfer.headers);
+            let outcome: Result<ResponseMeta, CoreError> = (|| {
+                let mut on_disk = body
+                    .finish(store)
+                    .map_err(|e| CoreError::new("http-body-write").arg("message", e.to_string()))?;
+                let mut size = raw_size;
+                let mut compressed_size = None;
+                if transfer.decompress && encoding.is_some() {
+                    let encoded = store
+                        .read(id, 0, raw_size)
+                        .and_then(Result::ok)
+                        .ok_or_else(|| {
+                            CoreError::new("http-decompress").arg("message", "body illisible")
+                        })?;
+                    let decoded = decode_body(&encoded, &encoding.unwrap_or_default())?;
+                    compressed_size = Some(raw_size as f64);
+                    size = decoded.len() as u64;
+                    store.remove(id);
+                    let mut sink = BodySink::new(id, transfer.limit);
+                    sink.write(&decoded).map_err(|e| {
+                        CoreError::new("http-body-write").arg("message", e.to_string())
+                    })?;
+                    on_disk = sink.finish(store).map_err(|e| {
+                        CoreError::new("http-body-write").arg("message", e.to_string())
+                    })?;
+                }
+                Ok(ResponseMeta {
+                    status: transfer.status,
+                    reason: transfer.reason.clone(),
+                    version: transfer.version.clone(),
+                    headers: std::mem::take(&mut transfer.headers),
+                    size: size as f64,
+                    timings,
+                    remote_ip,
+                    url,
+                    redirects: redirects.max(transfer.redirects),
+                    on_disk,
+                    compressed_size,
+                })
+            })();
+            match outcome {
+                Ok(meta) => ExecEvent::Done { meta },
+                Err(error) => ExecEvent::Failed { error },
             }
         }
     };
     (transfer.sink)(event);
     recycle(easy, pool);
+}
+/// Content-Encoding final, s'il faut décompresser (vide/identity ignorés).
+fn content_encoding(headers: &[Header]) -> Option<String> {
+    let value = headers
+        .iter()
+        .rev()
+        .find(|header| header.name.eq_ignore_ascii_case("content-encoding"))?
+        .value
+        .trim();
+    if value.is_empty() || value.eq_ignore_ascii_case("identity") {
+        None
+    } else {
+        Some(value.to_owned())
+    }
+}
+
+/// Décode gzip, deflate (zlib) et brotli, y compris en chaîne (`gzip, br`).
+fn decode_body(encoded: &[u8], encoding: &str) -> Result<Vec<u8>, CoreError> {
+    let fail = |message: String| CoreError::new("http-decompress").arg("message", message);
+    let mut data = encoded.to_vec();
+    for part in encoding
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .rev()
+    {
+        let mut out = Vec::new();
+        match part.to_ascii_lowercase().as_str() {
+            "identity" => continue,
+            "gzip" | "x-gzip" => {
+                flate2::read::GzDecoder::new(&data[..])
+                    .read_to_end(&mut out)
+                    .map_err(|e| fail(e.to_string()))?;
+            }
+            "deflate" => {
+                let mut decoder = flate2::read::ZlibDecoder::new(&data[..]);
+                if decoder.read_to_end(&mut out).is_err() {
+                    out.clear();
+                    flate2::read::DeflateDecoder::new(&data[..])
+                        .read_to_end(&mut out)
+                        .map_err(|e| fail(e.to_string()))?;
+                }
+            }
+            "br" => {
+                brotli::Decompressor::new(&data[..], 4096)
+                    .read_to_end(&mut out)
+                    .map_err(|e| fail(e.to_string()))?;
+            }
+            other => return Err(fail(format!("encodage inconnu : {other}"))),
+        }
+        data = out;
+    }
+    Ok(data)
 }

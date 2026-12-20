@@ -422,6 +422,7 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
           url: "",
           redirects: 0,
           onDisk: false,
+          compressedSize: null,
         };
         queueMicrotask(() => {
           onEvent({ event: "headers", status: 200, version: "HTTP/1.1", headers: [] });
@@ -431,6 +432,14 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
       },
       requestCancel: async (execId: number) => {
         calls.push(["cancel", execId]);
+      },
+      responseJsonpath: async (_execId: number, expression: string) => {
+        calls.push(["jsonpath", expression]);
+        return [];
+      },
+      responseTable: async (_execId: number, path: string | null) => {
+        calls.push(["table", path]);
+        return { columns: [], rows: [], total: 0, offset: 0 };
       },
     } satisfies Partial<Transport>,
   };

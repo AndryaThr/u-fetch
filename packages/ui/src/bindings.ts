@@ -223,6 +223,8 @@ export type ResponseMeta = {
 	redirects: number,
 	/**  Body écrit sur disque (au-delà de `maxResponseInMemoryMb`). */
 	onDisk: boolean,
+	/**  Taille du body sur le fil quand il a été décompressé (`None` sans codage). */
+	compressedSize?: number | null,
 };
 
 /**  Occurrence trouvée dans un fichier de collection. */
@@ -236,6 +238,15 @@ export type SearchHit = {
 	column: number,
 	/**  Ligne de l'occurrence, raccourcie. */
 	preview: string,
+};
+
+/**  Page d'un tableau d'objets (racine ou chemin JSONPath). */
+export type TablePage = {
+	columns: string[],
+	/**  Cellules, ligne par ligne, dans l'ordre de `columns` (valeur JSON ou `null`). */
+	rows: JsonValue[][],
+	total: number | null,
+	offset: number | null,
 };
 
 /**  État des secrets d'équipe : identité publique, destinataires, fichiers chiffrés. */

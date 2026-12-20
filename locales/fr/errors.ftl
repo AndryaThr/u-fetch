@@ -59,3 +59,7 @@ error-secret-team-encrypt = Impossible de chiffrer les secrets d’équipe : { $
 error-secret-team-decrypt = Impossible de déchiffrer les secrets d’équipe : { $message }
 error-secret-team-invalid = Fichier de secrets d’équipe invalide : { $message }
 error-secret-team-no-recipient = Aucun destinataire de secret d’équipe n’est configuré (voir ufetch.yaml > recipients).
+error-response-not-json = Le body de réponse n’est pas du JSON valide : { $message }
+error-response-jsonpath-invalid = Expression JSONPath invalide : { $message }
+error-response-table-not-array = JSONPath ne sélectionne pas un tableau d’objets.
+error-response-expired = Cette réponse n’est plus disponible.

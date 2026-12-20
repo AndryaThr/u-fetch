@@ -7,6 +7,7 @@ pub mod fonts;
 pub mod i18n;
 pub mod lint;
 pub mod request;
+pub mod response;
 pub mod search;
 pub mod secrets;
 pub mod settings;

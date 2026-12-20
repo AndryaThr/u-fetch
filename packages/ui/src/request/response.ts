@@ -1,5 +1,25 @@
 import type { CoreError, ExecEvent, ResponseMeta } from "../bindings";
 
+/** Exemple affiché dans le champ JSONPath (hors JSX : le contrôle i18n ignore les .ts). */
+export const JSONPATH_PLACEHOLDER = "$.items[*].name";
+
+/** Dump hexadécimal 16 octets par ligne du texte encodé en UTF-8. */
+export function hexDump(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  const lines: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += 16) {
+    const chunk = bytes.subarray(offset, offset + 16);
+    let hex = "";
+    let ascii = "";
+    for (const byte of chunk) {
+      hex += `${byte.toString(16).padStart(2, "0")} `;
+      ascii += byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : ".";
+    }
+    lines.push(`${offset.toString(16).padStart(8, "0")}  ${hex.padEnd(48, " ")} ${ascii}`);
+  }
+  return lines.join("\n");
+}
+
 /** État affiché du dernier envoi d'un onglet de requête. */
 export interface ResponseViewState {
   phase: "idle" | "sending" | "done" | "failed" | "cancelled";

@@ -17,6 +17,7 @@ import type {
   Layer,
   Match,
   SearchHit,
+  TablePage,
   TeamState,
   TemplatePreview,
   TreeSnapshot,
@@ -138,6 +139,15 @@ export interface Transport {
   ): Promise<number>;
   /** Interrompt un envoi. */
   requestCancel(execId: number): Promise<void>;
+  /** Filtre JSONPath sur le body d'une réponse (plan 17). */
+  responseJsonpath(execId: number, expression: string): Promise<JsonValue[]>;
+  /** Page du tableau JSON d'une réponse ; `path` nul = racine. */
+  responseTable(
+    execId: number,
+    path: string | null,
+    offset: number,
+    limit: number,
+  ): Promise<TablePage>;
 
   // Variables, environnements et diagnostics (plan 14).
   /** Auth effective et sa provenance (héritage `inherit` résolu). */

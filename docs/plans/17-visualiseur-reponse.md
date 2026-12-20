@@ -1,6 +1,6 @@
 # 17 : Visualiseur de réponse
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 02 (spike gros bodies, IPC), 13
+**Phase** P1 · **Statut** partiel (visualiseur, JSONPath, tableau et décompression faits ; banc 500 Mo, jq, virtualisation et sauvegarde à faire) · **Dépend de** 02 (spike gros bodies, IPC), 13
 
 ## But
 Afficher toute réponse, jusqu'à plusieurs centaines de Mo, sans geler : Pretty, Raw, Preview, Hex, headers, cookies, timings ; JSONPath, jq et vue tableau calculés dans le cœur.
@@ -45,5 +45,13 @@ Pistes à mesurer dans l'ordre : fenêtres plus grandes (≥ 1 024 lignes) et re
 
 ## Critères d'acceptation
 - [ ] Réponse JSON de 500 Mo : défilement à 60 fps, RAM de l'UI < +100 Mo (banc).
-- [ ] Un filtre JSONPath sur 500 Mo renvoie ses premiers résultats sans geler l'UI.
-- [ ] La Preview HTML n'exécute aucun script par défaut et n'accède pas à l'IPC (test de sécurité).
+- [ ] Un filtre JSONPath sur 500 Mo renvoie ses premiers résultats sans geler l'UI. Filtre implémenté, mais lit tout le body et aucun banc 500 Mo n'existe encore.
+- [x] La Preview HTML n'exécute aucun script par défaut et n'accède pas à l'IPC (test de sécurité). Iframe avec `sandbox=""`, `srcdoc`, testée en Vitest.
+## Écarts (implémentation)
+- Vues livrées : Pretty (JSON indenté côté UI), Raw, Hex, Preview (`<iframe sandbox="">`), Headers, Cookies (`Set-Cookie`) et Timings (dns, tcp, tls, premier octet, total).
+- Filtre JSONPath via `uf-core::response::jsonpath` (`serde_json_path`) et `response_table` pour une page de tableau (union des colonnes, page de 100 lignes) ; commandes IPC `response_jsonpath` / `response_table`.
+- Décompression gzip, deflate (zlib, repli deflate brut) et brotli faite par `uf-exec` (`flate2`, `brotli`) après le transfert ; `ResponseMeta.size` est la taille décompressée et `compressedSize` la taille sur le fil. `decompress: false` n'annonce plus d'encodage et ne décode pas.
+- Backend : routes `/gzip`, `/deflate`, `/brotli`, `/html`, `/xml`, `/image/png`, `/pdf` et tests node ; décompression vérifiée par un test libcurl.
+- Limites actuelles : seule la première tranche de 1 Mo est affichée ; pas de CodeMirror pour Pretty, pas de `VirtualViewer`, pas de `find`/canal annulable, pas de `jq` (jaq-core), pas d'index/mmap pour 500 Mo, pas de `save_body`/`save_as_example`, pas de libération des réponses des onglets inactifs.
+- Preview : texte/HTML dans `srcdoc` ; les images et PDF ne sont pas encore rendus dans le visualiseur. La sécurité (scripts désactivés, pas d'accès IPC) est couverte par le test d'attribut `sandbox` ; le test E2E reste à faire.
+- Le banc `response/jsonpath_first_result` et les mesures 60 fps / RAM restent à ajouter (plan 65).

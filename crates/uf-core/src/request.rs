@@ -610,8 +610,8 @@ pub fn implicit_headers(request: &EffectiveRequest) -> Vec<ImplicitHeader> {
     out
 }
 
-/// `Accept-Encoding` envoyé par libcurl quand la décompression est active.
-pub const ACCEPT_ENCODING: &str = "deflate, gzip";
+/// `Accept-Encoding` envoyé quand la décompression est active (décodé par uf-exec).
+pub const ACCEPT_ENCODING: &str = "gzip, deflate, br";
 
 /// Fichier référencé par la collection (`./collection/…`), qui doit y rester.
 fn collection_file(root: &Path, src: &str) -> Result<std::path::PathBuf, CoreError> {

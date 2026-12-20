@@ -66,6 +66,8 @@ export const tauriTransport: Transport = {
   requestSend: (collectionId, path, request, onEvent) =>
     commands.requestSend(collectionId, path, request, channelOf(onEvent)),
   requestCancel: commands.requestCancel,
+  responseJsonpath: commands.responseJsonpath,
+  responseTable: commands.responseTable,
   requestAuth: commands.requestAuth,
   resolvePreview: commands.resolvePreview,
   environmentsList: commands.environmentsList,

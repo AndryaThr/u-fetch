@@ -23,6 +23,7 @@ use uf_core::lint::Diagnostic;
 use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
 };
+use uf_core::response::TablePage;
 use uf_core::search::{Match, SearchHit};
 use uf_core::secrets::{KeyringStore, SecretStore};
 use uf_core::settings::{
@@ -648,6 +649,41 @@ async fn request_auth(
     .await
 }
 
+fn response_bytes(http: &Http, exec_id: ExecId) -> Result<Vec<u8>, CoreError> {
+    let store = http.engine.store();
+    let len = store
+        .len(exec_id)
+        .ok_or_else(|| CoreError::new("response-expired"))?;
+    match store.read(exec_id, 0, len) {
+        Some(Ok(bytes)) => Ok(bytes),
+        _ => Err(CoreError::new("response-expired")),
+    }
+}
+
+/// Filtre JSONPath sur le body d'une réponse (plan 17).
+#[tauri::command]
+fn response_jsonpath(
+    http: State<'_, Http>,
+    exec_id: ExecId,
+    expression: String,
+) -> Result<Vec<JsonValue>, CoreError> {
+    let bytes = response_bytes(&http, exec_id)?;
+    uf_core::response::jsonpath(&bytes, &expression)
+}
+
+/// Page du tableau JSON d'une réponse (racine ou chemin JSONPath).
+#[tauri::command]
+fn response_table(
+    http: State<'_, Http>,
+    exec_id: ExecId,
+    path: Option<String>,
+    offset: f64,
+    limit: f64,
+) -> Result<TablePage, CoreError> {
+    let bytes = response_bytes(&http, exec_id)?;
+    uf_core::response::table_page(&bytes, path.as_deref(), offset, limit)
+}
+
 /// Moteur HTTP de l'application.
 struct Http {
     engine: HttpEngine,
@@ -1140,6 +1176,8 @@ fn builder() -> Builder<tauri::Wry> {
                 request_send,
                 request_cancel,
                 request_auth,
+                response_jsonpath,
+                response_table,
                 resolve_preview,
                 environments_list,
                 environment_activate,
@@ -1208,6 +1246,7 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<ExecEvent>()
         .register::<ImplicitHeader>()
         .register::<EffectiveAuth>()
+        .register::<TablePage>()
         .register::<GlobalVariable>()
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()

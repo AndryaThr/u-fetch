@@ -1,8 +1,19 @@
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import type { CoreError, TablePage } from "../bindings";
 import { useApp } from "../context";
-import { formatMs, formatSize, bodyUrl, statusColor, type ResponseViewState } from "./response";
+import {
+  JSONPATH_PLACEHOLDER,
+  formatMs,
+  formatSize,
+  bodyUrl,
+  hexDump,
+  statusColor,
+  type ResponseViewState,
+} from "./response";
 
 const MAX_PREVIEW = 1_000_000;
+
+type ResponseTab = "pretty" | "raw" | "hex" | "preview" | "headers" | "cookies" | "timings";
 
 interface BodyView {
   loading: boolean;
@@ -12,17 +23,25 @@ interface BodyView {
   total?: number;
 }
 
-/** Affichage minimal de la réponse (statut, en-têtes, body brut) ; le plan 17 l'enrichit. */
+/** Visualiseur de réponse : Pretty/Raw/Hex/Preview, JSONPath, tableau, en-têtes, cookies, temps. */
 export function ResponsePane(props: { state: ResponseViewState; execId?: number }) {
-  const { t, error } = useApp().i18n;
-  const [view, setView] = createSignal<"body" | "headers">("body");
+  const { i18n, transport } = useApp();
+  const { t, error } = i18n;
+  const [view, setView] = createSignal<ResponseTab>("pretty");
   const [body, setBody] = createSignal<BodyView>({ loading: false });
+  const [jsonPath, setJsonPath] = createSignal("$");
+  const [filtered, setFiltered] = createSignal<string>();
+  const [table, setTable] = createSignal<TablePage>();
+  const [actionError, setActionError] = createSignal<CoreError>();
+  const [busy, setBusy] = createSignal(false);
 
   createEffect(() => {
     const state = props.state;
     const id = props.execId;
     if (state.phase !== "done" || !state.meta || id === undefined) {
       setBody({ loading: false });
+      setFiltered(undefined);
+      setTable(undefined);
       return;
     }
     const total = state.meta.size ?? 0;
@@ -37,7 +56,7 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status));
         const buffer = await response.arrayBuffer();
-        const text = new TextDecoder().decode(buffer);
+        const text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
         setBody({ loading: false, text, loaded: buffer.byteLength, total });
       })
       .catch((reason: unknown) => {
@@ -51,6 +70,47 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
     onCleanup(() => controller.abort());
   });
 
+  const bodyText = () => body().text ?? "";
+  const prettyText = createMemo(() => {
+    const text = bodyText();
+    if (text === "") return "";
+    try {
+      return JSON.stringify(JSON.parse(text), null, 2);
+    } catch {
+      return text;
+    }
+  });
+  const isJson = () => {
+    try {
+      JSON.parse(bodyText());
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const isHtml = () => bodyText().trimStart().toLowerCase().startsWith("<!doctype html");
+  const hexText = createMemo(() => hexDump(bodyText()));
+  const cookies = () =>
+    (props.state.meta?.headers ?? [])
+      .filter((header) => header.name.toLowerCase() === "set-cookie")
+      .map((header) => header.value.split(";")[0] ?? header.value);
+  const timingRows = () => {
+    const timing = props.state.meta?.timings;
+    if (!timing) return [];
+    return [
+      [t("request-response-stage-dns", { ms: formatMs(timing.namelookup ?? 0) })],
+      [t("request-response-stage-connect", { ms: formatMs(timing.connect ?? 0) })],
+      [t("request-response-stage-tls", { ms: formatMs(timing.appconnect ?? 0) })],
+      [
+        t("request-response-stage-headers", {
+          status: props.state.meta?.status ?? 0,
+          version: props.state.meta?.version ?? "",
+        }),
+      ],
+      [t("viewer-timing-starttransfer", { ms: formatMs(timing.starttransfer ?? 0) })],
+      [t("viewer-timing-total", { ms: formatMs(timing.total ?? 0) })],
+    ];
+  };
   const stageLines = (): string[] => {
     const stages = props.state.stages;
     const out: string[] = [];
@@ -69,6 +129,46 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
       );
     return out;
   };
+
+  const runAction = async (action: () => Promise<void>) => {
+    setActionError(undefined);
+    setBusy(true);
+    try {
+      await action();
+    } catch (reason) {
+      setActionError(reason as CoreError);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const runJsonPath = () =>
+    runAction(async () => {
+      const id = props.execId;
+      if (id === undefined) return;
+      const values = await transport.responseJsonpath(id, jsonPath().trim() || "$");
+      setFiltered(JSON.stringify(values, null, 2));
+      setTable(undefined);
+    });
+  const runTable = (offset = 0) =>
+    runAction(async () => {
+      const id = props.execId;
+      if (id === undefined) return;
+      const path = jsonPath().trim();
+      const page = await transport.responseTable(id, path === "$" ? null : path, offset, 100);
+      setTable(page);
+      setFiltered(undefined);
+    });
+
+  const tabs: readonly ResponseTab[] = [
+    "pretty",
+    "raw",
+    "hex",
+    "preview",
+    "headers",
+    "cookies",
+    "timings",
+  ];
+  const label = (tab: ResponseTab) => t(`viewer-tab-${tab}`);
 
   return (
     <section class="uf-response" aria-label={t("request-response")} data-zone="ui">
@@ -121,6 +221,13 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
               <span class="uf-muted">{meta().version}</span>
               <span class="uf-muted">{formatMs(meta().timings.total ?? 0)}</span>
               <span class="uf-muted">{formatSize(meta().size ?? 0)}</span>
+              <Show when={meta().compressedSize}>
+                {(compressed) => (
+                  <span class="uf-muted">
+                    {t("viewer-compressed", { size: formatSize(compressed()) })}
+                  </span>
+                )}
+              </Show>
               <Show when={meta().remoteIp}>{(ip) => <span class="uf-muted">{ip()}</span>}</Show>
               <Show when={meta().redirects > 0}>
                 <span class="uf-muted">
@@ -129,24 +236,101 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
               </Show>
             </p>
             <div class="uf-response-tabs" role="tablist" aria-label={t("request-response")}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view() === "body"}
-                onClick={() => setView("body")}
-              >
-                {t("request-tab-body")}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view() === "headers"}
-                onClick={() => setView("headers")}
-              >
-                {t("request-tab-headers")}
-              </button>
+              <For each={tabs}>
+                {(tab) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={view() === tab}
+                    onClick={() => setView(tab)}
+                  >
+                    {label(tab)}
+                  </button>
+                )}
+              </For>
             </div>
-            <Show when={view() === "body"}>
+            <Show when={view() !== "headers" && view() !== "cookies" && view() !== "timings"}>
+              <div class="uf-viewer-tools">
+                <label>
+                  <span>{t("viewer-jsonpath")}</span>
+                  <input
+                    type="text"
+                    value={jsonPath()}
+                    spellcheck={false}
+                    placeholder={JSONPATH_PLACEHOLDER}
+                    onInput={(e) => setJsonPath(e.currentTarget.value)}
+                  />
+                </label>
+                <button type="button" disabled={busy()} onClick={runJsonPath}>
+                  {t("viewer-filter")}
+                </button>
+                <button type="button" disabled={busy()} onClick={() => runTable(0)}>
+                  {t("viewer-table")}
+                </button>
+              </div>
+            </Show>
+            <Show when={actionError()}>
+              {(err) => (
+                <p class="uf-error" role="alert">
+                  {error(err())}
+                </p>
+              )}
+            </Show>
+            <Show when={filtered() !== undefined}>
+              <pre class="uf-response-body" data-zone="output" tabIndex={0}>
+                <code>{filtered()}</code>
+              </pre>
+            </Show>
+            <Show when={table()}>
+              {(page) => (
+                <>
+                  <table class="uf-viewer-table">
+                    <thead>
+                      <tr>
+                        <For each={page().columns}>{(column) => <th scope="col">{column}</th>}</For>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={page().rows}>
+                        {(row) => (
+                          <tr>
+                            <For each={row}>
+                              {(cell) => (
+                                <td>
+                                  {typeof cell === "object" ? JSON.stringify(cell) : String(cell)}
+                                </td>
+                              )}
+                            </For>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                  <Show when={page().rows.length === 0}>
+                    <p class="uf-muted">{t("viewer-table-empty")}</p>
+                  </Show>
+                  <p class="uf-muted">
+                    {t("viewer-table-count", {
+                      shown: page().rows.length,
+                      total: page().total ?? 0,
+                    })}
+                  </p>
+                  <Show when={(page().offset ?? 0) + page().rows.length < (page().total ?? 0)}>
+                    <button
+                      type="button"
+                      onClick={() => runTable((page().offset ?? 0) + page().rows.length)}
+                    >
+                      {t("viewer-table-next")}
+                    </button>
+                  </Show>
+                </>
+              )}
+            </Show>
+            <Show
+              when={
+                view() === "pretty" || view() === "raw" || view() === "hex" || view() === "preview"
+              }
+            >
               <Show when={body().loading}>
                 <p class="uf-muted" role="status">
                   {t("request-response-loading-body")}
@@ -160,21 +344,42 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
                 )}
               </Show>
               <Show when={!body().loading && body().text !== undefined}>
-                <Show
-                  when={(body().text ?? "") !== ""}
-                  fallback={<p class="uf-muted">{t("request-response-body-empty")}</p>}
-                >
-                  <pre class="uf-response-body" data-zone="output" tabIndex={0}>
-                    {body().text}
-                  </pre>
+                <Show when={bodyText() !== ""}>
+                  <Show when={view() === "pretty"}>
+                    <pre class="uf-response-body" data-zone="output" tabIndex={0}>
+                      <code>{prettyText()}</code>
+                    </pre>
+                  </Show>
+                  <Show when={view() === "raw"}>
+                    <pre class="uf-response-body" data-zone="output" tabIndex={0}>
+                      <code>{bodyText()}</code>
+                    </pre>
+                  </Show>
+                  <Show when={view() === "hex"}>
+                    <pre class="uf-response-body" data-zone="output" tabIndex={0}>
+                      <code>{hexText()}</code>
+                    </pre>
+                  </Show>
+                  <Show when={view() === "preview"}>
+                    <p class="uf-muted">{t("viewer-preview-hint")}</p>
+                    <iframe
+                      class="uf-viewer-preview"
+                      title={t("viewer-tab-preview")}
+                      sandbox=""
+                      srcdoc={isHtml() || !isJson() ? bodyText() : prettyText()}
+                    />
+                  </Show>
+                  <Show when={(body().loaded ?? 0) < (body().total ?? 0)}>
+                    <p class="uf-warning">
+                      {t("request-response-truncated", {
+                        shown: formatSize(body().loaded ?? 0),
+                        total: formatSize(body().total ?? 0),
+                      })}
+                    </p>
+                  </Show>
                 </Show>
-                <Show when={(body().loaded ?? 0) < (body().total ?? 0)}>
-                  <p class="uf-warning">
-                    {t("request-response-truncated", {
-                      shown: formatSize(body().loaded ?? 0),
-                      total: formatSize(body().total ?? 0),
-                    })}
-                  </p>
+                <Show when={bodyText() === ""}>
+                  <p class="uf-muted">{t("request-response-body-empty")}</p>
                 </Show>
               </Show>
             </Show>
@@ -191,6 +396,27 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
                   </For>
                 </tbody>
               </table>
+            </Show>
+            <Show when={view() === "cookies"}>
+              <Show
+                when={cookies().length > 0}
+                fallback={<p class="uf-muted">{t("viewer-cookies-empty")}</p>}
+              >
+                <ul class="uf-viewer-cookies">
+                  <For each={cookies()}>
+                    {(cookie) => (
+                      <li>
+                        <code>{cookie}</code>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
+            </Show>
+            <Show when={view() === "timings"}>
+              <ul class="uf-response-stages">
+                <For each={timingRows()}>{(row) => <li>{row[0]}</li>}</For>
+              </ul>
             </Show>
           </>
         )}

@@ -450,3 +450,17 @@ fn auth_schemes_work_against_the_test_server() {
     };
     assert_eq!(status("/digest-auth/demo/demo", &digest_wrong), 401);
 }
+#[test]
+fn compressed_response_bodies_are_decoded() {
+    let s = server();
+    for (path, encoding) in [("/gzip", "test"), ("/deflate", "test"), ("/brotli", "test")] {
+        let req = request(&s, "GET", path);
+        let (_, meta, body) = done(req);
+        assert_eq!(meta.status, 200, "{path}");
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["encoding"], encoding, "{path}");
+        assert_eq!(value["ok"], true, "{path}");
+        // Le body exposé est décompressé par libcurl (taille du contenu clair).
+        assert!(meta.size >= body.len() as f64);
+    }
+}
