@@ -1,20 +1,39 @@
 # 47 : gRPC
 
-> Appels gRPC unary et les trois modes de streaming, depuis des fichiers `.proto` ou par server reflection.
+**Phase** P3 · **Statut** à faire · **Dépend de** 13, 41 (journal pour le streaming)
 
-**Phase :** P3 · **Dépend de :** [13](13-editeur-requete-http.md), [41](41-moteur-temps-reel.md) (journal pour le streaming)
+## But
+Appels gRPC unary et les trois modes de streaming, schéma depuis `.proto` ou server reflection, messages dynamiques.
 
-## Périmètre
-- Fichier `*.grpc.yaml` : cible, service, méthode, métadonnées, message (JSON), TLS, auth.
-- **Unary** et streaming **serveur, client, bidirectionnel** ; le streaming utilise le journal du plan 41.
-- Schéma depuis des fichiers `.proto` (`protos/` de la collection, imports résolus) ou **server reflection** ; copie hors ligne possible.
-- Messages dynamiques (`tonic` + `prost-reflect`) ; **exemple de message généré** depuis le schéma ; autocomplétion des champs.
-- Métadonnées, deadlines, statut et détails d'erreur gRPC.
-- Étapes `grpc:` dans les automatisations ; tests et scripts (`uf.grpc`).
-- Import des `.proto` ; génération de code `grpcurl`.
+## Format `*.grpc.yaml`
+```yaml
+format: 1
+id: 01JFT0GRPC000000000000000A
+name: GetOrder
+url: "{{grpcHost}}:443"            # grpc:// ou grpcs:// accepté
+proto: protos/orders.proto         # absent = reflection
+service: orders.v1.OrderService
+method: GetOrder
+metadata:
+  - { name: x-tenant, value: "{{tenant}}" }
+auth: { type: inherit }
+settings: { deadlineMs: 5000, tls: true }
+message: |
+  { "id": "{{orderId}}" }
+messages: []                       # streaming client : messages enregistrés
+```
+`record!` `GrpcRequest`, `Kind::Grpc`, corpus, schéma.
 
-## Backend de test
-Service gRPC (unary + 3 modes de streaming) avec server reflection ; `.proto` dans `tests/server/protos/` ([04](04-backend-de-test.md)).
+## À construire
+- `crates/uf-exec/src/grpc/` : `tonic` (transport, TLS, mTLS, proxy si possible) + `prost-reflect` (messages dynamiques JSON ↔ protobuf).
+- Schéma : `.proto` de `protos/` (imports résolus, compilation avec `protox` en Rust pur, sans `protoc`) ou server reflection (`tonic-reflection` client, v1 et v1alpha) ; copie hors ligne des descripteurs dans `protos/`.
+- Unary ; streaming serveur, client, bidirectionnel → `Adapter` du plan 41 (journal, scripts, automatisations).
+- Métadonnées, deadlines, statut gRPC et détails d'erreur (`google.rpc.Status` décodé si présent).
+- Exemple de message généré depuis le descripteur ; autocomplétion des champs (UI à partir du schéma JSON dérivé).
+- Étapes `grpc:` dans les automatisations ; `uf.grpc` dans les scripts ; génération de code `grpcurl` (plan 23) ; import des `.proto`.
+
+## Backend de test (`tests/server/src/routes/grpc.js`)
+Service gRPC (unary + 3 modes de streaming) avec server reflection (`@grpc/grpc-js`, `@grpc/proto-loader`, `@grpc/reflection`) ; `.proto` dans `tests/server/protos/` ; port dédié `GRPC_PORT`. Erreurs avec détails. Tests `node:test`.
 
 ## Critères d'acceptation
 - [ ] Les quatre modes fonctionnent contre le backend, par `.proto` et par reflection.

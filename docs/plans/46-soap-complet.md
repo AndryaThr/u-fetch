@@ -1,12 +1,12 @@
 # 46 : SOAP complet
 
-> SOAP en type de requête guidé par le WSDL : import WSDL/XSD, génération d'enveloppe, éditeur XML guidé par le schéma, vue Fault, WS-Security, MTOM, XPath, import SoapUI. WS-Security avancé en lot P5.
+**Phase** P3 + lot P5 · **Statut** à faire · **Dépend de** 13 (SOAP brut, `.soap.yaml` minimal), 31
 
-**Phase :** P3 + lot P5 · **Dépend de :** [13](13-editeur-requete-http.md) (SOAP brut), [31](31-automatisations-etapes.md)
+## But
+SOAP guidé par le WSDL : import WSDL/XSD, génération d'enveloppe, éditeur XML guidé par le XSD, vue Fault, WS-Security (bases), WS-Addressing, MTOM, XPath, import SoapUI. Lot P5 : WS-Security avancé.
 
-## Format
+## Format `*.soap.yaml` (étend le type minimal du plan 13)
 ```yaml
-# collection/legacy/get-product.soap.yaml
 format: 1
 id: 01JFS0SOAP000000000000000A
 name: GetProduct (SOAP)
@@ -17,13 +17,14 @@ soap:
   service: CatalogService
   port: CatalogPort
   operation: GetProduct
-  action: "urn:catalog#GetProduct" # depuis le WSDL, modifiable
-  security:                        # WS-Security, facultatif
+  action: "urn:catalog#GetProduct"
+  security:
     type: usernameToken
     username: "{{soapUser}}"
     password: "{{soapPassword}}"
     passwordType: digest           # text | digest
     timestamp: true
+  addressing: { action: …, messageId: auto, to: …, replyTo: … }   # facultatif
   envelope: |
     <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
       <soapenv:Header/>
@@ -32,37 +33,41 @@ soap:
       </soapenv:Body>
     </soapenv:Envelope>
 ```
-`Content-Type` et `SOAPAction` déduits de la version (1.1 : `text/xml` + `SOAPAction` ; 1.2 : `application/soap+xml; action=…`), modifiables.
+Headers déduits : 1.1 → `text/xml` + `SOAPAction` ; 1.2 → `application/soap+xml; action=…` ; modifiables. Migrer les fichiers du type minimal (plan 13) si la forme change (migration en mémoire, plan 03).
 
-## Fonctions
-| Fonction | Détail |
-|---|---|
-| Import WSDL | WSDL 1.1 et 2.0, URL ou fichier ; résolution des `import`/`include` (WSDL et XSD) **sur action explicite, liste des URL affichée** ; copie dans `specs/` ; un dossier par service, une requête par opération |
-| Navigateur d'opérations | Services → ports → opérations, avec la doc du WSDL |
-| **Génération d'enveloppe** | Squelette depuis le XSD : valeurs d'exemple par type, éléments facultatifs au choix, branches `choice`, namespaces |
-| Éditeur XML | Coloration, repli, **autocomplétion depuis le XSD**, validation, formatage |
-| Réponse | XML formaté ; **vue « Fault »** (`faultcode`/`Code`, `faultstring`/`Reason`, `detail`) ; vue arbre, conversion JSON |
-| WS-Security (bases) | UsernameToken (texte ou digest, nonce, created), Timestamp |
-| WS-Addressing | `wsa:Action`, `MessageID`, `To`, `ReplyTo` |
-| Pièces jointes | MTOM/XOP, SwA |
-| XPath | Namespaces déclarés une fois ; assertions en un clic sur un nœud ; `uf.xml.xpath()`, `uf.soap.fault()`, `uf.soap.body()` |
-| Automatisations | Étapes `soap:` ou référence ; injection dans l'enveloppe ; extraction XPath ; pagination par page ou jeton XPath ; un Fault = échec d'étape |
-| **Import SoapUI** | Projets XML (y compris composites) : interfaces → `.soap.yaml` ; test suites → **automatisations** (assertions XPath et Contains reprises) ; propriétés → variables |
-| Génération de code | curl, PowerShell, Python (zeep), Java (JAX-WS), C# (WCF), PHP (SoapClient) |
+## À construire
+- **Spike en début de plan** : module WSDL/XSD maison sur un corpus réel (services publics, SAP, Salesforce, .NET WCF, Java CXF) dans `tests/corpus/wsdl/` ; une crate existante seulement si le spike la valide ; XPath `sxd-xpath` (XPath 1.0) à valider. Résultat dans le plan 74.
+- `crates/uf-exec/src/soap/` (ou `crates/uf-soap` si gros) :
+  - XML : `quick-xml`, **DTD et entités externes désactivées**, limites de profondeur et de taille (erreurs `xml-dtd-forbidden`, `xml-too-deep`, `xml-too-large`).
+  - WSDL 1.1 et 2.0 ; XSD (sous-ensemble : `element`, `complexType`, `sequence`, `choice`, `all`, `attribute`, `simpleType` + restrictions, `extension`, `import`, `include`) ; validation non bloquante (écarts signalés).
+  - `import`/`include` distants résolus **sur action explicite**, liste des URL affichée avant ; copies dans `specs/`.
+  - Génération d'enveloppe depuis le XSD (valeurs d'exemple par type, facultatifs au choix, branches `choice`, namespaces).
+  - Réponse : vue Fault (`faultcode`/`Code`, `faultstring`/`Reason`, `detail`), arbre, conversion JSON.
+  - WS-Security : UsernameToken (texte/digest, nonce, created), Timestamp. WS-Addressing.
+  - MTOM/XOP et SwA (multipart/related).
+  - XPath : namespaces déclarés une fois ; `uf.xml.xpath()`, `uf.soap.fault()`, `uf.soap.body()` (plan 26) ; assertions en un clic sur un nœud XML (plan 27).
+- Import WSDL (`uf-convert`) : un dossier par service, une requête par opération.
+- Import SoapUI (projets XML, composites) : interfaces → `.soap.yaml` ; test suites → automatisations (assertions XPath et Contains) ; propriétés → variables.
+- Automatisations : étapes `soap:` ou référence ; injection dans l'enveloppe ; extraction XPath ; pagination page/jeton XPath (plan 33) ; Fault = échec d'étape.
+- Génération de code (plan 23) : curl, PowerShell, Python (zeep), Java (JAX-WS), C# (WCF), PHP (SoapClient).
+- UI : navigateur services → ports → opérations (doc du WSDL) ; éditeur XML (coloration, repli, autocomplétion depuis le XSD, validation, formatage).
 
-## Choix techniques
-- `quick-xml`, **DTD et entités externes désactivées** (XXE), limites de profondeur et de taille.
-- **Module WSDL/XSD maison** (sous-ensemble utile : `element`, `complexType`, `sequence`, `choice`, `all`, `attribute`, `simpleType` et restrictions, `extension`, `import`, `include`), aussi en mode validation (écarts signalés, jamais bloquants). **Spike au début du plan** sur un corpus réel (services publics, SAP, Salesforce, .NET WCF, Java CXF) ; une crate existante n'est retenue que si le spike la valide.
-- XPath : `sxd-xpath` (XPath 1.0), à valider au spike.
-
-## Lot P5 : WS-Security avancé
+### Lot P5 : WS-Security avancé
 Signature et chiffrement X.509 (XML-DSig, XML-Enc), SAML. `xmlsec` (liaison C) ou implémentation ciblée : décision en P5.
 
-## Backend de test
-Service SOAP 1.1 et 1.2 : `GET /soap?wsdl` (XSD importés), `GetProduct`, `ListProducts` paginé, `CreateOrder`, Faults, WS-Security UsernameToken, MTOM ([04](04-backend-de-test.md)).
+## Backend de test (`tests/server/src/routes/soap.js`)
+SOAP 1.1 et 1.2 : `GET /soap?wsdl` (XSD importés), `GetProduct`, `ListProducts` paginé, `CreateOrder`, Faults, WS-Security UsernameToken, MTOM. Paquet npm seulement si indispensable.
+
+## Tests
+- 20+ WSDL réels : chaque opération génère une enveloppe valide contre son XSD.
+- Projet SoapUI du corpus : mêmes résultats d'assertions.
+- Fuzzing des parsers XML, WSDL, XSD (`cargo xtask fuzz`) ; tests XXE et « billion laughs » refusés.
 
 ## Critères d'acceptation
 - [ ] Au moins 20 WSDL réels du corpus (dont SAP, Salesforce, WCF, CXF) : chaque opération génère une enveloppe **valide contre son XSD**.
 - [ ] Un projet SoapUI du corpus s'importe et ses test suites donnent les mêmes résultats d'assertions.
 - [ ] Une automatisation SOAP avec extraction XPath et pagination tourne de bout en bout.
 - [ ] Les parsers XML, WSDL et XSD résistent au fuzzing et refusent XXE et « billion laughs ».
+
+### Lot P5 : WS-Security avancé
+- [ ] Signature et chiffrement X.509 et SAML validés contre le backend de test. *(case ajoutée pour suivre le lot P5 de l'index)*
