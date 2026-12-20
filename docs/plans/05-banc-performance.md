@@ -1,29 +1,29 @@
 # 05 : Banc de performance
 
-> La performance est la priorité n° 1 : elle se mesure dès le premier jour, **en local**, et une régression doit être visible avant de commiter. Ce plan pose le harnais ; chaque fonction y ajoute la mesure de son budget. Le branchement en CI arrive avec le plan [69](69-ci-github.md).
+**Phase** P0 · **Statut** fait (Linux à vérifier) · **Dépend de** 01, 04
 
-**Phase :** P0 · **Dépend de :** [01](01-socle-monorepo.md), [04](04-backend-de-test.md) · **Référence :** [budgets de performance](75-reference-qualite-performance-securite.md#1-budgets-de-performance)
+## But
+Mesurer en local dès le premier jour ; une régression > 10 % ou un budget dépassé fait échouer `cargo xtask bench`. Chaque plan qui a un budget ajoute sa mesure dans le même commit.
 
-## Périmètre
+## Ce qui existe
+- `bench/` (crate `uf-bench`, `[lib] bench = false`, `[[bin]] measure` avec `bench = false`).
+  - Benches criterion (`harness = false`) : `benches/store.rs` (`store/parse_request`, `emit_request`, `load_1000`, `load_10000`), `js.rs` (`js/context`, `js/context_with_chai_lodash`), `git.rs` (`git/log_first_screen`, `git/walk_100k`), `body.rs` (`body/index_500mb`, `body/read_window`).
+  - `src/data.rs` : générateurs déterministes dans `target/bench-data` : `collection(n)`, `sample_request()`, `git_repo(commits)`, `large_json(mb)`.
+  - `src/bin/measure.rs` : `measure http [n]` (libcurl vs curl CLI, p50), `measure startup <binaire> [runs]` (lance avec `UF_BENCH=1`, attend `UF_UI_READY` sur stdout, somme les RSS de l'arbre). Sortie : une ligne JSON par mesure `{name, value, unit}`.
+  - `budgets.json` : `{ "<mesure>": { "value": n, "unit": "ns" } }`.
+  - `baseline/windows.json` : référence (écrite par `--save-baseline`, fusionnée avec l'existante).
+- `xtask/src/bench.rs` : lance `cargo bench -p uf-bench --benches -- [filtre] --warm-up-time 1 --measurement-time 3`, lit `target/criterion/**/new/estimates.json`, lance `measure http 10000`, build release de l'app (`yarn workspace @u-fetch/desktop build`, `cargo build --release -p uf-desktop --features custom-protocol`) puis `measure startup`. Compare : `MAX_REGRESSION = 0.10` et budgets. Tableau, `bench/history/<horodatage>.json` + `report.html` (ignorés par git).
+- Options : `--only <filtre>`, `--save-baseline`.
 
-### Harnais
-- **Bancs `criterion`** sur les crates du cœur (`uf-store`, `uf-vars`, `uf-exec`, puis `uf-script`, `uf-runner`…), dans `bench/` et `crates/*/benches/`.
-- **Harnais E2E** : lance l'app ou le CLI, mesure du lancement du process jusqu'à l'événement `ui-ready` émis par l'UI, somme des RSS de l'arbre de process, fps de défilement (Performance API).
-- **Générateurs de jeux de données** déterministes : collection de 1 000 et 10 000 requêtes, dépôt git de 100 000 commits, JSON de 500 Mo (servi par `/json/large` du backend de test).
-- **Comparatif `curl`** : 10 000 requêtes vers le backend de test, surcoût d'envoi au p50.
+## Ajouter une mesure
+- Banc criterion : fichier `bench/benches/<domaine>.rs` + `[[bench]] name harness = false` dans `bench/Cargo.toml` ; nom `<domaine>/<mesure>`. Les crates utilisées seulement par les benches vont en `[dev-dependencies]`.
+- Mesure de bout en bout : sous-commande de `measure.rs` qui émet des lignes JSON, appelée depuis `xtask/src/bench.rs`.
+- Budget : entrée dans `bench/budgets.json` (unité `ns` pour les durées, octets pour la mémoire selon ce que la mesure émet).
+- Puis `cargo xtask bench --only <domaine> --save-baseline`.
 
-### Exécution locale
-- `cargo xtask bench` : lance tous les bancs, compare au **dernier résultat de référence** enregistré pour la branche principale (`bench/baseline/<os>.json`, régénéré par `cargo xtask bench --save-baseline`), et affiche un tableau des écarts.
-- **Régression de plus de 10 % ou dépassement de budget : la commande échoue** (code 1). Le hook git `pre-push` facultatif installé par `cargo xtask hooks` la lance.
-- `cargo xtask bench --only <nom>` pour itérer sur une mesure.
-- Historique des mesures conservé localement (`bench/history/`, ignoré par git), avec un rapport HTML.
-- Machine de référence pour les valeurs absolues : 4 cœurs, 16 Go de RAM, SSD. Sur une autre machine, seuls les écarts relatifs comptent.
-
-### Règle de conception (s'applique à tous les plans)
-Toute opération qui peut dépasser 16 ms passe hors du thread UI. Toute opération qui peut dépasser 100 ms affiche une progression et peut être annulée.
-
-### Budgets ajoutés par les plans
-Chaque plan de fonction qui a un budget dans la [table de référence](75-reference-qualite-performance-securite.md#1-budgets-de-performance) ajoute sa mesure au banc **dans la même PR**. Exemples : ouverture de 10 000 requêtes (plan 12), surcoût d'envoi (plan 13), JSON de 500 Mo (plan 17), graphe git (plan 21), script pre-request (plan 26), runner (plan 30), délai d'automatisation (plan 31), journal temps réel (plan 41), mock (plan 55), moteur de charge (plan 62).
+## Pièges
+- Mesures bruitées (x2 observé sur `js/context` pendant un banc complet) : enregistrer la référence sur une machine calme, et seulement la mesure concernée (`--only`).
+- RSS `startup/rss_idle` : 368 Mo, compte les pages partagées des processus WebView2 ; affiner (mémoire privée) avant de juger le budget de 120 Mo.
 
 ## Critères d'acceptation
 - [x] `cargo xtask bench` tourne sous Windows et sous Linux et compare à la référence. *(Windows vérifié ; Linux à vérifier.)*

@@ -1,70 +1,127 @@
-# u-fetch : index des plans
+# u-fetch : fiche de travail pour l'IA
 
-> Client API desktop **libre, gratuit et local**. Il reprend toutes les fonctions de Postman et en ajoute d'autres. Les performances passent en premier. Les collections sont versionnées dans **git** et peuvent être importées depuis les autres outils du même genre, ou exportées vers eux.
+Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte ni cloud. Rust (cœur) + Tauri 2 + SolidJS. Collections = fichiers YAML dans un dépôt git.
 
-**Lecture :** un plan = une fonction. Les plans sont **numérotés dans l'ordre d'implémentation**. Chaque plan indique sa phase, ses dépendances et ses critères d'acceptation. Une case se coche quand **tous** les critères d'acceptation du plan sont remplis. Certains plans livrent une partie plus tard : ces « lots » ont leur propre case, dans la phase où ils sont livrés.
+## Règles non négociables
 
-**Local d'abord :** les phases P0 à P7 se développent et se vérifient **entièrement en local**, avec les commandes `cargo xtask` ([01](01-socle-monorepo.md#vérification-locale-cargo-xtask)). Tout contrôle qu'un plan décrit « en CI » est d'abord une commande locale. La CI GitHub, la publication des installeurs et les déploiements sont regroupés à la fin, en P8.
+1. **Aucun appel réseau** sans action de l'utilisateur. Pas de télémétrie, pas de CDN, polices et libs embarquées.
+2. **Performance** : budgets chiffrés (tableau plus bas). Une mesure qui a un budget entre dans le banc dans le même commit.
+3. **Les fichiers texte font foi.** SQLite = cache, historique, état local seulement.
+4. **Un seul moteur** : toute logique dans `crates/`, l'UI n'est qu'une vue. Le CLI (plan 34) appelle le même `uf-core`.
+5. **Aucun texte en dur** dans l'UI ni dans les erreurs : Fluent en/fr/es.
+6. Plateformes : Windows et Linux. Pas de macOS.
 
-## Vision
+## Carte du dépôt (état actuel)
 
-| Postman | u-fetch |
+```
+crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, order (indexation fractionnaire), CoreError. Aucune E/S. wasm32.
+crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (FsStorage, MemStorage), file (Kind, Item, ItemFile), collection (load/save/move_item). wasm32.
+crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex). Seule crate appelée par l'app et le CLI.
+crates/uf-vars      vide (plan 14). wasm32.
+crates/uf-exec      vide (plan 13).
+crates/uf-convert   vide (plan 22). wasm32.
+crates/uf-db        vide (plan 18).
+crates/uf-testkit   TestServer : lance tests/server pour les tests Rust.
+apps/desktop        Tauri : src-tauri/src/lib.rs (commandes), src/transport.ts (impl Tauri), src/main.ts.
+packages/ui         UI SolidJS partagée : App.tsx, i18n.ts, transport.ts (interface), bindings.ts (généré).
+locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl.
+tests/server        backend de test Node (sans dépendance) : src/routes/*.js, test/*.test.js.
+bench               uf-bench : benches criterion, src/bin/measure.rs, data.rs (générateurs), spikes/, budgets.json, baseline/<os>.json.
+xtask               cargo xtask check | gen | bench | fuzz | hooks.
+schemas/            JSON Schemas générés depuis uf-model.
+```
+
+À créer plus tard, seulement quand leur code arrive : `uf-auth`, `uf-script`, `uf-runner`, `uf-git`, `uf-mcp`, `uf-mock`, `uf-proxy`, `uf-load`, `apps/cli`, `apps/docs`, `apps/web`, `tests/corpus`, `assets/`. Pas de crate vide.
+
+Règles de dépendance : `uf-model` ne dépend de rien d'interne. Les crates de protocole ne se connaissent pas. Seul `uf-core` assemble. Tauri n'apparaît que dans `apps/desktop`. Une dépendance déclarée doit être utilisée (`cargo::unused_dependencies`). Crates portables (`uf-model`, `uf-store`, `uf-vars`, `uf-convert`, puis `uf-runner` et la logique de `uf-git`) : compilent en `wasm32-unknown-unknown`, aucun accès direct au disque, réseau, SQLite ou trousseau.
+
+## Commandes
+
+| Commande | Rôle |
 |---|---|
-| Compte obligatoire, données dans le cloud | Aucun compte. Les données sont des fichiers dans un dossier |
-| Collaboration payante | Collaboration par git (branches, PR, revue de code) |
-| Electron : ~400-800 Mo de RAM | Rust + webview système. Objectif : < 120 Mo au repos |
-| Newman (Node) pour la CI | `ufetch` CLI : le **même moteur** que l'app, en un seul binaire |
-| Mocks et monitors hébergés | Mocks, planification et tests de charge en local |
+| `cargo xtask check` | Tout le contrôle, à lancer avant chaque commit : fmt, clippy `-D warnings` (`--all-targets --all-features`), tests, wasm32, cargo-deny, yarn lint/typecheck/vitest, `node --test` du backend, audit npm, traductions. |
+| `cargo xtask gen` | Régénère les fichiers générés (`UF_UPDATE_GENERATED=1`) : `schemas/*.schema.json`, `apps/desktop/src/bindings.ts`, `packages/ui/src/bindings.ts`. |
+| `cargo xtask bench [--only <filtre>] [--save-baseline]` | Banc ; échec si régression > 10 % ou budget dépassé. |
+| `cargo xtask fuzz [secondes]` | Fuzzing par mutation du parseur YAML. |
+| `yarn tauri dev` | Lance l'app. |
+| `cd tests/server && npm start` | Backend de test sur `http://127.0.0.1:4010`. |
 
-## Principes non négociables
+Windows : toolchain MSVC (`rustup override set stable-x86_64-pc-windows-msvc`). Python écrit en CRLF par défaut : ouvrir avec `newline='\n'`.
 
-1. **Local d'abord, hors ligne.** Pas de compte, pas de télémétrie. Aucun appel réseau sans action de l'utilisateur ([garantie hors ligne](75-reference-qualite-performance-securite.md#3-garantie-hors-ligne)).
-2. **La performance est une fonctionnalité.** Budgets chiffrés et mesurés dès P0 ; une régression fait échouer `cargo xtask bench`, puis bloque le merge une fois la CI en place ([budgets](75-reference-qualite-performance-securite.md#1-budgets-de-performance)).
-3. **Les fichiers texte font foi.** Une requête = un fichier lisible, diffable et fusionnable. SQLite ne sert qu'au cache, à l'historique et à l'état local.
-4. **Compatibilité.** Import et export des outils du même genre ; les scripts `pm.*` s'exécutent sans modification.
-5. **Un seul moteur.** L'app et le CLI partagent le même cœur Rust.
-6. **Gratuit pour toujours.** Double licence MIT / Apache-2.0, sans édition « Pro ».
+## Routine pour chaque plan
 
-## Décisions clés
+1. Lire le plan, vérifier que ses dépendances sont cochées dans la liste plus bas.
+2. Code dans la bonne crate ; types disque dans `uf-model` via `record!`, lecture/écriture via `uf-store`.
+3. Commande Tauri fine dans `apps/desktop/src-tauri/src/lib.rs` (ajouter à `collect_commands!`), méthode ajoutée à l'interface `Transport` (`packages/ui/src/transport.ts`) et à son implémentation (`apps/desktop/src/transport.ts`), puis `cargo xtask gen`.
+4. Routes du backend de test nécessaires + leurs tests `node:test`.
+5. Clés Fluent dans les 3 langues. Erreurs : `CoreError::new("code").arg(..)` → clé `error-<code>` dans `locales/*/errors.ftl`. Un nouveau fichier `.ftl` côté Rust doit être ajouté à `Lang::sources()` (`crates/uf-core/src/i18n.rs`).
+6. Tests (unitaires + intégration avec `uf_testkit::TestServer`), mesure au banc si le plan a un budget (entrée dans `bench/budgets.json`).
+7. `cargo xtask check` vert.
+8. Cocher les critères du plan (une case ne se coche que si c'est vérifié ; noter « Linux à vérifier » si seul Windows l'est) et la case du plan ici quand tous ses critères le sont.
+9. Commit par étape testée : Conventional Commits en français, `git commit -s`, ligne `Co-Authored-By`. Ne jamais pousser sans demande.
 
-Détail et justification : [74 Architecture](74-reference-architecture.md#6-décisions-darchitecture-adr).
+## Conventions de code
 
-| Sujet | Choix | Alternative écartée |
+- **Erreurs** : `uf_model::CoreError { code, args }`, code stable en kebab-case. Le texte est produit par `Localizer::error` (Rust) ou `t()` (UI). `--json` du CLI renvoie le code.
+- **Format disque** : voir plan 03. Nouveau type de fichier = `record!` dans `uf-model/src/collection.rs` (ou un module voisin) + variante de `Kind`/`Item` dans `uf-store/src/file.rs` + fichiers du corpus `crates/uf-store/tests/canonical/` + `cargo xtask gen` pour son schéma. Les attributs `#[schemars(...)]` s'écrivent à la main sur les champs.
+- **Macro `record!`** : genres de champ `req`, `opt`, `list`, `def(valeur)` ; clés inconnues conservées ; ordre des clés = ordre de déclaration.
+- **IPC** : petits payloads typés (specta) ; flux par `tauri::ipc::Channel` (regrouper les messages : ≈ 48 000 msg/s max) ; gros volumes par le protocole `uf://` (identifiants connus du cœur, jamais de chemin).
+- **UI** : l'UI n'importe jamais `@tauri-apps/*` (règle oxlint). Toute opération > 16 ms hors du thread UI ; > 100 ms : progression + annulation.
+- **Sécurité** : XML sans DTD ni entités externes ; aucun script exécuté à l'ouverture d'une collection non approuvée ; secrets jamais écrits dans les fichiers ni l'historique par défaut ; capabilities Tauri minimales.
+- **Lints** : `unsafe_code = deny` ; exception locale commentée seulement (ex. bytecode QuickJS).
+
+## Budgets de performance
+
+Machine de référence : 4 cœurs, 16 Go, SSD. Ajouter la mesure au banc dans le plan indiqué.
+
+| Mesure | Budget | Plan |
 |---|---|---|
-| Shell desktop | **Tauri 2** (Rust + webview système) | Electron (trop lourd) ; GPUI/egui (écosystème d'éditeurs trop pauvre) |
-| UI | **SolidJS** + **CodeMirror 6** + listes virtualisées ; icônes **Lucide** ; polices par zone | React (re-rendus coûteux), Monaco (lourd) |
-| Moteur HTTP | **libcurl** (curl-sys, statique) | hyper (NTLM/Kerberos/SigV4/proxys à refaire) |
-| Scripts | **QuickJS** (rquickjs) + compatibilité `pm.*` | V8/deno_core (+30 Mo, démarrage lent), Boa |
-| Format disque | **YAML canonique**, un fichier par requête | JSON (diffs illisibles), `.bru` (non standard) |
-| Git | **gix** pour les lectures + **CLI `git`** pour le réseau ; un dépôt par collection | libgit2 seul |
-| État local | **SQLite** (historique, cache, FTS5) | Fichiers JSON |
-| CLI | `ufetch` (Rust), **profils JSON/YAML** aux clés identiques aux options, comme turbodl | Node/Newman |
-| Plateformes | **Windows et Linux** ; installeurs construits en local, puis par GitHub Actions | macOS (non ciblé) |
-| Documentation | Site pré-rendu en/fr/es, déployé sur le VPS comme turbodl et vault pass | Wiki, hébergeur tiers |
-| Version web | Même application dans le navigateur (cœur WASM, stockage local, git synchronisé avec un dépôt au choix) | Seconde application |
+| Démarrage à froid jusqu'à `ui_ready` (1 000 requêtes) | < 500 ms | P1 (mesure `startup/ui_ready` existe) |
+| Démarrage à chaud (cache d'index) | < 300 ms | 12 (cache d'index) |
+| RAM au repos (process + webview), 1 000 requêtes, 5 onglets | < 120 Mo | P1 (mesure `startup/rss_idle` existe) |
+| Ouverture de 10 000 requêtes sans cache | < 1 s (store seul : < 500 ms, mesuré 275 ms) | 12 |
+| Surcoût d'envoi vs `curl` (p50) | < 1 ms | 13 |
+| Frappe → affichage dans l'éditeur | < 16 ms | 13 |
+| Réponse JSON 500 Mo | 60 fps, RAM < +100 Mo | 17 |
+| Script pre-request simple | < 2 ms | 26 |
+| Runner : 1 000 requêtes avec tests | < 3 s | 30 |
+| Git : 100 000 commits, premier écran | < 300 ms | 21 |
+| Précision du délai d'automatisation | < 20 ms | 31 |
+| Export paginé 1 M éléments | mémoire < +50 Mo | 33 |
+| 100 000 messages WebSocket | 60 fps, mémoire constante, aucune perte | 41 |
+| Binaire `ufetch` | < 20 Mo | 34 |
+| Installeur | < 25 Mo | 24 |
+| Mock | > 20 000 req/s | 55 |
+| Moteur de charge | > 20 000 req/s, écart < 10 % avec `oha` | 62 |
 
-**Calendrier indicatif** (2 développeurs à temps plein ; ×1,8 avec un seul) : P0 2,5 sem. · P1 9,5 sem. · P2 7 sem. · P3 9 sem. · P4 6 sem. · P5 7 sem. · P6 2 sem. · P7 8 sem. · P8 4 sem. Environ 55 semaines au total. Les releases publiques (alpha, bêta, 1.0) ne sont possibles qu'à partir de P8 ; avant, les jalons sont des versions locales.
+## Points ouverts connus
 
----
+- Linux jamais vérifié (plans 01, 02 libcurl `static-ssl`, 05).
+- NTLM absent du build libcurl statique (plan 28).
+- Webview : +110 à +150 Mo sur un body de 500 Mo (budget +100, plan 17).
+- RSS au démarrage : 368 Mo mesurés (arbre WebView2, pages partagées comptées) contre 120 Mo visés : affiner la mesure puis réduire (plans 07, 65).
+- Les mesures du banc sont bruitées : refaire la référence sur une machine calme.
 
-## P0 : Fondations et spikes (2,5 semaines)
+## Plans
 
-- [x] [01 Socle du monorepo et vérification locale](01-socle-monorepo.md)
+Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand tous ses critères sont remplis. Un « lot » est une partie d'un plan livrée plus tard.
+
+### P0 : fondations
+- [x] [01 Socle du monorepo](01-socle-monorepo.md)
 - [x] [02 Spikes techniques](02-spikes-techniques.md)
 - [x] [03 Format de fichiers](03-format-fichiers.md)
 - [x] [04 Backend de test (socle)](04-backend-de-test.md)
 - [x] [05 Banc de performance](05-banc-performance.md)
-- [ ] [06 Internationalisation](06-i18n.md)
+- [ ] [06 Internationalisation](06-i18n.md) (reste : erreur traduite dans le CLI, plan 34)
 
-## P1 : MVP HTTP + git (9,5 semaines)
-
-- [ ] [07 Identité visuelle et coque de l'interface](07-identite-visuelle.md)
-- [ ] [08 Icônes et images de l'application](08-icones-images.md)
+### P1 : MVP HTTP + git
+- [ ] [07 Identité visuelle et coque](07-identite-visuelle.md)
+- [ ] [08 Icônes et images](08-icones-images.md)
 - [ ] [09 Paramètres](09-parametres.md)
 - [ ] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
 - [ ] [11 Gestionnaire de collections](11-gestionnaire-collections.md)
 - [ ] [12 Arbre de la collection et recherche](12-arbre-collection.md)
-- [ ] [13 Éditeur et envoi de requêtes HTTP](13-editeur-requete-http.md)
+- [ ] [13 Éditeur et envoi HTTP](13-editeur-requete-http.md)
 - [ ] [14 Variables et environnements](14-variables-environnements.md)
 - [ ] [15 Secrets (trousseau)](15-secrets.md)
 - [ ] [16 Authentification de base](16-auth-base.md)
@@ -75,38 +132,36 @@ Détail et justification : [74 Architecture](74-reference-architecture.md#6-déc
 - [ ] [21 Git de base](21-git-base.md)
 - [ ] [22 Import / export (socle)](22-import-export-socle.md)
 - [ ] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1)
-- [ ] [24 Installeurs et structure d'installation (build local)](24-packaging-local.md)
-- [ ] [25 Site de documentation (contenu et build local)](25-site-documentation.md)
+- [ ] [24 Installeurs (build local)](24-packaging-local.md)
+- [ ] [25 Site de documentation](25-site-documentation.md)
 
-**Jalon MVP (local) :** une collection Postman réelle de plus de 500 requêtes s'importe et s'exécute ; cycle cloner → modifier → commiter → pousser sans quitter l'app ; budgets P1 respectés ; installeurs construits et testés en local sur Windows et Linux ; site construit en trois langues ; aucun appel réseau non initié.
+Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ; cloner → modifier → commiter → pousser dans l'app ; budgets P1 tenus ; installeurs testés sur Windows et Linux ; site en 3 langues ; zéro appel réseau non initié.
 
-## P2 : Scripts, runner, automatisations, CLI (7 semaines)
-
-- [ ] [26 Scripts et API `pm.*`](26-scripts-pm.md)
-- [ ] [27 Tests, assertions en un clic et snapshots](27-tests-assertions.md)
+### P2 : scripts, runner, automatisations, CLI
+- [ ] [26 Scripts `pm.*`](26-scripts-pm.md)
+- [ ] [27 Tests, assertions, snapshots](27-tests-assertions.md)
 - [ ] [28 Authentification avancée](28-auth-avancee.md)
 - [ ] [29 Certificats et proxy](29-certificats-proxy.md)
-- [ ] [30 Collection Runner et rapports](30-runner.md)
-- [ ] [31 Automatisations : étapes, sorties, temps](31-automatisations-etapes.md)
-- [ ] [32 Automatisations : boucles et groupes](32-automatisations-boucles.md)
-- [ ] [33 Automatisations : pagination, sorties fichier, reprise](33-automatisations-pagination-sorties.md)
+- [ ] [30 Collection Runner](30-runner.md)
+- [ ] [31 Automatisations : étapes](31-automatisations-etapes.md)
+- [ ] [32 Automatisations : boucles](32-automatisations-boucles.md)
+- [ ] [33 Automatisations : pagination, sorties](33-automatisations-pagination-sorties.md)
 - [ ] [34 CLI `ufetch` et profils](34-cli-profils.md)
 - [ ] [35 Import / export étendu](35-import-export-etendu.md)
 - [ ] [36 Diff et merge sémantiques](36-diff-merge-semantiques.md)
 - [ ] [37 Gestionnaire git avancé](37-git-gestionnaire-avance.md)
 - [ ] [38 Scan de secrets](38-scan-secrets.md)
-- [ ] [39 Comparaison de réponses et matrice d'environnements](39-comparaison-reponses.md)
+- [ ] [39 Comparaison de réponses](39-comparaison-reponses.md)
 - [ ] [40 Mode watch](40-mode-watch.md)
 - [ ] [10 Schémas de couleurs, lot 2](10-schemas-couleurs.md#lot-2-p2)
-- [ ] [12 Rechercher et remplacer (lot P2)](12-arbre-collection.md#lot-p2--rechercher-et-remplacer)
-- [ ] [15 Secrets d'équipe `age` (lot P2)](15-secrets.md#lot-p2--secrets-déquipe-age)
+- [ ] [12 Rechercher et remplacer](12-arbre-collection.md#lot-p2--rechercher-et-remplacer)
+- [ ] [15 Secrets d'équipe `age`](15-secrets.md#lot-p2--secrets-déquipe-age)
 - [ ] [23 Génération de code, lot 2](23-generation-code.md#lot-2-p2)
 
-**Jalon bêta (local) :** `pm-compat` ≥ 95 % ; résultats identiques à Newman sur le corpus ; `ufetch` < 20 Mo ; cas de référence des automatisations (login, pagination complète, délai, timeout, export CSV) ; merge sans conflit de deux modifications de champs différents.
+Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus ; `ufetch` < 20 Mo ; cas de référence des automatisations (login, pagination, délai, timeout, export CSV) ; merge sans conflit de deux champs différents.
 
-## P3 : Protocoles et MCP (9 semaines)
-
-- [ ] [41 Moteur de session temps réel](41-moteur-temps-reel.md)
+### P3 : protocoles et MCP
+- [ ] [41 Moteur temps réel](41-moteur-temps-reel.md)
 - [ ] [42 WebSocket](42-websocket.md)
 - [ ] [43 SSE](43-sse.md)
 - [ ] [44 Socket.IO](44-socketio.md)
@@ -114,73 +169,48 @@ Détail et justification : [74 Architecture](74-reference-architecture.md#6-déc
 - [ ] [46 SOAP complet](46-soap-complet.md)
 - [ ] [47 gRPC](47-grpc.md)
 - [ ] [48 MQTT](48-mqtt.md)
-- [ ] [49 HTTP/3 et inspection bas niveau](49-http3-inspection.md)
+- [ ] [49 HTTP/3 et inspection](49-http3-inspection.md)
 - [ ] [50 Requêtes LLM](50-requetes-llm.md)
 - [ ] [51 Client MCP](51-client-mcp.md)
 - [ ] [52 Serveur MCP](52-serveur-mcp.md)
 
-## P4 : Cycle de vie des API (6 semaines)
-
-- [ ] [53 Éditeur OpenAPI/AsyncAPI et synchronisation](53-openapi-spec.md)
+### P4 : cycle de vie des API
+- [ ] [53 OpenAPI/AsyncAPI](53-openapi-spec.md)
 - [ ] [54 Inférence de schéma et contrats](54-contrats-schemas.md)
 - [ ] [55 Serveur de mock](55-serveur-mock.md)
-- [ ] [56 Documentation d'API générée](56-documentation-api.md)
-- [ ] [57 Planificateur et recettes CI](57-planificateur.md)
+- [ ] [56 Documentation d'API](56-documentation-api.md)
+- [ ] [57 Planificateur](57-planificateur.md)
 - [ ] [58 Flows](58-flows.md)
 - [ ] [59 Visualizer](59-visualizer.md)
-- [ ] [60 Git : rebase interactif et blame sémantique](60-git-rebase-blame.md)
-- [ ] [42 WebSocket : STOMP (lot P4)](42-websocket.md#lot-p4--stomp)
-- [ ] [44 Socket.IO : msgpack (lot P4)](44-socketio.md#lot-p4)
+- [ ] [60 Git : rebase et blame](60-git-rebase-blame.md)
+- [ ] [42 WebSocket : STOMP](42-websocket.md#lot-p4--stomp)
+- [ ] [44 Socket.IO : msgpack](44-socketio.md#lot-p4)
 
-## P5 : Innovations avancées (7 semaines)
-
+### P5 : innovations avancées
 - [ ] [61 Proxy de capture](61-proxy-capture.md)
 - [ ] [62 Moteur de charge](62-moteur-charge.md)
 - [ ] [63 Assistant IA local](63-assistant-ia.md)
 - [ ] [64 Plugins WASM](64-plugins-wasm.md)
-- [ ] [46 SOAP : WS-Security avancé (lot P5)](46-soap-complet.md#lot-p5--ws-security-avancé)
-- [ ] [35 Import Paw et RAML (lot P5)](35-import-export-etendu.md#formats)
+- [ ] [46 SOAP : WS-Security avancé](46-soap-complet.md#lot-p5--ws-security-avancé)
+- [ ] [35 Import Paw et RAML](35-import-export-etendu.md#formats)
 
-## P6 : Stabilisation (2 semaines)
-
+### P6 : stabilisation
 - [ ] [65 Stabilisation 1.0](65-stabilisation.md)
 
-## P7 : Version web (8 semaines)
+### P7 : version web
+- [ ] [66 Web : socle](66-web-socle.md)
+- [ ] [67 Web : agent local](67-web-agent.md)
+- [ ] [68 Web : git](68-web-git.md)
 
-- [ ] [66 Version web : socle](66-web-socle.md)
-- [ ] [67 Version web : agent local et relais](67-web-agent.md)
-- [ ] [68 Version web : git et synchronisation](68-web-git.md)
-
-## P8 : CI GitHub, publication et déploiements (4 semaines)
-
-- [ ] [69 Intégration continue (GitHub Actions)](69-ci-github.md)
+### P8 : CI, publication, déploiements
+- [ ] [69 CI GitHub Actions](69-ci-github.md)
 - [ ] [70 Release et publication](70-release-publication.md)
-- [ ] [71 Déploiement du site de documentation](71-deploiement-docs.md)
-- [ ] [72 Signature, canaux et mises à jour](72-signature-canaux.md)
-- [ ] [73 Déploiement de la version web](73-deploiement-web.md)
+- [ ] [71 Déploiement du site](71-deploiement-docs.md)
+- [ ] [72 Signature et canaux](72-signature-canaux.md)
+- [ ] [73 Déploiement web](73-deploiement-web.md)
 
-**Jalon 1.0 :** première release publique signée, installeurs sur GitHub Releases et sur le VPS, site et version web en ligne, CI obligatoire sur la branche principale.
+## Références
 
----
-
-## Références transverses
-
-Ces documents ne sont pas des fonctions : ils s'appliquent à tous les plans.
-
-- [74 Architecture](74-reference-architecture.md) : stack, crates, threads, IPC, conception pour la performance, ADR.
-- [75 Qualité, performance, sécurité](75-reference-qualite-performance-securite.md) : budgets, stratégie de tests, garantie hors ligne, modèle de sécurité, licence.
-- [76 Parité avec Postman](76-reference-parite-postman.md) : où chaque fonction de Postman est traitée, innovations, hors périmètre.
-
-## Pratiques
-
-- Une PR qui livre une fonction contient ses tests, sa documentation utilisateur en en/fr/es et les routes du [backend de test](04-backend-de-test.md) qui servent à la tester. `cargo xtask check` passe avant chaque commit.
-- Conventional Commits, SemVer (app et CLI ensemble ; le format a sa propre version), branche principale protégée.
-
-## Glossaire
-
-- **Collection** : l'unité de travail. Un dossier, et par défaut **un dépôt git à elle seule**, qui contient ses requêtes, ses environnements, ses automatisations et ses réglages.
-- **Workspace** : dans les documents de référence, le dossier d'une collection (synonyme, du point de vue du stockage).
-- **IR** : la représentation interne canonique. Tous les imports et exports passent par elle.
-- **Cœur** (`uf-core`) : la bibliothèque Rust partagée par l'app et le CLI.
-- **Lot** : partie d'un plan livrée dans une phase ultérieure.
-- **`cargo xtask`** : les commandes locales de vérification, de banc et de build ; la CI les réutilise telles quelles.
+- [74 Architecture](74-reference-architecture.md) : stack, threads, cycle d'envoi, conception pour la performance, ADR.
+- [75 Qualité, sécurité](75-reference-qualite-performance-securite.md) : stratégie de tests, garantie hors ligne, modèle de sécurité.
+- [76 Hors périmètre](76-reference-parite-postman.md) : ce qu'on ne fait pas.

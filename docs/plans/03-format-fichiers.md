@@ -1,78 +1,48 @@
 # 03 : Format de fichiers d'une collection
 
-> Le format canonique sur disque : un fichier YAML par élément, diffable et fusionnable, lisible à la main. Toutes les fonctions qui lisent ou écrivent une collection reposent sur lui.
+**Phase** P0 · **Statut** fait · **Dépend de** 02 · **Utilisé par** tous les plans qui lisent ou écrivent une collection
 
-**Phase :** P0 (cœur du format) · **Dépend de :** [02](02-spikes-techniques.md) (crate YAML retenue) · **Suite :** [11 Gestionnaire de collections](11-gestionnaire-collections.md), [15 Secrets](15-secrets.md), [36 Diff et merge sémantiques](36-diff-merge-semantiques.md)
+## But
+Un fichier YAML canonique par élément : lisible, diff minimal, chargement parallèle, versionné. Spécification de référence pour tout nouveau type de fichier.
 
-## 1. Objectifs
-
-1. **Lisible et éditable à la main** dans n'importe quel éditeur.
-2. **Diff minimal :** une modification dans l'UI ne change qu'un fichier, et seulement les lignes concernées.
-3. **Merges rares et simples :** pas de fichier central que tout le monde modifie, pas de données volatiles.
-4. **Rapide à charger :** les fichiers sont indépendants et se parsent en parallèle.
-5. **Versionné :** chaque fichier porte un numéro de version de format, et les migrations sont automatiques.
-
-## 2. Arborescence d'une collection
+## Arborescence d'une collection
 
 ```
-mon-api/                          ← une collection = un dépôt git (plan 11)
-├── ufetch.yaml                   ← manifeste : nom, version de format, réglages partagés
-├── .gitignore                    ← généré (§6)
-├── environments/
-│   ├── dev.yaml
-│   ├── staging.yaml
-│   └── prod.secrets.age          ← secrets d'équipe chiffrés (plan 15)
+mon-api/                         une collection = un dépôt git (plan 11)
+├── ufetch.yaml                  manifeste (Kind::Manifest)
+├── .gitignore                   généré : GITIGNORE
+├── environments/*.yaml          environnements (Kind::Environment) ; *.secrets.age (plan 15)
 ├── collection/
-│   ├── _folder.yaml              ← auth, headers, variables, scripts de la collection
-│   ├── users/
-│   │   ├── _folder.yaml
-│   │   ├── list-users.req.yaml
-│   │   ├── get-user.req.yaml
-│   │   └── get-user.examples/
-│   │       ├── 200-ok.yaml
-│   │       └── 404-not-found.yaml
-│   ├── chat.ws.yaml              ← WebSocket (plan 42)
-│   ├── notifications.sse.yaml    ← SSE (plan 43)
-│   ├── jeu.sio.yaml              ← Socket.IO (plan 44)
-│   ├── orders.grpc.yaml          ← gRPC (plan 47)
-│   ├── search.gql.yaml           ← GraphQL (plan 20)
-│   └── get-product.soap.yaml     ← SOAP (plan 46)
-├── automations/                  ← enchaînements de requêtes (plans 31 à 33)
-│   └── export-produits.auto.yaml
-├── exports/                      ← sorties d'automatisation par défaut (ignoré par git)
-├── scripts/lib/                  ← modules partagés (pm.require, plan 26)
-├── specs/                        ← openapi.yaml, *.graphql, *.wsdl, *.xsd (copies hors ligne)
-├── protos/                       ← fichiers .proto (optionnel)
-└── .ufetch/                      ← LOCAL, jamais commité
-    ├── local.db                  ← historique, cache d'index, état de l'UI
-    ├── overrides.yaml            ← « valeurs courantes » des variables
-    └── tmp/                      ← bodies volumineux (spill)
+│   ├── _folder.yaml             réglages de la collection (Kind::Folder)
+│   └── users/
+│       ├── _folder.yaml
+│       ├── get-user.req.yaml    (Kind::Request)
+│       ├── get-user.body.json   body externalisé (> 64 Ko)
+│       └── get-user.examples/200-ok.yaml   (Kind::Example)
+├── automations/*.auto.yaml      plans 31–33
+├── exports/                     sorties d'automatisation, ignoré
+├── scripts/lib/                 modules partagés (plan 26)
+├── specs/  protos/              copies hors ligne (plans 46, 47, 53)
+└── .ufetch/                     LOCAL, ignoré : local.db, overrides.yaml, tmp/
 ```
 
-L'extension indique le type d'élément : `.req.yaml`, `.gql.yaml`, `.soap.yaml`, `.ws.yaml`, `.grpc.yaml`, `.sse.yaml`, `.mqtt.yaml`, `.sio.yaml`, `.mcp.yaml`, `.auto.yaml`. Le plan 03 définit le schéma commun et celui de `.req.yaml`. Chaque type est **spécifié dans le plan de sa fonction**, et ajouté au parseur en même temps qu'elle.
+Extensions par type : `.req.yaml` (fait), `.gql.yaml` (20), `.soap.yaml` (13/46), `.ws.yaml` (42), `.sse.yaml` (43), `.sio.yaml` (44), `.grpc.yaml` (47), `.mqtt.yaml` (48), `.mcp.yaml` (51), `.auto.yaml` (31). Chaque type est spécifié et ajouté au parseur par son plan.
 
-## 3. Règles de sérialisation (émetteur canonique)
+## Règles de l'émetteur canonique
+- UTF-8, LF, retour à la ligne final, indentation 2 espaces.
+- Ordre des clés = ordre de déclaration dans `record!`. Jamais alphabétique.
+- Multiligne en bloc `|`. Scalaire nu si `yaml::plain_safe`, sinon guillemets doubles.
+- Sous-ensemble strict : pas d'ancre, alias, tag, ni document multiple (erreur `yaml-unsupported`). Scalaires non typés : le schéma décide (pas de `no` → `false`).
+- Valeurs par défaut omises (`def(v)` dans `record!`). Aucune donnée volatile (dates, état d'UI, valeurs courantes).
+- Clés inconnues conservées à la réécriture. Commentaires de tête conservés (`ItemFile::header`).
+- Écriture atomique (`FsStorage` : fichier temporaire puis `rename`).
+- `id` : ULID stable ; les liens passent par l'id. Nom de fichier = slug du nom (renommer = `git mv` + champ `name`).
+- `order` : clé d'indexation fractionnaire (`uf_model::order::between`) ; déplacer ne réécrit que le fichier déplacé ; sans `order`, tri par nom.
 
-| Règle | Pourquoi |
-|---|---|
-| UTF-8, fins de ligne LF, retour à la ligne final, indentation de 2 espaces | Diffs identiques quel que soit l'OS |
-| **Ordre des clés fixé par le schéma**, jamais alphabétique ni aléatoire | Stabilité des diffs |
-| Chaînes multilignes en bloc littéral `\|`. Chaînes simples sans guillemets si c'est sans ambiguïté, sinon entre guillemets doubles | Lisibilité, scripts diffables ligne à ligne |
-| Sous-ensemble YAML strict : **pas d'ancres, d'alias, de tags, ni de documents multiples** | Parsing simple et sûr ; pas de « Norway problem » (`no` → `false`) : tout est typé par le schéma |
-| Valeurs par défaut **omises** | Fichiers courts ; ajouter un réglage = ajouter une ligne |
-| **Aucune donnée volatile** : pas de `updatedAt`, ni d'état d'UI, ni de valeur courante | Aucun diff parasite |
-| Écriture atomique : fichier temporaire puis `rename` | Pas de fichier tronqué en cas de crash |
-| Les clés inconnues sont **conservées** à la réécriture | Compatibilité avec les versions futures et avec les éditions manuelles |
+## Exemples de fichiers
 
-### Identifiants et ordre
-- Chaque élément a un `id` **ULID** stable, indépendant du nom et du chemin. Les liens (étapes d'automatisation, `setNextRequest`, exemples) passent par l'id.
-- Le nom du fichier est un slug du nom affiché. Renommer dans l'UI = `git mv` + modification du champ `name`.
-- L'ordre dans un dossier est donné par une clé **`order` d'indexation fractionnaire** (`a0`, `a0V`, `a1`…). Déplacer un élément ne modifie **que le fichier déplacé**. Sans `order`, l'élément est trié par nom.
-
-## 4. Schémas de base (exemples)
-
-### `ufetch.yaml`
 ```yaml
+# ufetch.yaml
 format: 1
 id: 01JFQ3ZK8Y6V2M4N7P9R0S1T2U
 name: Mon API
@@ -82,8 +52,8 @@ settings:
   followRedirects: true
 ```
 
-### `collection/users/get-user.req.yaml`
 ```yaml
+# collection/users/get-user.req.yaml
 format: 1
 id: 01JFQ40A1B2C3D4E5F6G7H8J9K
 name: Get user
@@ -94,47 +64,29 @@ pathParams:
   - name: userId
     value: "{{userId}}"
 params:
-  - name: expand
-    value: profile
   - name: debug
     value: "true"
     enabled: false
 headers:
   - name: Accept
     value: application/json
+body:
+  type: json        # none | json | xml | text | html | javascript | form | urlencoded | binary
+  content: |
+    { "name": "{{$randomFullName}}" }
 auth:
   type: inherit
 scripts:
   postResponse: |
     pm.test("status 200", () => pm.response.to.have.status(200));
 docs: |
-  Renvoie un utilisateur. `expand=profile` inclut le profil complet.
+  Renvoie un utilisateur.
 ```
 
-### Body
-```yaml
-body:
-  type: json            # none | json | xml | text | html | javascript | form | urlencoded | binary
-  content: |
-    { "name": "{{$randomFullName}}" }
----
-body:
-  type: form
-  fields:
-    - name: avatar
-      type: file
-      src: ./fixtures/avatar.png   # chemin relatif à la collection
-    - name: label
-      value: profil
----
-body:
-  type: binary
-  src: ./fixtures/payload.bin
-```
-Les bodies volumineux (plus de 64 Ko, réglable) sont externalisés dans un fichier voisin `get-user.body.json`, référencé par `src`.
+Body `form`/`urlencoded` : `fields: [{ name, type: text|file, value, src, enabled }]` (`contentType` par champ : à ajouter au plan 13). Body `binary` ou externalisé : `src: ./chemin` relatif à la collection.
 
-### Environnement `environments/dev.yaml`
 ```yaml
+# environments/dev.yaml
 format: 1
 id: 01JFQ41...
 name: dev
@@ -143,15 +95,15 @@ variables:
   - name: baseUrl
     value: https://dev.api.example.com
   - name: apiKey
-    secret: true          # valeur absente du fichier (plan 15)
+    secret: true      # pas de valeur dans le fichier (plan 15)
 ```
 
-### Exemple enregistré `get-user.examples/200-ok.yaml`
 ```yaml
+# collection/users/get-user.examples/200-ok.yaml
 format: 1
 id: 01JFQ42...
 name: 200 OK
-request:            # surcharge facultative de la requête
+request:            # surcharge facultative : method, url, params, headers, body
   params:
     - name: expand
       value: profile
@@ -164,25 +116,33 @@ response:
     { "id": 42, "name": "Ada" }
 ```
 
-## 5. Migrations
-- `format: N` est lu ; s'il est inférieur à la version courante, une migration est appliquée **en mémoire**. Le fichier n'est réécrit qu'à sa prochaine modification, pour éviter un commit géant lors d'une mise à jour.
-- `ufetch migrate` réécrit toute la collection en un seul commit.
-- Fichier d'une version **plus récente** que l'app : lecture seule avec un avertissement, jamais de perte de données.
+## Ce qui existe (code)
 
-## 6. `.gitignore` généré
-```gitignore
-# u-fetch : état local
-.ufetch/
-*.ufetch-local.*
-# sorties des automatisations
-exports/
-```
-L'app vérifie à l'ouverture que `.ufetch/` est bien ignoré et le signale sinon.
+| Élément | Où |
+|---|---|
+| Arbre YAML ordonné `Node`, `Scalar { text, plain }`, `Map(Vec<(String, Node)>)` | `crates/uf-model/src/node.rs` |
+| `FromNode`/`ToNode`, macros `record!` (genres `req`, `opt`, `list`, `def(v)`) et `string_enum!`, erreurs `format-invalid`, `format-missing-field` | `crates/uf-model/src/record.rs` |
+| Types format 1 : `KeyValue`, `Settings`, `Manifest`, `Auth { kind = "type" }` (champs de chaque type d'auth conservés comme clés inconnues jusqu'au plan 16), `Scripts`, `BodyType`, `FieldType`, `FormField`, `Body`, `Request`, `Folder`, `Variable`, `Environment`, `RequestOverride`, `ExampleResponse`, `Example`, `FORMAT = 1` | `crates/uf-model/src/collection.rs` |
+| `order::between(a, b)`, `order::is_valid` | `crates/uf-model/src/order.rs` |
+| `yaml::parse` (erreurs `yaml-syntax`, `yaml-unsupported`, `yaml-duplicate-key`, `yaml-empty`), `yaml::emit`, `yaml::plain_safe` | `crates/uf-store/src/yaml.rs` |
+| `Storage` (`read`, `write`, `list`, `exists`), `FsStorage`, `MemStorage`, `SKIPPED_DIRS` (`.ufetch`, `.git`, `exports`, `node_modules`) | `crates/uf-store/src/storage.rs` |
+| `Kind::of(path)`, `Item`, `ItemFile { header, item, read_only }`, `read`, `write`, `format`, `is_formatted` ; version future → `read_only = Some(format-too-new)` | `crates/uf-store/src/file.rs` |
+| `collection::load` (parallèle rayon ; `Collection { entries, issues, unsupported }`), `save` (externalise body > `EXTERNAL_BODY_BYTES`), `move_item`, `ignores_local_state`, `GITIGNORE` | `crates/uf-store/src/collection.rs` |
+| Corpus d'aller-retour octet pour octet | `crates/uf-store/tests/canonical/` + `tests/canonical.rs` |
+| Fuzzing par mutation (`cargo xtask fuzz`, `UF_FUZZ_SECONDS`, `UF_FUZZ_SEED`) | `crates/uf-store/tests/fuzz.rs` |
+| JSON Schemas (schemars 1.2, `null` retiré des `Option`) | `crates/uf-model/tests/schemas.rs` → `schemas/*.schema.json` |
 
-## 7. Édition externe et outillage
-- Les fichiers peuvent être modifiés dans VS Code ou ailleurs : le watcher recharge l'élément (plan 12). Si l'élément est ouvert **et** modifié dans l'UI, un bandeau propose « recharger / garder la mienne / comparer ».
-- Un **JSON Schema** de chaque type de fichier est généré depuis les types Rust (schemars) et publié dans `schemas/*.json`, pour l'autocomplétion dans les IDE (en-tête `# yaml-language-server: $schema=…` optionnel).
-- `ufetch fmt` réécrit en forme canonique ; `ufetch fmt --check` sert de contrôle (hooks, CI). En P0, ces deux fonctions existent dans `uf-store` et sont testées ; la commande CLI arrive avec le plan 34.
+## Ajouter un type de fichier (procédure)
+1. `record!` dans `uf-model` (ordre des champs = ordre canonique, attributs `#[schemars]` à la main).
+2. Variante dans `Kind` (règle de chemin dans `Kind::of`) et `Item` (`from_node`, `to_node`) de `uf-store/src/file.rs` ; `order_mut` si le type a un `order`.
+3. Fichier(s) dans `crates/uf-store/tests/canonical/` (aller-retour exact).
+4. Schéma ajouté dans `crates/uf-model/tests/schemas.rs`, puis `cargo xtask gen`.
+
+## Reste à faire ailleurs
+- Génération d'ULID et slug : plan 11 (création d'éléments).
+- Migrations `format: N` en mémoire, réécriture à la prochaine modification ; `ufetch migrate` : quand le format 2 arrive (plan 34 pour la commande).
+- Watcher et bandeau « recharger / garder / comparer » : plan 12.
+- `ufetch fmt [--check]` : plan 34 (`file::format` et `is_formatted` existent).
 
 ## Critères d'acceptation
 - [x] Aller-retour lecture → écriture **à l'octet près** sur un corpus de fichiers canoniques.
