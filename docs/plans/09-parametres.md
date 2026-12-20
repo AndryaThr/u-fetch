@@ -1,6 +1,6 @@
 # 09 : Paramètres
 
-**Phase** P1 (socle) · **Statut** à faire · **Dépend de** 06, 07 · Chaque plan suivant ajoute ses paramètres ici.
+**Phase** P1 (socle) · **Statut** fait (reste : jeux de raccourcis VS Code / Postman et conflits, voir Écarts) · **Dépend de** 06, 07 · Chaque plan suivant ajoute ses paramètres ici.
 
 ## But
 Paramètres en couches superposées, un fichier YAML validé par un schéma généré, écran généré depuis le schéma, provenance de chaque valeur affichée.
@@ -20,7 +20,7 @@ Paramètres en couches superposées, un fichier YAML validé par un schéma gén
 
 ### Modèle (`crates/uf-model/src/settings.rs`, portable)
 - `record!` `AppSettings` avec sous-records : `General`, `Fonts` (4 zones × family/size/lineHeight/ligatures/weight), `RequestDefaults`, `EditorSettings`, `ResponseSettings`, `HistorySettings`, `GitSettings`, `SecuritySettings`, `Shortcuts` (`Vec<KeyBinding { action, keys }>`).
-- **Fusionner** `uf_model::collection::Settings` (actuellement `timeoutMs`, `followRedirects`) dans `RequestDefaults` : la collection réutilise le même type pour ses requêtes par défaut. Mettre à jour le corpus canonique et les schémas.
+- `uf_model::collection::Settings` est remplacé par `CollectionSettings { requestDefaults }` : `ufetch.yaml > settings` a la même forme que `settings.yaml`, limitée à `COLLECTION_KEYS`. Corpus et schémas mis à jour.
 - Tous les champs en `opt` (une couche partielle) ; les défauts vivent dans `builtin()`.
 
 ### Couches (`crates/uf-core/src/settings.rs`)
@@ -63,8 +63,14 @@ CLI `ufetch settings list|get|set|reset|edit|path --scope user|collection` : pla
 - Couche collection : clé d'apparence refusée.
 - Vitest : un widget par type de schéma, bouton « valeur héritée ».
 
+## Écarts
+- `settings-invalid` porte `{ path, layer, value }` sans numéro de ligne : `Node` ne garde pas les positions.
+- Listes (`defaultHeaders`, `dnsOverrides`, `shortcuts`) éditées en JSON dans un champ texte.
+- Raccourcis : le remappage (`shortcuts`) est appliqué ; jeux VS Code / Postman et détection des conflits restent à faire (avec l'écran des raccourcis).
+- Couches `folder` et `request` : gérées par `resolve`, alimentées quand l'envoi existera (plan 13).
+
 ## Critères d'acceptation
-- [ ] Langue et requêtes par défaut modifiables dans l'UI et dans le fichier, avec effet immédiat.
-- [ ] La provenance affichée est correcte sur les 6 niveaux (tests).
-- [ ] `settings.schema.json` est régénéré au build ; `cargo xtask check` échoue s'il diffère de la version commitée.
-- [ ] Tous les paramètres sont documentés dans les trois langues.
+- [x] Langue et requêtes par défaut modifiables dans l'UI et dans le fichier, avec effet immédiat (Vitest pour l'UI, test Rust du watcher ; à revoir dans l'app lancée).
+- [x] La provenance affichée est correcte sur les 6 niveaux (tests).
+- [x] `settings.schema.json` est régénéré au build ; `cargo xtask check` échoue s'il diffère de la version commitée.
+- [x] Tous les paramètres sont documentés dans les trois langues (test Vitest : libellé et aide pour chaque chemin du schéma).

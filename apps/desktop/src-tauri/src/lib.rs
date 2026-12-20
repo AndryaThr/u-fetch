@@ -5,11 +5,16 @@
 #[cfg(feature = "spike")]
 mod spike;
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use specta_typescript::Typescript;
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::ipc::Channel;
+use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::{Builder, collect_commands};
+use uf_core::settings::{
+    Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
+};
 use uf_core::{CoreError, search::Match};
 
 /// Renvoie le nom et la version de l'application.
@@ -56,22 +61,114 @@ fn open_window(app: tauri::AppHandle) -> Result<(), CoreError> {
         .map_err(|e| CoreError::new("window-open-failed").arg("reason", e.to_string()))
 }
 
+/// Paramètres et abonnés aux changements du fichier utilisateur.
+struct Settings {
+    store: SettingsStore,
+    subscribers: Mutex<Vec<Channel<Effective>>>,
+    watcher: Mutex<Option<Watcher>>,
+}
+
+/// Paramètres effectifs, avec provenance et avertissements.
+#[tauri::command]
+fn settings_get(settings: State<'_, Settings>) -> Effective {
+    settings.store.resolve().effective()
+}
+
+/// JSON Schema des paramètres (`schemas/settings.schema.json`).
+#[tauri::command]
+fn settings_schema() -> String {
+    uf_core::settings::SCHEMA.to_owned()
+}
+
+/// Écrit une valeur dans une couche (`user` ou `collection`).
+#[tauri::command]
+fn settings_set(
+    settings: State<'_, Settings>,
+    scope: Layer,
+    path: String,
+    value: JsonValue,
+) -> Result<Effective, CoreError> {
+    Ok(settings
+        .store
+        .set(scope, &path, from_json(&value.0))?
+        .effective())
+}
+
+/// Revient à la valeur héritée (`path` absent : toute la couche).
+#[tauri::command]
+fn settings_reset(
+    settings: State<'_, Settings>,
+    scope: Layer,
+    path: Option<String>,
+) -> Result<Effective, CoreError> {
+    Ok(settings.store.reset(scope, path.as_deref())?.effective())
+}
+
+/// Remplace les paramètres utilisateur par un fichier YAML.
+#[tauri::command]
+fn settings_import(settings: State<'_, Settings>, yaml: String) -> Result<Effective, CoreError> {
+    Ok(settings.store.import(&yaml)?.effective())
+}
+
+/// Texte YAML canonique d'une couche.
+#[tauri::command]
+fn settings_export(settings: State<'_, Settings>, scope: Layer) -> Result<String, CoreError> {
+    settings.store.export(scope)
+}
+
+/// Reçoit les paramètres effectifs à chaque modification du fichier utilisateur
+/// (éditeur externe, autre fenêtre).
+#[tauri::command]
+fn settings_watch(
+    app: tauri::AppHandle,
+    settings: State<'_, Settings>,
+    on_change: Channel<Effective>,
+) -> Result<(), CoreError> {
+    settings.subscribers.lock().expect("verrou").push(on_change);
+    let mut watcher = settings.watcher.lock().expect("verrou");
+    if watcher.is_none() {
+        let path = settings.store.user_file().to_path_buf();
+        let handle = app.clone();
+        let w = uf_core::settings::watch(&path, move || {
+            let settings = handle.state::<Settings>();
+            let effective = settings.store.resolve().effective();
+            settings
+                .subscribers
+                .lock()
+                .expect("verrou")
+                .retain(|channel| channel.send(effective.clone()).is_ok());
+        })
+        .map_err(|e| CoreError::new("settings-watch-failed").arg("reason", e.to_string()))?;
+        *watcher = Some(w);
+    }
+    Ok(())
+}
+
 fn builder() -> Builder<tauri::Wry> {
+    // Commandes de l'app, suivies de celles passées en argument.
+    macro_rules! app_commands {
+        ($($extra:tt)*) => {
+            collect_commands![
+                app_info,
+                ui_ready,
+                system_fonts,
+                palette_search,
+                open_window,
+                settings_get,
+                settings_schema,
+                settings_set,
+                settings_reset,
+                settings_import,
+                settings_export,
+                settings_watch,
+                $($extra)*
+            ]
+        };
+    }
     #[cfg(not(feature = "spike"))]
-    let commands = collect_commands![
-        app_info,
-        ui_ready,
-        system_fonts,
-        palette_search,
-        open_window
-    ];
+    let commands = app_commands![];
     #[cfg(feature = "spike")]
-    let commands = collect_commands![
-        app_info,
-        ui_ready,
-        system_fonts,
-        palette_search,
-        open_window,
+    let commands = app_commands![
         spike::spike_generate_body,
         spike::spike_stream,
         spike::spike_rss,
@@ -103,7 +200,9 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
     let types = specta::Types::default()
         .register::<uf_core::AppInfo>()
         .register::<uf_core::CoreError>()
-        .register::<Match>();
+        .register::<Match>()
+        .register::<Effective>()
+        .register::<Layer>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;
@@ -113,7 +212,11 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
 /// Lance l'application desktop.
 pub fn run() {
     let builder = builder();
-    let app = tauri::Builder::default();
+    let app = tauri::Builder::default().manage(Settings {
+        store: SettingsStore::new(SettingsFiles::system()),
+        subscribers: Mutex::new(Vec::new()),
+        watcher: Mutex::new(None),
+    });
     #[cfg(feature = "spike")]
     let app = app
         .manage(spike::Bodies::default())

@@ -14,11 +14,11 @@ export const ACTIONS = [
   "zoom.out",
   "zoom.reset",
   "window.new",
-  "appearance.open",
+  "settings.open",
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
-/** Raccourcis par défaut, remappables au plan 09. Format : `Ctrl+Shift+Alt+<touche>`. */
+/** Raccourcis par défaut, remappables par le paramètre `shortcuts` (plan 09). Format : `Ctrl+Shift+Alt+<touche>`. */
 export const DEFAULT_KEYMAP: Record<Action, string | undefined> = {
   "palette.open": "Ctrl+K",
   "tab.new": "Ctrl+T",
@@ -34,8 +34,26 @@ export const DEFAULT_KEYMAP: Record<Action, string | undefined> = {
   "zoom.out": "Ctrl+-",
   "zoom.reset": "Ctrl+0",
   "window.new": "Ctrl+Shift+N",
-  "appearance.open": undefined,
+  "settings.open": "Ctrl+,",
 };
+
+/** Raccourci remappé dans les paramètres (`shortcuts`). */
+export interface KeyBinding {
+  action: string;
+  keys: string;
+}
+
+/** Table par défaut + remappages ; `keys` vide retire le raccourci. Actions inconnues ignorées. */
+export function keymapWith(
+  bindings: readonly KeyBinding[] = [],
+): Record<Action, string | undefined> {
+  const keymap = { ...DEFAULT_KEYMAP };
+  for (const { action, keys } of bindings) {
+    if ((ACTIONS as readonly string[]).includes(action))
+      keymap[action as Action] = keys || undefined;
+  }
+  return keymap;
+}
 
 /** Raccourci d'un événement clavier, au format de la table ; `undefined` sans modificateur. */
 export function shortcutOf(event: KeyboardEvent): string | undefined {

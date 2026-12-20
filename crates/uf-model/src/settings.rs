@@ -1,0 +1,342 @@
+//! Paramètres de l'application (plan 09), fichier `settings.yaml`.
+//!
+//! Tous les champs sont facultatifs : un fichier est une **couche** partielle,
+//! fusionnée avec les autres par `uf-core::settings`. Les valeurs par défaut
+//! vivent dans [`builtin`], pas dans le type.
+
+use crate::collection::KeyValue;
+use crate::{record, string_enum};
+
+string_enum! {
+    /// Langue de l'interface ; `system` : celle du système si elle est livrée.
+    pub enum Language { System = "system", En = "en", Fr = "fr", Es = "es" }
+}
+
+string_enum! {
+    /// Mode de couleurs (plan 10).
+    pub enum ThemeMode { System = "system", Light = "light", Dark = "dark" }
+}
+
+string_enum! {
+    pub enum Density { Compact = "compact", Comfortable = "comfortable" }
+}
+
+string_enum! {
+    /// Au démarrage : rouvrir les dernières collections et onglets, ou rien.
+    pub enum Startup { Restore = "restore", Empty = "empty" }
+}
+
+string_enum! {
+    /// Où ouvrir une collection.
+    pub enum OpenIn { CurrentWindow = "current-window", NewWindow = "new-window" }
+}
+
+string_enum! {
+    pub enum TlsVersion { V1_0 = "1.0", V1_1 = "1.1", V1_2 = "1.2", V1_3 = "1.3" }
+}
+
+string_enum! {
+    pub enum HttpVersion { Auto = "auto", V1_1 = "1.1", V2 = "2", V3 = "3" }
+}
+
+string_enum! {
+    pub enum IpPreference { Auto = "auto", Ipv4 = "ipv4", Ipv6 = "ipv6" }
+}
+
+string_enum! {
+    /// Vue de réponse ouverte par défaut (plan 17).
+    pub enum ResponseView { Pretty = "pretty", Raw = "raw", Preview = "preview", Table = "table" }
+}
+
+string_enum! {
+    pub enum PullMode { Merge = "merge", Rebase = "rebase" }
+}
+
+record! {
+    /// Schémas de couleurs choisis pour chaque mode (plan 10).
+    pub struct ColorSchemes {
+        opt light: Option<String> = "light",
+        opt dark: Option<String> = "dark",
+    }
+}
+
+record! {
+    pub struct CollectionsSettings {
+        /// Dossier proposé pour créer ou cloner une collection (`~` accepté).
+        opt default_folder: Option<String> = "defaultFolder",
+        opt open_in: Option<OpenIn> = "openIn",
+    }
+}
+
+record! {
+    /// Demander confirmation avant les actions destructrices.
+    pub struct Confirmations {
+        opt delete_item: Option<bool> = "deleteItem",
+        opt delete_collection: Option<bool> = "deleteCollection",
+        opt close_unsaved: Option<bool> = "closeUnsaved",
+    }
+}
+
+record! {
+    pub struct General {
+        opt language: Option<Language> = "language",
+        opt theme: Option<ThemeMode> = "theme",
+        opt color_scheme: Option<ColorSchemes> = "colorScheme",
+        /// Remplace l'accent du schéma (`#rrggbb`).
+        opt accent_color: Option<String> = "accentColor",
+        opt density: Option<Density> = "density",
+        opt startup: Option<Startup> = "startup",
+        opt collections: Option<CollectionsSettings> = "collections",
+        opt confirmations: Option<Confirmations> = "confirmations",
+    }
+}
+
+record! {
+    /// Police d'une zone de l'interface (plan 07).
+    pub struct ZoneFont {
+        opt family: Option<String> = "family",
+        /// Pixels.
+        opt size: Option<u32> = "size",
+        opt line_height: Option<f64> = "lineHeight",
+        opt weight: Option<u32> = "weight",
+        opt ligatures: Option<bool> = "ligatures",
+    }
+}
+
+record! {
+    pub struct Fonts {
+        opt ui: Option<ZoneFont> = "ui",
+        opt editor: Option<ZoneFont> = "editor",
+        opt output: Option<ZoneFont> = "output",
+        opt console: Option<ZoneFont> = "console",
+    }
+}
+
+record! {
+    /// Résolution DNS forcée.
+    pub struct DnsOverride {
+        req host: String = "host",
+        req address: String = "address",
+    }
+}
+
+record! {
+    /// Réglages par défaut des requêtes ; aussi la forme de `settings.requestDefaults`
+    /// d'une collection, d'un dossier ou d'une requête.
+    pub struct RequestDefaults {
+        opt timeout_ms: Option<u64> = "timeoutMs",
+        opt connect_timeout_ms: Option<u64> = "connectTimeoutMs",
+        opt follow_redirects: Option<bool> = "followRedirects",
+        opt max_redirects: Option<u32> = "maxRedirects",
+        opt keep_method_on_redirect: Option<bool> = "keepMethodOnRedirect",
+        opt auth_on_redirect: Option<bool> = "authOnRedirect",
+        opt verify_tls: Option<bool> = "verifyTls",
+        opt tls_min_version: Option<TlsVersion> = "tlsMinVersion",
+        opt http_version: Option<HttpVersion> = "httpVersion",
+        opt user_agent: Option<String> = "userAgent",
+        #[schemars(default)]
+        list default_headers: Vec<KeyValue> = "defaultHeaders",
+        opt encode_url: Option<bool> = "encodeUrl",
+        opt cookie_jar: Option<bool> = "cookieJar",
+        opt decompress: Option<bool> = "decompress",
+        /// `system`, `none` ou URL du proxy.
+        opt proxy: Option<String> = "proxy",
+        #[schemars(default)]
+        list dns_overrides: Vec<DnsOverride> = "dnsOverrides",
+        opt ip_preference: Option<IpPreference> = "ipPreference",
+        /// Au-delà, le body de réponse est écrit sur disque (Mo).
+        opt max_response_in_memory_mb: Option<u32> = "maxResponseInMemoryMb",
+    }
+}
+
+record! {
+    pub struct EditorSettings {
+        opt tab_size: Option<u32> = "tabSize",
+        opt insert_spaces: Option<bool> = "insertSpaces",
+        opt word_wrap: Option<bool> = "wordWrap",
+        opt vim_mode: Option<bool> = "vimMode",
+        opt close_brackets: Option<bool> = "closeBrackets",
+        opt format_json_on_paste: Option<bool> = "formatJsonOnPaste",
+    }
+}
+
+record! {
+    pub struct ResponseSettings {
+        opt default_view: Option<ResponseView> = "defaultView",
+        opt auto_format: Option<bool> = "autoFormat",
+        /// Au-delà, le visualiseur virtuel est utilisé (Mo).
+        opt virtual_threshold_mb: Option<u32> = "virtualThresholdMb",
+        opt html_preview_scripts: Option<bool> = "htmlPreviewScripts",
+    }
+}
+
+record! {
+    pub struct HistorySettings {
+        opt retention_days: Option<u32> = "retentionDays",
+        opt max_entries: Option<u32> = "maxEntries",
+        opt save_bodies: Option<bool> = "saveBodies",
+        opt save_secrets: Option<bool> = "saveSecrets",
+        /// Dossier de la base d'historique ; absent : données locales de l'utilisateur.
+        opt location: Option<String> = "location",
+    }
+}
+
+record! {
+    pub struct GitSettings {
+        opt user_name: Option<String> = "userName",
+        opt user_email: Option<String> = "userEmail",
+        opt default_branch: Option<String> = "defaultBranch",
+        opt pull_mode: Option<PullMode> = "pullMode",
+        opt auto_fetch: Option<bool> = "autoFetch",
+    }
+}
+
+record! {
+    pub struct SecuritySettings {
+        opt check_updates: Option<bool> = "checkUpdates",
+        opt mask_secrets: Option<bool> = "maskSecrets",
+    }
+}
+
+record! {
+    /// Raccourci remappé : `keys` au format `Ctrl+Shift+K`, vide pour retirer.
+    pub struct KeyBinding {
+        req action: String = "action",
+        req keys: String = "keys",
+    }
+}
+
+record! {
+    /// Fichier `settings.yaml` (une couche).
+    pub struct AppSettings {
+        opt general: Option<General> = "general",
+        opt fonts: Option<Fonts> = "fonts",
+        opt request_defaults: Option<RequestDefaults> = "requestDefaults",
+        opt editor: Option<EditorSettings> = "editor",
+        opt response: Option<ResponseSettings> = "response",
+        opt history: Option<HistorySettings> = "history",
+        opt git: Option<GitSettings> = "git",
+        opt security: Option<SecuritySettings> = "security",
+        #[schemars(default)]
+        list shortcuts: Vec<KeyBinding> = "shortcuts",
+    }
+}
+
+record! {
+    /// `ufetch.yaml > settings` : seulement ce qu'une collection partage (jamais l'apparence).
+    pub struct CollectionSettings {
+        opt request_defaults: Option<RequestDefaults> = "requestDefaults",
+    }
+}
+
+/// Clés de premier niveau permises dans les couches de collection, dossier et requête.
+pub const COLLECTION_KEYS: &[&str] = &["requestDefaults"];
+
+fn zone(family: &str, size: u32, line_height: f64, ligatures: bool) -> ZoneFont {
+    ZoneFont {
+        family: Some(family.to_owned()),
+        size: Some(size),
+        line_height: Some(line_height),
+        weight: Some(400),
+        ligatures: Some(ligatures),
+        extra: Default::default(),
+    }
+}
+
+/// Valeurs par défaut (couche `builtin`) : chaque paramètre a une valeur, sauf
+/// ceux dont l'absence a un sens (`accentColor`, `history.location`, identité git).
+pub fn builtin(version: &str) -> AppSettings {
+    AppSettings {
+        general: Some(General {
+            language: Some(Language::System),
+            theme: Some(ThemeMode::System),
+            color_scheme: Some(ColorSchemes {
+                light: Some("u-fetch-light".into()),
+                dark: Some("u-fetch-dark".into()),
+                extra: Default::default(),
+            }),
+            accent_color: None,
+            density: Some(Density::Comfortable),
+            startup: Some(Startup::Restore),
+            collections: Some(CollectionsSettings {
+                default_folder: Some("~/u-fetch/collections".into()),
+                open_in: Some(OpenIn::CurrentWindow),
+                extra: Default::default(),
+            }),
+            confirmations: Some(Confirmations {
+                delete_item: Some(true),
+                delete_collection: Some(true),
+                close_unsaved: Some(true),
+                extra: Default::default(),
+            }),
+            extra: Default::default(),
+        }),
+        fonts: Some(Fonts {
+            ui: Some(zone("Inter", 13, 1.4, true)),
+            editor: Some(zone("JetBrains Mono", 13, 1.5, true)),
+            output: Some(zone("IBM Plex Mono", 13, 1.5, false)),
+            console: Some(zone("Cascadia Code", 12, 1.4, false)),
+            extra: Default::default(),
+        }),
+        request_defaults: Some(RequestDefaults {
+            timeout_ms: Some(30_000),
+            connect_timeout_ms: Some(10_000),
+            follow_redirects: Some(true),
+            max_redirects: Some(10),
+            keep_method_on_redirect: Some(false),
+            auth_on_redirect: Some(false),
+            verify_tls: Some(true),
+            tls_min_version: Some(TlsVersion::V1_2),
+            http_version: Some(HttpVersion::Auto),
+            user_agent: Some(format!("u-fetch/{version}")),
+            default_headers: Vec::new(),
+            encode_url: Some(true),
+            cookie_jar: Some(true),
+            decompress: Some(true),
+            proxy: Some("system".into()),
+            dns_overrides: Vec::new(),
+            ip_preference: Some(IpPreference::Auto),
+            max_response_in_memory_mb: Some(1),
+            extra: Default::default(),
+        }),
+        editor: Some(EditorSettings {
+            tab_size: Some(2),
+            insert_spaces: Some(true),
+            word_wrap: Some(false),
+            vim_mode: Some(false),
+            close_brackets: Some(true),
+            format_json_on_paste: Some(false),
+            extra: Default::default(),
+        }),
+        response: Some(ResponseSettings {
+            default_view: Some(ResponseView::Pretty),
+            auto_format: Some(true),
+            virtual_threshold_mb: Some(5),
+            html_preview_scripts: Some(false),
+            extra: Default::default(),
+        }),
+        history: Some(HistorySettings {
+            retention_days: Some(30),
+            max_entries: Some(10_000),
+            save_bodies: Some(true),
+            save_secrets: Some(false),
+            location: None,
+            extra: Default::default(),
+        }),
+        git: Some(GitSettings {
+            user_name: None,
+            user_email: None,
+            default_branch: Some("main".into()),
+            pull_mode: Some(PullMode::Merge),
+            auto_fetch: Some(false),
+            extra: Default::default(),
+        }),
+        security: Some(SecuritySettings {
+            check_updates: Some(false),
+            mask_secrets: Some(true),
+            extra: Default::default(),
+        }),
+        shortcuts: Vec::new(),
+        extra: Default::default(),
+    }
+}

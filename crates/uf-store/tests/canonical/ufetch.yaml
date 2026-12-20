@@ -3,5 +3,6 @@ id: 01JFQ3ZK8Y6V2M4N7P9R0S1T2U
 name: Mon API
 defaultEnvironment: dev
 settings:
-  timeoutMs: 30000
-  followRedirects: true
+  requestDefaults:
+    timeoutMs: 30000
+    followRedirects: true

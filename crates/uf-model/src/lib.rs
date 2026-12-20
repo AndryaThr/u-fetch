@@ -8,5 +8,6 @@ pub mod error;
 pub mod node;
 pub mod order;
 pub mod record;
+pub mod settings;
 
 pub use error::{CoreError, ErrorArg};

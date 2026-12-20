@@ -17,8 +17,24 @@ export type CoreError = {
 	args: { [key in string]: ErrorArg },
 };
 
+/**  Paramètres effectifs, prêts pour l'UI. */
+export type Effective = {
+	/**  Tous les paramètres, en JSON (même forme que `settings.yaml`). */
+	value: JsonValue,
+	/**  Couche qui fournit chaque valeur, par chemin (`requestDefaults.timeoutMs`). */
+	origin: { [key in string]: Layer },
+	/**  Valeurs ignorées : `settings-invalid`, `settings-scope-forbidden`, `settings-file-invalid`. */
+	warnings: CoreError[],
+};
+
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
+
+/**  Valeur JSON libre échangée avec l'UI (`unknown` côté TypeScript). */
+export type JsonValue = unknown;
+
+/**  Niveaux, du plus faible au plus fort. */
+export type Layer = "builtin" | "install" | "user" | "collection" | "folder" | "request" | "cli";
 
 /**  Un élément retenu par [`fuzzy`]. */
 export type Match = {

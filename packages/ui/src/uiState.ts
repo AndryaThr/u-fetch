@@ -1,22 +1,18 @@
 import type { Tab, TabsState } from "./shell/tabs";
 
-export type Density = "compact" | "comfortable";
-
 /** État de la coque conservé d'une session à l'autre. */
 export interface UiState {
   tabs: TabsState;
   sidebar: { visible: boolean; width: number };
-  density: Density;
 }
 
 export const DEFAULT_UI_STATE: UiState = {
   tabs: { tabs: [{ key: "start-1", kind: "start", pinned: false, preview: false }] },
   sidebar: { visible: true, width: 260 },
-  density: "compact",
 };
 
 const KEY = "uf-ui-state";
-const KINDS: readonly string[] = ["start", "appearance"];
+const KINDS: readonly string[] = ["start", "settings"];
 
 // Provisoire : `localStorage`, remplacé par la table `ui_state` d'`uf-db` au plan 11.
 // Seules ces deux fonctions changeront.
@@ -49,7 +45,6 @@ export function loadUiState(): UiState {
   if (typeof sidebar?.width === "number" && Number.isFinite(sidebar.width)) {
     state.sidebar.width = sidebar.width;
   }
-  if (raw.density === "compact" || raw.density === "comfortable") state.density = raw.density;
   return state;
 }
 

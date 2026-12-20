@@ -5,6 +5,7 @@ pub mod body;
 pub mod fonts;
 pub mod i18n;
 pub mod search;
+pub mod settings;
 
 use serde::Serialize;
 

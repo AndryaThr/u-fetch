@@ -1,14 +1,23 @@
-import { createEffect, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js";
 import type { AppInfo, CoreError } from "../bindings";
 import { useApp } from "../context";
 import type { IconName } from "../icons";
 import { Illustration } from "../illustrations";
-import { DEFAULT_FONTS, zoneOf } from "../theme/fonts";
+import { zoneOf } from "../theme/fonts";
 import { persistUiState, type UiState } from "../uiState";
-import { AppearanceView } from "../views/AppearanceView";
+import { SettingsView } from "../settings/SettingsView";
 import { StartView } from "../views/StartView";
 import { CommandPalette, type PaletteEntry } from "./CommandPalette";
-import { ACTIONS, actionOf, DEFAULT_KEYMAP, type Action } from "./keymap";
+import { ACTIONS, actionOf, keymapWith, type Action, type KeyBinding } from "./keymap";
 import { Splitter } from "./Splitter";
 import { createTabs, type Tab } from "./tabs";
 import { panelId, TabBar, tabId } from "./TabBar";
@@ -24,12 +33,12 @@ const ACTION_ICONS: Partial<Record<Action, IconName>> = {
   "zoom.in": "action.zoom-in",
   "zoom.out": "action.zoom-out",
   "window.new": "app.window",
-  "appearance.open": "app.fonts",
+  "settings.open": "app.settings",
 };
 
 const TAB_ICONS: Record<Tab["kind"], IconName> = {
   start: "tab.start",
-  appearance: "app.fonts",
+  settings: "app.settings",
 };
 
 /**
@@ -37,19 +46,15 @@ const TAB_ICONS: Record<Tab["kind"], IconName> = {
  * raccourcis. `initial` : état restauré (uiState.ts), réenregistré à chaque changement.
  */
 export function Shell(props: { info?: AppInfo; initial: UiState }) {
-  const { i18n, transport, fonts } = useApp();
+  const { i18n, transport, fonts, settings } = useApp();
   const { t } = i18n;
   const tabs = createTabs(props.initial.tabs);
   const [sidebar, setSidebar] = createSignal(props.initial.sidebar);
-  const [density, setDensity] = createSignal(props.initial.density);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [notice, setNotice] = createSignal<CoreError>();
 
   createEffect(() => {
-    document.documentElement.dataset.density = density();
-  });
-  createEffect(() => {
-    persistUiState({ tabs: tabs.snapshot(), sidebar: sidebar(), density: density() });
+    persistUiState({ tabs: tabs.snapshot(), sidebar: sidebar() });
   });
 
   const newTab = () => tabs.open({ key: `start-${crypto.randomUUID()}`, kind: "start" });
@@ -60,7 +65,7 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
   // Zone qui a le focus ; `0` : taille par défaut.
   const zoom = (delta: number) => () => {
     const zone = zoneOf(document.activeElement);
-    if (delta === 0) fonts.set(zone, { size: DEFAULT_FONTS[zone].size });
+    if (delta === 0) void settings.reset(`fonts.${zone}.size`).catch(() => {});
     else fonts.zoom(zone, delta);
   };
 
@@ -74,28 +79,34 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
     "tab.next": () => tabs.cycle(1),
     "tab.previous": () => tabs.cycle(-1),
     "sidebar.toggle": () => setSidebar((s) => ({ ...s, visible: !s.visible })),
-    "density.toggle": () => setDensity((d) => (d === "compact" ? "comfortable" : "compact")),
+    "density.toggle": () => {
+      const density = settings.get<string>("general.density");
+      void settings
+        .set("general.density", density === "compact" ? "comfortable" : "compact")
+        .catch(() => {});
+    },
     "zoom.in": zoom(1),
     "zoom.out": zoom(-1),
     "zoom.reset": zoom(0),
     "window.new": () => {
       transport.openWindow().catch((error: CoreError) => setNotice(error));
     },
-    "appearance.open": () => tabs.open({ key: "appearance", kind: "appearance" }),
+    "settings.open": () => tabs.open({ key: "settings", kind: "settings" }),
   };
 
+  const keymap = createMemo(() => keymapWith(settings.get<KeyBinding[]>("shortcuts")));
   const label = (action: Action) => t(`action-${action.replace(".", "-")}`);
   const entries = (): PaletteEntry[] =>
     ACTIONS.filter((action) => action !== "palette.open").map((action) => ({
       id: action,
       label: label(action),
-      shortcut: DEFAULT_KEYMAP[action],
+      shortcut: keymap()[action],
       icon: ACTION_ICONS[action],
       run: handlers[action],
     }));
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const action = actionOf(e);
+    const action = actionOf(e, keymap());
     if (!action) return;
     e.preventDefault();
     handlers[action]();
@@ -149,9 +160,7 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
           fallback={
             <div class="uf-view uf-empty">
               <Illustration name="welcome" />
-              <p class="uf-muted">
-                {t("tabs-empty", { shortcut: DEFAULT_KEYMAP["tab.new"] ?? "" })}
-              </p>
+              <p class="uf-muted">{t("tabs-empty", { shortcut: keymap()["tab.new"] ?? "" })}</p>
             </div>
           }
         >
@@ -164,10 +173,10 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
             >
               <Switch>
                 <Match when={tab.kind === "start"}>
-                  <StartView info={props.info} />
+                  <StartView info={props.info} keymap={keymap()} />
                 </Match>
-                <Match when={tab.kind === "appearance"}>
-                  <AppearanceView density={density()} onDensity={setDensity} />
+                <Match when={tab.kind === "settings"}>
+                  <SettingsView />
                 </Match>
               </Switch>
             </section>
@@ -184,7 +193,7 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
           )}
         </Show>
         <button type="button" class="uf-statusbar-button" onClick={() => setPaletteOpen(true)}>
-          {label("palette.open")} <kbd>{DEFAULT_KEYMAP["palette.open"]}</kbd>
+          {label("palette.open")} <kbd>{keymap()["palette.open"]}</kbd>
         </button>
       </footer>
       <Show when={paletteOpen()}>

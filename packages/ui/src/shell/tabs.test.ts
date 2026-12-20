@@ -72,7 +72,7 @@ describe("onglets", () => {
     const tabs = createTabs({
       tabs: [
         { key: "a", kind: "start", pinned: false, preview: false },
-        { key: "b", kind: "appearance", pinned: true, preview: false },
+        { key: "b", kind: "settings", pinned: true, preview: false },
       ],
       active: "zzz",
     });

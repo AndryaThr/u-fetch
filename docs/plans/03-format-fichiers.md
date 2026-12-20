@@ -47,9 +47,10 @@ format: 1
 id: 01JFQ3ZK8Y6V2M4N7P9R0S1T2U
 name: Mon API
 defaultEnvironment: dev
-settings:
-  timeoutMs: 30000
-  followRedirects: true
+settings:                     # forme commune avec settings.yaml (plan 09), requestDefaults seulement
+  requestDefaults:
+    timeoutMs: 30000
+    followRedirects: true
 ```
 
 ```yaml

@@ -188,13 +188,13 @@ mod tests {
 
     #[test]
     fn formats_non_canonical_files() {
-        let messy = "name: Mon API\nid: '01J'\nformat: 1\nsettings: {timeoutMs: 30000}\n";
+        let messy = "name: Mon API\nid: '01J'\nformat: 1\nsettings: {requestDefaults: {timeoutMs: 30000}}\n";
         let path = "ufetch.yaml";
         assert!(!is_formatted(path, messy).unwrap());
         let clean = format(path, messy).unwrap();
         assert_eq!(
             clean,
-            "format: 1\nid: 01J\nname: Mon API\nsettings:\n  timeoutMs: 30000\n"
+            "format: 1\nid: 01J\nname: Mon API\nsettings:\n  requestDefaults:\n    timeoutMs: 30000\n"
         );
         assert!(is_formatted(path, &clean).unwrap());
     }

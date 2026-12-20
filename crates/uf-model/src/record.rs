@@ -93,6 +93,23 @@ macro_rules! integer {
 }
 integer!(u16, u32, u64);
 
+impl FromNode for f64 {
+    fn from_node(node: Node, field: &str) -> Result<Self, CoreError> {
+        let s = scalar(node, field, "number")?;
+        let value: f64 = s.text.parse().map_err(|_| invalid(field, "number"))?;
+        if !s.plain || !value.is_finite() {
+            return Err(invalid(field, "number"));
+        }
+        Ok(value)
+    }
+}
+
+impl ToNode for f64 {
+    fn to_node(&self) -> Node {
+        Node::plain(self.to_string())
+    }
+}
+
 impl<T: FromNode> FromNode for Vec<T> {
     fn from_node(node: Node, field: &str) -> Result<Self, CoreError> {
         match node {

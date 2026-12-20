@@ -14,9 +14,9 @@ Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte n
 ## Carte du dépôt (état actuel)
 
 ```
-crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, order (indexation fractionnaire), CoreError. Aucune E/S. wasm32.
+crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, order (indexation fractionnaire), settings (AppSettings, builtin), CoreError. Aucune E/S. wasm32.
 crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (FsStorage, MemStorage), file (Kind, Item, ItemFile), collection (load/save/move_item). wasm32.
-crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy). Seule crate appelée par l'app et le CLI.
+crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy), settings (couches, provenance, SettingsStore, watch). Seule crate appelée par l'app et le CLI.
 crates/uf-vars      vide (plan 14). wasm32.
 crates/uf-exec      vide (plan 13).
 crates/uf-convert   vide (plan 22). wasm32.
@@ -25,8 +25,9 @@ crates/uf-testkit   TestServer : lance tests/server pour les tests Rust.
 apps/desktop        Tauri : src-tauri/src/lib.rs (commandes), src/transport.ts (impl Tauri), src/main.ts.
 packages/ui         UI SolidJS partagée : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
                     icons.tsx (registre <Icon>), theme/ (tokens.css, fonts.css + fonts/, fonts.ts), shell/ (Shell, TabBar, tabs,
-                    CommandPalette, Splitter, keymap), views/, uiState.ts, testing.ts (transport factice, axe).
-locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl.
+                    CommandPalette, Splitter, keymap), settings/ (settings.ts, SettingsView), views/, illustrations.tsx,
+                    uiState.ts, testing.ts (transport et paramètres factices, axe).
+locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl, settings.ftl.
 tests/server        backend de test Node (sans dépendance) : src/routes/*.js, test/*.test.js.
 bench               uf-bench : benches criterion, src/bin/measure.rs, data.rs (générateurs), spikes/, budgets.json, baseline/<os>.json.
 xtask               cargo xtask check | gen | bench | icons | fuzz | hooks.
@@ -120,8 +121,8 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 
 ### P1 : MVP HTTP + git
 - [x] [07 Identité visuelle et coque](07-identite-visuelle.md) (Linux à vérifier)
-- [ ] [08 Icônes et images](08-icones-images.md)
-- [ ] [09 Paramètres](09-parametres.md)
+- [ ] [08 Icônes et images](08-icones-images.md) (fait sauf vérifications Linux, installeurs au plan 24, site au plan 25)
+- [x] [09 Paramètres](09-parametres.md)
 - [ ] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
 - [ ] [11 Gestionnaire de collections](11-gestionnaire-collections.md)
 - [ ] [12 Arbre de la collection et recherche](12-arbre-collection.md)

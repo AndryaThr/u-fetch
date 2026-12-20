@@ -3,6 +3,7 @@
 //! L'ordre des champs de chaque `record!` est l'ordre canonique des clés.
 //! Les autres types de fichiers (`.gql.yaml`, `.ws.yaml`…) arrivent avec leur plan.
 
+use crate::settings::CollectionSettings;
 use crate::{record, string_enum};
 
 /// Version courante du format de fichiers.
@@ -20,21 +21,13 @@ record! {
 }
 
 record! {
-    /// Réglages partagés de la collection.
-    pub struct Settings {
-        opt timeout_ms: Option<u64> = "timeoutMs",
-        opt follow_redirects: Option<bool> = "followRedirects",
-    }
-}
-
-record! {
     /// Manifeste `ufetch.yaml`.
     pub struct Manifest {
         req format: u32 = "format",
         req id: String = "id",
         req name: String = "name",
         opt default_environment: Option<String> = "defaultEnvironment",
-        opt settings: Option<Settings> = "settings",
+        opt settings: Option<CollectionSettings> = "settings",
     }
 }
 

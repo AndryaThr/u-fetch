@@ -29,24 +29,26 @@ describe("App", () => {
     expect(screen.getByRole("tab", { name: /Accueil/ })).toBeTruthy();
   });
 
-  it("change de langue à chaud depuis l'onglet Apparence", async () => {
+  it("change de langue à chaud depuis les paramètres", async () => {
     render(() => <App transport={transport("en")} />);
     await screen.findByText("Version 1.2.3");
-    await openPaletteAndRun("Appearance");
+    await openPaletteAndRun("Settings");
     const select = await screen.findByLabelText("Language");
     fireEvent.change(select, { target: { value: "es" } });
     expect(await screen.findByLabelText("Idioma")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /Apariencia/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Ajustes/ })).toBeTruthy();
   });
 
   it("règle la police d'une zone avec effet immédiat, sans toucher aux autres", async () => {
     render(() => <App transport={transport("en")} />);
-    await openPaletteAndRun("Appearance");
+    await openPaletteAndRun("Settings");
     const root = document.documentElement.style;
-    fireEvent.change(await screen.findByLabelText("Font", { selector: "#uf-font-editor-family" }), {
+    fireEvent.change(await screen.findByLabelText("Editors: font"), {
       target: { value: "Fira Code" },
     });
-    expect(root.getPropertyValue("--uf-font-editor-family")).toContain('"Fira Code"');
+    await waitFor(() =>
+      expect(root.getPropertyValue("--uf-font-editor-family")).toContain('"Fira Code"'),
+    );
     expect(root.getPropertyValue("--uf-font-output-family")).toContain('"IBM Plex Mono"');
   });
 });
@@ -130,11 +132,11 @@ describe("Onglets au clavier", () => {
 });
 
 describe("Accessibilité", () => {
-  it("coque, palette et Apparence sans violation axe-core", async () => {
+  it("coque, palette et paramètres sans violation axe-core", async () => {
     const { container } = render(() => <App transport={transport("en")} />);
     await screen.findByText("Version 1.2.3");
     expect(await axeViolations(container)).toEqual([]);
-    await openPaletteAndRun("Appearance");
+    await openPaletteAndRun("Settings");
     await screen.findByLabelText("Language");
     expect(await axeViolations(container)).toEqual([]);
     ctrl("k");

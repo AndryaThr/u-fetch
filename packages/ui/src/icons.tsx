@@ -14,6 +14,7 @@ import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Rows2 from "lucide-solid/icons/rows-2";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
+import SettingsIcon from "lucide-solid/icons/settings";
 import Sparkles from "lucide-solid/icons/sparkles";
 import ShieldCheck from "lucide-solid/icons/shield-check";
 import Type from "lucide-solid/icons/type";
@@ -67,6 +68,7 @@ export const icons = {
   "app.sidebar": PanelLeft,
   "app.layout": Rows2,
   "app.fonts": Type,
+  "app.settings": SettingsIcon,
   "tab.start": FileText,
   "protocol.http": Network,
   "protocol.websocket": Radio,

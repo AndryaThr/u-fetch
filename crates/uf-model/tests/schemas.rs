@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::Value;
 use uf_model::collection::{Environment, Example, Folder, Manifest, Request};
+use uf_model::settings::AppSettings;
 
 fn render<T: JsonSchema>() -> String {
     let generator = SchemaSettings::draft2020_12().into_generator();
@@ -58,6 +59,7 @@ fn json_schemas_are_up_to_date() {
         ("request", render::<Request>()),
         ("environment", render::<Environment>()),
         ("example", render::<Example>()),
+        ("settings", render::<AppSettings>()),
     ];
     let update = std::env::var_os("UF_UPDATE_GENERATED").is_some();
     for (name, content) in files {

@@ -1,0 +1,470 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AppSettings",
+  "description": "Fichier `settings.yaml` (une couche).",
+  "type": "object",
+  "properties": {
+    "general": {
+      "$ref": "#/$defs/General"
+    },
+    "fonts": {
+      "$ref": "#/$defs/Fonts"
+    },
+    "requestDefaults": {
+      "$ref": "#/$defs/RequestDefaults"
+    },
+    "editor": {
+      "$ref": "#/$defs/EditorSettings"
+    },
+    "response": {
+      "$ref": "#/$defs/ResponseSettings"
+    },
+    "history": {
+      "$ref": "#/$defs/HistorySettings"
+    },
+    "git": {
+      "$ref": "#/$defs/GitSettings"
+    },
+    "security": {
+      "$ref": "#/$defs/SecuritySettings"
+    },
+    "shortcuts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyBinding"
+      }
+    }
+  },
+  "$defs": {
+    "General": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "$ref": "#/$defs/Language"
+        },
+        "theme": {
+          "$ref": "#/$defs/ThemeMode"
+        },
+        "colorScheme": {
+          "$ref": "#/$defs/ColorSchemes"
+        },
+        "accentColor": {
+          "description": "Remplace l'accent du schéma (`#rrggbb`).",
+          "type": "string"
+        },
+        "density": {
+          "$ref": "#/$defs/Density"
+        },
+        "startup": {
+          "$ref": "#/$defs/Startup"
+        },
+        "collections": {
+          "$ref": "#/$defs/CollectionsSettings"
+        },
+        "confirmations": {
+          "$ref": "#/$defs/Confirmations"
+        }
+      }
+    },
+    "Language": {
+      "description": "Langue de l'interface ; `system` : celle du système si elle est livrée.",
+      "type": "string",
+      "enum": [
+        "system",
+        "en",
+        "fr",
+        "es"
+      ]
+    },
+    "ThemeMode": {
+      "description": "Mode de couleurs (plan 10).",
+      "type": "string",
+      "enum": [
+        "system",
+        "light",
+        "dark"
+      ]
+    },
+    "ColorSchemes": {
+      "description": "Schémas de couleurs choisis pour chaque mode (plan 10).",
+      "type": "object",
+      "properties": {
+        "light": {
+          "type": "string"
+        },
+        "dark": {
+          "type": "string"
+        }
+      }
+    },
+    "Density": {
+      "type": "string",
+      "enum": [
+        "compact",
+        "comfortable"
+      ]
+    },
+    "Startup": {
+      "description": "Au démarrage : rouvrir les dernières collections et onglets, ou rien.",
+      "type": "string",
+      "enum": [
+        "restore",
+        "empty"
+      ]
+    },
+    "CollectionsSettings": {
+      "type": "object",
+      "properties": {
+        "defaultFolder": {
+          "description": "Dossier proposé pour créer ou cloner une collection (`~` accepté).",
+          "type": "string"
+        },
+        "openIn": {
+          "$ref": "#/$defs/OpenIn"
+        }
+      }
+    },
+    "OpenIn": {
+      "description": "Où ouvrir une collection.",
+      "type": "string",
+      "enum": [
+        "current-window",
+        "new-window"
+      ]
+    },
+    "Confirmations": {
+      "description": "Demander confirmation avant les actions destructrices.",
+      "type": "object",
+      "properties": {
+        "deleteItem": {
+          "type": "boolean"
+        },
+        "deleteCollection": {
+          "type": "boolean"
+        },
+        "closeUnsaved": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Fonts": {
+      "type": "object",
+      "properties": {
+        "ui": {
+          "$ref": "#/$defs/ZoneFont"
+        },
+        "editor": {
+          "$ref": "#/$defs/ZoneFont"
+        },
+        "output": {
+          "$ref": "#/$defs/ZoneFont"
+        },
+        "console": {
+          "$ref": "#/$defs/ZoneFont"
+        }
+      }
+    },
+    "ZoneFont": {
+      "description": "Police d'une zone de l'interface (plan 07).",
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string"
+        },
+        "size": {
+          "description": "Pixels.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "lineHeight": {
+          "type": "number",
+          "format": "double"
+        },
+        "weight": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "ligatures": {
+          "type": "boolean"
+        }
+      }
+    },
+    "RequestDefaults": {
+      "description": "Réglages par défaut des requêtes ; aussi la forme de `settings.requestDefaults`\nd'une collection, d'un dossier ou d'une requête.",
+      "type": "object",
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "followRedirects": {
+          "type": "boolean"
+        },
+        "maxRedirects": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "keepMethodOnRedirect": {
+          "type": "boolean"
+        },
+        "authOnRedirect": {
+          "type": "boolean"
+        },
+        "verifyTls": {
+          "type": "boolean"
+        },
+        "tlsMinVersion": {
+          "$ref": "#/$defs/TlsVersion"
+        },
+        "httpVersion": {
+          "$ref": "#/$defs/HttpVersion"
+        },
+        "userAgent": {
+          "type": "string"
+        },
+        "defaultHeaders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "encodeUrl": {
+          "type": "boolean"
+        },
+        "cookieJar": {
+          "type": "boolean"
+        },
+        "decompress": {
+          "type": "boolean"
+        },
+        "proxy": {
+          "description": "`system`, `none` ou URL du proxy.",
+          "type": "string"
+        },
+        "dnsOverrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DnsOverride"
+          }
+        },
+        "ipPreference": {
+          "$ref": "#/$defs/IpPreference"
+        },
+        "maxResponseInMemoryMb": {
+          "description": "Au-delà, le body de réponse est écrit sur disque (Mo).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "TlsVersion": {
+      "type": "string",
+      "enum": [
+        "1.0",
+        "1.1",
+        "1.2",
+        "1.3"
+      ]
+    },
+    "HttpVersion": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "1.1",
+        "2",
+        "3"
+      ]
+    },
+    "KeyValue": {
+      "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "DnsOverride": {
+      "description": "Résolution DNS forcée.",
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "address"
+      ]
+    },
+    "IpPreference": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "ipv4",
+        "ipv6"
+      ]
+    },
+    "EditorSettings": {
+      "type": "object",
+      "properties": {
+        "tabSize": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "insertSpaces": {
+          "type": "boolean"
+        },
+        "wordWrap": {
+          "type": "boolean"
+        },
+        "vimMode": {
+          "type": "boolean"
+        },
+        "closeBrackets": {
+          "type": "boolean"
+        },
+        "formatJsonOnPaste": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ResponseSettings": {
+      "type": "object",
+      "properties": {
+        "defaultView": {
+          "$ref": "#/$defs/ResponseView"
+        },
+        "autoFormat": {
+          "type": "boolean"
+        },
+        "virtualThresholdMb": {
+          "description": "Au-delà, le visualiseur virtuel est utilisé (Mo).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "htmlPreviewScripts": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ResponseView": {
+      "description": "Vue de réponse ouverte par défaut (plan 17).",
+      "type": "string",
+      "enum": [
+        "pretty",
+        "raw",
+        "preview",
+        "table"
+      ]
+    },
+    "HistorySettings": {
+      "type": "object",
+      "properties": {
+        "retentionDays": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "maxEntries": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "saveBodies": {
+          "type": "boolean"
+        },
+        "saveSecrets": {
+          "type": "boolean"
+        },
+        "location": {
+          "description": "Dossier de la base d'historique ; absent : données locales de l'utilisateur.",
+          "type": "string"
+        }
+      }
+    },
+    "GitSettings": {
+      "type": "object",
+      "properties": {
+        "userName": {
+          "type": "string"
+        },
+        "userEmail": {
+          "type": "string"
+        },
+        "defaultBranch": {
+          "type": "string"
+        },
+        "pullMode": {
+          "$ref": "#/$defs/PullMode"
+        },
+        "autoFetch": {
+          "type": "boolean"
+        }
+      }
+    },
+    "PullMode": {
+      "type": "string",
+      "enum": [
+        "merge",
+        "rebase"
+      ]
+    },
+    "SecuritySettings": {
+      "type": "object",
+      "properties": {
+        "checkUpdates": {
+          "type": "boolean"
+        },
+        "maskSecrets": {
+          "type": "boolean"
+        }
+      }
+    },
+    "KeyBinding": {
+      "description": "Raccourci remappé : `keys` au format `Ctrl+Shift+K`, vide pour retirer.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "keys"
+      ]
+    }
+  }
+}
