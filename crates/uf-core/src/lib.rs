@@ -4,6 +4,7 @@
 pub mod body;
 pub mod collections;
 pub mod fonts;
+pub mod graphql;
 pub mod history;
 pub mod i18n;
 pub mod lint;

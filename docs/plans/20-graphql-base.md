@@ -1,6 +1,6 @@
 # 20 : GraphQL de base
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 13, 14 · **Suite** 45
+**Phase** P1 · **Statut** partiel (backend de test et aides corps/query seulement) · **Dépend de** 13, 14 · **Suite** 45
 
 ## But
 Type de requête GraphQL guidé par le schéma : requêtes, mutations, variables vérifiées, autocomplétion, erreurs reliées à leur position. Une requête GraphQL = une requête HTTP enrichie (URL, headers, auth héritée, réglages, scripts, tests, exemples).
@@ -60,3 +60,7 @@ Postman/Insomnia/Bruno (body GraphQL ou requête dédiée) → `.gql.yaml` : au 
 - [ ] Sur le schéma du backend de test, l'autocomplétion propose champs, arguments et énumérations ; une requête invalide est soulignée avant l'envoi.
 - [ ] Une erreur GraphQL s'affiche à sa position dans la requête.
 - [ ] Le code GraphQL de l'UI n'est chargé qu'à la première requête GraphQL (analyse du bundle).
+## Écarts (début d'implémentation)
+- Backend de test `tests/server/src/routes/graphql.js` : POST/GET `/graphql`, produits paginés (`first`, `after`), catégories, mutation `createProduct`, erreur partielle (`data` + `errors` avec locations/path), introspection protégée par Bearer (`test-graphql-admin`). Tests node associés.
+- `uf-core::graphql` : `parse_variables` (objet JSON ou vide), `body` (POST `{query, variables, operationName}`) et `query_string` (GET encodé). Tests unitaires.
+- Non fait : type disque `.gql.yaml`/`Kind::Graphql`/schéma, `apollo-parser`/`apollo-compiler`, validation contre un schéma SDL, introspection réelle, conversion des erreurs vers la position de la requête, UI + chargement paresseux `cm6-graphql`, éditeur de variables, import GraphQL, autocomplétion et le critère de bundle séparé.
