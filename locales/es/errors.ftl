@@ -63,3 +63,6 @@ error-response-not-json = El cuerpo de la respuesta no es JSON válido: { $messa
 error-response-jsonpath-invalid = Expresión JSONPath no válida: { $message }
 error-response-table-not-array = JSONPath no selecciona un array de objetos.
 error-response-expired = Esta respuesta ya no está disponible.
+error-history-failed = Error de historial ({ $context }): { $message }
+error-history-unknown = Esta entrada del historial ya no existe.
+error-history-replay-mode = Modo de reproducción no admitido: { $mode }

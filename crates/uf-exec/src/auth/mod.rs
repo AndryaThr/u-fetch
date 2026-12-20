@@ -11,7 +11,7 @@ pub mod bearer;
 pub mod digest;
 
 /// Identifiants Digest à faire négocier par libcurl.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DigestAuth {
     pub username: String,
     pub password: String,

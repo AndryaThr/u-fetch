@@ -18,7 +18,9 @@ use tauri_specta::{Builder, collect_commands};
 use uf_core::collections::{
     Added, CloneProgress, CollectionInfo, Collections, GlobalVariable, ImportReport, ItemRef,
 };
+use uf_core::db::{HistoryRow, LocalDb};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
+use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery, HistoryRecord};
 use uf_core::lint::Diagnostic;
 use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
@@ -619,9 +621,55 @@ async fn request_send(
         let loaded = load_variables(&app, &tree, &collection_id, &path)?;
         let rendered = uf_core::request::render_variables(&effective, &loaded)?;
         let resolved = uf_core::request::resolve(&rendered, tree.root())?;
-        Ok(app.state::<Http>().engine.send(resolved, move |event| {
+        // Historique : la politique vient des paramètres, le masquage des secrets du résolveur.
+        let policy = {
+            let settings = app.state::<Settings>();
+            let resolved_settings = settings.store.resolve_for(tree.root(), Vec::new());
+            HistoryPolicy::from_resolved(&resolved_settings)
+        };
+        let secret_values = uf_core::variables::secret_values(&loaded);
+        let history_request = resolved.clone();
+        let history_root = tree.root().to_path_buf();
+        let history_store = app.state::<Http>().engine.store().clone();
+        let item_id = request
+            .0
+            .get("id")
+            .and_then(|value| value.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let (meta_tx, meta_rx) = std::sync::mpsc::channel();
+        let exec_id = app.state::<Http>().engine.send(resolved, move |event| {
+            if let ExecEvent::Done { meta } = &event {
+                let _ = meta_tx.send(meta.clone());
+            }
             let _ = on_event.send(event);
-        }))
+        });
+        // L'écriture de l'historique est hors du chemin d'envoi.
+        let collection_for_history = collection_id.clone();
+        std::thread::spawn(move || {
+            let Ok(meta) = meta_rx.recv() else { return };
+            let Some(len) = history_store.len(exec_id) else {
+                return;
+            };
+            let Some(Ok(body)) = history_store.read(exec_id, 0, len) else {
+                return;
+            };
+            let Ok(db) = LocalDb::open(&history_root.join(".ufetch").join("local.db")) else {
+                return;
+            };
+            let payload = HistoryRecord {
+                exec_id,
+                collection_id: &collection_for_history,
+                item_id: &item_id,
+                request: &history_request,
+                meta: &meta,
+                body: &body,
+                secret_values: &secret_values,
+                policy,
+            };
+            let _ = uf_core::history::record(&db, &payload);
+        });
+        Ok(exec_id)
     })
     .await
 }
@@ -684,6 +732,102 @@ fn response_table(
     uf_core::response::table_page(&bytes, path.as_deref(), offset, limit)
 }
 
+fn local_history_db(tree: &Tree) -> Result<LocalDb, CoreError> {
+    LocalDb::open(&tree.root().join(".ufetch").join("local.db"))
+}
+
+/// Recherche dans l'historique de la collection (FTS5 + filtres).
+#[tauri::command]
+async fn history_query(
+    app: tauri::AppHandle,
+    collection_id: String,
+    query: HistoryQuery,
+) -> Result<Vec<HistoryRow>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        let mut query = query;
+        if query.collection.is_none() {
+            query.collection = Some(collection_id);
+        }
+        uf_core::history::query(&db, &query)
+    })
+    .await
+}
+
+/// Détail décodé d'une entrée d'historique.
+#[tauri::command]
+async fn history_get(
+    app: tauri::AppHandle,
+    collection_id: String,
+    id: f64,
+) -> Result<Option<HistoryDetail>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        uf_core::history::get(&db, id)
+    })
+    .await
+}
+
+/// Vide l'historique de la collection.
+#[tauri::command]
+async fn history_clear(app: tauri::AppHandle, collection_id: String) -> Result<f64, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        Ok(uf_core::history::clear(&db)? as f64)
+    })
+    .await
+}
+
+/// Rejoue une entrée (`exact` seulement pour l'instant) dans le moteur HTTP.
+#[tauri::command]
+async fn history_replay(
+    app: tauri::AppHandle,
+    collection_id: String,
+    id: f64,
+    mode: String,
+    on_event: Channel<ExecEvent>,
+) -> Result<ExecId, CoreError> {
+    blocking(move || {
+        if mode != "exact" {
+            return Err(CoreError::new("history-replay-mode").arg("mode", mode));
+        }
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        let request = uf_core::history::replay_exact(&db, id)?;
+        Ok(app.state::<Http>().engine.send(request, move |event| {
+            let _ = on_event.send(event);
+        }))
+    })
+    .await
+}
+
+/// Diff texte entre deux entrées (réponses), pour la comparaison.
+#[tauri::command]
+async fn history_diff(
+    app: tauri::AppHandle,
+    collection_id: String,
+    a: f64,
+    b: f64,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        let left = uf_core::history::get(&db, a)?;
+        let right = uf_core::history::get(&db, b)?;
+        Ok(uf_core::history::diff(
+            &left
+                .and_then(|entry| entry.response_body)
+                .unwrap_or_default(),
+            &right
+                .and_then(|entry| entry.response_body)
+                .unwrap_or_default(),
+        ))
+    })
+    .await
+}
 /// Moteur HTTP de l'application.
 struct Http {
     engine: HttpEngine,
@@ -1178,6 +1322,11 @@ fn builder() -> Builder<tauri::Wry> {
                 request_auth,
                 response_jsonpath,
                 response_table,
+                history_query,
+                history_get,
+                history_clear,
+                history_replay,
+                history_diff,
                 resolve_preview,
                 environments_list,
                 environment_activate,
@@ -1247,6 +1396,9 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<ImplicitHeader>()
         .register::<EffectiveAuth>()
         .register::<TablePage>()
+        .register::<HistoryDetail>()
+        .register::<HistoryQuery>()
+        .register::<HistoryRow>()
         .register::<GlobalVariable>()
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()

@@ -617,6 +617,11 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     ...fakeTrees().transport,
     ...fakeRequests().transport,
     ...fakeVariables().transport,
+    historyQuery: async () => [],
+    historyGet: async () => null,
+    historyClear: async () => 0,
+    historyReplay: async () => 0,
+    historyDiff: async () => "",
     ...overrides,
   };
 }

@@ -16,7 +16,7 @@ use curl::easy::{
     PostRedirections, ReadError, SslOpt, SslVersion, WriteError,
 };
 use curl::multi::{Easy2Handle, Multi, MultiWaker};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uf_model::CoreError;
 use uf_model::settings::{HttpVersion, IpPreference, RequestDefaults, TlsVersion};
 
@@ -31,7 +31,7 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 const DEFAULT_MEMORY_MB: u32 = 1;
 
 /// Header HTTP envoyé ou reçu.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Header {
     pub name: String,
@@ -48,14 +48,14 @@ impl Header {
 }
 
 /// Partie d'un body form-data.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum PartValue {
     Text(String),
     /// Fichier lu à l'envoi.
     File(PathBuf),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FormPart {
     pub name: String,
     pub value: PartValue,
@@ -63,7 +63,7 @@ pub struct FormPart {
 }
 
 /// Body prêt à envoyer.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub enum RequestBody {
     #[default]
     None,

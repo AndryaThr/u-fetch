@@ -10,6 +10,9 @@ import type {
   ExecEvent,
   EnvironmentsState,
   GlobalVariable,
+  HistoryDetail,
+  HistoryQuery,
+  HistoryRow,
   ImplicitHeader,
   ImportReport,
   ItemRef,
@@ -148,6 +151,17 @@ export interface Transport {
     offset: number,
     limit: number,
   ): Promise<TablePage>;
+  /** Recherche paginée dans l'historique de la collection (plan 18). */
+  historyQuery(collectionId: string, query: HistoryQuery): Promise<HistoryRow[]>;
+  historyGet(collectionId: string, id: number): Promise<HistoryDetail | null>;
+  historyClear(collectionId: string): Promise<number | null>;
+  historyReplay(
+    collectionId: string,
+    id: number,
+    mode: "exact" | "current",
+    onEvent: (event: ExecEvent) => void,
+  ): Promise<number>;
+  historyDiff(collectionId: string, a: number, b: number): Promise<string>;
 
   // Variables, environnements et diagnostics (plan 14).
   /** Auth effective et sa provenance (héritage `inherit` résolu). */

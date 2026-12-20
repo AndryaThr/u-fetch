@@ -1430,3 +1430,62 @@ button:disabled {
   display: grid;
   gap: var(--uf-space-1);
 }
+
+/* Historique (plan 18) */
+
+.uf-history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--uf-space-2);
+  margin-bottom: var(--uf-space-3);
+}
+
+.uf-history-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--uf-space-3);
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.uf-history-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+}
+
+.uf-history-table th,
+.uf-history-table td {
+  padding: var(--uf-space-1) var(--uf-space-2);
+  border-bottom: 1px solid var(--uf-color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.uf-history-url {
+  max-width: 32em;
+  overflow-wrap: anywhere;
+}
+
+.uf-history-selected {
+  background: var(--uf-color-surface-selected, var(--uf-color-surface));
+}
+
+.uf-history-detail h3,
+.uf-history-detail h4 {
+  margin: var(--uf-space-3) 0 var(--uf-space-1);
+}
+
+.uf-collection-actions {
+  margin: var(--uf-space-3) 0;
+}
+
+.uf-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

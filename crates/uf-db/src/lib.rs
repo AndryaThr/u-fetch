@@ -67,6 +67,31 @@ const LOCAL_MIGRATIONS: &[&str] = &[
         size INTEGER NOT NULL,
         entry TEXT
     );",
+    // 2 : historique des envois et recherche plein texte (plan 18).
+    "CREATE TABLE history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        exec_id INTEGER NOT NULL,
+        collection_id TEXT NOT NULL,
+        item_id TEXT NOT NULL DEFAULT '',
+        sent_at INTEGER NOT NULL,
+        method TEXT NOT NULL,
+        url TEXT NOT NULL,
+        host TEXT NOT NULL,
+        status INTEGER,
+        duration_ms REAL NOT NULL DEFAULT 0,
+        size REAL NOT NULL DEFAULT 0,
+        request BLOB NOT NULL,
+        response_meta BLOB,
+        response_body BLOB,
+        body_truncated INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX history_sent_at ON history(sent_at);
+    CREATE INDEX history_status ON history(status);
+    CREATE INDEX history_method ON history(method);
+    CREATE INDEX history_host ON history(host);
+    CREATE VIRTUAL TABLE history_fts USING fts5(
+        url, request_text, response_text, tokenize = 'unicode61'
+    );",
 ];
 
 /// Récents conservés par type d'élément.
@@ -530,6 +555,276 @@ impl Db {
     }
 }
 
+/// Ligne résumée de l'historique (plan 18).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct HistoryRow {
+    pub id: f64,
+    pub exec_id: f64,
+    pub collection_id: String,
+    pub item_id: String,
+    pub sent_at: f64,
+    pub method: String,
+    pub url: String,
+    pub host: String,
+    pub status: Option<f64>,
+    pub duration_ms: f64,
+    pub size: f64,
+    pub body_truncated: bool,
+}
+
+/// Nouvel envoi à ajouter à l'historique ; les blobs sont déjà encodés (zstd).
+#[derive(Debug, Clone)]
+pub struct NewHistory {
+    pub exec_id: i64,
+    pub collection_id: String,
+    pub item_id: String,
+    pub sent_at: i64,
+    pub method: String,
+    pub url: String,
+    pub host: String,
+    pub status: Option<i64>,
+    pub duration_ms: f64,
+    pub size: f64,
+    pub request: Vec<u8>,
+    pub response_meta: Option<Vec<u8>>,
+    pub response_body: Option<Vec<u8>>,
+    pub body_truncated: bool,
+    pub request_text: String,
+    pub response_text: String,
+}
+
+/// Filtres de recherche de l'historique.
+#[derive(Debug, Clone, Default)]
+pub struct HistoryFilter {
+    pub text: Option<String>,
+    pub status: Option<u16>,
+    pub method: Option<String>,
+    pub host: Option<String>,
+    pub from: Option<i64>,
+    pub to: Option<i64>,
+    pub collection: Option<String>,
+}
+
+/// Entrée complète avec les blobs stockés.
+#[derive(Debug, Clone)]
+pub struct HistoryEntry {
+    pub row: HistoryRow,
+    pub request: Vec<u8>,
+    pub response_meta: Option<Vec<u8>>,
+    pub response_body: Option<Vec<u8>>,
+}
+
+fn history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryRow> {
+    Ok(HistoryRow {
+        id: row.get::<_, i64>(0)? as f64,
+        exec_id: row.get::<_, i64>(1)? as f64,
+        collection_id: row.get(2)?,
+        item_id: row.get(3)?,
+        sent_at: row.get::<_, i64>(4)? as f64,
+        method: row.get(5)?,
+        url: row.get(6)?,
+        host: row.get(7)?,
+        status: row.get::<_, Option<i64>>(8)?.map(|value| value as f64),
+        duration_ms: row.get(9)?,
+        size: row.get(10)?,
+        body_truncated: row.get::<_, i64>(11)? != 0,
+    })
+}
+
+const HISTORY_COLUMNS: &str = "h.id, h.exec_id, h.collection_id, h.item_id, h.sent_at, h.method, h.url, h.host, h.status, h.duration_ms, h.size, h.body_truncated";
+
+/// Échappe une requête utilisateur en termes FTS5 entre guillemets avec préfixe.
+fn fts_query(text: &str) -> String {
+    text.split_whitespace()
+        .map(|term| format!("\"{}\"*", term.replace('"', "\"\"")))
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+impl LocalDb {
+    /// Ajoute un envoi à l'historique et à l'index plein texte.
+    pub fn history_insert(&self, entry: &NewHistory) -> Result<f64, CoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO history (exec_id, collection_id, item_id, sent_at, method, url, host, status, duration_ms, size, request, response_meta, response_body, body_truncated)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                params![
+                    entry.exec_id,
+                    entry.collection_id,
+                    entry.item_id,
+                    entry.sent_at,
+                    entry.method,
+                    entry.url,
+                    entry.host,
+                    entry.status,
+                    entry.duration_ms,
+                    entry.size,
+                    entry.request,
+                    entry.response_meta,
+                    entry.response_body,
+                    i64::from(entry.body_truncated),
+                ],
+            )
+            .map_err(db_error)?;
+        let id = self.conn.last_insert_rowid();
+        self.conn
+            .execute(
+                "INSERT INTO history_fts (rowid, url, request_text, response_text) VALUES (?1, ?2, ?3, ?4)",
+                params![id, entry.url, entry.request_text, entry.response_text],
+            )
+            .map_err(db_error)?;
+        Ok(id as f64)
+    }
+
+    /// Recherche : FTS5 pour le texte, filtres exacts pour le reste, du plus récent au plus ancien.
+    pub fn history_query(
+        &self,
+        filter: &HistoryFilter,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<HistoryRow>, CoreError> {
+        let mut conditions: Vec<String> = Vec::new();
+        let mut values: Vec<rusqlite::types::Value> = Vec::new();
+        let mut add = |condition: &str, value: rusqlite::types::Value| {
+            values.push(value);
+            conditions.push(condition.replace('?', &format!("?{}", values.len())));
+        };
+        if let Some(status) = filter.status {
+            add("h.status = ?", (status as i64).into());
+        }
+        if let Some(method) = &filter.method {
+            add("h.method = ?", method.to_ascii_uppercase().into());
+        }
+        if let Some(host) = &filter.host {
+            add("h.host = ?", host.clone().into());
+        }
+        if let Some(from) = filter.from {
+            add("h.sent_at >= ?", from.into());
+        }
+        if let Some(to) = filter.to {
+            add("h.sent_at <= ?", to.into());
+        }
+        if let Some(collection) = &filter.collection {
+            add("h.collection_id = ?", collection.clone().into());
+        }
+        if let Some(text) = filter
+            .text
+            .as_deref()
+            .filter(|text| !text.trim().is_empty())
+        {
+            add(
+                "h.id IN (SELECT rowid FROM history_fts WHERE history_fts MATCH ?)",
+                fts_query(text).into(),
+            );
+        }
+        let where_clause = if conditions.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", conditions.join(" AND "))
+        };
+        let limit_at = values.len() + 1;
+        let offset_at = values.len() + 2;
+        values.push(i64::from(limit).into());
+        values.push(i64::from(offset).into());
+        let sql = format!(
+            "SELECT {HISTORY_COLUMNS} FROM history h {where_clause} ORDER BY h.sent_at DESC, h.id DESC LIMIT ?{limit_at} OFFSET ?{offset_at}"
+        );
+        let mut stmt = self.conn.prepare(&sql).map_err(db_error)?;
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(values.iter()), history_row)
+            .map_err(db_error)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db_error)
+    }
+
+    /// Entrée complète par identifiant.
+    pub fn history_get(&self, id: f64) -> Result<Option<HistoryEntry>, CoreError> {
+        let sql = format!(
+            "SELECT {HISTORY_COLUMNS}, h.request, h.response_meta, h.response_body FROM history h WHERE h.id = ?1"
+        );
+        let mut stmt = self.conn.prepare(&sql).map_err(db_error)?;
+        let mut rows = stmt
+            .query_map(params![id as i64], |row| {
+                Ok(HistoryEntry {
+                    row: history_row(row)?,
+                    request: row.get(12)?,
+                    response_meta: row.get(13)?,
+                    response_body: row.get(14)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.next().transpose().map_err(db_error)
+    }
+
+    /// Vide l'historique et son index FTS.
+    pub fn history_clear(&self) -> Result<usize, CoreError> {
+        let count = self
+            .conn
+            .execute("DELETE FROM history", [])
+            .map_err(db_error)?;
+        self.conn
+            .execute("DELETE FROM history_fts", [])
+            .map_err(db_error)?;
+        Ok(count)
+    }
+
+    /// Supprime les entrées plus anciennes que `before` puis au-delà de `max_entries`.
+    pub fn history_prune(
+        &self,
+        before: Option<i64>,
+        max_entries: usize,
+    ) -> Result<usize, CoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(db_error)?;
+        let mut removed = 0usize;
+        if let Some(before) = before {
+            tx.execute(
+                "DELETE FROM history_fts WHERE rowid IN (SELECT id FROM history WHERE sent_at < ?1)",
+                [before],
+            )
+            .map_err(db_error)?;
+            removed += tx
+                .execute("DELETE FROM history WHERE sent_at < ?1", [before])
+                .map_err(db_error)?;
+        }
+        let total: i64 = tx
+            .query_row("SELECT COUNT(*) FROM history", [], |row| row.get(0))
+            .map_err(db_error)?;
+        let excess = usize::try_from(total)
+            .unwrap_or(0)
+            .saturating_sub(max_entries);
+        if excess > 0 {
+            tx.execute(
+                "DELETE FROM history_fts WHERE rowid IN (SELECT id FROM history ORDER BY sent_at ASC, id ASC LIMIT ?1)",
+                [excess as i64],
+            )
+            .map_err(db_error)?;
+            removed += tx
+                .execute(
+                    "DELETE FROM history WHERE id IN (SELECT id FROM history ORDER BY sent_at ASC, id ASC LIMIT ?1)",
+                    [excess as i64],
+                )
+                .map_err(db_error)?;
+        }
+        tx.commit().map_err(db_error)?;
+        Ok(removed)
+    }
+
+    /// Supprime une entrée par identifiant.
+    pub fn history_delete(&self, id: f64) -> Result<bool, CoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(db_error)?;
+        tx.execute(
+            "DELETE FROM history_fts WHERE rowid = ?1",
+            params![id as i64],
+        )
+        .map_err(db_error)?;
+        let removed = tx
+            .execute("DELETE FROM history WHERE id = ?1", params![id as i64])
+            .map_err(db_error)?;
+        tx.commit().map_err(db_error)?;
+        Ok(removed > 0)
+    }
+}
 /// Fichier connu du cache d'index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CachedFile {

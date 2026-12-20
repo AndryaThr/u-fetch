@@ -68,6 +68,12 @@ export const tauriTransport: Transport = {
   requestCancel: commands.requestCancel,
   responseJsonpath: commands.responseJsonpath,
   responseTable: commands.responseTable,
+  historyQuery: commands.historyQuery,
+  historyGet: commands.historyGet,
+  historyClear: commands.historyClear,
+  historyReplay: (collectionId, id, mode, onEvent) =>
+    commands.historyReplay(collectionId, id, mode, channelOf(onEvent)),
+  historyDiff: commands.historyDiff,
   requestAuth: commands.requestAuth,
   resolvePreview: commands.resolvePreview,
   environmentsList: commands.environmentsList,

@@ -122,6 +122,16 @@ export const commands = {
 	responseJsonpath: (execId: number, expression: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue[]>("response_jsonpath", { execId, expression }, options),
 	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */
 	responseTable: (execId: number, path: string | null, offset: number | null, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("response_table", { execId, path, offset, limit }, options),
+	/** Recherche dans l'historique de la collection (FTS5 + filtres). */
+	historyQuery: (collectionId: string, query: HistoryQuery_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<HistoryRow_Serialize[]>("history_query", { collectionId, query }, options),
+	/** Détail décodé d'une entrée d'historique. */
+	historyGet: (collectionId: string, id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<HistoryDetail_Serialize | null>("history_get", { collectionId, id }, options),
+	/** Vide l'historique de la collection. */
+	historyClear: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("history_clear", { collectionId }, options),
+	/** Rejoue une entrée (`exact` seulement pour l'instant) dans le moteur HTTP. */
+	historyReplay: (collectionId: string, id: number | null, mode: string, onEvent: Channel<ExecEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("history_replay", { collectionId, id, mode, onEvent }, options),
+	/** Diff texte entre deux entrées (réponses), pour la comparaison. */
+	historyDiff: (collectionId: string, a: number | null, b: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("history_diff", { collectionId, a, b }, options),
 	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
 	resolvePreview: (collectionId: string, path: string, template: string, options?: InvokeOptions) => __TAURI_INVOKE<TemplatePreview_Serialize>("resolve_preview", { collectionId, path, template }, options),
 	/** Environnements, variables globales et portée collection. */
@@ -405,6 +415,91 @@ export type GlobalVariable = {
 export type Header = {
 	name: string,
 	value: string,
+};
+
+/**  Détail décodé pour l'UI. */
+export type HistoryDetail = HistoryDetail_Serialize | HistoryDetail_Deserialize;
+
+/**  Détail décodé pour l'UI. */
+export type HistoryDetail_Deserialize = {
+	row: HistoryRow_Deserialize,
+	request: JsonValue,
+	responseMeta?: JsonValue | null,
+	responseBody?: string | null,
+};
+
+/**  Détail décodé pour l'UI. */
+export type HistoryDetail_Serialize = {
+	row: HistoryRow_Serialize,
+	request: JsonValue,
+	responseMeta: JsonValue | null,
+	responseBody: string | null,
+};
+
+/**  Filtre de recherche côté UI. */
+export type HistoryQuery = HistoryQuery_Serialize | HistoryQuery_Deserialize;
+
+/**  Filtre de recherche côté UI. */
+export type HistoryQuery_Deserialize = {
+	text?: string | null,
+	status?: number | null,
+	method?: string | null,
+	host?: string | null,
+	/**  Millisecondes Unix incluses. */
+	from?: number | null,
+	to?: number | null,
+	collection?: string | null,
+	offset?: number,
+	limit?: number,
+};
+
+/**  Filtre de recherche côté UI. */
+export type HistoryQuery_Serialize = {
+	text: string | null,
+	status: number | null,
+	method: string | null,
+	host: string | null,
+	/**  Millisecondes Unix incluses. */
+	from: number | null,
+	to: number | null,
+	collection: string | null,
+	offset: number,
+	limit: number,
+};
+
+/**  Ligne résumée de l'historique (plan 18). */
+export type HistoryRow = HistoryRow_Serialize | HistoryRow_Deserialize;
+
+/**  Ligne résumée de l'historique (plan 18). */
+export type HistoryRow_Deserialize = {
+	id: number | null,
+	execId: number | null,
+	collectionId: string,
+	itemId: string,
+	sentAt: number | null,
+	method: string,
+	url: string,
+	host: string,
+	status?: number | null,
+	durationMs: number | null,
+	size: number | null,
+	bodyTruncated: boolean,
+};
+
+/**  Ligne résumée de l'historique (plan 18). */
+export type HistoryRow_Serialize = {
+	id: number | null,
+	execId: number | null,
+	collectionId: string,
+	itemId: string,
+	sentAt: number | null,
+	method: string,
+	url: string,
+	host: string,
+	status: number | null,
+	durationMs: number | null,
+	size: number | null,
+	bodyTruncated: boolean,
 };
 
 /**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */

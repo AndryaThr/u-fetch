@@ -136,6 +136,44 @@ export type Header = {
 	value: string,
 };
 
+/**  Détail décodé pour l'UI. */
+export type HistoryDetail = {
+	row: HistoryRow,
+	request: JsonValue,
+	responseMeta?: JsonValue | null,
+	responseBody?: string | null,
+};
+
+/**  Filtre de recherche côté UI. */
+export type HistoryQuery = {
+	text?: string | null,
+	status?: number | null,
+	method?: string | null,
+	host?: string | null,
+	/**  Millisecondes Unix incluses. */
+	from?: number | null,
+	to?: number | null,
+	collection?: string | null,
+	offset?: number,
+	limit?: number,
+};
+
+/**  Ligne résumée de l'historique (plan 18). */
+export type HistoryRow = {
+	id: number | null,
+	execId: number | null,
+	collectionId: string,
+	itemId: string,
+	sentAt: number | null,
+	method: string,
+	url: string,
+	host: string,
+	status?: number | null,
+	durationMs: number | null,
+	size: number | null,
+	bodyTruncated: boolean,
+};
+
 /**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */
 export type ImplicitHeader = {
 	name: string,
