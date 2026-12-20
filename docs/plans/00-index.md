@@ -192,7 +192,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [ ] [63 Assistant IA local](63-assistant-ia.md)
 - [ ] [64 Plugins WASM](64-plugins-wasm.md)
 - [ ] [46 SOAP : WS-Security avancé](46-soap-complet.md#lot-p5--ws-security-avancé)
-- [ ] [35 Import Paw et RAML](35-import-export-etendu.md#formats)
+- [ ] [35 Import Paw et RAML](35-import-export-etendu.md#lot-p5)
 
 ### P6 : stabilisation
 - [ ] [65 Stabilisation 1.0](65-stabilisation.md)

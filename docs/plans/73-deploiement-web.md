@@ -1,13 +1,19 @@
 # 73 : Déploiement de la version web
 
-> Publier la version web (plans 66 à 68) sur le VPS et en bundle statique, sur le modèle du déploiement de la documentation.
+**Phase** P8 · **Statut** à faire · **Dépend de** 66, 70, 71
 
-**Phase :** P8 · **Dépend de :** [66](66-web-socle.md), [70](70-release-publication.md), [71](71-deploiement-docs.md)
+## But
+Publier la version web (plans 66 à 68) sur le VPS et en bundle statique, sur le modèle de `deploy-docs.yml`.
 
-## Périmètre
-- **`deploy-web.yml`** : workflow réutilisable appelé par `release.yml`, même structure que `deploy-docs.yml` (build vérifié, sauvegarde, rsync atomique, vérification après envoi), vers `/app/` ou un sous-domaine.
-- **Bundle** `u-fetch-web-<version>.zip` publié sur GitHub Releases à chaque release, pour un hébergement par l'équipe.
-- En-têtes servis : CSP stricte, `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` si SQLite WASM ou les Workers l'exigent, cache long des fichiers versionnés, pas de cache pour le service worker.
+## À faire
+- `deploy-web.yml` : réutilisable, appelé par `release.yml` ; même structure que `deploy-docs.yml` (build `yarn web:build` vérifié, sauvegarde, rsync atomique, vérification après envoi) vers `/app/` ou un sous-domaine.
+- Bundle `u-fetch-web-<version>.zip` publié sur GitHub Releases à chaque release (hébergement par l'équipe).
+- En-têtes servis (configuration du serveur web du VPS, documentée dans le dépôt) : CSP stricte ; `Cross-Origin-Opener-Policy: same-origin` et `Cross-Origin-Embedder-Policy: require-corp` si SQLite WASM (OPFS synchrone) ou les Workers l'exigent ; cache long des fichiers versionnés ; aucun cache pour le service worker.
+- Documenter les mêmes en-têtes pour l'hébergement du zip par une équipe (nginx, Caddy).
+
+## Tests
+- Après déploiement : chargement de `/app/`, installation PWA, rechargement hors ligne (Playwright, réseau coupé après le premier chargement).
+- Zip servi par un serveur statique local (avec les en-têtes documentés) : même application, mêmes tests.
 
 ## Critères d'acceptation
 - [ ] La version web est déployée automatiquement à chaque release et fonctionne hors ligne une fois installée (PWA).
