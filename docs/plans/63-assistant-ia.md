@@ -1,15 +1,20 @@
 # 63 : Assistant IA local
 
-> Un assistant optionnel, branché sur un LLM local (Ollama, llama.cpp) ou sur une API choisie par l'utilisateur. **Désactivé par défaut** ; aucun appel sans configuration explicite.
+**Phase** P5 · **Statut** à faire · **Dépend de** 50, 52
 
-**Phase :** P5 · **Dépend de :** [50](50-requetes-llm.md), [52](52-serveur-mcp.md)
+## But
+Assistant optionnel sur un LLM local (Ollama, llama.cpp) ou une API choisie. **Désactivé par défaut**, aucun appel sans configuration explicite. Toute modification proposée est un diff relu, jamais appliquée en silence.
 
-## Périmètre
-- Générer des tests pour une requête à partir de réponses réelles.
-- Expliquer une erreur (statut, body, diff avec un envoi réussi).
-- Convertir une description en langage naturel en requête ou en automatisation (validée en `dryRun`).
-- Réutilise les outils du serveur MCP (plan 52) : mêmes permissions, même masquage des secrets.
-- Toute modification proposée est un diff relu par l'utilisateur, jamais appliquée en silence.
+## À construire
+- Paramètres « Assistant » (plan 09) : `assistant.enabled` (false), fournisseur, URL, modèle, clé (variable secrète, plan 15).
+- Boucle agent dans `uf-core` : appels LLM via le plan 50 (outils au format du fournisseur), outils = **ceux du serveur MCP** (plan 52) appelés en interne, avec les mêmes permissions et le même filtre de masquage des secrets.
+- Tâches : générer des tests depuis des réponses réelles ; expliquer une erreur (statut, body, diff avec un envoi réussi, plan 39) ; description en langage naturel → requête ou automatisation validée en `dryRun`.
+- Sorties en écriture présentées comme diff sémantique (plan 36), appliquées sur confirmation.
+- UI : panneau latéral de conversation, chargé à la demande.
+
+## Tests
+- Réglages par défaut : aucune requête vers un LLM possible (le moteur refuse ; test hors ligne).
+- Secrets : même test que le plan 52 (secrets connus injectés, toutes les données envoyées au modèle scannées).
 
 ## Critères d'acceptation
 - [ ] Avec les réglages par défaut, aucun appel LLM n'est possible (test hors ligne).

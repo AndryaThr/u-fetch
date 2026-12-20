@@ -1,14 +1,21 @@
 # 64 : Plugins WASM
 
-> Ajouter des types d'auth, des importeurs/exportateurs, des générateurs de code et des fonctions de template par des plugins sandboxés. L'API est **extraite** des traits internes existants, pas imaginée à l'avance.
+**Phase** P5 · **Statut** à faire · **Dépend de** 16, 22, 23, 28
 
-**Phase :** P5 · **Dépend de :** [16](16-auth-base.md), [22](22-import-export-socle.md), [23](23-generation-code.md), [28](28-auth-avancee.md)
+## But
+Types d'auth, importeurs/exportateurs, générateurs de code et fonctions de template ajoutés par des plugins sandboxés. API **extraite** des traits internes stabilisés (`AuthScheme`, `Importer`/`Exporter`, `CodeGen`, fonctions de template), pas inventée.
 
-## Périmètre
-- Traits exposés : `AuthScheme`, `Importer` / `Exporter`, `CodeGen`, fonctions de template, une fois stabilisés par 3 ou 4 implémentations internes réelles.
-- Sandbox **wasmtime** ; permissions **déclarées** dans le manifeste et accordées par l'utilisateur ; **aucun accès réseau ni fichiers par défaut**.
-- Installation depuis un fichier ou un dossier local (pas de registre en ligne obligatoire) ; activation par collection ou globale.
-- SDK Rust et modèle de projet ; un plugin d'exemple par type.
+## À construire
+- Interface : WebAssembly Component Model (WIT) : `wit/ufetch-plugin.wit` avec un monde par type (`auth`, `importer`, `exporter`, `codegen`, `template-fn`) ; types calqués sur ceux des traits internes.
+- Hôte : `wasmtime` (component model), limites de mémoire et de carburant (fuel) par appel ; **aucun accès réseau ni fichiers par défaut** (WASI non lié sauf permission).
+- Manifeste `plugin.yaml` : `id`, `name`, `version`, `kind`, `permissions: [network:<hôtes>, files:<chemins>, env:<noms>]` ; l'utilisateur accorde les permissions à l'installation ; permission non accordée → plugin refusé (`plugin-permission-denied`).
+- Installation depuis un fichier ou un dossier local (pas de registre obligatoire), dans `<config>/plugins/` ; activation globale ou par collection (`ufetch.yaml > plugins`).
+- Les plugins s'enregistrent dans les mêmes registres que les implémentations internes (auth, convert, codegen, template).
+- SDK Rust (`crates/uf-plugin-sdk`, publié) + modèle de projet (`cargo generate`) ; un plugin d'exemple par type dans `examples/plugins/`.
+
+## Tests
+- Chaque plugin d'exemple compilé (`wasm32-wasip2`) et exercé par un test d'intégration.
+- Plugin qui demande une permission non accordée : refusé ; plugin qui tente un accès non déclaré : échec à l'appel.
 
 ## Critères d'acceptation
 - [ ] Un plugin d'exemple de chaque type est publié et testé.
