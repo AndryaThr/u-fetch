@@ -13,7 +13,9 @@ specta = ["dep:specta", "uf-model/specta"]
 [dependencies]
 uf-model.workspace = true
 fluent-bundle.workspace = true
+fontdb.workspace = true
 memchr.workspace = true
+nucleo-matcher.workspace = true
 serde.workspace = true
 specta = { workspace = true, optional = true }
 sys-locale.workspace = true

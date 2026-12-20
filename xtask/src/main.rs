@@ -9,6 +9,7 @@ use std::{env, fs, thread};
 
 mod bench;
 mod i18n;
+mod offline;
 
 /// Crates du cœur portable : elles doivent compiler en `wasm32-unknown-unknown` (version web).
 const PORTABLE_CRATES: &[&str] = &["uf-model", "uf-store", "uf-vars", "uf-convert"];
@@ -165,6 +166,11 @@ fn check() -> Result {
         step("tsc", "yarn", &["typecheck"]),
         step("vitest", "yarn", &["test"]),
         step(
+            "build de l'UI desktop (vite)",
+            "yarn",
+            &["workspace", "@u-fetch/desktop", "build"],
+        ),
+        step(
             "backend de test (node --test)",
             "node",
             &["--test", "tests/server/test/*.test.js"],
@@ -191,8 +197,10 @@ fn check() -> Result {
         (rust, ts.join().expect("file TypeScript"))
     });
     let i18n = check_i18n();
+    // Le build de l'UI n'est à jour que si la file TypeScript a réussi.
+    let offline = if ts.is_ok() { check_offline() } else { Ok(()) };
 
-    let failures: Vec<_> = [rust, ts, i18n]
+    let failures: Vec<_> = [rust, ts, i18n, offline]
         .into_iter()
         .filter_map(|r| r.err())
         .collect();
@@ -220,6 +228,18 @@ fn check_i18n() -> std::result::Result<(), (String, String)> {
     } else {
         println!("  ÉCHEC {label:<44}");
         Err((label.to_owned(), errors.join("\n")))
+    }
+}
+
+fn check_offline() -> std::result::Result<(), (String, String)> {
+    let label = "UI hors ligne (aucune URL externe)";
+    let found = offline::external_urls(&root().join("apps/desktop/dist"));
+    if found.is_empty() {
+        println!("  ok    {label:<44}");
+        Ok(())
+    } else {
+        println!("  ÉCHEC {label:<44}");
+        Err((label.to_owned(), found.join("\n")))
     }
 }
 

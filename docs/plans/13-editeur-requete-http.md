@@ -41,7 +41,8 @@
 - `RequestEditor.tsx` : méthode (liste + saisie libre), URL, onglets Params / Path / Headers / Body / Auth (plan 16) / Réglages / Docs.
 - `url.ts` : synchronisation params ↔ URL dans les deux sens, paramètres de chemin `:id`, encodage désactivable (fonctions pures, testées).
 - Tableaux clé/valeur/description activables, édition en masse (texte `nom: valeur`), autocomplétion des headers courants, headers implicites affichés.
-- Éditeurs CodeMirror 6 (`@codemirror/lang-json`, `lang-xml`, `lang-html`, `lang-javascript`), thème du plan 07. Docs en Markdown.
+- Éditeurs CodeMirror 6 (`@codemirror/lang-json`, `lang-xml`, `lang-html`, `lang-javascript`). Thème `packages/ui/src/theme/codemirror.ts` dérivé des variables `--uf-*` du plan 07 (zone `editor`). Docs en Markdown.
+- Vue scindée requête/réponse avec `shell/Splitter.tsx`, orientation horizontale ou verticale (action de la palette, état dans `uiState.ts`).
 - Bouton Envoyer / Annuler, raccourci `Ctrl+Entrée`.
 
 ## Cycle d'un envoi

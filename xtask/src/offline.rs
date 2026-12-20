@@ -1,0 +1,67 @@
+//! Garantie hors ligne de l'UI (plan 07) : le build ne référence aucune URL
+//! `http(s)://` (police, icône, script, CDN). La CSP l'impose aussi à l'exécution.
+
+use std::fs;
+use std::path::Path;
+
+/// Identifiants qui ressemblent à des URL mais ne sont jamais chargés
+/// (espaces de noms XML de SVG, MathML, XLink).
+const ALLOWED: &[&str] = &["http://www.w3.org/"];
+
+/// URL externes trouvées dans les fichiers de `dist`, sous la forme `fichier : url`.
+pub fn external_urls(dist: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    scan(dist, dist, &mut found);
+    found
+}
+
+fn scan(root: &Path, dir: &Path, found: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            scan(root, &path, found);
+            continue;
+        }
+        // Fichiers binaires (polices, images) : lus en texte avec perte, les URL restent visibles.
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        let name = path.strip_prefix(root).unwrap_or(&path).display();
+        for url in urls(&text) {
+            found.push(format!("{name} : {url}"));
+        }
+    }
+}
+
+fn urls(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for scheme in ["http://", "https://"] {
+        for (i, _) in text.match_indices(scheme) {
+            let rest = &text[i..];
+            if ALLOWED.iter().any(|a| rest.starts_with(a)) {
+                continue;
+            }
+            let end = rest
+                .find(|c: char| c.is_whitespace() || "\"'`)<>".contains(c))
+                .unwrap_or(rest.len())
+                .min(120);
+            out.push(rest[..rest.floor_char_boundary(end)].to_owned());
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_external_urls_but_not_xml_namespaces() {
+        let text = r#"a="http://www.w3.org/2000/svg";b=`https://cdn.example.com/x.js`;"#;
+        assert_eq!(urls(text), ["https://cdn.example.com/x.js"]);
+    }
+}

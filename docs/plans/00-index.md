@@ -16,14 +16,16 @@ Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte n
 ```
 crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, order (indexation fractionnaire), CoreError. Aucune E/S. wasm32.
 crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (FsStorage, MemStorage), file (Kind, Item, ItemFile), collection (load/save/move_item). wasm32.
-crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex). Seule crate appelée par l'app et le CLI.
+crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy). Seule crate appelée par l'app et le CLI.
 crates/uf-vars      vide (plan 14). wasm32.
 crates/uf-exec      vide (plan 13).
 crates/uf-convert   vide (plan 22). wasm32.
 crates/uf-db        vide (plan 18).
 crates/uf-testkit   TestServer : lance tests/server pour les tests Rust.
 apps/desktop        Tauri : src-tauri/src/lib.rs (commandes), src/transport.ts (impl Tauri), src/main.ts.
-packages/ui         UI SolidJS partagée : App.tsx, i18n.ts, transport.ts (interface), bindings.ts (généré).
+packages/ui         UI SolidJS partagée : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
+                    icons.tsx (registre <Icon>), theme/ (tokens.css, fonts.css + fonts/, fonts.ts), shell/ (Shell, TabBar, tabs,
+                    CommandPalette, Splitter, keymap), views/, uiState.ts, testing.ts (transport factice, axe).
 locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl.
 tests/server        backend de test Node (sans dépendance) : src/routes/*.js, test/*.test.js.
 bench               uf-bench : benches criterion, src/bin/measure.rs, data.rs (générateurs), spikes/, budgets.json, baseline/<os>.json.
@@ -39,7 +41,7 @@ Règles de dépendance : `uf-model` ne dépend de rien d'interne. Les crates de 
 
 | Commande | Rôle |
 |---|---|
-| `cargo xtask check` | Tout le contrôle, à lancer avant chaque commit : fmt, clippy `-D warnings` (`--all-targets --all-features`), tests, wasm32, cargo-deny, yarn lint/typecheck/vitest, `node --test` du backend, audit npm, traductions. |
+| `cargo xtask check` | Tout le contrôle, à lancer avant chaque commit : fmt, clippy `-D warnings` (`--all-targets --all-features`), tests, wasm32, cargo-deny, yarn lint/typecheck/vitest, build vite + aucune URL externe dans `dist/`, `node --test` du backend, audit npm, traductions. |
 | `cargo xtask gen` | Régénère les fichiers générés (`UF_UPDATE_GENERATED=1`) : `schemas/*.schema.json`, `apps/desktop/src/bindings.ts`, `packages/ui/src/bindings.ts`. |
 | `cargo xtask bench [--only <filtre>] [--save-baseline]` | Banc ; échec si régression > 10 % ou budget dépassé. |
 | `cargo xtask fuzz [secondes]` | Fuzzing par mutation du parseur YAML. |
@@ -96,7 +98,7 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 
 ## Points ouverts connus
 
-- Linux jamais vérifié (plans 01, 02 libcurl `static-ssl`, 05).
+- Linux jamais vérifié (plans 01, 02 libcurl `static-ssl`, 05, 07 `system_fonts`).
 - NTLM absent du build libcurl statique (plan 28).
 - Webview : +110 à +150 Mo sur un body de 500 Mo (budget +100, plan 17).
 - RSS au démarrage : 368 Mo mesurés (arbre WebView2, pages partagées comptées) contre 120 Mo visés : affiner la mesure puis réduire (plans 07, 65).
@@ -115,7 +117,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [ ] [06 Internationalisation](06-i18n.md) (reste : erreur traduite dans le CLI, plan 34)
 
 ### P1 : MVP HTTP + git
-- [ ] [07 Identité visuelle et coque](07-identite-visuelle.md)
+- [x] [07 Identité visuelle et coque](07-identite-visuelle.md) (Linux à vérifier)
 - [ ] [08 Icônes et images](08-icones-images.md)
 - [ ] [09 Paramètres](09-parametres.md)
 - [ ] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)

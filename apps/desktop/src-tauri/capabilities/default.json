@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Fenêtre principale : seulement les commandes de l'application, aucune permission de plugin.",
-  "windows": ["main"],
+  "description": "Toutes les fenêtres (principale et `w-<n>` ouvertes par `open_window`) : seulement les commandes de l'application, aucune permission de plugin.",
+  "windows": ["main", "w-*"],
   "permissions": []
 }

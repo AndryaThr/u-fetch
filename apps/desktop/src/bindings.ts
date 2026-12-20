@@ -16,6 +16,15 @@ export const commands = {
 	 * sur stdout pour le harnais de démarrage (`cargo xtask bench`, plan 05).
 	 */
 	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("ui_ready", undefined, options),
+	/** Familles de polices installées, lues hors du thread UI. */
+	systemFonts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("system_fonts", undefined, options),
+	/** Classe les entrées de la palette `Ctrl+K` selon la requête. */
+	paletteSearch: (query: string, items: string[], options?: InvokeOptions) => __TAURI_INVOKE<Match[]>("palette_search", { query, items }, options),
+	/**
+	 * Ouvre une nouvelle fenêtre de l'application (étiquette `w-<n>`, couverte
+	 * par la capability `default`).
+	 */
+	openWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_window", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -61,6 +70,25 @@ export type AppInfo = {
 	version: string,
 	/**  Langue du système si elle est livrée (`en`, `fr`, `es`), sinon `en`. */
 	systemLanguage: string,
+};
+
+/**  Erreur du cœur, sérialisable et traduisible. */
+export type CoreError = {
+	/**  Code stable, en kebab-case : la clé Fluent est `error-<code>`. */
+	code: string,
+	args: { [key in string]: ErrorArg },
+};
+
+/**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
+export type ErrorArg = string | number | null;
+
+/**  Un élément retenu par [`fuzzy`]. */
+export type Match = {
+	/**  Position de l'élément dans la liste reçue. */
+	index: number,
+	score: number,
+	/**  Positions (en caractères Unicode, pas en octets) des lettres trouvées, croissantes. */
+	positions: number[],
 };
 
 /* Tauri Specta runtime */

@@ -5,8 +5,12 @@
 #[cfg(feature = "spike")]
 mod spike;
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use specta_typescript::Typescript;
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::{Builder, collect_commands};
+use uf_core::{CoreError, search::Match};
 
 /// Renvoie le nom et la version de l'application.
 #[tauri::command]
@@ -23,13 +27,51 @@ fn ui_ready() {
     }
 }
 
+/// Familles de polices installées, lues hors du thread UI.
+#[tauri::command]
+async fn system_fonts() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(uf_core::fonts::system_fonts)
+        .await
+        .unwrap_or_default()
+}
+
+/// Classe les entrées de la palette `Ctrl+K` selon la requête.
+#[tauri::command]
+fn palette_search(query: String, items: Vec<String>) -> Vec<Match> {
+    uf_core::search::fuzzy(&query, &items)
+}
+
+/// Ouvre une nouvelle fenêtre de l'application (étiquette `w-<n>`, couverte
+/// par la capability `default`).
+#[tauri::command]
+fn open_window(app: tauri::AppHandle) -> Result<(), CoreError> {
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    let label = format!("w-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    WebviewWindowBuilder::new(&app, label, WebviewUrl::App("index.html".into()))
+        .title("u-fetch")
+        .inner_size(1200.0, 800.0)
+        .min_inner_size(640.0, 400.0)
+        .build()
+        .map(drop)
+        .map_err(|e| CoreError::new("window-open-failed").arg("reason", e.to_string()))
+}
+
 fn builder() -> Builder<tauri::Wry> {
     #[cfg(not(feature = "spike"))]
-    let commands = collect_commands![app_info, ui_ready];
+    let commands = collect_commands![
+        app_info,
+        ui_ready,
+        system_fonts,
+        palette_search,
+        open_window
+    ];
     #[cfg(feature = "spike")]
     let commands = collect_commands![
         app_info,
         ui_ready,
+        system_fonts,
+        palette_search,
+        open_window,
         spike::spike_generate_body,
         spike::spike_stream,
         spike::spike_rss,
@@ -60,7 +102,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
 
     let types = specta::Types::default()
         .register::<uf_core::AppInfo>()
-        .register::<uf_core::CoreError>();
+        .register::<uf_core::CoreError>()
+        .register::<Match>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;

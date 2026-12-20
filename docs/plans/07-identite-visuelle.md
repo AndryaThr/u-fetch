@@ -1,6 +1,6 @@
 # 07 : Identité visuelle et coque de l'interface
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 01, 06 · **Suite** 08, 09, 10
+**Phase** P1 · **Statut** fait (Windows ; Linux à vérifier) · **Dépend de** 01, 06 · **Suite** 08, 09, 10
 
 ## But
 Jetons de design en variables CSS, registre d'icônes Lucide, une police par zone, et la coque commune (disposition, onglets, palette `Ctrl+K`, raccourcis). Tous les écrans suivants s'appuient dessus.
@@ -9,11 +9,13 @@ Jetons de design en variables CSS, registre d'icônes Lucide, une police par zon
 
 ### UI (`packages/ui/src/`)
 - `theme/tokens.css` : variables CSS `--uf-color-*`, `--uf-space-*`, `--uf-radius-*`, `--uf-font-<zone>-{family,size,line}`, `--uf-icon-size`. Aucun CSS-in-JS. Densités via `[data-density="compact"|"comfortable"]` sur `<html>` (icônes 16 / 20 px).
-- `theme/codemirror.ts` : thème CodeMirror 6 dérivé des mêmes variables (utilisé dès le plan 13).
-- `icons.ts` : registre `export const icons = { "action.send": Send, "protocol.websocket": …, "git.branch": GitBranch, "status.error": CircleAlert, "env.protected": ShieldCheck, … } satisfies Record<string, Component>` + composant `<Icon name="…" label?>` (`aria-hidden` sans `label`, sinon `aria-label` traduit + infobulle). Dépendance `lucide-solid`, import par icône.
-- Lint : `no-restricted-imports` dans `.oxlintrc.json` interdit `lucide-solid` hors de `packages/ui/src/icons.ts` et `icons/custom/` (override par fichier).
-- `fonts/` : WOFF2 variables, latin + latin étendu, embarqués (`@font-face` locaux) : Inter, IBM Plex Sans, Geist, Noto Sans ; JetBrains Mono, IBM Plex Mono, Cascadia Code, Fira Code, Geist Mono, Source Code Pro. Licences OFL dans `licenses/`. Les 4 polices par défaut sont préchargées ; les autres chargées à la première sélection. ≈ 3 Mo en tout.
-- `shell/` : `Shell.tsx` (barre latérale, zone d'onglets, vue scindée requête/réponse horizontale ou verticale, barre d'état), `Tabs.tsx` (épinglé, aperçu temporaire, fermer les autres, rouvrir le dernier fermé), `CommandPalette.tsx` (`Ctrl+K`), `keymap.ts` (table action → raccourci, remappable au plan 09).
+- `icons.tsx` : registre `export const icons = { "action.send": Send, "protocol.websocket": …, "git.branch": GitBranch, "status.error": CircleAlert, "env.protected": ShieldCheck, … } satisfies Record<string, Component>` + composant `<Icon name="…" label?>` (`aria-hidden` sans `label`, sinon `aria-label` traduit + infobulle). Dépendance `lucide-solid`, import par icône.
+- Lint : `no-restricted-imports` dans `.oxlintrc.json` interdit `lucide-solid` hors de `packages/ui/src/icons.tsx` et `icons/custom/` (override par fichier).
+- `theme/fonts/` : WOFF2 variables (IBM Plex Mono : 400 et 600 statiques), latin + latin étendu, repris de Fontsource, déclarés dans `theme/fonts.css` : Inter, IBM Plex Sans, Geist, Noto Sans ; JetBrains Mono, IBM Plex Mono, Cascadia Code, Fira Code, Geist Mono, Source Code Pro. Licences OFL dans `theme/fonts/licenses/`. Le navigateur ne télécharge un fichier `@font-face` qu'à la première utilisation : seules les polices affichées sont chargées. ≈ 0,9 Mo en tout.
+- `theme/fonts.ts` : store des polices par zone (`createFonts`), réécrit les variables `--uf-font-<zone>-*` ; `zoneOf(element)` lit `data-zone`.
+- `shell/` : `Shell.tsx` (barre latérale redimensionnable, zone d'onglets, barre d'état), `Splitter.tsx` (séparateur ARIA, servira à la vue scindée requête/réponse du plan 13), `tabs.ts` (store : épinglé, aperçu temporaire, fermer les autres, rouvrir le dernier fermé) et `TabBar.tsx`, `CommandPalette.tsx` (`Ctrl+K`), `keymap.ts` (table action → raccourci, remappable au plan 09).
+- `views/` : `StartView.tsx` (accueil, raccourcis), `AppearanceView.tsx` (polices par zone, densité, langue ; devient une section des paramètres au plan 09).
+- `context.ts` (`useApp()` : i18n, transport, polices), `uiState.ts` (`loadUiState` / `persistUiState`), `testing.ts` (transport factice, `axeViolations`).
 
 ### Polices par zone
 
@@ -28,11 +30,11 @@ Réglables par zone : famille, taille, interligne, ligatures, graisse. `Ctrl`+mo
 
 ### Cœur
 - `uf-core::fonts::system_fonts() -> Vec<String>` (crate `fontdb`, familles uniques triées). Commande Tauri `system_fonts`. Police introuvable : repli sur le défaut de la zone + avertissement.
-- `uf-core::search::fuzzy(query, items) -> Vec<Match>` avec `nucleo-matcher` pour la palette (actions, requêtes, collections). Commande `palette_search(query)`.
+- `uf-core::search::fuzzy(query, items) -> Vec<Match>` avec `nucleo-matcher` pour la palette (actions, requêtes, collections). Commande `palette_search(query, items)` : l'UI envoie les libellés traduits ; les requêtes et collections s'ajouteront côté cœur.
 - État des onglets et tailles de panneaux : table `ui_state` de la base globale (`uf-db`, plan 11). D'ici là, `localStorage` derrière une fonction `persistUiState()` facile à remplacer.
 
 ### Fenêtres
-Plusieurs fenêtres : `WebviewWindowBuilder` côté Rust, commande `open_window`. Capabilities par fenêtre minimales.
+Plusieurs fenêtres : `WebviewWindowBuilder` côté Rust, commande `open_window` (étiquettes `w-<n>`, couvertes par la capability `default`, sans permission de plugin).
 
 ## Étapes
 1. Jetons + polices + densité ; remplacer `styles.css` actuel.
@@ -47,10 +49,10 @@ Plusieurs fenêtres : `WebviewWindowBuilder` côté Rust, commande `open_window`
 - Rust : `system_fonts` non vide sous Windows ; `fuzzy` classe un préfixe exact en tête.
 
 ## Critères d'acceptation
-- [ ] Les quatre zones ont leur police par défaut et se règlent séparément, avec effet instantané.
-- [ ] Aucune requête réseau pour charger une police ou une icône (test hors ligne).
-- [ ] Aucun écran n'importe Lucide directement (lint).
-- [ ] Onglets, palette et raccourcis fonctionnent au clavier seul ; contrôle `axe-core` sans erreur.
+- [x] Les quatre zones ont leur police par défaut et se règlent séparément, avec effet instantané (Vitest ; rendu à l'œil dans l'app à faire).
+- [x] Aucune requête réseau pour charger une police ou une icône (test hors ligne).
+- [x] Aucun écran n'importe Lucide directement (lint).
+- [x] Onglets, palette et raccourcis fonctionnent au clavier seul ; contrôle `axe-core` sans erreur.
 
 ## Pièges
 - Le contrôle de texte en dur (`xtask/src/i18n.rs`) s'applique à tous les nouveaux composants : textes via `t()`.

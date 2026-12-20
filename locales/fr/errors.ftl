@@ -11,3 +11,4 @@ error-format-missing-field = Le champ obligatoire « { $field } » est absent.
 error-format-invalid = Le champ « { $field } » est invalide : { $expected } attendu.
 error-format-too-new = Ce fichier utilise le format { $found } ; cette version d’u-fetch gère jusqu’au format { $supported }. Il est ouvert en lecture seule.
 error-order-invalid = Position invalide dans la liste.
+error-window-open-failed = Impossible d’ouvrir une nouvelle fenêtre : { $reason }

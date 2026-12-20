@@ -19,3 +19,12 @@ export type CoreError = {
 
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
+
+/**  Un élément retenu par [`fuzzy`]. */
+export type Match = {
+	/**  Position de l'élément dans la liste reçue. */
+	index: number,
+	score: number,
+	/**  Positions (en caractères Unicode, pas en octets) des lettres trouvées, croissantes. */
+	positions: number[],
+};

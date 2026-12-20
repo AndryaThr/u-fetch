@@ -12,6 +12,26 @@
               {
                 "regex": "^@tauri-apps/",
                 "message": "L'UI ne parle au cœur que par l'interface Transport (plan 01)."
+              },
+              {
+                "regex": "^lucide-solid",
+                "message": "Passer par le registre d'icônes : <Icon name=\"…\" /> de packages/ui/src/icons.tsx (plan 07)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/ui/src/icons.tsx", "packages/ui/src/icons/custom/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@tauri-apps/",
+                "message": "L'UI ne parle au cœur que par l'interface Transport (plan 01)."
               }
             ]
           }

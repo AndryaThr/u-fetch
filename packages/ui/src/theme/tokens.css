@@ -1,0 +1,129 @@
+/* Jetons de design (plan 07). Les écrans n'emploient que ces variables ; les
+ * schémas de couleurs (plan 10) les redéfinissent. Aucun CSS-in-JS. */
+@import "./fonts.css";
+
+:root {
+  color-scheme: light dark;
+
+  --uf-color-bg: #ffffff;
+  --uf-color-bg-subtle: #f4f5f7;
+  --uf-color-bg-raised: #ffffff;
+  --uf-color-bg-hover: #e9ebef;
+  --uf-color-bg-selected: #dde6f8;
+  --uf-color-fg: #1d2129;
+  --uf-color-fg-muted: #5b6270;
+  --uf-color-border: #d5d9e0;
+  --uf-color-accent: #2f5fd0;
+  --uf-color-accent-fg: #ffffff;
+  --uf-color-focus: #2f5fd0;
+  --uf-color-warning: #8a5a00;
+  --uf-color-danger: #b42318;
+  --uf-color-mark: #2f5fd0;
+  --uf-color-backdrop: rgb(0 0 0 / 0.3);
+  --uf-shadow-raised: 0 8px 28px rgb(0 0 0 / 0.18);
+
+  --uf-space-1: 2px;
+  --uf-space-2: 4px;
+  --uf-space-3: 8px;
+  --uf-space-4: 12px;
+  --uf-space-5: 16px;
+  --uf-space-6: 24px;
+
+  --uf-radius-sm: 3px;
+  --uf-radius-md: 6px;
+  --uf-radius-lg: 10px;
+
+  /* Polices par zone : valeurs par défaut, réécrites par theme/fonts.ts. */
+  --uf-font-ui-family: "Inter", system-ui, sans-serif;
+  --uf-font-ui-size: 13px;
+  --uf-font-ui-line: 1.4;
+  --uf-font-ui-weight: 400;
+  --uf-font-ui-ligatures: normal;
+  --uf-font-editor-family: "JetBrains Mono", ui-monospace, monospace;
+  --uf-font-editor-size: 13px;
+  --uf-font-editor-line: 1.5;
+  --uf-font-editor-weight: 400;
+  --uf-font-editor-ligatures: normal;
+  --uf-font-output-family: "IBM Plex Mono", ui-monospace, monospace;
+  --uf-font-output-size: 13px;
+  --uf-font-output-line: 1.5;
+  --uf-font-output-weight: 400;
+  --uf-font-output-ligatures: none;
+  --uf-font-console-family: "Cascadia Code", ui-monospace, monospace;
+  --uf-font-console-size: 12px;
+  --uf-font-console-line: 1.4;
+  --uf-font-console-weight: 400;
+  --uf-font-console-ligatures: none;
+
+  --uf-icon-size: 16px;
+  --uf-control-height: 26px;
+}
+
+:root[data-density="comfortable"] {
+  --uf-icon-size: 20px;
+  --uf-control-height: 32px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --uf-color-bg: #1b1d22;
+    --uf-color-bg-subtle: #22252b;
+    --uf-color-bg-raised: #2a2d34;
+    --uf-color-bg-hover: #30343c;
+    --uf-color-bg-selected: #2d3b5c;
+    --uf-color-fg: #e4e6eb;
+    --uf-color-fg-muted: #a0a6b2;
+    --uf-color-border: #3a3e47;
+    --uf-color-accent: #6f98f4;
+    --uf-color-accent-fg: #10131a;
+    --uf-color-focus: #8aabf7;
+    --uf-color-warning: #e8b54a;
+    --uf-color-danger: #f2877d;
+    --uf-color-mark: #8aabf7;
+    --uf-color-backdrop: rgb(0 0 0 / 0.5);
+    --uf-shadow-raised: 0 8px 28px rgb(0 0 0 / 0.5);
+  }
+}
+
+[data-zone="ui"],
+[data-zone="editor"],
+[data-zone="output"],
+[data-zone="console"] {
+  font-family: var(--uf-font-zone-family);
+  font-size: var(--uf-font-zone-size);
+  line-height: var(--uf-font-zone-line);
+  font-weight: var(--uf-font-zone-weight);
+  font-variant-ligatures: var(--uf-font-zone-ligatures);
+}
+
+[data-zone="ui"] {
+  --uf-font-zone-family: var(--uf-font-ui-family);
+  --uf-font-zone-size: var(--uf-font-ui-size);
+  --uf-font-zone-line: var(--uf-font-ui-line);
+  --uf-font-zone-weight: var(--uf-font-ui-weight);
+  --uf-font-zone-ligatures: var(--uf-font-ui-ligatures);
+}
+
+[data-zone="editor"] {
+  --uf-font-zone-family: var(--uf-font-editor-family);
+  --uf-font-zone-size: var(--uf-font-editor-size);
+  --uf-font-zone-line: var(--uf-font-editor-line);
+  --uf-font-zone-weight: var(--uf-font-editor-weight);
+  --uf-font-zone-ligatures: var(--uf-font-editor-ligatures);
+}
+
+[data-zone="output"] {
+  --uf-font-zone-family: var(--uf-font-output-family);
+  --uf-font-zone-size: var(--uf-font-output-size);
+  --uf-font-zone-line: var(--uf-font-output-line);
+  --uf-font-zone-weight: var(--uf-font-output-weight);
+  --uf-font-zone-ligatures: var(--uf-font-output-ligatures);
+}
+
+[data-zone="console"] {
+  --uf-font-zone-family: var(--uf-font-console-family);
+  --uf-font-zone-size: var(--uf-font-console-size);
+  --uf-font-zone-line: var(--uf-font-console-line);
+  --uf-font-zone-weight: var(--uf-font-console-weight);
+  --uf-font-zone-ligatures: var(--uf-font-console-ligatures);
+}
