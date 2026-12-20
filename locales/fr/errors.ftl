@@ -31,3 +31,6 @@ error-git-failed = Échec de { $command } : { $message }
 error-git-cancelled = Annulé.
 error-db-failed = La base locale a renvoyé une erreur : { $reason }
 error-db-too-new = La base locale vient d’une version plus récente d’u-fetch (schéma { $found }, géré { $supported }).
+error-item-unknown = « { $path } » n’est plus dans la collection.
+error-item-parent-invalid = « { $path } » ne peut pas contenir d’autres éléments.
+error-item-move-invalid = « { $path } » ne peut pas être déplacé ici.

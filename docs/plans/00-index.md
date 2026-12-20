@@ -15,19 +15,19 @@ Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte n
 
 ```
 crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, order (indexation fractionnaire), settings (AppSettings, builtin), id (ulid), slug, CoreError. Aucune E/S. wasm32.
-crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (FsStorage, MemStorage), file (Kind, Item, ItemFile), collection (load/save/move_item). wasm32.
-crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import). Seule crate appelée par l'app et le CLI.
+crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (FsStorage, MemStorage ; rename, remove, metadata), file (Kind, Item, ItemFile), collection (load/save/move_item), index (Index, IndexEntry, create/rename/duplicate/delete/move_to). wasm32.
+crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), watch (surveillance regroupée). Seule crate appelée par l'app et le CLI.
 crates/uf-vars      vide (plan 14). wasm32.
 crates/uf-exec      vide (plan 13).
 crates/uf-convert   vide (plan 22). wasm32.
-crates/uf-db        base globale SQLite (rusqlite bundled) : migrations user_version, collections, favoris, récents, globals, ui_state.
+crates/uf-db        SQLite (rusqlite bundled), migrations user_version. Db : base globale (collections, favoris, récents, globals, ui_state). LocalDb : .ufetch/local.db (index_cache).
 crates/uf-git       git par la CLI : init, commit_all, clone (progression, annulation), toplevel, branch, remote_url, has_unpushed.
 crates/uf-testkit   TestServer : lance tests/server pour les tests Rust.
 apps/desktop        Tauri : src-tauri/src/lib.rs (commandes), src/transport.ts (impl Tauri), src/main.ts.
 packages/ui         UI SolidJS partagée : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
                     icons.tsx (registre <Icon>), theme/ (tokens.css, fonts.css + fonts/, fonts.ts, apply.ts + schemes/*.yaml), shell/ (Shell, TabBar, tabs,
                     CommandPalette, Splitter, keymap, Dialog), settings/ (settings.ts, SettingsView), collections/ (store,
-                    CollectionsView, CollectionView, dialogs), views/, illustrations.tsx, uiState.ts (table ui_state),
+                    CollectionsView, CollectionView, dialogs), tree/ (store, Tree virtualisé), search/ (SearchView), views/, illustrations.tsx, uiState.ts (table ui_state),
                     testing.ts (transport, paramètres et collections factices, axe).
 locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl, settings.ftl, collections.ftl.
 tests/server        backend de test Node (sans dépendance) : src/routes/*.js, test/*.test.js.
@@ -127,7 +127,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [09 Paramètres](09-parametres.md)
 - [x] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
 - [x] [11 Gestionnaire de collections](11-gestionnaire-collections.md) (Linux et app lancée à vérifier)
-- [ ] [12 Arbre de la collection et recherche](12-arbre-collection.md)
+- [x] [12 Arbre de la collection et recherche](12-arbre-collection.md) (bancs au plan 65 ; Linux et app lancée à vérifier)
 - [ ] [13 Éditeur et envoi HTTP](13-editeur-requete-http.md)
 - [ ] [14 Variables et environnements](14-variables-environnements.md)
 - [ ] [15 Secrets (trousseau)](15-secrets.md)

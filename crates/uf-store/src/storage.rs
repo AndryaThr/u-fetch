@@ -7,6 +7,15 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Empreinte d'un fichier pour le cache d'index : il est relu si elle change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Metadata {
+    /// Date de modification en millisecondes (ou compteur d'écritures en mémoire).
+    pub mtime: u64,
+    pub size: u64,
+}
 
 pub trait Storage: Sync {
     fn read(&self, path: &str) -> io::Result<Vec<u8>>;
@@ -14,7 +23,13 @@ pub trait Storage: Sync {
     fn write(&self, path: &str, bytes: &[u8]) -> io::Result<()>;
     /// Tous les fichiers sous `dir` (`""` = racine), récursivement, triés.
     fn list(&self, dir: &str) -> io::Result<Vec<String>>;
+    /// Fichier ou dossier existant.
     fn exists(&self, path: &str) -> bool;
+    /// Déplace un fichier ou un dossier (dossiers parents créés au besoin).
+    fn rename(&self, from: &str, to: &str) -> io::Result<()>;
+    /// Supprime un fichier, ou un dossier et son contenu.
+    fn remove(&self, path: &str) -> io::Result<()>;
+    fn metadata(&self, path: &str) -> io::Result<Metadata>;
 }
 
 /// Dossiers jamais parcourus : état local, git, sorties d'automatisations.
@@ -87,12 +102,45 @@ impl Storage for FsStorage {
     fn exists(&self, path: &str) -> bool {
         self.path(path).exists()
     }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        let target = self.path(to);
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::rename(self.path(from), target)
+    }
+
+    fn remove(&self, path: &str) -> io::Result<()> {
+        let target = self.path(path);
+        if target.is_dir() {
+            std::fs::remove_dir_all(target)
+        } else {
+            std::fs::remove_file(target)
+        }
+    }
+
+    fn metadata(&self, path: &str) -> io::Result<Metadata> {
+        let meta = std::fs::metadata(self.path(path))?;
+        let mtime = meta
+            .modified()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        Ok(Metadata {
+            mtime,
+            size: meta.len(),
+        })
+    }
 }
 
-/// Stockage en mémoire (tests, et base de la version web).
+/// Stockage en mémoire (tests, et base de la version web). Un dossier existe
+/// tant qu'il contient un fichier.
 #[derive(Debug, Default)]
 pub struct MemStorage {
     files: RwLock<BTreeMap<String, Vec<u8>>>,
+    /// Numéro de la dernière écriture de chaque fichier (tient lieu de mtime).
+    stamps: RwLock<BTreeMap<String, u64>>,
+    clock: AtomicU64,
 }
 
 impl MemStorage {
@@ -120,6 +168,7 @@ impl Storage for MemStorage {
             .write()
             .expect("verrou")
             .insert(path.to_owned(), bytes.to_vec());
+        self.touch(path);
         Ok(())
     }
 
@@ -141,6 +190,119 @@ impl Storage for MemStorage {
     }
 
     fn exists(&self, path: &str) -> bool {
-        self.files.read().expect("verrou").contains_key(path)
+        let prefix = format!("{}/", path.trim_end_matches('/'));
+        let files = self.files.read().expect("verrou");
+        files.contains_key(path)
+            || files
+                .range(prefix.clone()..)
+                .next()
+                .is_some_and(|(k, _)| k.starts_with(&prefix))
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        let moved = self.take(from);
+        if moved.is_empty() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, from.to_owned()));
+        }
+        for (path, bytes) in moved {
+            let target = format!("{to}{}", &path[from.len()..]);
+            self.write(&target, &bytes)?;
+        }
+        Ok(())
+    }
+
+    fn remove(&self, path: &str) -> io::Result<()> {
+        if self.take(path).is_empty() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, path.to_owned()));
+        }
+        Ok(())
+    }
+
+    fn metadata(&self, path: &str) -> io::Result<Metadata> {
+        let size = self
+            .files
+            .read()
+            .expect("verrou")
+            .get(path)
+            .map(|b| b.len() as u64)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, path.to_owned()))?;
+        let mtime = self
+            .stamps
+            .read()
+            .expect("verrou")
+            .get(path)
+            .copied()
+            .unwrap_or(0);
+        Ok(Metadata { mtime, size })
+    }
+}
+
+impl MemStorage {
+    fn touch(&self, path: &str) {
+        let stamp = self.clock.fetch_add(1, Ordering::Relaxed) + 1;
+        self.stamps
+            .write()
+            .expect("verrou")
+            .insert(path.to_owned(), stamp);
+    }
+
+    /// Retire le fichier `path` ou tous ceux du dossier `path`, et les renvoie.
+    fn take(&self, path: &str) -> Vec<(String, Vec<u8>)> {
+        let prefix = format!("{}/", path.trim_end_matches('/'));
+        let mut files = self.files.write().expect("verrou");
+        let keys: Vec<String> = files
+            .keys()
+            .filter(|k| *k == path || k.starts_with(&prefix))
+            .cloned()
+            .collect();
+        let mut stamps = self.stamps.write().expect("verrou");
+        keys.into_iter()
+            .map(|k| {
+                stamps.remove(&k);
+                let bytes = files.remove(&k).unwrap_or_default();
+                (k, bytes)
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Même comportement pour les deux stockages.
+    fn exercise(s: &dyn Storage) {
+        s.write("a/b/c.txt", b"1").unwrap();
+        s.write("a/d.txt", b"22").unwrap();
+        assert!(s.exists("a") && s.exists("a/b") && s.exists("a/d.txt"));
+        assert!(!s.exists("a/b/c"));
+        let m1 = s.metadata("a/d.txt").unwrap();
+        assert_eq!(m1.size, 2);
+        s.rename("a/b", "x/y").unwrap();
+        assert_eq!(s.list("").unwrap(), ["a/d.txt", "x/y/c.txt"]);
+        s.rename("a/d.txt", "x/d.txt").unwrap();
+        s.remove("x/y").unwrap();
+        assert_eq!(s.list("").unwrap(), ["x/d.txt"]);
+        s.remove("x/d.txt").unwrap();
+        assert!(s.list("").unwrap().is_empty());
+        assert!(s.remove("x/d.txt").is_err());
+    }
+
+    #[test]
+    fn memory_storage() {
+        let s = MemStorage::new();
+        exercise(&s);
+        s.write("f", b"1").unwrap();
+        let first = s.metadata("f").unwrap().mtime;
+        s.write("f", b"2").unwrap();
+        assert_ne!(s.metadata("f").unwrap().mtime, first);
+    }
+
+    #[test]
+    fn file_storage() {
+        let dir = std::env::temp_dir().join(format!("uf-storage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        exercise(&FsStorage::new(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

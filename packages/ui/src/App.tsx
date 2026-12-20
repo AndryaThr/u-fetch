@@ -1,5 +1,6 @@
 import { createEffect, createResource, createSignal, Show } from "solid-js";
 import { createCollections } from "./collections/store";
+import { createTrees } from "./tree/store";
 import { AppContext } from "./context";
 import { createI18n, negotiate } from "./i18n";
 import { createSettings } from "./settings/settings";
@@ -13,6 +14,7 @@ export function App(props: { transport: Transport }) {
   const i18n = createI18n(negotiate(navigator.languages));
   const settings = createSettings(props.transport);
   const collections = createCollections(props.transport);
+  const trees = createTrees(props.transport);
   // Fenêtre ouverte pour une collection (`?collection=<id>`) : son état n'est pas
   // enregistré, pour ne pas écraser celui de la fenêtre principale.
   const collection = new URLSearchParams(location.search).get("collection") ?? undefined;
@@ -58,7 +60,7 @@ export function App(props: { transport: Transport }) {
 
   return (
     <AppContext.Provider
-      value={{ i18n, transport: props.transport, fonts, settings, systemFonts, collections }}
+      value={{ i18n, transport: props.transport, fonts, settings, systemFonts, collections, trees }}
     >
       <div class="uf-root" lang={i18n.language()}>
         <Show when={uiState()}>

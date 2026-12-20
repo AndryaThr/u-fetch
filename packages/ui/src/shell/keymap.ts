@@ -15,6 +15,7 @@ export const ACTIONS = [
   "zoom.reset",
   "window.new",
   "settings.open",
+  "search.open",
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -35,6 +36,7 @@ export const DEFAULT_KEYMAP: Record<Action, string | undefined> = {
   "zoom.reset": "Ctrl+0",
   "window.new": "Ctrl+Shift+N",
   "settings.open": "Ctrl+,",
+  "search.open": "Ctrl+Shift+F",
 };
 
 /** Raccourci remappé dans les paramètres (`shortcuts`). */

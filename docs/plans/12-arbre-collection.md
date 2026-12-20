@@ -1,6 +1,6 @@
 # 12 : Arbre de la collection et recherche
 
-**Phase** P1 + lot P2 (remplacement) · **Statut** à faire · **Dépend de** 03, 11
+**Phase** P1 + lot P2 (remplacement) · **Statut** lot P1 fait (Windows ; Linux et app lancée à vérifier) · **Dépend de** 03, 11
 
 ## But
 Arbre virtualisé des éléments d'une collection, synchronisé avec le disque (cache d'index + watcher), recherche dans une ou toutes les collections. Lot P2 : rechercher et remplacer.
@@ -47,9 +47,21 @@ Arbre virtualisé des éléments d'une collection, synchronisé avec le disque (
 - Déplacer = un seul fichier modifié (`MemStorage::snapshot` avant/après).
 
 ## Critères d'acceptation
-- [ ] Ouverture d'une collection de 10 000 requêtes en < 1 s à froid, < 300 ms à chaud avec cache (banc, plan 05).
-- [ ] Une modification externe d'un fichier se reflète dans l'arbre en < 200 ms.
-- [ ] Déplacer un élément ne modifie qu'un fichier sur disque.
+- [ ] Ouverture d'une collection de 10 000 requêtes en < 1 s à froid, < 300 ms à chaud avec cache (banc, plan 05). Banc reporté au plan 65 (performance vérifiée à la fin).
+- [x] Une modification externe d'un fichier se reflète dans l'arbre en < 200 ms : environ 60 ms mesurés par `external_changes_reach_the_watcher_in_one_batch` (cœur, Windows, 3 essais) ; le test garde une borne large, le budget est vérifié au plan 65. Linux à vérifier.
+- [x] Déplacer un élément ne modifie qu'un fichier sur disque (`moving_within_a_folder_rewrites_one_file`).
+
+## Écarts (lot P1)
+- Les nœuds sont désignés par leur **chemin** (unique, même si deux fichiers copiés partagent un `id`) ; `parent` est le chemin du dossier parent. L'`id` reste dans le nœud pour les liens.
+- Cache sans colonne `hash` : la date de modification et la taille suffisent pour décider de relire.
+- L'UI reçoit l'arbre complet (`TreeSnapshot`) à chaque lot, pas un diff ; `tree_diff` si le banc du plan 65 le demande.
+- `item_conflict` et `item_read` arrivent avec le plan 13 (premier éditeur, premier consommateur).
+- Renommer et déplacer déplacent les fichiers (et les compagnons : exemples, body externalisé, `src` mis à jour) sans `git mv` : git reconnaît le renommage au commit (plan 21).
+- Dupliquer une requête copie son body externalisé, pas ses exemples ; dupliquer un dossier copie tout avec de nouveaux `id`.
+- Déplacer parmi des éléments sans `order` place l'élément après les éléments ordonnés (sans réécrire les autres fichiers).
+- Watcher : regroupement maison sur `notify` (`uf-core/src/watch.rs`, 50 ms), partagé avec les paramètres ; pas de `notify-debouncer-full`. Une collection ouverte reste surveillée jusqu'à la fermeture de l'app (ou son retrait de la liste).
+- Recherche de contenu insensible à la casse ASCII seulement, 1 000 occurrences au plus. Recherche de noms : floue (palette) sur l'arbre de la collection choisie ; pour « toutes les collections », sur les arbres déjà ouverts.
+- Entrée sur une requête ne l'ouvre pas encore (plan 13). Badges git : plan 21.
 
 ### Lot P2 : rechercher et remplacer
 - [ ] Lot P2 : remplacement avec aperçu, sans toucher aux fichiers non concernés.

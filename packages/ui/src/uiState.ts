@@ -13,7 +13,7 @@ export const DEFAULT_UI_STATE: UiState = {
 
 /** Clé de l'état de la coque dans la table `ui_state` de la base globale (plan 11). */
 export const UI_STATE_KEY = "shell";
-const KINDS: readonly string[] = ["start", "settings", "collection"];
+const KINDS: readonly string[] = ["start", "settings", "collection", "search"];
 
 /** État enregistré (`null` : rien), valeur par défaut pour tout champ absent ou invalide. */
 export function parseUiState(text: string | null): UiState {

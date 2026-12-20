@@ -10,6 +10,8 @@ import {
 } from "solid-js";
 import type { AppInfo, CollectionInfo, CoreError } from "../bindings";
 import { CollectionView } from "../collections/CollectionView";
+import { SearchView } from "../search/SearchView";
+import { Tree } from "../tree/Tree";
 import { collectionRef } from "../collections/store";
 import { useApp } from "../context";
 import type { IconName } from "../icons";
@@ -36,12 +38,14 @@ const ACTION_ICONS: Partial<Record<Action, IconName>> = {
   "zoom.out": "action.zoom-out",
   "window.new": "app.window",
   "settings.open": "app.settings",
+  "search.open": "action.search-all",
 };
 
 const TAB_ICONS: Record<Tab["kind"], IconName> = {
   start: "tab.start",
   settings: "app.settings",
   collection: "collection.open",
+  search: "action.search",
 };
 
 const COLLECTION_TAB = "collection:";
@@ -69,6 +73,18 @@ export function Shell(props: {
     const state = JSON.stringify({ tabs: tabs.snapshot(), sidebar: sidebar() });
     if (props.persist) transport.uiStateSet(UI_STATE_KEY, state).catch(() => {});
   });
+
+  // Collection de la barre latérale : celle du dernier onglet de collection actif.
+  const [current, setCurrent] = createSignal<string>();
+  createEffect(() => {
+    const tab = tabs.tabs().find((t) => t.key === tabs.active());
+    if (tab?.kind === "collection") setCurrent(tab.key.slice(COLLECTION_TAB.length));
+  });
+  const currentCollection = () => {
+    const id = current();
+    return id ? collections.byId(id) : undefined;
+  };
+  const openSearch = () => tabs.open({ key: "search", kind: "search" });
 
   const showCollection = (c: CollectionInfo) =>
     tabs.open({ key: `${COLLECTION_TAB}${c.id}`, kind: "collection", title: c.name });
@@ -123,6 +139,7 @@ export function Shell(props: {
       transport.openWindow(null).catch((error: CoreError) => setNotice(error));
     },
     "settings.open": () => tabs.open({ key: "settings", kind: "settings" }),
+    "search.open": openSearch,
   };
 
   const keymap = createMemo(() => keymapWith(settings.get<KeyBinding[]>("shortcuts")));
@@ -178,10 +195,24 @@ export function Shell(props: {
     >
       <Show when={sidebar().visible}>
         <nav class="uf-sidebar" aria-label={t("sidebar-label")}>
-          <div class="uf-empty">
-            <Illustration name="no-collection" />
-            <p class="uf-muted">{t("sidebar-empty")}</p>
-          </div>
+          <Show
+            when={currentCollection() && current()}
+            keyed
+            fallback={
+              <div class="uf-empty">
+                <Illustration name="no-collection" />
+                <p class="uf-muted">{t("sidebar-empty")}</p>
+              </div>
+            }
+          >
+            {(id) => (
+              <Tree
+                collectionId={id}
+                name={currentCollection()?.name ?? ""}
+                onSearch={openSearch}
+              />
+            )}
+          </Show>
         </nav>
         <Splitter
           orientation="vertical"
@@ -217,6 +248,9 @@ export function Shell(props: {
                 </Match>
                 <Match when={tab.kind === "collection"}>
                   <CollectionView id={tab.key.slice(COLLECTION_TAB.length)} />
+                </Match>
+                <Match when={tab.kind === "search"}>
+                  <SearchView collectionId={current()} onOpen={openCollection} />
                 </Match>
                 <Match when={tab.kind === "settings"}>
                   <SettingsView />

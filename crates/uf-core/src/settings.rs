@@ -17,7 +17,7 @@ use uf_model::settings::{AppSettings, COLLECTION_KEYS, builtin};
 use uf_store::yaml::{self, Document};
 
 /// Surveillance active d'un fichier : s'arrête quand elle est détruite.
-pub use notify::RecommendedWatcher as Watcher;
+pub use crate::watch::Watcher;
 
 /// JSON Schema des paramètres, généré depuis `uf-model` (`cargo xtask gen`).
 pub const SCHEMA: &str = include_str!("../../../schemas/settings.schema.json");
@@ -660,33 +660,14 @@ fn readonly(scope: Layer) -> CoreError {
 /// Surveille un fichier (créé, modifié, remplacé atomiquement) et appelle
 /// `on_change` après 50 ms sans nouvel événement. Garder la valeur renvoyée.
 pub fn watch(path: &Path, on_change: impl Fn() + Send + 'static) -> notify::Result<Watcher> {
-    use notify::{RecursiveMode, Watcher};
-    use std::sync::mpsc;
-    use std::time::Duration;
-
     let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-    std::fs::create_dir_all(&dir).map_err(notify::Error::io)?;
     let name = path.file_name().map(|n| n.to_os_string());
-    let (tx, rx) = mpsc::channel::<()>();
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if let Ok(event) = event
-            && event
-                .paths
-                .iter()
-                .any(|p| p.file_name().map(|n| n.to_os_string()) == name)
-        {
-            let _ = tx.send(());
-        }
-    })?;
-    watcher.watch(&dir, RecursiveMode::NonRecursive)?;
-    std::thread::spawn(move || {
-        while rx.recv().is_ok() {
-            // Regroupe la rafale d'événements d'une écriture.
-            while rx.recv_timeout(Duration::from_millis(50)).is_ok() {}
-            on_change();
-        }
-    });
-    Ok(watcher)
+    crate::watch::watch(
+        &dir,
+        false,
+        move |p| p.file_name().map(|n| n.to_os_string()) == name,
+        move |_| on_change(),
+    )
 }
 
 #[cfg(test)]

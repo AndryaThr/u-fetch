@@ -326,6 +326,16 @@ impl Collections {
             .ok_or_else(|| CoreError::new("collection-unknown").arg("id", id))
     }
 
+    /// Collection connue, sans lecture du disque.
+    pub fn row(&self, id: &str) -> Result<CollectionRow, CoreError> {
+        self.get(&self.db(), id)
+    }
+
+    /// Collections connues, sans lecture du disque.
+    pub fn rows(&self) -> Result<Vec<CollectionRow>, CoreError> {
+        self.db().collections()
+    }
+
     /// Collections connues ; le nom suit le manifeste s'il a changé (pull, édition).
     pub fn list(&self) -> Result<Vec<CollectionInfo>, CoreError> {
         let db = self.db();

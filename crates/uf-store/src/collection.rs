@@ -43,7 +43,7 @@ impl Collection {
     }
 }
 
-fn read_text(storage: &dyn Storage, path: &str) -> Result<String, CoreError> {
+pub(crate) fn read_text(storage: &dyn Storage, path: &str) -> Result<String, CoreError> {
     let bytes = storage.read(path).map_err(|e| {
         CoreError::new("io")
             .arg("path", path)

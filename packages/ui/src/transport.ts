@@ -4,10 +4,13 @@ import type {
   CloneProgress,
   CollectionInfo,
   Effective,
+  EntryKind,
   ImportReport,
   ItemRef,
   Layer,
   Match,
+  SearchHit,
+  TreeSnapshot,
 } from "./bindings";
 
 /**
@@ -77,4 +80,32 @@ export interface Transport {
   pickFolder(): Promise<string | null>;
   /** Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé. */
   saveText(name: string, text: string): Promise<boolean>;
+
+  // Arbre d'une collection (plan 12). Les éléments sont désignés par leur chemin.
+  /** Ouvre une collection : `onTree` reçoit l'arbre (cache, disque) puis chaque changement. */
+  collectionOpen(id: string, onTree: (snapshot: TreeSnapshot) => void): Promise<null>;
+  /** Crée un dossier ou une requête à la fin de `parent` (`null` : racine) ; renvoie son chemin. */
+  itemCreate(
+    collectionId: string,
+    kind: EntryKind,
+    parent: string | null,
+    name: string,
+  ): Promise<string>;
+  itemRename(collectionId: string, path: string, name: string): Promise<string>;
+  itemDuplicate(collectionId: string, path: string, name: string): Promise<string>;
+  itemDelete(collectionId: string, path: string): Promise<null>;
+  /** Place l'élément à `position` parmi les enfants de `parent` ; renvoie son chemin. */
+  itemMove(
+    collectionId: string,
+    path: string,
+    parent: string | null,
+    position: number,
+  ): Promise<string>;
+  /** Cherche dans une collection (`collectionId`) ou toutes ; renvoie le nombre d'occurrences. */
+  search(
+    query: string,
+    collectionId: string | null,
+    onHit: (hit: SearchHit) => void,
+  ): Promise<number>;
+  searchCancel(): Promise<void>;
 }

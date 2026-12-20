@@ -81,6 +81,28 @@ export const commands = {
 	pickFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_folder", undefined, options),
 	/** Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé. */
 	saveText: (name: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("save_text", { name, text }, options),
+	/**
+	 * Ouvre une collection : `on_event` reçoit l'arbre (cache, puis disque, puis
+	 * chaque modification externe).
+	 */
+	collectionOpen: (id: string, onEvent: Channel<TreeSnapshot_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_open", { id, onEvent }, options),
+	/** Crée un dossier ou une requête à la fin de `parent` (`null` : racine). Renvoie son chemin. */
+	itemCreate: (collectionId: string, kind: EntryKind, parent: string | null, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("item_create", { collectionId, kind, parent, name }, options),
+	/** Renomme un élément (nom et fichier). Renvoie le nouveau chemin. */
+	itemRename: (collectionId: string, path: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("item_rename", { collectionId, path, name }, options),
+	/** Copie un élément sous le nom `name`, juste après lui. Renvoie le chemin de la copie. */
+	itemDuplicate: (collectionId: string, path: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("item_duplicate", { collectionId, path, name }, options),
+	/** Supprime un élément (un dossier avec son contenu). */
+	itemDelete: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("item_delete", { collectionId, path }, options),
+	/** Place un élément à `position` parmi les enfants de `parent`. Renvoie son chemin. */
+	itemMove: (collectionId: string, path: string, parent: string | null, position: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("item_move", { collectionId, path, parent, position }, options),
+	/**
+	 * Cherche `query` dans une collection (`collection_id`) ou dans toutes ;
+	 * les occurrences arrivent par `on_hit`. Renvoie leur nombre.
+	 */
+	search: (query: string, collectionId: string | null, onHit: Channel<SearchHit_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("search", { query, collectionId, onHit }, options),
+	/** Annule la recherche en cours. */
+	searchCancel: (options?: InvokeOptions) => __TAURI_INVOKE<void>("search_cancel", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -217,8 +239,17 @@ export type Effective = {
 	warnings: CoreError[],
 };
 
+/**  Type d'un nœud de l'arbre. */
+export type EntryKind = "folder" | "request" | "example";
+
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
+
+/**  Fichier de collection illisible, avec son erreur. */
+export type FileIssue = {
+	path: string,
+	error: CoreError,
+};
 
 /**  Bilan d'un import de liste. */
 export type ImportReport = ImportReport_Serialize | ImportReport_Deserialize;
@@ -237,6 +268,37 @@ export type ImportReport_Serialize = {
 	added: CollectionInfo_Serialize[],
 	/**  Entrées ignorées, avec la raison. */
 	errors: CoreError[],
+};
+
+/**  Nœud de l'arbre, sans body ni script. */
+export type IndexEntry = IndexEntry_Serialize | IndexEntry_Deserialize;
+
+/**  Nœud de l'arbre, sans body ni script. */
+export type IndexEntry_Deserialize = {
+	id: string,
+	/**  Chemin du fichier (`collection/users/_folder.yaml` pour un dossier). */
+	path: string,
+	kind: EntryKind,
+	name: string,
+	order?: string | null,
+	/**  Chemin du parent ; `None` à la racine. Calculé par l'index. */
+	parent?: string | null,
+	method?: string | null,
+	url?: string | null,
+};
+
+/**  Nœud de l'arbre, sans body ni script. */
+export type IndexEntry_Serialize = {
+	id: string,
+	/**  Chemin du fichier (`collection/users/_folder.yaml` pour un dossier). */
+	path: string,
+	kind: EntryKind,
+	name: string,
+	order: string | null,
+	/**  Chemin du parent ; `None` à la racine. Calculé par l'index. */
+	parent: string | null,
+	method: string | null,
+	url: string | null,
 };
 
 /**  Type d'élément favori ou récent. */
@@ -272,6 +334,50 @@ export type Match = {
 	score: number,
 	/**  Positions (en caractères Unicode, pas en octets) des lettres trouvées, croissantes. */
 	positions: number[],
+};
+
+/**  Occurrence trouvée dans un fichier de collection. */
+export type SearchHit = SearchHit_Serialize | SearchHit_Deserialize;
+
+/**  Occurrence trouvée dans un fichier de collection. */
+export type SearchHit_Deserialize = {
+	collectionId: string,
+	path: string,
+	/**  `id` du fichier, s'il en a un. */
+	itemId?: string | null,
+	/**  Ligne et colonne (en caractères), à partir de 1. */
+	line: number,
+	column: number,
+	/**  Ligne de l'occurrence, raccourcie. */
+	preview: string,
+};
+
+/**  Occurrence trouvée dans un fichier de collection. */
+export type SearchHit_Serialize = {
+	collectionId: string,
+	path: string,
+	/**  `id` du fichier, s'il en a un. */
+	itemId: string | null,
+	/**  Ligne et colonne (en caractères), à partir de 1. */
+	line: number,
+	column: number,
+	/**  Ligne de l'occurrence, raccourcie. */
+	preview: string,
+};
+
+/**  Arbre complet envoyé à l'UI, nœuds en ordre d'affichage. */
+export type TreeSnapshot = TreeSnapshot_Serialize | TreeSnapshot_Deserialize;
+
+/**  Arbre complet envoyé à l'UI, nœuds en ordre d'affichage. */
+export type TreeSnapshot_Deserialize = {
+	entries: IndexEntry_Deserialize[],
+	issues: FileIssue[],
+};
+
+/**  Arbre complet envoyé à l'UI, nœuds en ordre d'affichage. */
+export type TreeSnapshot_Serialize = {
+	entries: IndexEntry_Serialize[],
+	issues: FileIssue[],
 };
 
 /* Tauri Specta runtime */

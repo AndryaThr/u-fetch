@@ -5,5 +5,6 @@
 
 pub mod collection;
 pub mod file;
+pub mod index;
 pub mod storage;
 pub mod yaml;

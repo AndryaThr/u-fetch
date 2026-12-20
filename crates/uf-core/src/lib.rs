@@ -7,10 +7,13 @@ pub mod fonts;
 pub mod i18n;
 pub mod search;
 pub mod settings;
+pub mod tree;
+pub mod watch;
 
 use serde::Serialize;
 
 pub use uf_model::{CoreError, ErrorArg};
+pub use uf_store::index::{EntryKind, IndexEntry};
 
 /// Identité de l'application, telle que l'affiche l'UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

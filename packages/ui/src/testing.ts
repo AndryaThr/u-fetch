@@ -1,6 +1,16 @@
 import axe from "axe-core";
 import schema from "../../../schemas/settings.schema.json?raw";
-import type { CollectionInfo, Effective, ItemRef, Layer, Match } from "./bindings";
+import type {
+  CollectionInfo,
+  Effective,
+  EntryKind,
+  IndexEntry,
+  ItemRef,
+  Layer,
+  Match,
+  SearchHit,
+  TreeSnapshot,
+} from "./bindings";
 import { DEFAULT_FONTS } from "./theme/fonts";
 import type { Transport } from "./transport";
 
@@ -225,6 +235,131 @@ export function fakeCollections(initial: CollectionInfo[] = []) {
   };
 }
 
+/** Nœud de test ; `parent` : chemin du dossier parent. */
+export function entry(
+  kind: EntryKind,
+  name: string,
+  parent: string | null = null,
+  extra: Partial<IndexEntry> = {},
+): IndexEntry {
+  const dir = parent ? parent.replace(/\/_folder\.yaml$/, "") : "collection";
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const path = kind === "folder" ? `${dir}/${slug}/_folder.yaml` : `${dir}/${slug}.req.yaml`;
+  return {
+    id: `id-${slug}`,
+    path,
+    kind,
+    name,
+    order: null,
+    parent,
+    method: kind === "request" ? "GET" : null,
+    url: kind === "request" ? `/${slug}` : null,
+    ...extra,
+  };
+}
+
+/**
+ * Arbres de collections en mémoire : l'ordre est celui des listes (pas de clé
+ * `order`). Chaque opération renvoie l'arbre aux abonnés. `hits` : résultats de recherche.
+ */
+export function fakeTrees(initial: Record<string, IndexEntry[]> = {}, hits: SearchHit[] = []) {
+  const trees = new Map(Object.entries(structuredClone(initial)));
+  const listeners = new Map<string, ((s: TreeSnapshot) => void)[]>();
+  const calls: unknown[][] = [];
+  const list = (id: string) => trees.get(id) ?? [];
+  const ordered = (entries: IndexEntry[]) => {
+    const out: IndexEntry[] = [];
+    const visit = (parent: string | null) => {
+      for (const e of entries.filter((e) => (e.parent ?? null) === parent)) {
+        out.push(e);
+        visit(e.path);
+      }
+    };
+    visit(null);
+    return out;
+  };
+  const emit = (id: string) => {
+    const snapshot = { entries: ordered(list(id)), issues: [] };
+    for (const l of listeners.get(id) ?? []) l(structuredClone(snapshot));
+  };
+  const descendants = (entries: IndexEntry[], path: string): Set<string> => {
+    const out = new Set([path]);
+    for (const e of entries) if (e.parent && out.has(e.parent)) out.add(e.path);
+    return out;
+  };
+  return {
+    calls,
+    trees,
+    transport: {
+      collectionOpen: async (id: string, onTree: (s: TreeSnapshot) => void) => {
+        listeners.set(id, [...(listeners.get(id) ?? []), onTree]);
+        onTree({ entries: ordered(list(id)), issues: [] });
+        return null;
+      },
+      itemCreate: async (id: string, kind: EntryKind, parent: string | null, name: string) => {
+        calls.push(["create", id, kind, parent, name]);
+        const e = entry(kind, name, parent);
+        trees.set(id, [...list(id), e]);
+        emit(id);
+        return e.path;
+      },
+      itemRename: async (id: string, path: string, name: string) => {
+        calls.push(["rename", id, path, name]);
+        trees.set(
+          id,
+          list(id).map((e) => (e.path === path ? { ...e, name } : e)),
+        );
+        emit(id);
+        return path;
+      },
+      itemDuplicate: async (id: string, path: string, name: string) => {
+        calls.push(["duplicate", id, path, name]);
+        const entries = list(id);
+        const at = entries.findIndex((e) => e.path === path);
+        const copy = { ...entries[at]!, name, path: path.replace(/(\.req\.yaml)$/, "-copy$1") };
+        trees.set(id, [...entries.slice(0, at + 1), copy, ...entries.slice(at + 1)]);
+        emit(id);
+        return copy.path;
+      },
+      itemDelete: async (id: string, path: string) => {
+        calls.push(["delete", id, path]);
+        const gone = descendants(list(id), path);
+        trees.set(
+          id,
+          list(id).filter((e) => !gone.has(e.path)),
+        );
+        emit(id);
+        return null;
+      },
+      itemMove: async (id: string, path: string, parent: string | null, position: number) => {
+        calls.push(["move", id, path, parent, position]);
+        const entries = list(id);
+        const moved = { ...entries.find((e) => e.path === path)!, parent };
+        const rest = entries.filter((e) => e.path !== path);
+        const siblings = rest.filter((e) => (e.parent ?? null) === parent);
+        const anchor = siblings[position];
+        const at = anchor ? rest.indexOf(anchor) : rest.length;
+        trees.set(id, [...rest.slice(0, at), moved, ...rest.slice(at)]);
+        emit(id);
+        return path;
+      },
+      search: async (query: string, collectionId: string | null, onHit: (h: SearchHit) => void) => {
+        calls.push(["search", query, collectionId]);
+        const found = hits.filter(
+          (h) =>
+            h.preview.toLowerCase().includes(query.toLowerCase()) &&
+            (collectionId === null || h.collectionId === collectionId),
+        );
+        for (const h of found) onHit(h);
+        return found.length;
+      },
+      searchCancel: async () => {
+        calls.push(["cancel"]);
+      },
+    } satisfies Partial<Transport>,
+  };
+}
+
 /** Transport factice pour les tests : recherche par sous-chaîne, paramètres en mémoire. */
 export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
   return {
@@ -241,6 +376,7 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     openWindow: async () => null,
     ...fakeSettings().transport,
     ...fakeCollections().transport,
+    ...fakeTrees().transport,
     ...overrides,
   };
 }

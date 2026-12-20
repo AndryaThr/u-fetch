@@ -1,6 +1,12 @@
 import type { Transport } from "@u-fetch/ui";
 import { Channel } from "@tauri-apps/api/core";
-import { commands, type CloneProgress, type Effective } from "./bindings";
+import {
+  commands,
+  type CloneProgress,
+  type Effective,
+  type SearchHit,
+  type TreeSnapshot,
+} from "./bindings";
 
 /**
  * Transport de l'app desktop : l'IPC Tauri, par les commandes générées depuis
@@ -26,7 +32,7 @@ export const tauriTransport: Transport = {
   collectionsList: commands.collectionsList,
   collectionCreate: commands.collectionCreate,
   collectionClone: (url, parent, onProgress) =>
-    commands.collectionClone(url, parent, progressChannel(onProgress)),
+    commands.collectionClone(url, parent, channelOf<CloneProgress>(onProgress)),
   collectionCloneCancel: commands.collectionCloneCancel,
   collectionAdd: commands.collectionAdd,
   collectionUnpushed: commands.collectionUnpushed,
@@ -40,15 +46,24 @@ export const tauriTransport: Transport = {
   collectionOpened: commands.collectionOpened,
   collectionsExport: commands.collectionsExport,
   collectionsImport: (yaml, onProgress) =>
-    commands.collectionsImport(yaml, progressChannel(onProgress)),
+    commands.collectionsImport(yaml, channelOf<CloneProgress>(onProgress)),
   uiStateGet: commands.uiStateGet,
   uiStateSet: commands.uiStateSet,
   pickFolder: commands.pickFolder,
   saveText: commands.saveText,
+  collectionOpen: (id, onTree) => commands.collectionOpen(id, channelOf<TreeSnapshot>(onTree)),
+  itemCreate: commands.itemCreate,
+  itemRename: commands.itemRename,
+  itemDuplicate: commands.itemDuplicate,
+  itemDelete: commands.itemDelete,
+  itemMove: commands.itemMove,
+  search: (query, collectionId, onHit) =>
+    commands.search(query, collectionId, channelOf<SearchHit>(onHit)),
+  searchCancel: commands.searchCancel,
 };
 
-function progressChannel(listener: (progress: CloneProgress) => void) {
-  const channel = new Channel<CloneProgress>();
+function channelOf<T>(listener: (message: T) => void) {
+  const channel = new Channel<T>();
   channel.onmessage = listener;
   return channel;
 }

@@ -63,8 +63,17 @@ export type Effective = {
 	warnings: CoreError[],
 };
 
+/**  Type d'un nœud de l'arbre. */
+export type EntryKind = "folder" | "request" | "example";
+
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
+
+/**  Fichier de collection illisible, avec son erreur. */
+export type FileIssue = {
+	path: string,
+	error: CoreError,
+};
 
 /**  Bilan d'un import de liste. */
 export type ImportReport = {
@@ -72,6 +81,20 @@ export type ImportReport = {
 	added: CollectionInfo[],
 	/**  Entrées ignorées, avec la raison. */
 	errors: CoreError[],
+};
+
+/**  Nœud de l'arbre, sans body ni script. */
+export type IndexEntry = {
+	id: string,
+	/**  Chemin du fichier (`collection/users/_folder.yaml` pour un dossier). */
+	path: string,
+	kind: EntryKind,
+	name: string,
+	order?: string | null,
+	/**  Chemin du parent ; `None` à la racine. Calculé par l'index. */
+	parent?: string | null,
+	method?: string | null,
+	url?: string | null,
 };
 
 /**  Type d'élément favori ou récent. */
@@ -97,4 +120,23 @@ export type Match = {
 	score: number,
 	/**  Positions (en caractères Unicode, pas en octets) des lettres trouvées, croissantes. */
 	positions: number[],
+};
+
+/**  Occurrence trouvée dans un fichier de collection. */
+export type SearchHit = {
+	collectionId: string,
+	path: string,
+	/**  `id` du fichier, s'il en a un. */
+	itemId?: string | null,
+	/**  Ligne et colonne (en caractères), à partir de 1. */
+	line: number,
+	column: number,
+	/**  Ligne de l'occurrence, raccourcie. */
+	preview: string,
+};
+
+/**  Arbre complet envoyé à l'UI, nœuds en ordre d'affichage. */
+export type TreeSnapshot = {
+	entries: IndexEntry[],
+	issues: FileIssue[],
 };

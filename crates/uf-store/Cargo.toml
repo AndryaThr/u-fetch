@@ -9,7 +9,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Dérive `specta::Type` sur les types exposés à l'UI.
+specta = ["dep:specta"]
+
 [dependencies]
 uf-model.workspace = true
+serde.workspace = true
+specta = { workspace = true, optional = true }
 rayon.workspace = true
 saphyr-parser.workspace = true

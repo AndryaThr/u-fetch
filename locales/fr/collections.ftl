@@ -57,4 +57,40 @@ collection-delete-confirm = Supprimer définitivement
 
 ## Onglet de collection
 collection-unknown = Cette collection n’est plus dans la liste.
-collection-empty = Les requêtes de cette collection apparaîtront ici.
+collection-empty = Les éléments de cette collection sont listés dans la barre latérale.
+
+## Arbre de la collection (plan 12)
+tree-label = Éléments de { $name }
+tree-root = Collection
+tree-new-request = Nouvelle requête
+tree-new-folder = Nouveau dossier
+tree-new-request-name = Nouvelle requête
+tree-new-folder-name = Nouveau dossier
+tree-copy-name = { $name } copie
+tree-rename = Renommer
+tree-duplicate = Dupliquer
+tree-delete = Supprimer
+tree-delete-title = Supprimer « { $name } » ?
+tree-delete-folder = Le dossier et tout son contenu seront supprimés du disque.
+tree-delete-item = Le fichier sera supprimé du disque.
+tree-empty = Cette collection est vide. Créez une requête ou un dossier.
+tree-issues = { $count ->
+    [one] Un fichier est illisible
+   *[other] { $count } fichiers sont illisibles
+}
+
+## Recherche (plan 12)
+search-title = Recherche
+search-query = Rechercher dans les noms et le contenu
+search-scope = Dans
+search-scope-all = Toutes les collections
+search-running = Recherche en cours…
+search-count = { $count ->
+    [one] Une occurrence.
+   *[other] { $count } occurrences.
+}
+search-truncated = Seules les { $max } premières sont affichées.
+search-names = Noms
+search-content = Contenu
+search-location = { $collection } · { $path }:{ $line }:{ $column }
+search-empty = Aucun résultat.

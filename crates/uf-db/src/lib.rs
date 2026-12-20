@@ -2,9 +2,11 @@
 //!
 //! Crate de **plateforme** : non compilée pour le web.
 //!
-//! Ici, la base **globale** de l'utilisateur (plan 11) : collections connues,
-//! favoris, récents, variables globales et état de l'interface. Elle n'est
-//! jamais écrite dans le dépôt d'une collection.
+//! Deux bases :
+//! - [`Db`], la base **globale** de l'utilisateur (plan 11) : collections
+//!   connues, favoris, récents, variables globales et état de l'interface ;
+//! - [`LocalDb`], la base **locale** d'une collection (`.ufetch/local.db`,
+//!   ignorée par git) : cache d'index (plan 12).
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -13,8 +15,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use uf_model::CoreError;
 
-/// Migrations, une par version (`PRAGMA user_version`). Ne jamais modifier une
-/// migration publiée : en ajouter une.
+/// Migrations de la base globale, une par version (`PRAGMA user_version`). Ne
+/// jamais modifier une migration publiée : en ajouter une.
 const MIGRATIONS: &[&str] = &[
     // 1 : base du gestionnaire de collections.
     "CREATE TABLE collections (
@@ -53,6 +55,17 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE ui_state (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
+    );",
+];
+
+/// Migrations de la base locale d'une collection.
+const LOCAL_MIGRATIONS: &[&str] = &[
+    // 1 : cache d'index. `entry` : nœud sérialisé (JSON), absent pour un fichier hors de l'arbre.
+    "CREATE TABLE index_cache (
+        path TEXT PRIMARY KEY,
+        mtime INTEGER NOT NULL,
+        size INTEGER NOT NULL,
+        entry TEXT
     );",
 ];
 
@@ -127,6 +140,52 @@ pub struct ItemRef {
     pub item_id: String,
 }
 
+/// Ouvre un fichier de base, dossiers créés, lisible par l'utilisateur seul.
+fn open_file(path: &Path) -> Result<Connection, CoreError> {
+    let io = |e: std::io::Error| {
+        CoreError::new("io")
+            .arg("path", path.display().to_string())
+            .arg("message", e.to_string())
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    let conn = Connection::open(path).map_err(db_error)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(io)?;
+    }
+    Ok(conn)
+}
+
+fn version(conn: &Connection) -> Result<usize, CoreError> {
+    let v: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(db_error)?;
+    Ok(usize::try_from(v).unwrap_or(0))
+}
+
+/// Réglages de connexion puis migrations manquantes, chacune dans sa transaction.
+fn init(mut conn: Connection, migrations: &[&str]) -> Result<Connection, CoreError> {
+    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")
+        .map_err(db_error)?;
+    let current = version(&conn)?;
+    if current > migrations.len() {
+        return Err(CoreError::new("db-too-new")
+            .arg("found", current)
+            .arg("supported", migrations.len()));
+    }
+    for (index, sql) in migrations.iter().enumerate().skip(current) {
+        let tx = conn.transaction().map_err(db_error)?;
+        tx.execute_batch(sql).map_err(db_error)?;
+        tx.pragma_update(None, "user_version", (index + 1) as i64)
+            .map_err(db_error)?;
+        tx.commit().map_err(db_error)?;
+    }
+    Ok(conn)
+}
+
 /// Base globale ouverte.
 #[derive(Debug)]
 pub struct Db {
@@ -138,60 +197,21 @@ impl Db {
     /// fichier n'est lisible que par l'utilisateur (0600 ; sous Windows, le
     /// dossier `%LOCALAPPDATA%` est déjà réservé à l'utilisateur).
     pub fn open(path: &Path) -> Result<Db, CoreError> {
-        let io = |e: std::io::Error| {
-            CoreError::new("io")
-                .arg("path", path.display().to_string())
-                .arg("message", e.to_string())
-        };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
-        let conn = Connection::open(path).map_err(db_error)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(io)?;
-        }
-        Db::init(conn)
+        Ok(Db {
+            conn: init(open_file(path)?, MIGRATIONS)?,
+        })
     }
 
     /// Base en mémoire (tests).
     pub fn open_in_memory() -> Result<Db, CoreError> {
-        Db::init(Connection::open_in_memory().map_err(db_error)?)
-    }
-
-    fn init(conn: Connection) -> Result<Db, CoreError> {
-        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")
-            .map_err(db_error)?;
-        let mut db = Db { conn };
-        db.migrate()?;
-        Ok(db)
+        Ok(Db {
+            conn: init(Connection::open_in_memory().map_err(db_error)?, MIGRATIONS)?,
+        })
     }
 
     /// Version du schéma.
     pub fn version(&self) -> Result<usize, CoreError> {
-        let v: i64 = self
-            .conn
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(db_error)?;
-        Ok(usize::try_from(v).unwrap_or(0))
-    }
-
-    fn migrate(&mut self) -> Result<(), CoreError> {
-        let current = self.version()?;
-        if current > MIGRATIONS.len() {
-            return Err(CoreError::new("db-too-new")
-                .arg("found", current)
-                .arg("supported", MIGRATIONS.len()));
-        }
-        for (index, sql) in MIGRATIONS.iter().enumerate().skip(current) {
-            let tx = self.conn.transaction().map_err(db_error)?;
-            tx.execute_batch(sql).map_err(db_error)?;
-            tx.pragma_update(None, "user_version", (index + 1) as i64)
-                .map_err(db_error)?;
-            tx.commit().map_err(db_error)?;
-        }
-        Ok(())
+        version(&self.conn)
     }
 
     // --- Collections ---
@@ -461,6 +481,92 @@ impl Db {
     }
 }
 
+/// Fichier connu du cache d'index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CachedFile {
+    pub path: String,
+    pub mtime: u64,
+    pub size: u64,
+    /// Nœud sérialisé ; `None` pour un fichier lu qui n'est pas dans l'arbre.
+    pub entry: Option<String>,
+}
+
+/// Base locale d'une collection (`.ufetch/local.db`).
+#[derive(Debug)]
+pub struct LocalDb {
+    conn: Connection,
+}
+
+impl LocalDb {
+    pub fn open(path: &Path) -> Result<LocalDb, CoreError> {
+        Ok(LocalDb {
+            conn: init(open_file(path)?, LOCAL_MIGRATIONS)?,
+        })
+    }
+
+    pub fn open_in_memory() -> Result<LocalDb, CoreError> {
+        Ok(LocalDb {
+            conn: init(
+                Connection::open_in_memory().map_err(db_error)?,
+                LOCAL_MIGRATIONS,
+            )?,
+        })
+    }
+
+    /// Tout le cache d'index.
+    pub fn cached_files(&self) -> Result<Vec<CachedFile>, CoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT path, mtime, size, entry FROM index_cache")
+            .map_err(db_error)?;
+        stmt.query_map([], |r| {
+            Ok(CachedFile {
+                path: r.get(0)?,
+                mtime: u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0),
+                size: u64::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
+                entry: r.get(3)?,
+            })
+        })
+        .map_err(db_error)?
+        .collect::<Result<_, _>>()
+        .map_err(db_error)
+    }
+
+    /// Met à jour le cache en une transaction.
+    pub fn update_cache(
+        &mut self,
+        upserts: &[CachedFile],
+        removed: &[String],
+    ) -> Result<(), CoreError> {
+        let tx = self.conn.transaction().map_err(db_error)?;
+        {
+            let mut put = tx
+                .prepare_cached(
+                    "INSERT INTO index_cache (path, mtime, size, entry) VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT (path) DO UPDATE SET mtime = excluded.mtime,
+                     size = excluded.size, entry = excluded.entry",
+                )
+                .map_err(db_error)?;
+            for f in upserts {
+                put.execute(params![
+                    f.path,
+                    i64::try_from(f.mtime).unwrap_or(i64::MAX),
+                    i64::try_from(f.size).unwrap_or(i64::MAX),
+                    f.entry
+                ])
+                .map_err(db_error)?;
+            }
+            let mut del = tx
+                .prepare_cached("DELETE FROM index_cache WHERE path = ?1")
+                .map_err(db_error)?;
+            for path in removed {
+                del.execute([path]).map_err(db_error)?;
+            }
+        }
+        tx.commit().map_err(db_error)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -500,7 +606,7 @@ mod tests {
     fn refuses_a_newer_schema() {
         let conn = Connection::open_in_memory().unwrap();
         conn.pragma_update(None, "user_version", 99).unwrap();
-        assert_eq!(Db::init(conn).unwrap_err().code, "db-too-new");
+        assert_eq!(init(conn, MIGRATIONS).unwrap_err().code, "db-too-new");
     }
 
     #[test]
@@ -572,6 +678,20 @@ mod tests {
                 .last_opened_at
                 .is_some()
         );
+    }
+
+    #[test]
+    fn local_index_cache() {
+        let mut db = LocalDb::open_in_memory().unwrap();
+        let file = |path: &str, mtime| CachedFile {
+            path: path.into(),
+            mtime,
+            size: 3,
+            entry: Some("{}".into()),
+        };
+        db.update_cache(&[file("a", 1), file("b", 1)], &[]).unwrap();
+        db.update_cache(&[file("a", 2)], &["b".into()]).unwrap();
+        assert_eq!(db.cached_files().unwrap(), [file("a", 2)]);
     }
 
     #[test]

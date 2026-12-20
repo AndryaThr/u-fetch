@@ -31,3 +31,6 @@ error-git-failed = { $command } failed: { $message }
 error-git-cancelled = Cancelled.
 error-db-failed = The local database returned an error: { $reason }
 error-db-too-new = The local database comes from a newer version of u-fetch (schema { $found }, supported { $supported }).
+error-item-unknown = “{ $path }” is no longer in the collection.
+error-item-parent-invalid = “{ $path }” cannot contain other items.
+error-item-move-invalid = “{ $path }” cannot be moved there.

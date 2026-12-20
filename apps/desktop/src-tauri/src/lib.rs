@@ -5,9 +5,10 @@
 #[cfg(feature = "spike")]
 mod spike;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 use specta_typescript::Typescript;
 use tauri::ipc::Channel;
@@ -17,10 +18,13 @@ use tauri_specta::{Builder, collect_commands};
 use uf_core::collections::{
     Added, CloneProgress, CollectionInfo, Collections, ImportReport, ItemRef,
 };
+use uf_core::search::{Match, SearchHit};
 use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
 };
-use uf_core::{CoreError, search::Match};
+use uf_core::tree::{Tree, TreeSnapshot};
+use uf_core::watch::Watcher as TreeWatcher;
+use uf_core::{CoreError, EntryKind};
 
 /// Renvoie le nom et la version de l'application.
 #[tauri::command]
@@ -380,6 +384,205 @@ fn ui_state_set(
     manager.collections.set_ui_state(&key, &value)
 }
 
+/// Fenêtres abonnées à l'arbre d'une collection.
+type Subscribers = Arc<Mutex<Vec<Channel<TreeSnapshot>>>>;
+
+/// Collection ouverte : arbre, surveillance du disque et abonnés.
+struct OpenTree {
+    tree: Arc<Tree>,
+    subscribers: Subscribers,
+    _watcher: Option<TreeWatcher>,
+}
+
+/// Collections ouvertes (par id) et annulation de la recherche en cours.
+#[derive(Default)]
+struct Trees {
+    open: Mutex<HashMap<String, OpenTree>>,
+    search_cancel: AtomicBool,
+}
+
+fn broadcast(subscribers: &Mutex<Vec<Channel<TreeSnapshot>>>, snapshot: &TreeSnapshot) {
+    subscribers
+        .lock()
+        .expect("verrou")
+        .retain(|channel| channel.send(snapshot.clone()).is_ok());
+}
+
+/// Ouvre la collection `id` si besoin (cache, réconciliation, surveillance) ;
+/// `subscriber` reçoit l'arbre tout de suite puis à chaque changement.
+fn open_tree(
+    app: &tauri::AppHandle,
+    id: &str,
+    subscriber: Option<Channel<TreeSnapshot>>,
+) -> Result<(Arc<Tree>, Subscribers), CoreError> {
+    let trees = app.state::<Trees>();
+    let mut open = trees.open.lock().expect("verrou");
+    if let Some(existing) = open.get(id) {
+        if let Some(channel) = subscriber {
+            let _ = channel.send(existing.tree.snapshot());
+            existing.subscribers.lock().expect("verrou").push(channel);
+        }
+        return Ok((existing.tree.clone(), existing.subscribers.clone()));
+    }
+    let row = app.state::<CollectionsState>().collections.row(id)?;
+    let tree = Arc::new(Tree::open(Path::new(&row.path)));
+    let subscribers = Arc::new(Mutex::new(Vec::new()));
+    if let Some(channel) = subscriber {
+        // Arbre du cache d'abord, s'il y en a un, puis l'arbre réconcilié.
+        let cached = tree.snapshot();
+        if !cached.entries.is_empty() {
+            let _ = channel.send(cached);
+        }
+        subscribers.lock().expect("verrou").push(channel);
+    }
+    tree.reconcile()?;
+    broadcast(&subscribers, &tree.snapshot());
+    let watched = subscribers.clone();
+    let watcher = tree
+        .watch(move |snapshot| broadcast(&watched, &snapshot))
+        .ok();
+    open.insert(
+        id.to_owned(),
+        OpenTree {
+            tree: tree.clone(),
+            subscribers: subscribers.clone(),
+            _watcher: watcher,
+        },
+    );
+    Ok((tree, subscribers))
+}
+
+/// Applique une opération sur l'arbre de la collection, puis diffuse l'arbre.
+async fn tree_edit<T: Send + 'static>(
+    app: tauri::AppHandle,
+    id: String,
+    run: impl FnOnce(&Tree) -> Result<T, CoreError> + Send + 'static,
+) -> Result<T, CoreError> {
+    blocking(move || {
+        let (tree, subscribers) = open_tree(&app, &id, None)?;
+        let result = run(&tree);
+        broadcast(&subscribers, &tree.snapshot());
+        result
+    })
+    .await
+}
+
+/// Ouvre une collection : `on_event` reçoit l'arbre (cache, puis disque, puis
+/// chaque modification externe).
+#[tauri::command]
+async fn collection_open(
+    app: tauri::AppHandle,
+    id: String,
+    on_event: Channel<TreeSnapshot>,
+) -> Result<(), CoreError> {
+    blocking(move || open_tree(&app, &id, Some(on_event)).map(drop)).await
+}
+
+/// Crée un dossier ou une requête à la fin de `parent` (`null` : racine). Renvoie son chemin.
+#[tauri::command]
+async fn item_create(
+    app: tauri::AppHandle,
+    collection_id: String,
+    kind: EntryKind,
+    parent: Option<String>,
+    name: String,
+) -> Result<String, CoreError> {
+    tree_edit(app, collection_id, move |t| {
+        t.create(kind, parent.as_deref(), &name)
+    })
+    .await
+}
+
+/// Renomme un élément (nom et fichier). Renvoie le nouveau chemin.
+#[tauri::command]
+async fn item_rename(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    name: String,
+) -> Result<String, CoreError> {
+    tree_edit(app, collection_id, move |t| t.rename(&path, &name)).await
+}
+
+/// Copie un élément sous le nom `name`, juste après lui. Renvoie le chemin de la copie.
+#[tauri::command]
+async fn item_duplicate(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    name: String,
+) -> Result<String, CoreError> {
+    tree_edit(app, collection_id, move |t| t.duplicate(&path, &name)).await
+}
+
+/// Supprime un élément (un dossier avec son contenu).
+#[tauri::command]
+async fn item_delete(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+) -> Result<(), CoreError> {
+    tree_edit(app, collection_id, move |t| t.delete(&path)).await
+}
+
+/// Place un élément à `position` parmi les enfants de `parent`. Renvoie son chemin.
+#[tauri::command]
+async fn item_move(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    parent: Option<String>,
+    position: u32,
+) -> Result<String, CoreError> {
+    tree_edit(app, collection_id, move |t| {
+        t.move_to(&path, parent.as_deref(), position as usize)
+    })
+    .await
+}
+
+/// Cherche `query` dans une collection (`collection_id`) ou dans toutes ;
+/// les occurrences arrivent par `on_hit`. Renvoie leur nombre.
+#[tauri::command]
+async fn search(
+    app: tauri::AppHandle,
+    query: String,
+    collection_id: Option<String>,
+    on_hit: Channel<SearchHit>,
+) -> Result<u32, CoreError> {
+    blocking(move || {
+        let manager = app.state::<CollectionsState>();
+        let rows = match collection_id {
+            Some(id) => vec![manager.collections.row(&id)?],
+            None => manager.collections.rows()?,
+        };
+        let roots: Vec<(String, PathBuf)> = rows
+            .into_iter()
+            .map(|r| (r.id, PathBuf::from(r.path)))
+            .collect();
+        let refs: Vec<(String, &Path)> = roots
+            .iter()
+            .map(|(id, p)| (id.clone(), p.as_path()))
+            .collect();
+        let trees = app.state::<Trees>();
+        trees.search_cancel.store(false, Ordering::Relaxed);
+        let sink = Mutex::new(on_hit);
+        let count = uf_core::search::content(
+            &refs,
+            &query,
+            |hit| drop(sink.lock().expect("verrou").send(hit)),
+            &trees.search_cancel,
+        );
+        Ok(count as u32)
+    })
+    .await
+}
+
+/// Annule la recherche en cours.
+#[tauri::command]
+fn search_cancel(trees: State<'_, Trees>) {
+    trees.search_cancel.store(true, Ordering::Relaxed);
+}
+
 /// Dialogue natif de choix de dossier.
 #[tauri::command]
 async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
@@ -455,6 +658,14 @@ fn builder() -> Builder<tauri::Wry> {
                 ui_state_set,
                 pick_folder,
                 save_text,
+                collection_open,
+                item_create,
+                item_rename,
+                item_duplicate,
+                item_delete,
+                item_move,
+                search,
+                search_cancel,
                 $($extra)*
             ]
         };
@@ -501,7 +712,9 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<Added>()
         .register::<ImportReport>()
         .register::<ItemRef>()
-        .register::<CloneProgress>();
+        .register::<CloneProgress>()
+        .register::<TreeSnapshot>()
+        .register::<SearchHit>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;
@@ -525,7 +738,8 @@ pub fn run() {
         .manage(CollectionsState {
             collections,
             cancel: AtomicBool::new(false),
-        });
+        })
+        .manage(Trees::default());
     #[cfg(feature = "spike")]
     let app = app
         .manage(spike::Bodies::default())

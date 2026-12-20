@@ -5635,6 +5635,7 @@ dependencies = [
  "memchr",
  "notify",
  "nucleo-matcher",
+ "rayon",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -5702,6 +5703,8 @@ version = "0.1.0"
 dependencies = [
  "rayon",
  "saphyr-parser",
+ "serde",
+ "specta",
  "uf-model",
 ]
 

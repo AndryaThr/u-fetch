@@ -57,4 +57,40 @@ collection-delete-confirm = Delete permanently
 
 ## Collection tab
 collection-unknown = This collection is no longer in the list.
-collection-empty = The requests of this collection will appear here.
+collection-empty = The items of this collection are listed in the sidebar.
+
+## Collection tree (plan 12)
+tree-label = Items of { $name }
+tree-root = Collection
+tree-new-request = New request
+tree-new-folder = New folder
+tree-new-request-name = New request
+tree-new-folder-name = New folder
+tree-copy-name = { $name } copy
+tree-rename = Rename
+tree-duplicate = Duplicate
+tree-delete = Delete
+tree-delete-title = Delete “{ $name }”?
+tree-delete-folder = The folder and everything in it will be deleted from disk.
+tree-delete-item = The file will be deleted from disk.
+tree-empty = This collection is empty. Create a request or a folder.
+tree-issues = { $count ->
+    [one] One file cannot be read
+   *[other] { $count } files cannot be read
+}
+
+## Search (plan 12)
+search-title = Search
+search-query = Search names and content
+search-scope = In
+search-scope-all = All collections
+search-running = Searching…
+search-count = { $count ->
+    [one] One match.
+   *[other] { $count } matches.
+}
+search-truncated = Only the first { $max } are shown.
+search-names = Names
+search-content = Content
+search-location = { $collection } · { $path }:{ $line }:{ $column }
+search-empty = Nothing found.

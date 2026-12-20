@@ -8,6 +8,7 @@ import { fakeSettings, fakeTransport } from "../testing";
 import { createSettings, fields, labelId } from "./settings";
 import { SettingsView } from "./SettingsView";
 import { createCollections } from "../collections/store";
+import { createTrees } from "../tree/store";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -65,6 +66,7 @@ function renderView() {
         fonts,
         systemFonts: () => ["Arial"],
         collections: createCollections(transport),
+        trees: createTrees(transport),
       }}
     >
       <SettingsView />

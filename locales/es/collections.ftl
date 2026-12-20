@@ -57,4 +57,40 @@ collection-delete-confirm = Eliminar definitivamente
 
 ## Pestaña de colección
 collection-unknown = Esta colección ya no está en la lista.
-collection-empty = Las peticiones de esta colección aparecerán aquí.
+collection-empty = Los elementos de esta colección aparecen en la barra lateral.
+
+## Árbol de la colección (plan 12)
+tree-label = Elementos de { $name }
+tree-root = Colección
+tree-new-request = Nueva petición
+tree-new-folder = Nueva carpeta
+tree-new-request-name = Nueva petición
+tree-new-folder-name = Nueva carpeta
+tree-copy-name = { $name } copia
+tree-rename = Renombrar
+tree-duplicate = Duplicar
+tree-delete = Eliminar
+tree-delete-title = ¿Eliminar «{ $name }»?
+tree-delete-folder = La carpeta y todo su contenido se eliminarán del disco.
+tree-delete-item = El archivo se eliminará del disco.
+tree-empty = Esta colección está vacía. Cree una petición o una carpeta.
+tree-issues = { $count ->
+    [one] Un archivo no se puede leer
+   *[other] { $count } archivos no se pueden leer
+}
+
+## Búsqueda (plan 12)
+search-title = Búsqueda
+search-query = Buscar en nombres y contenido
+search-scope = En
+search-scope-all = Todas las colecciones
+search-running = Buscando…
+search-count = { $count ->
+    [one] Una coincidencia.
+   *[other] { $count } coincidencias.
+}
+search-truncated = Solo se muestran las { $max } primeras.
+search-names = Nombres
+search-content = Contenido
+search-location = { $collection } · { $path }:{ $line }:{ $column }
+search-empty = No se encontró nada.

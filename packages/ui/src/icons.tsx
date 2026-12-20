@@ -1,12 +1,17 @@
 import type { Component, JSX } from "solid-js";
 // Seul fichier autorisé à importer Lucide (règle oxlint) ; une icône par import.
 import AppWindow from "lucide-solid/icons/app-window";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import Archive from "lucide-solid/icons/archive";
 import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
 import Command from "lucide-solid/icons/command";
+import Copy from "lucide-solid/icons/copy";
 import Download from "lucide-solid/icons/download";
 import FileText from "lucide-solid/icons/file-text";
+import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
+import FolderPlus from "lucide-solid/icons/folder-plus";
 import FolderSearch from "lucide-solid/icons/folder-search";
 import GitBranch from "lucide-solid/icons/git-branch";
 import GitFork from "lucide-solid/icons/git-fork";
@@ -84,6 +89,14 @@ export const icons = {
   "collection.clone": GitFork,
   "collection.relocate": FolderSearch,
   "collection.archived": Archive,
+  "action.duplicate": Copy,
+  "action.search-all": Search,
+  "tree.folder": Folder,
+  "tree.folder-open": FolderOpen,
+  "tree.new-folder": FolderPlus,
+  "tree.example": FileText,
+  "tree.expand": ChevronRight,
+  "tree.collapse": ChevronDown,
   "app.command": Command,
   "app.window": AppWindow,
   "app.sidebar": PanelLeft,
