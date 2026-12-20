@@ -13,6 +13,7 @@ uf-model.workspace = true
 uf-store.workspace = true
 fluent-syntax.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
 # `cargo xtask icons` (plan 08)
 resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
 ico = "0.6"

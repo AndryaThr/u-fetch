@@ -1,6 +1,6 @@
 # 24 : Installeurs et structure d'installation (build local)
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 01, 08 · **Suite** 70, 72
+**Phase** P1 · **Statut** partiel (commande `cargo xtask package` et archive portable Windows/Linux ; installeurs et tests d'installation à faire) · **Dépend de** 01, 08 · **Suite** 70, 72
 
 ## But
 `cargo xtask package` construit en local de vrais installeurs pour la plateforme courante (Windows, Linux ; pas macOS), avec une structure d'installation fixe, puis les teste (`--test`).
@@ -77,3 +77,8 @@ Note : « §3 » = section « Structure installée » ci-dessus.
 ## Pièges
 - `ufetch.exe` n'existe qu'au plan 34 : le packaging doit fonctionner sans (entrée facultative) jusque-là, puis le critère de structure se coche après le plan 34.
 - Les polices (≈ 3 Mo) et le bytecode des bibliothèques de scripts comptent dans les 25 Mo.
+## Écarts (début d'implémentation)
+- `cargo xtask package [--test] [--skip-build]` : build UI puis `tauri build --no-bundle`, assemblage d'une copie portable (`u-fetch.exe` + marqueur `portable`) et archive `dist/<version>/u-fetch-<version>-windows-x64-portable.zip` (Linux : `…-linux-x64.tar.gz`), `SHA256SUMS`, auto-test `--test`.
+- `xtask/src/package.rs` ne produit pas encore les installeurs NSIS/MSI, deb/rpm/AppImage ; les outils externes (makensis, WiX, dpkg-deb, rpmbuild, AppImage) n'étaient pas disponibles sur le poste.
+- Non fait : structure installée complète (CLI, askpass, ressources, licences, profils, schémas), configuration `tauri.release.conf.json`, raccourcis/protocole/PATH, désinstallation, vérification de l'arborescence, limite 25 Mo et tests d'installation silencieuse. La version ne lit pas encore de champ `recipients`/CLI.
+- Le build release n'a pas été exécuté pendant l'ajout (compilation longue) ; seuls la compilation de xtask, ses tests unitaires et l'aide de commande ont été vérifiés.

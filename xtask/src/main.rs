@@ -12,6 +12,7 @@ mod contrast;
 mod i18n;
 mod icons;
 mod offline;
+mod package;
 
 /// Crates du cœur portable : elles doivent compiler en `wasm32-unknown-unknown` (version web).
 const PORTABLE_CRATES: &[&str] = &["uf-model", "uf-store", "uf-vars", "uf-convert"];
@@ -23,6 +24,7 @@ usage : cargo xtask <commande>
   gen       régénère les fichiers dérivés de Rust (bindings TypeScript, JSON Schemas)
   bench     bancs de performance comparés à la référence (--only <nom>, --save-baseline)
   icons     génère icônes et images (ICO, PNG, BMP, favicon, PWA) depuis assets/*.svg
+  package [--test]  construit l'archive portable puis vérifie le SHA256 (plan 24, partiel)
   fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
   hooks     installe les hooks git facultatifs (pre-commit, pre-push)";
 
@@ -33,6 +35,7 @@ fn main() -> ExitCode {
         Some("gen") => generate(),
         Some("bench") => bench(&args[1..]),
         Some("icons") => icons(),
+        Some("package") => package::package(&args[1..]),
         Some("fuzz") => fuzz(args.get(1).map(String::as_str)),
         Some("hooks") => hooks(),
         _ => {
