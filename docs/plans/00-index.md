@@ -138,7 +138,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [19 Cookies](19-cookies.md) (Windows ; Linux et app lancée à vérifier)
 - [ ] [20 GraphQL de base](20-graphql-base.md)
 - [ ] [21 Git de base](21-git-base.md) (lectures et panneau en lecture faits ; opérations, graphe, diff à faire)
-- [ ] [22 Import / export (socle)](22-import-export-socle.md)
+- [ ] [22 Import / export (socle)](22-import-export-socle.md) (début : parseur cURL ; reste à faire)
 - [x] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1) (curl, fetch, python-requests)
 - [ ] [24 Installeurs (build local)](24-packaging-local.md)
 - [ ] [25 Site de documentation](25-site-documentation.md) (site statique trilingue et build faits ; stack React/Vite et recherche à faire)

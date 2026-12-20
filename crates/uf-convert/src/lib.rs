@@ -3,3 +3,4 @@
 //! Crate **portable**.
 
 pub mod codegen;
+pub mod curl;

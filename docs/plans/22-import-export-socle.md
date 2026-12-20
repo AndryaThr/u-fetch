@@ -1,6 +1,6 @@
 # 22 : Import / export (socle et formats principaux)
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 03, 11 · Chaque protocole ajoute ses formats dans son plan.
+**Phase** P1 · **Statut** partiel (début : parseur cURL ; reste du socle et des formats à faire) · **Dépend de** 03, 11 · Chaque protocole ajoute ses formats dans son plan.
 
 ## But
 Pipeline commun par l'IR (`uf-model`) avec rapport, retour sans perte et import incrémental. Formats : Postman, Insomnia v4, Bruno, OpenAPI/Swagger (import), GraphQL SDL (import), HAR, cURL.
@@ -58,3 +58,7 @@ Exporter::export(items) -> (Vec<OutputFile>, Report)
 ## Pièges
 - `uf-convert` reste wasm32 : pas de `std::fs`, pas de réseau, pas de `rayon` obligatoire.
 - Le « même résultat que dans Postman » se compare via le journal du backend de test (requêtes émises).
+## Écarts (début d'implémentation)
+- `uf-convert::curl` : `detect`, `parse` d'une commande cURL (shell POSIX, `cmd` `^`, PowerShell `` ` ``), options `-X/--request`, `-H/--header`, `-d/--data*`, `-F/--form`, `--url`, `-I/--head`, `-G/--get` ; renvoie `CurlImport` (méthode, URL, en-têtes, body texte ou formulaire).
+- Tests unitaires : guillemets/échappements, corps JSON Unicode, continuations Windows/PowerShell, formulaire fichier, détection et erreurs de syntaxe.
+- Non fait : conversion vers l'IR/écriture d'une collection, les autres parseurs (Postman, Insomnia, Bruno, OpenAPI/Swagger, GraphQL SDL, HAR), les exportateurs, `preview/apply`, `merge_into`, l'UI d'import/export, le backend `/openapi.json`, le corpus et le fuzzing.
