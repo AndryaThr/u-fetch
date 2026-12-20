@@ -1,6 +1,6 @@
 # 13 : Éditeur et envoi de requêtes HTTP
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 02 (libcurl, IPC), 03, 09 (requêtes par défaut)
+**Phase** P1 · **Statut** cœur, IPC et UI faits (Windows ; app lancée à vérifier) — reste le banc (plan 65) et le critère SOAP importé (plan 22) · **Dépend de** 02 (libcurl, IPC), 03, 09 (requêtes par défaut)
 
 ## But
 Éditer une requête HTTP complète et l'envoyer par libcurl, surcoût < 1 ms (p50) par rapport à `curl`. Événements en flux, body lu par `uf://`, annulation immédiate.
@@ -68,11 +68,21 @@ Echo enrichi (JSON, urlencoded, multipart résumé par champ : taille + SHA-256,
 - Unitaires : `effective` (fusion), `implicit_headers`, `url.ts`.
 
 ## Critères d'acceptation
-- [ ] Chaque type de body arrive intact au backend de test (vérifié par l'echo).
-- [ ] Surcoût d'envoi < 1 ms au p50 par rapport à `curl` (banc).
-- [ ] L'annulation interrompt un `/drip` immédiatement.
-- [ ] Une requête SOAP brute importée de Postman s'exécute.
+- [x] Chaque type de body arrive intact au backend de test (vérifié par l'echo). `every_body_type_arrives_intact` : JSON, XML, texte, HTML, JavaScript, urlencoded, form-data (fichier + SHA-256), binaire, aucun ; Windows.
+- [ ] Surcoût d'envoi < 1 ms au p50 par rapport à `curl` (banc). perf : plan 65
+- [x] L'annulation interrompt un `/drip` immédiatement. `cancel_interrupts_a_drip_immediately` (< 100 ms, Windows ; Linux à vérifier).
+- [ ] Une requête SOAP brute importée de Postman s'exécute. À cocher après le plan 22 ; testé avec un `.soap.yaml` écrit à la main (`hand_written_soap_and_http_files_execute`, Windows).
 
 ## Pièges
 - `curl::multi` n'est pas `Send` dans tous ses usages : tout garder sur le thread du moteur.
 - Le dernier critère dépend de l'import Postman (plan 22) : le tester d'abord avec un `.soap.yaml` écrit à la main, cocher après le plan 22.
+## Écarts (implémentation)
+- `Request.settings` réutilise `RequestDefaults` ; ajout de `removeReferer` (et `tlsCiphers`, désormais au schéma et aux paramètres) pour couvrir les réglages listés.
+- `effective(storage, root, path, item, settings)` prend le brouillon `Item` de l'UI (au lieu d'un id + overrides) ; `resolve(&EffectiveRequest, root)` produit le `ResolvedRequest` pour le moteur.
+- Seuil mémoire : `maxResponseInMemoryMb` (1 Mo par défaut). Dépassement dans `%TEMP%/u-fetch/bodies-<pid>/<exec_id>.body`, hors collection ; 32 bodies conservés, 8 poignées `Easy2` remises au repos et réutilisées.
+- `cookieJar` est transporté dans le modèle mais sans effet avant le jar du plan 19 ; `removeReferer` pilote `CURLOPT_AUTOREFERER`.
+- Conflit (plan 12, écarts) non branché : si le fichier est modifié sur disque pendant l'édition, l'enregistrement automatique réécrit le fichier. À reprendre avec le flux git (plans 21/36).
+- Onglet Auth : texte d'attente (plan 16). Réponse : vue minimale (statut, en-têtes, body brut tronqué à 1 Mo), enrichie par le plan 17.
+- Docs : texte Markdown dans CodeMirror sans extension Markdown dédiée (`@codemirror/lang-markdown` embarque un motif `https://` refusé par le contrôle hors ligne de l'UI).
+- `item_read` est scindé en `request_read` / `request_save` (brouillon JSON toute la requête) plutôt qu'un `ItemFile` générique.
+- `ResponseMeta` ne porte pas de `body: BodyRef` : le body est désigné par l'`ExecId` (clé du `BodyStore` et de `uf://body/{exec_id}`), sa taille et `onDisk` restant dans la méta.

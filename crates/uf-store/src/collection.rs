@@ -131,6 +131,13 @@ fn externalize_body(
     Ok(())
 }
 
+/// Lit et type un fichier de la collection.
+pub fn read_file(storage: &dyn Storage, path: &str) -> Result<ItemFile, CoreError> {
+    let kind =
+        Kind::of(path).ok_or_else(|| CoreError::new("file-unsupported").arg("path", path))?;
+    file::read(kind, &read_text(storage, path)?)
+}
+
 /// Enregistre un fichier en forme canonique (écriture atomique).
 pub fn save(storage: &dyn Storage, path: &str, file: &ItemFile) -> Result<(), CoreError> {
     let mut file = file.clone();
@@ -143,6 +150,7 @@ pub fn save(storage: &dyn Storage, path: &str, file: &ItemFile) -> Result<(), Co
 fn order_mut(item: &mut Item) -> Option<&mut Option<String>> {
     match item {
         Item::Request(i) => Some(&mut i.order),
+        Item::Soap(i) => Some(&mut i.order),
         Item::Folder(i) => Some(&mut i.order),
         Item::Example(i) => Some(&mut i.order),
         Item::Manifest(_) | Item::Environment(_) => None,

@@ -23,6 +23,8 @@ const iconOf = (row: Row, open: boolean): IconName => {
       return open ? "tree.folder-open" : "tree.folder";
     case "example":
       return "tree.example";
+    case "soap":
+      return "protocol.soap";
     default:
       return "protocol.http";
   }
@@ -33,7 +35,12 @@ const iconOf = (row: Row, open: boolean): IconName => {
  * Alt+flèches pour déplacer, Maj+F10 pour le menu), glisser-déposer et menu
  * contextuel. Les opérations passent par le cœur ; l'arbre revient par l'abonnement.
  */
-export function Tree(props: { collectionId: string; name: string; onSearch(): void }) {
+export function Tree(props: {
+  collectionId: string;
+  name: string;
+  onSearch(): void;
+  onOpenRequest(entry: IndexEntry): void;
+}) {
   const { i18n, transport, trees, settings } = useApp();
   const { t } = i18n;
   const tree = trees.get(props.collectionId);
@@ -167,6 +174,7 @@ export function Tree(props: { collectionId: string; name: string; onSearch(): vo
       else select(rows().findIndex((r) => r.entry.path === entry.parent));
     } else if (e.key === "Enter") {
       if (row.hasChildren) setOpen(entry.path, !open);
+      else if (entry.kind === "request" || entry.kind === "soap") props.onOpenRequest(entry);
     } else if (e.key === "F2") setRenaming(entry.path);
     else if (e.key === "Delete") remove(entry);
     else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
@@ -270,6 +278,12 @@ export function Tree(props: { collectionId: string; name: string; onSearch(): vo
                       setActive(row().entry.path);
                       if (row().hasChildren) setOpen(row().entry.path, !open());
                       focusTree();
+                    }}
+                    onDblClick={() => {
+                      const entry = row().entry;
+                      if (entry.kind === "request" || entry.kind === "soap") {
+                        props.onOpenRequest(entry);
+                      }
                     }}
                     onContextMenu={(e) => {
                       e.preventDefault();

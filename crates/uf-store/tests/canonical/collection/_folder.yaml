@@ -13,3 +13,5 @@ auth:
 scripts:
   preRequest: |
     pm.variables.set("ts", Date.now());
+settings:
+  connectTimeoutMs: 3000

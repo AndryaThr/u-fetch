@@ -1,6 +1,7 @@
 /**
  * Routeur minimal : `METHOD /chemin/:param/*`, avec description pour l'index (GET /).
- * `ANY` accepte toutes les méthodes ; `*` capture le reste du chemin dans `params.rest`.
+ * `ANY` accepte toutes les méthodes, une route `GET` répond aussi à `HEAD` ; `*` capture
+ * le reste du chemin dans `params.rest`.
  */
 export class Router {
   routes = [];
@@ -17,7 +18,8 @@ export class Router {
     for (const route of this.routes) {
       const params = matchParts(route.parts, segments);
       if (!params) continue;
-      if (route.method === "ANY" || route.method === method) return { route, params };
+      const head = method === "HEAD" && route.method === "GET";
+      if (route.method === "ANY" || route.method === method || head) return { route, params };
       allowed = true;
     }
     return allowed ? { methodNotAllowed: true } : null;

@@ -132,12 +132,16 @@ record! {
         opt auth_on_redirect: Option<bool> = "authOnRedirect",
         opt verify_tls: Option<bool> = "verifyTls",
         opt tls_min_version: Option<TlsVersion> = "tlsMinVersion",
+        /// Liste de chiffrements au format OpenSSL ; absent : ceux de libcurl.
+        opt tls_ciphers: Option<String> = "tlsCiphers",
         opt http_version: Option<HttpVersion> = "httpVersion",
         opt user_agent: Option<String> = "userAgent",
         #[schemars(default)]
         list default_headers: Vec<KeyValue> = "defaultHeaders",
         opt encode_url: Option<bool> = "encodeUrl",
         opt cookie_jar: Option<bool> = "cookieJar",
+        /// Ne pas ajouter de `Referer` en suivant une redirection.
+        opt remove_referer: Option<bool> = "removeReferer",
         opt decompress: Option<bool> = "decompress",
         /// `system`, `none` ou URL du proxy.
         opt proxy: Option<String> = "proxy",
@@ -287,11 +291,13 @@ pub fn builtin(version: &str) -> AppSettings {
             auth_on_redirect: Some(false),
             verify_tls: Some(true),
             tls_min_version: Some(TlsVersion::V1_2),
+            tls_ciphers: None,
             http_version: Some(HttpVersion::Auto),
             user_agent: Some(format!("u-fetch/{version}")),
             default_headers: Vec::new(),
             encode_url: Some(true),
             cookie_jar: Some(true),
+            remove_referer: Some(true),
             decompress: Some(true),
             proxy: Some("system".into()),
             dns_overrides: Vec::new(),

@@ -4,7 +4,10 @@ import type {
   CollectionInfo,
   Effective,
   EntryKind,
+  ExecEvent,
+  ImplicitHeader,
   IndexEntry,
+  JsonValue,
   ItemRef,
   Layer,
   Match,
@@ -360,6 +363,73 @@ export function fakeTrees(initial: Record<string, IndexEntry[]> = {}, hits: Sear
   };
 }
 
+/** Requêtes HTTP en mémoire (plan 13) : lecture, enregistrement, en-têtes implicites et envoi simulé. */
+export function fakeRequests(initial: Record<string, JsonValue> = {}) {
+  const files = new Map<string, JsonValue>(Object.entries(structuredClone(initial)));
+  const calls: unknown[][] = [];
+  let nextId = 0;
+  return {
+    files,
+    calls,
+    transport: {
+      requestRead: async (collectionId: string, path: string) => {
+        calls.push(["read", collectionId, path]);
+        const value = files.get(path);
+        if (value === undefined) throw { code: "item-unknown", args: { path } };
+        return structuredClone(value);
+      },
+      requestSave: async (collectionId: string, path: string, request: JsonValue) => {
+        calls.push(["save", collectionId, path, request]);
+        files.set(path, structuredClone(request));
+        return null;
+      },
+      requestImplicitHeaders: async (collectionId: string, _path: string, _request: JsonValue) => {
+        calls.push(["implicit", collectionId]);
+        return [
+          { name: "Host", value: "example.test" },
+          { name: "Content-Type", value: null },
+        ] satisfies ImplicitHeader[];
+      },
+      requestSend: async (
+        collectionId: string,
+        _path: string,
+        _request: JsonValue,
+        onEvent: (event: ExecEvent) => void,
+      ) => {
+        calls.push(["send", collectionId]);
+        const id = ++nextId;
+        const meta = {
+          status: 200,
+          reason: "OK",
+          version: "HTTP/1.1",
+          headers: [],
+          size: 0,
+          timings: {
+            namelookup: 0,
+            connect: 0,
+            appconnect: 0,
+            pretransfer: 0,
+            starttransfer: 0,
+            total: 1,
+          },
+          remoteIp: "127.0.0.1",
+          url: "",
+          redirects: 0,
+          onDisk: false,
+        };
+        queueMicrotask(() => {
+          onEvent({ event: "headers", status: 200, version: "HTTP/1.1", headers: [] });
+          onEvent({ event: "done", meta });
+        });
+        return id;
+      },
+      requestCancel: async (execId: number) => {
+        calls.push(["cancel", execId]);
+      },
+    } satisfies Partial<Transport>,
+  };
+}
+
 /** Transport factice pour les tests : recherche par sous-chaîne, paramètres en mémoire. */
 export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
   return {
@@ -377,6 +447,7 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     ...fakeSettings().transport,
     ...fakeCollections().transport,
     ...fakeTrees().transport,
+    ...fakeRequests().transport,
     ...overrides,
   };
 }

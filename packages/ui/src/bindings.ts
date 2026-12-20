@@ -64,15 +64,31 @@ export type Effective = {
 };
 
 /**  Type d'un nœud de l'arbre. */
-export type EntryKind = "folder" | "request" | "example";
+export type EntryKind = "folder" | "request" | "soap" | "example";
 
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
+
+/**  Événement d'un envoi, dans l'ordre où il survient. */
+export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
 /**  Fichier de collection illisible, avec son erreur. */
 export type FileIssue = {
 	path: string,
 	error: CoreError,
+};
+
+/**  Header HTTP envoyé ou reçu. */
+export type Header = {
+	name: string,
+	value: string,
+};
+
+/**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */
+export type ImplicitHeader = {
+	name: string,
+	/**  `None` : calculé au moment de l'envoi (boundary, taille d'un fichier). */
+	value?: string | null,
 };
 
 /**  Bilan d'un import de liste. */
@@ -122,6 +138,24 @@ export type Match = {
 	positions: number[],
 };
 
+/**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
+export type ResponseMeta = {
+	status: number,
+	reason: string,
+	/**  `HTTP/1.1`, `HTTP/2`… */
+	version: string,
+	headers: Header[],
+	/**  Taille du body reçu (décompressé), en octets. */
+	size: number | null,
+	timings: Timings,
+	remoteIp?: string | null,
+	/**  URL finale, après redirections. */
+	url: string,
+	redirects: number,
+	/**  Body écrit sur disque (au-delà de `maxResponseInMemoryMb`). */
+	onDisk: boolean,
+};
+
 /**  Occurrence trouvée dans un fichier de collection. */
 export type SearchHit = {
 	collectionId: string,
@@ -133,6 +167,16 @@ export type SearchHit = {
 	column: number,
 	/**  Ligne de l'occurrence, raccourcie. */
 	preview: string,
+};
+
+/**  Temps écoulés depuis le début de l'envoi, en millisecondes. */
+export type Timings = {
+	namelookup: number | null,
+	connect: number | null,
+	appconnect: number | null,
+	pretransfer: number | null,
+	starttransfer: number | null,
+	total: number | null,
 };
 
 /**  Arbre complet envoyé à l'UI, nœuds en ordre d'affichage. */

@@ -9,5 +9,10 @@ body:
     - name: avatar
       type: file
       src: ./fixtures/avatar.png
+      contentType: image/png
     - name: label
       value: profil
+settings:
+  timeoutMs: 60000
+  followRedirects: false
+  httpVersion: "1.1"

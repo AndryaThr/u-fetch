@@ -1,0 +1,86 @@
+import type { CoreError, ExecEvent, ResponseMeta } from "../bindings";
+
+/** État affiché du dernier envoi d'un onglet de requête. */
+export interface ResponseViewState {
+  phase: "idle" | "sending" | "done" | "failed" | "cancelled";
+  meta?: ResponseMeta;
+  error?: CoreError;
+  progress?: { down: number; up: number };
+  stages: {
+    dns?: number;
+    connected?: number;
+    tls?: number;
+    status?: number;
+    version?: string;
+  };
+}
+
+export function initialResponse(): ResponseViewState {
+  return { phase: "idle", stages: {} };
+}
+
+/** Réduit un événement du moteur en nouvel état (le dernier événement terminal gagne). */
+export function reduceResponse(state: ResponseViewState, event: ExecEvent): ResponseViewState {
+  switch (event.event) {
+    case "dns":
+      return { ...state, stages: { ...state.stages, dns: event.ms ?? undefined } };
+    case "connected":
+      return { ...state, stages: { ...state.stages, connected: event.ms ?? undefined } };
+    case "tls":
+      return { ...state, stages: { ...state.stages, tls: event.ms ?? undefined } };
+    case "headers":
+      return {
+        ...state,
+        stages: { ...state.stages, status: event.status, version: event.version },
+      };
+    case "progress":
+      return { ...state, progress: { down: event.down ?? 0, up: event.up ?? 0 } };
+    case "done":
+      return { ...state, phase: "done", meta: event.meta, progress: undefined };
+    case "failed":
+      return { ...state, phase: "failed", error: event.error, progress: undefined };
+    case "cancelled":
+      return { ...state, phase: "cancelled", progress: undefined };
+  }
+}
+
+/** URL `uf://` du body d'une réponse (identifiant connu du cœur, jamais un chemin). */
+export function bodyUrl(execId: number, offset = 0, len?: number): string {
+  // WebView2 sert les schémas custom via http://<schéma>.localhost ; construit sans
+  // littéral `http://`, le contrôle hors ligne interdisant toute URL externe dans le bundle.
+  const windows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
+  const base = `${windows ? "http" : "uf"}://${windows ? "uf.localhost" : "localhost"}`;
+  const query = new URLSearchParams();
+  if (offset > 0) query.set("offset", String(offset));
+  if (len !== undefined) query.set("len", String(len));
+  const suffix = query.toString();
+  return `${base}/body/${execId}${suffix ? `?${suffix}` : ""}`;
+}
+
+/** Couleur d'un statut HTTP selon sa classe (`--uf-color-status-2xx`…). */
+export function statusColor(status: number): string {
+  const bucket = Math.floor(status / 100);
+  if (bucket >= 1 && bucket <= 5) return `var(--uf-color-status-${bucket}xx)`;
+  return "var(--uf-color-fg-muted)";
+}
+
+/** Taille lisible : octets, ko, Mo, Go (base 1024). */
+export function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  const units = ["o", "ko", "Mo", "Go"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${value.toFixed(unit === 0 ? 0 : digits).replace(".", ",")} ${units[unit]}`;
+}
+
+/** Durée en millisecondes, lisible et stable. */
+export function formatMs(ms: number): string {
+  if (!Number.isFinite(ms)) return "—";
+  if (ms < 10) return `${ms.toFixed(1).replace(".", ",")} ms`;
+  return `${Math.round(ms)} ms`;
+}

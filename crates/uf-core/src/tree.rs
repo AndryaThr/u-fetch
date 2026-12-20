@@ -13,7 +13,11 @@ use uf_store::file::{self, Kind};
 use uf_store::index::{self, Change, EntryKind, Index, IndexEntry, entry_of};
 use uf_store::storage::{FsStorage, Metadata, SKIPPED_DIRS, Storage};
 
+use uf_store::collection::{read_file, save};
+
 use crate::collections::new_id;
+use crate::request::{self, EffectiveRequest};
+use crate::settings::SettingsStore;
 use crate::watch::{self, Watcher};
 
 /// Fichier de collection illisible, avec son erreur.
@@ -268,6 +272,44 @@ impl Tree {
         position: usize,
     ) -> Result<String, CoreError> {
         self.edit(|s, i| index::move_to(s, i, path, parent, position))
+    }
+
+    /// Contenu d'un fichier de requête (`.req.yaml`, `.soap.yaml`).
+    pub fn read_request(&self, path: &str) -> Result<file::Item, CoreError> {
+        let item = read_file(&self.storage, path)?.item;
+        match item {
+            file::Item::Request(_) | file::Item::Soap(_) => Ok(item),
+            _ => Err(CoreError::new("item-unknown").arg("path", path)),
+        }
+    }
+
+    /// Enregistre une requête éditée, en gardant les commentaires de tête ;
+    /// refuse un fichier en lecture seule (format plus récent).
+    pub fn save_request(&self, path: &str, item: file::Item) -> Result<(), CoreError> {
+        let current = read_file(&self.storage, path)?;
+        if let Some(err) = current.read_only {
+            return Err(err);
+        }
+        save(
+            &self.storage,
+            path,
+            &file::ItemFile {
+                header: current.header,
+                item,
+                read_only: None,
+            },
+        )?;
+        self.reconcile().map(drop)
+    }
+
+    /// Requête effective de `path` d'après `item` (le fichier ou un brouillon).
+    pub fn effective(
+        &self,
+        path: &str,
+        item: &file::Item,
+        settings: &SettingsStore,
+    ) -> Result<EffectiveRequest, CoreError> {
+        request::effective(&self.storage, &self.root, path, item, settings)
     }
 
     /// Surveille la collection : à chaque lot de modifications externes,

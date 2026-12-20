@@ -60,6 +60,12 @@ export const tauriTransport: Transport = {
   search: (query, collectionId, onHit) =>
     commands.search(query, collectionId, channelOf<SearchHit>(onHit)),
   searchCancel: commands.searchCancel,
+  requestRead: commands.requestRead,
+  requestSave: commands.requestSave,
+  requestImplicitHeaders: commands.requestImplicitHeaders,
+  requestSend: (collectionId, path, request, onEvent) =>
+    commands.requestSend(collectionId, path, request, channelOf(onEvent)),
+  requestCancel: commands.requestCancel,
 };
 
 function channelOf<T>(listener: (message: T) => void) {

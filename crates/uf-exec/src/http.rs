@@ -1,0 +1,757 @@
+//! Moteur HTTP : un thread possède un `curl::multi::Multi` et toutes les poignées ;
+//! l'API lui parle par canal et le réveille (`MultiWaker`). Connexions, cache DNS
+//! et sessions TLS sont partagés par le multi entre les envois.
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::Read;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use curl::easy::{
+    Easy2, Form, Handler, HttpVersion as CurlHttp, IpResolve, List, PostRedirections, ReadError,
+    SslOpt, SslVersion, WriteError,
+};
+use curl::multi::{Easy2Handle, Multi, MultiWaker};
+use serde::Serialize;
+use uf_model::CoreError;
+use uf_model::settings::{HttpVersion, IpPreference, RequestDefaults, TlsVersion};
+
+use crate::body::{BodySink, BodyStore};
+
+/// Identifiant d'un envoi, unique pour la durée du moteur.
+pub type ExecId = u32;
+
+/// Intervalle minimal entre deux événements `Progress`.
+const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+/// Seuil par défaut du body en mémoire (1 Mo).
+const DEFAULT_MEMORY_MB: u32 = 1;
+
+/// Header HTTP envoyé ou reçu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Header {
+    pub name: String,
+    pub value: String,
+}
+
+impl Header {
+    pub fn new(name: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            value: value.into(),
+        }
+    }
+}
+
+/// Partie d'un body form-data.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PartValue {
+    Text(String),
+    /// Fichier lu à l'envoi.
+    File(PathBuf),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormPart {
+    pub name: String,
+    pub value: PartValue,
+    pub content_type: Option<String>,
+}
+
+/// Body prêt à envoyer.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum RequestBody {
+    #[default]
+    None,
+    Bytes(Vec<u8>),
+    /// Fichier envoyé tel quel (binaire), lu en flux.
+    File(PathBuf),
+    Form(Vec<FormPart>),
+}
+
+/// Requête entièrement résolue (variables, auth, headers implicites) : il ne
+/// reste qu'à la transmettre à libcurl.
+#[derive(Debug, Clone)]
+pub struct ResolvedRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<Header>,
+    pub body: RequestBody,
+    /// Réglages fusionnés ; un champ absent prend la valeur de libcurl.
+    pub settings: RequestDefaults,
+    /// CA supplémentaire (PEM), pour les tests.
+    pub ca_file: Option<PathBuf>,
+}
+
+/// Temps écoulés depuis le début de l'envoi, en millisecondes.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct Timings {
+    pub namelookup: f64,
+    pub connect: f64,
+    pub appconnect: f64,
+    pub pretransfer: f64,
+    pub starttransfer: f64,
+    pub total: f64,
+}
+
+/// Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct ResponseMeta {
+    pub status: u16,
+    pub reason: String,
+    /// `HTTP/1.1`, `HTTP/2`…
+    pub version: String,
+    pub headers: Vec<Header>,
+    /// Taille du body reçu (décompressé), en octets.
+    pub size: f64,
+    pub timings: Timings,
+    pub remote_ip: Option<String>,
+    /// URL finale, après redirections.
+    pub url: String,
+    pub redirects: u32,
+    /// Body écrit sur disque (au-delà de `maxResponseInMemoryMb`).
+    pub on_disk: bool,
+}
+
+/// Événement d'un envoi, dans l'ordre où il survient.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ExecEvent {
+    Dns {
+        ms: f64,
+    },
+    Connected {
+        ms: f64,
+    },
+    Tls {
+        ms: f64,
+    },
+    Headers {
+        status: u16,
+        version: String,
+        headers: Vec<Header>,
+    },
+    Progress {
+        down: f64,
+        up: f64,
+    },
+    Done {
+        meta: ResponseMeta,
+    },
+    Failed {
+        error: CoreError,
+    },
+    Cancelled,
+}
+
+type Sink = Box<dyn Fn(ExecEvent) + Send>;
+
+enum Command {
+    Send(ExecId, Box<ResolvedRequest>, Sink),
+    Cancel(ExecId),
+    Stop,
+}
+
+/// Moteur HTTP partagé par toute l'application.
+pub struct HttpEngine {
+    tx: mpsc::Sender<Command>,
+    waker: MultiWaker,
+    next: AtomicU32,
+    store: BodyStore,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for HttpEngine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HttpEngine").finish_non_exhaustive()
+    }
+}
+
+impl HttpEngine {
+    /// Démarre le thread du moteur.
+    pub fn start() -> Self {
+        let (tx, rx) = mpsc::channel();
+        let (waker_tx, waker_rx) = mpsc::channel();
+        let store = BodyStore::default();
+        let thread_store = store.clone();
+        let thread = std::thread::Builder::new()
+            .name("uf-http".into())
+            .spawn(move || {
+                let multi = Multi::new();
+                let _ = waker_tx.send(multi.waker());
+                run(multi, rx, thread_store);
+            })
+            .expect("thread du moteur HTTP");
+        let waker = waker_rx.recv().expect("réveil du moteur HTTP");
+        Self {
+            tx,
+            waker,
+            next: AtomicU32::new(1),
+            store,
+            thread: Some(thread),
+        }
+    }
+
+    /// Bodies des réponses terminées.
+    pub fn store(&self) -> &BodyStore {
+        &self.store
+    }
+
+    fn command(&self, command: Command) {
+        if self.tx.send(command).is_ok() {
+            let _ = self.waker.wakeup();
+        }
+    }
+
+    /// Lance l'envoi et rend la main aussitôt ; les événements arrivent sur `sink`
+    /// (depuis le thread du moteur), le dernier étant `Done`, `Failed` ou `Cancelled`.
+    pub fn send(
+        &self,
+        request: ResolvedRequest,
+        sink: impl Fn(ExecEvent) + Send + 'static,
+    ) -> ExecId {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        self.command(Command::Send(id, Box::new(request), Box::new(sink)));
+        id
+    }
+
+    /// Interrompt l'envoi `id` (sans effet s'il est terminé).
+    pub fn cancel(&self, id: ExecId) {
+        self.command(Command::Cancel(id));
+    }
+}
+
+impl Drop for HttpEngine {
+    fn drop(&mut self) {
+        self.command(Command::Stop);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// État d'un transfert, possédé par sa poignée curl.
+struct Transfer {
+    sink: Sink,
+    body: Option<BodySink>,
+    upload: Option<File>,
+    status: u16,
+    reason: String,
+    version: String,
+    headers: Vec<Header>,
+    redirects: u32,
+    write_error: Option<CoreError>,
+    last_progress: Instant,
+    /// Phases déjà signalées : 1 DNS, 2 connexion, 3 TLS.
+    phase: u8,
+    https: bool,
+}
+
+impl Handler for Transfer {
+    fn write(&mut self, data: &[u8]) -> Result<usize, WriteError> {
+        let Some(body) = self.body.as_mut() else {
+            return Ok(data.len());
+        };
+        match body.write(data) {
+            Ok(()) => Ok(data.len()),
+            Err(e) => {
+                self.write_error =
+                    Some(CoreError::new("http-body-write").arg("message", e.to_string()));
+                Ok(0)
+            }
+        }
+    }
+
+    fn read(&mut self, data: &mut [u8]) -> Result<usize, ReadError> {
+        match self.upload.as_mut() {
+            Some(file) => file.read(data).map_err(|_| ReadError::Abort),
+            None => Ok(0),
+        }
+    }
+
+    fn header(&mut self, data: &[u8]) -> bool {
+        let line = String::from_utf8_lossy(data);
+        let line = line.trim_end_matches(['\r', '\n']);
+        if let Some(rest) = line.strip_prefix("HTTP/") {
+            let mut parts = rest.splitn(3, ' ');
+            let version = parts.next().unwrap_or_default();
+            if !self.version.is_empty() && (300..400).contains(&self.status) {
+                self.redirects += 1;
+            }
+            self.version = format!("HTTP/{version}");
+            self.status = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            self.reason = parts.next().unwrap_or_default().to_owned();
+            self.headers.clear();
+        } else if line.is_empty() {
+            if self.status >= 200 {
+                (self.sink)(ExecEvent::Headers {
+                    status: self.status,
+                    version: self.version.clone(),
+                    headers: self.headers.clone(),
+                });
+            }
+        } else if let Some((name, value)) = line.split_once(':') {
+            self.headers.push(Header::new(name.trim(), value.trim()));
+        }
+        true
+    }
+
+    fn progress(&mut self, _dltotal: f64, dlnow: f64, _ultotal: f64, ulnow: f64) -> bool {
+        if self.last_progress.elapsed() >= PROGRESS_EVERY {
+            self.last_progress = Instant::now();
+            (self.sink)(ExecEvent::Progress {
+                down: dlnow,
+                up: ulnow,
+            });
+        }
+        true
+    }
+}
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+/// Erreur libcurl → code stable.
+fn map_error(e: &curl::Error) -> CoreError {
+    let code = if e.is_operation_timedout() {
+        "http-timeout"
+    } else if e.is_couldnt_resolve_host() || e.is_couldnt_resolve_proxy() {
+        "http-dns"
+    } else if e.is_couldnt_connect() {
+        "http-connect"
+    } else if e.is_ssl_connect_error()
+        || e.is_peer_failed_verification()
+        || e.is_ssl_cacert()
+        || e.is_ssl_certproblem()
+        || e.is_ssl_cacert_badfile()
+        || e.is_ssl_cipher()
+    {
+        "http-tls"
+    } else if e.is_too_many_redirects() {
+        "http-too-many-redirects"
+    } else {
+        "http-failed"
+    };
+    let message = e
+        .extra_description()
+        .map_or_else(|| e.description().to_owned(), str::to_owned);
+    CoreError::new(code).arg("message", message)
+}
+
+fn curl_error(e: curl::Error) -> CoreError {
+    map_error(&e)
+}
+
+fn body_file_error(path: &std::path::Path, e: &std::io::Error) -> CoreError {
+    CoreError::new("http-body-file")
+        .arg("path", path.display().to_string())
+        .arg("message", e.to_string())
+}
+
+/// Résolutions DNS forcées : `hôte[:port]` → adresse ; sans port, 80 et 443.
+fn resolve_list(settings: &RequestDefaults) -> Result<Option<List>, curl::Error> {
+    if settings.dns_overrides.is_empty() {
+        return Ok(None);
+    }
+    let mut list = List::new();
+    for o in &settings.dns_overrides {
+        if o.host.contains(':') {
+            list.append(&format!("{}:{}", o.host, o.address))?;
+        } else {
+            for port in [80, 443] {
+                list.append(&format!("{}:{port}:{}", o.host, o.address))?;
+            }
+        }
+    }
+    Ok(Some(list))
+}
+
+/// Poignées gardées au repos pour être réutilisées (connexions, TLS, DNS).
+const MAX_IDLE_HANDLES: usize = 8;
+
+/// Parquer une poignée terminée : on coupe ses rappels et on efface ses options.
+fn recycle(mut easy: Easy2<Transfer>, pool: &mut Vec<Easy2<Transfer>>) {
+    let transfer = easy.get_mut();
+    transfer.sink = Box::new(|_| {});
+    transfer.body = None;
+    transfer.upload = None;
+    transfer.headers.clear();
+    easy.reset();
+    if pool.len() < MAX_IDLE_HANDLES {
+        pool.push(easy);
+    }
+}
+
+/// Prépare la poignée curl d'un envoi (prise dans le pool si possible).
+fn configure(
+    id: ExecId,
+    req: ResolvedRequest,
+    sink: Sink,
+    pool: &mut Vec<Easy2<Transfer>>,
+) -> Result<Easy2<Transfer>, (CoreError, Sink)> {
+    let limit = u64::from(
+        req.settings
+            .max_response_in_memory_mb
+            .unwrap_or(DEFAULT_MEMORY_MB),
+    ) * 1024
+        * 1024;
+    let transfer = Transfer {
+        sink,
+        body: Some(BodySink::new(id, limit)),
+        upload: None,
+        status: 0,
+        reason: String::new(),
+        version: String::new(),
+        headers: Vec::new(),
+        redirects: 0,
+        write_error: None,
+        last_progress: Instant::now(),
+        phase: 0,
+        https: req
+            .url
+            .get(..8)
+            .is_some_and(|p| p.eq_ignore_ascii_case("https://")),
+    };
+    let mut easy = match pool.pop() {
+        Some(mut easy) => {
+            easy.reset();
+            *easy.get_mut() = transfer;
+            easy
+        }
+        None => Easy2::new(transfer),
+    };
+    match apply(&mut easy, req) {
+        Ok(()) => Ok(easy),
+        Err(error) => {
+            let transfer = easy.get_mut();
+            let sink = std::mem::replace(&mut transfer.sink, Box::new(|_| {}));
+            Err((error, sink))
+        }
+    }
+}
+
+fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreError> {
+    let s = &req.settings;
+    easy.signal(false).map_err(curl_error)?;
+    easy.url(&req.url).map_err(curl_error)?;
+    easy.progress(true).map_err(curl_error)?;
+
+    let mut headers = List::new();
+    let mut has_expect = false;
+    for h in &req.headers {
+        has_expect |= h.name.eq_ignore_ascii_case("expect");
+        let line = if h.value.is_empty() {
+            format!("{};", h.name)
+        } else {
+            format!("{}: {}", h.name, h.value)
+        };
+        headers.append(&line).map_err(curl_error)?;
+    }
+    if !has_expect {
+        // Pas d'attente `100-continue` : la requête part d'un bloc.
+        headers.append("Expect:").map_err(curl_error)?;
+    }
+    easy.http_headers(headers).map_err(curl_error)?;
+
+    let method = req.method.trim().to_ascii_uppercase();
+    let has_body = req.body != RequestBody::None;
+    match req.body {
+        RequestBody::None => {}
+        RequestBody::Bytes(bytes) => {
+            easy.post(true).map_err(curl_error)?;
+            easy.post_fields_copy(&bytes).map_err(curl_error)?;
+        }
+        RequestBody::File(path) => {
+            let file = File::open(&path).map_err(|e| body_file_error(&path, &e))?;
+            let len = file
+                .metadata()
+                .map_err(|e| body_file_error(&path, &e))?
+                .len();
+            easy.post(true).map_err(curl_error)?;
+            easy.post_field_size(len).map_err(curl_error)?;
+            easy.get_mut().upload = Some(file);
+        }
+        RequestBody::Form(parts) => {
+            let mut form = Form::new();
+            for part in parts {
+                let mut p = form.part(&part.name);
+                match &part.value {
+                    PartValue::Text(text) => {
+                        p.contents(text.as_bytes());
+                    }
+                    PartValue::File(path) => {
+                        // Vérifié ici : libcurl ne signalerait l'absence qu'au transfert.
+                        std::fs::metadata(path).map_err(|e| body_file_error(path, &e))?;
+                        p.file(path);
+                    }
+                }
+                if let Some(ct) = &part.content_type {
+                    p.content_type(ct);
+                }
+                p.add()
+                    .map_err(|e| CoreError::new("http-failed").arg("message", e.to_string()))?;
+            }
+            easy.httppost(form).map_err(curl_error)?;
+        }
+    }
+    match method.as_str() {
+        "HEAD" => easy.nobody(true).map_err(curl_error)?,
+        "GET" if !has_body => {}
+        "POST" if has_body => {}
+        other => easy.custom_request(other).map_err(curl_error)?,
+    }
+
+    if let Some(t) = s.timeout_ms {
+        easy.timeout(Duration::from_millis(t)).map_err(curl_error)?;
+    }
+    if let Some(t) = s.connect_timeout_ms {
+        easy.connect_timeout(Duration::from_millis(t))
+            .map_err(curl_error)?;
+    }
+    let follow = s.follow_redirects.unwrap_or(true);
+    easy.follow_location(follow).map_err(curl_error)?;
+    if let Some(max) = s.max_redirects {
+        easy.max_redirections(max).map_err(curl_error)?;
+    }
+    let mut post_redirections = PostRedirections::new();
+    post_redirections.redirect_all(s.keep_method_on_redirect.unwrap_or(false));
+    easy.post_redirections(&post_redirections)
+        .map_err(curl_error)?;
+    easy.unrestricted_auth(s.auth_on_redirect.unwrap_or(false))
+        .map_err(curl_error)?;
+    // Comme Postman : pas de `Referer` automatique sur une redirection, sauf demande contraire.
+    easy.autoreferer(!s.remove_referer.unwrap_or(true))
+        .map_err(curl_error)?;
+
+    let verify = s.verify_tls.unwrap_or(true);
+    easy.ssl_verify_peer(verify).map_err(curl_error)?;
+    easy.ssl_verify_host(verify).map_err(curl_error)?;
+    if let Some(min) = s.tls_min_version {
+        let min = match min {
+            TlsVersion::V1_0 => SslVersion::Tlsv10,
+            TlsVersion::V1_1 => SslVersion::Tlsv11,
+            TlsVersion::V1_2 => SslVersion::Tlsv12,
+            TlsVersion::V1_3 => SslVersion::Tlsv13,
+        };
+        easy.ssl_min_max_version(min, SslVersion::Default)
+            .map_err(curl_error)?;
+    }
+    if let Some(ciphers) = s.tls_ciphers.as_deref().filter(|c| !c.is_empty()) {
+        easy.ssl_cipher_list(ciphers).map_err(curl_error)?;
+    }
+    if let Some(ca) = &req.ca_file {
+        easy.cainfo(ca).map_err(curl_error)?;
+        // CA locale sans liste de révocation (Schannel la vérifie par défaut).
+        easy.ssl_options(SslOpt::new().no_revoke(true))
+            .map_err(curl_error)?;
+    }
+    let version = match s.http_version.unwrap_or(HttpVersion::Auto) {
+        HttpVersion::Auto => CurlHttp::V2TLS,
+        HttpVersion::V1_1 => CurlHttp::V11,
+        HttpVersion::V2 => CurlHttp::V2,
+        HttpVersion::V3 => {
+            return Err(CoreError::new("http-version-unsupported").arg("version", "3"));
+        }
+    };
+    easy.http_version(version).map_err(curl_error)?;
+    if s.decompress.unwrap_or(true) {
+        easy.accept_encoding("").map_err(curl_error)?;
+    }
+    match s.proxy.as_deref() {
+        None | Some("system") => {}
+        Some("none") => easy.noproxy("*").map_err(curl_error)?,
+        Some(url) => easy.proxy(url).map_err(curl_error)?,
+    }
+    let ip = match s.ip_preference.unwrap_or(IpPreference::Auto) {
+        IpPreference::Auto => IpResolve::Any,
+        IpPreference::Ipv4 => IpResolve::V4,
+        IpPreference::Ipv6 => IpResolve::V6,
+    };
+    easy.ip_resolve(ip).map_err(curl_error)?;
+    if let Some(list) = resolve_list(s).map_err(curl_error)? {
+        easy.resolve(list).map_err(curl_error)?;
+    }
+    Ok(())
+}
+
+/// Boucle du thread moteur.
+fn run(multi: Multi, rx: mpsc::Receiver<Command>, store: BodyStore) {
+    let mut active: HashMap<ExecId, Easy2Handle<Transfer>> = HashMap::new();
+    let mut pool: Vec<Easy2<Transfer>> = Vec::new();
+    loop {
+        // Sans transfert en cours, on attend une commande ; sinon on les relève.
+        let first = if active.is_empty() {
+            match rx.recv() {
+                Ok(command) => Some(command),
+                Err(_) => return,
+            }
+        } else {
+            None
+        };
+        for command in first.into_iter().chain(rx.try_iter()) {
+            match command {
+                Command::Send(id, request, sink) => {
+                    match configure(id, *request, sink, &mut pool) {
+                        // `add2` n'échoue que sur une poignée déjà ajoutée : impossible ici.
+                        Ok(easy) => {
+                            if let Ok(mut handle) = multi.add2(easy) {
+                                let _ = handle.set_token(id as usize);
+                                active.insert(id, handle);
+                            }
+                        }
+                        Err((error, sink)) => sink(ExecEvent::Failed { error }),
+                    }
+                }
+                Command::Cancel(id) => {
+                    if let Some(handle) = active.remove(&id)
+                        && let Ok(easy) = multi.remove2(handle)
+                    {
+                        (easy.get_ref().sink)(ExecEvent::Cancelled);
+                        recycle(easy, &mut pool);
+                    }
+                }
+                Command::Stop => {
+                    for (_, handle) in active.drain() {
+                        if let Ok(easy) = multi.remove2(handle) {
+                            (easy.get_ref().sink)(ExecEvent::Cancelled);
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+        if active.is_empty() {
+            continue;
+        }
+        let _ = multi.perform();
+        let mut finished = Vec::new();
+        multi.messages(|message| {
+            let Ok(token) = message.token() else { return };
+            let id = token as ExecId;
+            if let Some(handle) = active.get(&id)
+                && let Some(result) = message.result_for2(handle)
+            {
+                finished.push((id, result));
+            }
+        });
+        for (id, result) in finished {
+            if let Some(handle) = active.remove(&id)
+                && let Ok(easy) = multi.remove2(handle)
+            {
+                finish(easy, result, &store, &mut pool);
+            }
+        }
+        for handle in active.values_mut() {
+            phases(handle);
+        }
+        if !active.is_empty() {
+            let _ = multi.poll(&mut [], Duration::from_millis(100));
+        }
+    }
+}
+
+/// Signale DNS, connexion et TLS dès que libcurl les a mesurés.
+fn report_phases(transfer: &mut Transfer, steps: [Option<Duration>; 3]) {
+    for (i, time) in steps.into_iter().enumerate() {
+        let step = i as u8 + 1;
+        if transfer.phase >= step || (step == 3 && !transfer.https) {
+            continue;
+        }
+        let Some(time) = time.filter(|t| !t.is_zero()) else {
+            break;
+        };
+        transfer.phase = step;
+        let ms = ms(time);
+        (transfer.sink)(match step {
+            1 => ExecEvent::Dns { ms },
+            2 => ExecEvent::Connected { ms },
+            _ => ExecEvent::Tls { ms },
+        });
+    }
+}
+
+fn phases(handle: &mut Easy2Handle<Transfer>) {
+    let steps = [
+        handle.namelookup_time().ok(),
+        handle.connect_time().ok(),
+        handle.appconnect_time().ok(),
+    ];
+    report_phases(handle.get_mut(), steps);
+}
+
+fn finish(
+    mut easy: Easy2<Transfer>,
+    result: Result<(), curl::Error>,
+    store: &BodyStore,
+    pool: &mut Vec<Easy2<Transfer>>,
+) {
+    // Dernières phases d'un transfert trop rapide pour la boucle.
+    let steps = [
+        easy.namelookup_time().ok(),
+        easy.connect_time().ok(),
+        easy.appconnect_time().ok(),
+    ];
+    report_phases(easy.get_mut(), steps);
+    let timings = Timings {
+        namelookup: easy.namelookup_time().map(ms).unwrap_or_default(),
+        connect: easy.connect_time().map(ms).unwrap_or_default(),
+        appconnect: easy.appconnect_time().map(ms).unwrap_or_default(),
+        pretransfer: easy.pretransfer_time().map(ms).unwrap_or_default(),
+        starttransfer: easy.starttransfer_time().map(ms).unwrap_or_default(),
+        total: easy.total_time().map(ms).unwrap_or_default(),
+    };
+    let remote_ip = easy.primary_ip().ok().flatten().map(str::to_owned);
+    let url = easy
+        .effective_url()
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .to_owned();
+    let redirects = easy.redirect_count().unwrap_or_default();
+    let transfer = easy.get_mut();
+    let event = match (result, transfer.write_error.take()) {
+        (_, Some(error)) => ExecEvent::Failed { error },
+        (Err(e), None) => ExecEvent::Failed {
+            error: map_error(&e),
+        },
+        (Ok(()), None) => {
+            let body = transfer.body.take().expect("body");
+            let size = body.len();
+            match body.finish(store) {
+                Ok(on_disk) => ExecEvent::Done {
+                    meta: ResponseMeta {
+                        status: transfer.status,
+                        reason: transfer.reason.clone(),
+                        version: transfer.version.clone(),
+                        headers: std::mem::take(&mut transfer.headers),
+                        size: size as f64,
+                        timings,
+                        remote_ip,
+                        url,
+                        redirects: redirects.max(transfer.redirects),
+                        on_disk,
+                    },
+                },
+                Err(e) => ExecEvent::Failed {
+                    error: CoreError::new("http-body-write").arg("message", e.to_string()),
+                },
+            }
+        }
+    };
+    (transfer.sink)(event);
+    recycle(easy, pool);
+}

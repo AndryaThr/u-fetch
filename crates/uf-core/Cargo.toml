@@ -8,13 +8,14 @@ publish.workspace = true
 
 [features]
 # Dérive `specta::Type` sur les types exposés à l'UI (génération des types TypeScript).
-specta = ["dep:specta", "dep:specta-typescript", "uf-model/specta", "uf-db/specta", "uf-store/specta"]
+specta = ["dep:specta", "dep:specta-typescript", "uf-model/specta", "uf-db/specta", "uf-store/specta", "uf-exec/specta"]
 
 [dependencies]
 uf-model.workspace = true
 uf-store.workspace = true
 uf-db.workspace = true
 uf-git.workspace = true
+uf-exec.workspace = true
 dirs.workspace = true
 fluent-bundle.workspace = true
 fontdb.workspace = true
@@ -29,6 +30,10 @@ specta = { workspace = true, optional = true }
 specta-typescript = { workspace = true, optional = true }
 sys-locale.workspace = true
 unic-langid.workspace = true
+
+[dev-dependencies]
+uf-testkit.workspace = true
+sha2 = "0.10"
 
 [lints]
 workspace = true

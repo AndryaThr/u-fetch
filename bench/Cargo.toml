@@ -16,7 +16,7 @@ bench = false
 [dependencies]
 uf-model.workspace = true
 uf-store.workspace = true
-curl = { version = "0.4", features = ["static-curl", "static-ssl", "http2", "ntlm"] }
+curl.workspace = true
 gix = { version = "0.91", default-features = false, features = ["sha1", "status", "revision", "blob-diff", "parallel"] }
 rquickjs = "0.15"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }

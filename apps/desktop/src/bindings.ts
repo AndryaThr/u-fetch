@@ -103,6 +103,19 @@ export const commands = {
 	search: (query: string, collectionId: string | null, onHit: Channel<SearchHit_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("search", { query, collectionId, onHit }, options),
 	/** Annule la recherche en cours. */
 	searchCancel: (options?: InvokeOptions) => __TAURI_INVOKE<void>("search_cancel", undefined, options),
+	/** Contenu d'une requête (`.req.yaml`, `.soap.yaml`), en JSON. */
+	requestRead: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue>("request_read", { collectionId, path }, options),
+	/** Enregistre une requête éditée (forme canonique), puis diffuse l'arbre. */
+	requestSave: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_save", { collectionId, path, request }, options),
+	/** Headers que l'envoi ajoutera à ce brouillon (affichés grisés). */
+	requestImplicitHeaders: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<ImplicitHeader_Serialize[]>("request_implicit_headers", { collectionId, path, request }, options),
+	/**
+	 * Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
+	 * les événements arrivent par `on_event` et le body se lit par `uf://body/{id}`.
+	 */
+	requestSend: (collectionId: string, path: string, request: JsonValue, onEvent: Channel<ExecEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("request_send", { collectionId, path, request, onEvent }, options),
+	/** Interrompt un envoi. */
+	requestCancel: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("request_cancel", { execId }, options),
 };
 
 /** Built-in Tauri events */
@@ -240,15 +253,47 @@ export type Effective = {
 };
 
 /**  Type d'un nœud de l'arbre. */
-export type EntryKind = "folder" | "request" | "example";
+export type EntryKind = "folder" | "request" | "soap" | "example";
 
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
+
+/**  Événement d'un envoi, dans l'ordre où il survient. */
+export type ExecEvent = ExecEvent_Serialize | ExecEvent_Deserialize;
+
+/**  Événement d'un envoi, dans l'ordre où il survient. */
+export type ExecEvent_Deserialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Deserialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+
+/**  Événement d'un envoi, dans l'ordre où il survient. */
+export type ExecEvent_Serialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Serialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
 /**  Fichier de collection illisible, avec son erreur. */
 export type FileIssue = {
 	path: string,
 	error: CoreError,
+};
+
+/**  Header HTTP envoyé ou reçu. */
+export type Header = {
+	name: string,
+	value: string,
+};
+
+/**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */
+export type ImplicitHeader = ImplicitHeader_Serialize | ImplicitHeader_Deserialize;
+
+/**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */
+export type ImplicitHeader_Deserialize = {
+	name: string,
+	/**  `None` : calculé au moment de l'envoi (boundary, taille d'un fichier). */
+	value?: string | null,
+};
+
+/**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */
+export type ImplicitHeader_Serialize = {
+	name: string,
+	/**  `None` : calculé au moment de l'envoi (boundary, taille d'un fichier). */
+	value: string | null,
 };
 
 /**  Bilan d'un import de liste. */
@@ -336,6 +381,45 @@ export type Match = {
 	positions: number[],
 };
 
+/**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
+export type ResponseMeta = ResponseMeta_Serialize | ResponseMeta_Deserialize;
+
+/**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
+export type ResponseMeta_Deserialize = {
+	status: number,
+	reason: string,
+	/**  `HTTP/1.1`, `HTTP/2`… */
+	version: string,
+	headers: Header[],
+	/**  Taille du body reçu (décompressé), en octets. */
+	size: number | null,
+	timings: Timings,
+	remoteIp?: string | null,
+	/**  URL finale, après redirections. */
+	url: string,
+	redirects: number,
+	/**  Body écrit sur disque (au-delà de `maxResponseInMemoryMb`). */
+	onDisk: boolean,
+};
+
+/**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
+export type ResponseMeta_Serialize = {
+	status: number,
+	reason: string,
+	/**  `HTTP/1.1`, `HTTP/2`… */
+	version: string,
+	headers: Header[],
+	/**  Taille du body reçu (décompressé), en octets. */
+	size: number | null,
+	timings: Timings,
+	remoteIp: string | null,
+	/**  URL finale, après redirections. */
+	url: string,
+	redirects: number,
+	/**  Body écrit sur disque (au-delà de `maxResponseInMemoryMb`). */
+	onDisk: boolean,
+};
+
 /**  Occurrence trouvée dans un fichier de collection. */
 export type SearchHit = SearchHit_Serialize | SearchHit_Deserialize;
 
@@ -363,6 +447,16 @@ export type SearchHit_Serialize = {
 	column: number,
 	/**  Ligne de l'occurrence, raccourcie. */
 	preview: string,
+};
+
+/**  Temps écoulés depuis le début de l'envoi, en millisecondes. */
+export type Timings = {
+	namelookup: number | null,
+	connect: number | null,
+	appconnect: number | null,
+	pretransfer: number | null,
+	starttransfer: number | null,
+	total: number | null,
 };
 
 /**  Arbre complet envoyé à l'UI, nœuds en ordre d'affichage. */

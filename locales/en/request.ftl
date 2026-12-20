@@ -1,0 +1,97 @@
+## Request editor (plan 13)
+request-loading = Loading the request…
+request-missing = This request is no longer in the collection.
+request-saving = Saving…
+request-saved = Saved
+request-save-error = The request could not be saved.
+request-method = Method
+request-url = URL
+request-url-placeholder = api.example.com/users
+request-send = Send
+request-send-shortcut = Send (Ctrl+Enter)
+request-cancel = Cancel
+request-tabs = Request sections
+request-tab-params = Params
+request-tab-path = Path
+request-tab-headers = Headers
+request-tab-body = Body
+request-tab-auth = Auth
+request-tab-settings = Settings
+request-tab-docs = Docs
+request-auth-placeholder = Authentication settings are coming with plan 16.
+request-docs = Documentation
+request-docs-hint = Markdown is supported.
+request-split-label = Resize the response pane
+request-path-hint = Parameters written as :name in the URL appear here.
+request-path-empty = No path parameters. Add :name in the URL to create one.
+request-headers-implicit = Added automatically
+request-headers-implicit-hint = These headers are computed by the core when the request is sent.
+request-header-implicit = Implicit header { $name }
+request-header-computed = Computed on send
+
+## Key/value tables
+request-kv-enabled-column = Enabled
+request-kv-name = Name
+request-kv-value = Value
+request-kv-description = Description
+request-kv-remove-column = Remove
+request-kv-enabled = Enable { $name }
+request-kv-unnamed = unnamed row
+request-kv-remove = Remove row
+request-kv-add = Add row
+request-kv-bulk = Bulk edit
+request-kv-bulk-hint = One name: value pair per line. Lines starting with # are ignored.
+request-kv-empty = No rows.
+
+## Body
+request-body-type = Body type
+request-body-none = None
+request-body-json = JSON
+request-body-xml = XML
+request-body-text = Text
+request-body-html = HTML
+request-body-javascript = JavaScript
+request-body-form = Form data
+request-body-urlencoded = URL encoded
+request-body-binary = Binary file
+request-body-none-hint = No body is sent.
+request-body-content = Body content
+request-body-form-empty = No fields.
+request-body-field-type = Type
+request-body-field-text = Text
+request-body-field-file = File
+request-body-content-type = Content-Type (optional)
+request-body-src = File
+request-body-src-placeholder = ./collection/path/file.bin
+request-body-binary-hint = Path of a file inside the collection, sent as-is.
+request-body-add-field = Add field
+
+## Request settings
+request-settings-hint = An empty field inherits the collection, folder and default value.
+request-settings-inherit = Inherit
+request-settings-yes = Yes
+request-settings-no = No
+
+## SOAP
+request-soap-version = SOAP version
+request-soap-action = SOAP action
+request-soap-envelope = SOAP envelope
+
+## Response (plan 13, extended by plan 17)
+request-response = Response
+request-response-empty = Send the request to see the response.
+request-response-sending = Sending…
+request-response-cancelled = Request cancelled.
+request-response-stage-dns = DNS: { $ms }
+request-response-stage-connect = TCP: { $ms }
+request-response-stage-tls = TLS: { $ms }
+request-response-stage-headers = HTTP { $status } { $version }
+request-response-progress = Received { $down }, sent { $up }
+request-response-redirects = { $count ->
+    [one] { $count } redirect
+   *[other] { $count } redirects
+}
+request-response-loading-body = Loading the body…
+request-response-body-error = The body could not be loaded: { $message }
+request-response-body-empty = Empty body.
+request-response-truncated = Showing { $shown } of { $total }.

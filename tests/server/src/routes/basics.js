@@ -1,4 +1,5 @@
 import { describeBody } from "../body.js";
+import { describeContent } from "../content.js";
 import { intParam, prng, sendJson, sleep, write } from "../http.js";
 
 export const MAX_BYTES = 100 * 1024 * 1024;
@@ -14,7 +15,10 @@ function parseCookies(header = "") {
   return cookies;
 }
 
-/** Ce que le serveur a reçu : méthode, URL, query, headers, cookies, body. */
+/**
+ * Ce que le serveur a reçu : méthode, URL, query, headers, cookies, body, et `content`,
+ * le body résumé selon son type (voir `describeContent`).
+ */
 export function echo(ctx) {
   const query = {};
   for (const key of new Set(ctx.url.searchParams.keys())) {
@@ -29,6 +33,7 @@ export function echo(ctx) {
     headers: ctx.req.headers,
     cookies: parseCookies(ctx.req.headers.cookie),
     ...describeBody(ctx.body),
+    content: describeContent(ctx.req.headers["content-type"], ctx.body),
   };
 }
 

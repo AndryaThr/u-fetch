@@ -200,6 +200,7 @@ pub fn create(dir: &Path, name: &str) -> Result<Inspected, CoreError> {
             variables: Vec::new(),
             auth: None,
             scripts: None,
+            settings: None,
             docs: None,
             extra: Map::new(),
         }),

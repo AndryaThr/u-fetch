@@ -1,7 +1,7 @@
 import { createSignal, type Accessor } from "solid-js";
 
-/** Contenu d'un onglet. Les requêtes (plan 13) et autres vues s'y ajouteront. */
-export type TabKind = "start" | "settings" | "collection" | "search";
+/** Contenu d'un onglet. */
+export type TabKind = "start" | "settings" | "collection" | "search" | "request";
 
 export interface Tab {
   /** Identité de ce qui est ouvert : rouvrir la même clé réactive l'onglet existant. */

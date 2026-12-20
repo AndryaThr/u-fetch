@@ -16,6 +16,7 @@ export const ACTIONS = [
   "window.new",
   "settings.open",
   "search.open",
+  "split.toggle",
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -37,6 +38,7 @@ export const DEFAULT_KEYMAP: Record<Action, string | undefined> = {
   "window.new": "Ctrl+Shift+N",
   "settings.open": "Ctrl+,",
   "search.open": "Ctrl+Shift+F",
+  "split.toggle": undefined,
 };
 
 /** Raccourci remappé dans les paramètres (`shortcuts`). */

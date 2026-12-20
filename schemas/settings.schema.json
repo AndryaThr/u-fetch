@@ -225,6 +225,10 @@
         "tlsMinVersion": {
           "$ref": "#/$defs/TlsVersion"
         },
+        "tlsCiphers": {
+          "description": "Liste de chiffrements au format OpenSSL ; absent : ceux de libcurl.",
+          "type": "string"
+        },
         "httpVersion": {
           "$ref": "#/$defs/HttpVersion"
         },
@@ -241,6 +245,10 @@
           "type": "boolean"
         },
         "cookieJar": {
+          "type": "boolean"
+        },
+        "removeReferer": {
+          "description": "Ne pas ajouter de `Referer` en suivant une redirection.",
           "type": "boolean"
         },
         "decompress": {

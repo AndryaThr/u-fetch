@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
-use uf_model::collection::{FORMAT, Folder, Request};
+use uf_model::collection::{FORMAT, Folder, Request, SoapRequest, SoapVersion};
 use uf_model::node::Map;
 use uf_model::{CoreError, order, slug};
 
@@ -20,6 +20,21 @@ use crate::storage::Storage;
 pub const ROOT_DIR: &str = "collection";
 const FOLDER_FILE: &str = "_folder.yaml";
 const REQUEST_EXT: &str = ".req.yaml";
+const SOAP_EXT: &str = ".soap.yaml";
+
+/// Extension d'un fichier de requête (`.req.yaml` ou `.soap.yaml`).
+fn request_ext(path: &str) -> &'static str {
+    if path.ends_with(SOAP_EXT) {
+        SOAP_EXT
+    } else {
+        REQUEST_EXT
+    }
+}
+
+/// Chemin d'une requête sans son extension.
+fn stem(path: &str) -> &str {
+    path.strip_suffix(request_ext(path)).unwrap_or(path)
+}
 
 /// Type d'un nœud de l'arbre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +43,7 @@ const REQUEST_EXT: &str = ".req.yaml";
 pub enum EntryKind {
     Folder,
     Request,
+    Soap,
     Example,
 }
 
@@ -73,6 +89,10 @@ pub fn entry_of(path: &str, file: &ItemFile) -> Option<IndexEntry> {
             method: Some(r.method.clone()),
             url: Some(r.url.clone()),
             ..entry(EntryKind::Request, &r.id, r.name.clone(), &r.order)
+        }),
+        Item::Soap(r) => Some(IndexEntry {
+            url: Some(r.url.clone()),
+            ..entry(EntryKind::Soap, &r.id, r.name.clone(), &r.order)
         }),
         Item::Example(e) => Some(entry(EntryKind::Example, &e.id, e.name.clone(), &e.order)),
         Item::Manifest(_) | Item::Environment(_) => None,
@@ -192,7 +212,7 @@ impl Index {
         let dir = folder_dir(entry);
         match entry.kind {
             EntryKind::Folder => self.folder_containing(dir_of(dir)),
-            EntryKind::Request => self.folder_containing(dir),
+            EntryKind::Request | EntryKind::Soap => self.folder_containing(dir),
             EntryKind::Example => {
                 let request = dir
                     .strip_suffix(".examples")
@@ -309,6 +329,9 @@ fn free_path(storage: &dyn Storage, dir: &str, name: &str, suffix: &str) -> Stri
     join(dir, &format!("{stem}{suffix}"))
 }
 
+/// Enveloppe vide d'une nouvelle requête SOAP 1.1.
+const SOAP_SKELETON: &str = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <soap:Body>\n  </soap:Body>\n</soap:Envelope>\n";
+
 /// Crée un dossier ou une requête à la fin de `parent`. Renvoie le chemin.
 pub fn create(
     storage: &dyn Storage,
@@ -333,6 +356,7 @@ pub fn create(
                 variables: Vec::new(),
                 auth: None,
                 scripts: None,
+                settings: None,
                 docs: None,
                 extra: Map::new(),
             });
@@ -354,6 +378,26 @@ pub fn create(
                 body: None,
                 auth: None,
                 scripts: None,
+                settings: None,
+                docs: None,
+                extra: Map::new(),
+            });
+            write(storage, &path, item, String::new())?;
+            Ok(path)
+        }
+        EntryKind::Soap => {
+            let path = free_path(storage, &dir, name, SOAP_EXT);
+            let item = Item::Soap(SoapRequest {
+                format: FORMAT,
+                id,
+                name: name.to_owned(),
+                order,
+                url: String::new(),
+                soap_version: SoapVersion::V11,
+                action: None,
+                headers: Vec::new(),
+                envelope: SOAP_SKELETON.to_owned(),
+                settings: None,
                 docs: None,
                 extra: Map::new(),
             });
@@ -366,7 +410,7 @@ pub fn create(
 
 /// Fichiers qui accompagnent une requête : exemples et body externalisé.
 fn companions(storage: &dyn Storage, path: &str) -> Result<Vec<String>, CoreError> {
-    let stem = path.strip_suffix(REQUEST_EXT).unwrap_or(path);
+    let stem = stem(path);
     let dir = dir_of(path);
     let body = format!("{stem}.body.");
     let examples = format!("{stem}.examples/");
@@ -387,28 +431,37 @@ fn rebase_src(request: &mut Request, from: &str, to: &str) {
     }
 }
 
-/// Réécrit (ou déplace) une requête et ses fichiers compagnons.
+/// Nom, ordre et id d'un fichier de requête (HTTP ou SOAP).
+fn request_fields(item: &mut Item) -> Option<(&mut String, &mut String, &mut Option<String>)> {
+    match item {
+        Item::Request(r) => Some((&mut r.id, &mut r.name, &mut r.order)),
+        Item::Soap(r) => Some((&mut r.id, &mut r.name, &mut r.order)),
+        _ => None,
+    }
+}
+
+/// Réécrit (ou déplace) une requête et ses fichiers compagnons. `edit` reçoit
+/// l'id, le nom et l'ordre.
 fn relocate_request(
     storage: &dyn Storage,
     from: &str,
     to: &str,
-    edit: impl FnOnce(&mut Request),
+    edit: impl FnOnce(&mut String, &mut String, &mut Option<String>),
 ) -> Result<(), CoreError> {
-    let file = read(storage, from)?;
-    let Item::Request(mut request) = file.item else {
-        return Err(unknown(from));
-    };
-    edit(&mut request);
-    let from_stem = from.strip_suffix(REQUEST_EXT).unwrap_or(from);
-    let to_stem = to.strip_suffix(REQUEST_EXT).unwrap_or(to);
+    let mut file = read(storage, from)?;
+    let (id, name, order) = request_fields(&mut file.item).ok_or_else(|| unknown(from))?;
+    edit(id, name, order);
+    let (from_stem, to_stem) = (stem(from), stem(to));
     if from != to {
-        rebase_src(&mut request, from_stem, to_stem);
+        if let Item::Request(request) = &mut file.item {
+            rebase_src(request, from_stem, to_stem);
+        }
         for path in companions(storage, from)? {
             let target = format!("{to_stem}{}", &path[from_stem.len()..]);
             storage.rename(&path, &target).map_err(io(&path))?;
         }
     }
-    write(storage, to, Item::Request(request), file.header)?;
+    write(storage, to, file.item, file.header)?;
     if from != to {
         storage.remove(from).map_err(io(from))?;
     }
@@ -470,17 +523,14 @@ pub fn rename(
             relocate_folder(storage, &from, &to, |f| f.name = Some(name.to_owned()))?;
             Ok(join(&to, FOLDER_FILE))
         }
-        EntryKind::Request => {
+        EntryKind::Request | EntryKind::Soap => {
             let dir = folder_dir(e);
-            let current = last_segment(path)
-                .strip_suffix(REQUEST_EXT)
-                .unwrap_or_default();
-            let to = if slug::slugify(name) == current {
+            let to = if slug::slugify(name) == last_segment(stem(path)) {
                 path.to_owned()
             } else {
-                free_path(storage, dir, name, REQUEST_EXT)
+                free_path(storage, dir, name, request_ext(path))
             };
-            relocate_request(storage, path, &to, |r| r.name = name.to_owned())?;
+            relocate_request(storage, path, &to, |_, n, _| *n = name.to_owned())?;
             Ok(to)
         }
         EntryKind::Example => {
@@ -500,7 +550,7 @@ pub fn delete(storage: &dyn Storage, index: &Index, path: &str) -> Result<(), Co
     let e = entry(index, path)?;
     match e.kind {
         EntryKind::Folder => storage.remove(folder_dir(e)).map_err(io(path)),
-        EntryKind::Request => {
+        EntryKind::Request | EntryKind::Soap => {
             for p in companions(storage, path)? {
                 storage.remove(&p).map_err(io(&p))?;
             }
@@ -515,6 +565,7 @@ fn reidentify(item: &mut Item, id: String) {
     match item {
         Item::Folder(i) => i.id = id,
         Item::Request(i) => i.id = id,
+        Item::Soap(i) => i.id = id,
         Item::Example(i) => i.id = id,
         Item::Environment(i) => i.id = id,
         Item::Manifest(i) => i.id = id,
@@ -564,18 +615,17 @@ pub fn duplicate(
             })?;
             Ok(join(&to, FOLDER_FILE))
         }
-        EntryKind::Request => {
-            let to = free_path(storage, folder_dir(e), name, REQUEST_EXT);
+        EntryKind::Request | EntryKind::Soap => {
+            let to = free_path(storage, folder_dir(e), name, request_ext(path));
             let mut file = read(storage, path)?;
-            let Item::Request(r) = &mut file.item else {
-                return Err(unknown(path));
-            };
-            r.id = new_id();
-            r.name = name.to_owned();
-            r.order = order;
-            let from_stem = path.strip_suffix(REQUEST_EXT).unwrap_or(path);
-            let to_stem = to.strip_suffix(REQUEST_EXT).unwrap_or(&to).to_owned();
-            rebase_src(r, from_stem, &to_stem);
+            let (id, n, o) = request_fields(&mut file.item).ok_or_else(|| unknown(path))?;
+            *id = new_id();
+            *n = name.to_owned();
+            *o = order;
+            let (from_stem, to_stem) = (stem(path), stem(&to).to_owned());
+            if let Item::Request(r) = &mut file.item {
+                rebase_src(r, from_stem, &to_stem);
+            }
             for p in companions(storage, path)?
                 .into_iter()
                 .filter(|p| p.starts_with(&format!("{from_stem}.body.")))
@@ -633,10 +683,9 @@ pub fn move_to(
             let to = if same_parent {
                 path.to_owned()
             } else {
-                let stem = last_segment(path).strip_suffix(REQUEST_EXT).unwrap_or(path);
-                free_path(storage, &dir, stem, REQUEST_EXT)
+                free_path(storage, &dir, last_segment(stem(path)), request_ext(path))
             };
-            relocate_request(storage, path, &to, |r| r.order = order)?;
+            relocate_request(storage, path, &to, |_, _, o| *o = order)?;
             Ok(to)
         }
     }
@@ -837,5 +886,28 @@ mod tests {
             delete(&s, &index(&s), "nope").unwrap_err().code,
             "item-unknown"
         );
+    }
+
+    #[test]
+    fn soap_requests_are_nodes_like_http_requests() {
+        let s = sample();
+        let users = Some("collection/users/_folder.yaml");
+        let p = create(&s, &index(&s), EntryKind::Soap, users, "Add", "S1".into()).unwrap();
+        assert_eq!(p, "collection/users/add.soap.yaml");
+        let text = String::from_utf8(s.read(&p).unwrap()).unwrap();
+        assert!(file::is_formatted(&p, &text).unwrap());
+        let i = index(&s);
+        assert_eq!(i.get(&p).unwrap().kind, EntryKind::Soap);
+        assert_eq!(i.get(&p).unwrap().parent.as_deref(), users);
+
+        let r = rename(&s, &i, &p, "Sum").unwrap();
+        assert_eq!(r, "collection/users/sum.soap.yaml");
+        let d = duplicate(&s, &index(&s), &r, "Sum copy", &mut || "S2".into()).unwrap();
+        assert_eq!(d, "collection/users/sum-copy.soap.yaml");
+        let m = move_to(&s, &index(&s), &d, None, 0).unwrap();
+        assert_eq!(m, "collection/sum-copy.soap.yaml");
+        assert_eq!(index(&s).get(&m).unwrap().id, "S2");
+        delete(&s, &index(&s), &m).unwrap();
+        assert!(!s.exists(&m));
     }
 }

@@ -36,6 +36,10 @@
     "scripts": {
       "$ref": "#/$defs/Scripts"
     },
+    "settings": {
+      "description": "Réglages des requêtes du dossier (à la racine : ceux de la collection,\nau-dessus de `ufetch.yaml > settings.requestDefaults`).",
+      "$ref": "#/$defs/RequestDefaults"
+    },
     "docs": {
       "type": "string"
     }
@@ -91,6 +95,132 @@
           "type": "string"
         }
       }
+    },
+    "RequestDefaults": {
+      "description": "Réglages par défaut des requêtes ; aussi la forme de `settings.requestDefaults`\nd'une collection, d'un dossier ou d'une requête.",
+      "type": "object",
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "followRedirects": {
+          "type": "boolean"
+        },
+        "maxRedirects": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "keepMethodOnRedirect": {
+          "type": "boolean"
+        },
+        "authOnRedirect": {
+          "type": "boolean"
+        },
+        "verifyTls": {
+          "type": "boolean"
+        },
+        "tlsMinVersion": {
+          "$ref": "#/$defs/TlsVersion"
+        },
+        "tlsCiphers": {
+          "description": "Liste de chiffrements au format OpenSSL ; absent : ceux de libcurl.",
+          "type": "string"
+        },
+        "httpVersion": {
+          "$ref": "#/$defs/HttpVersion"
+        },
+        "userAgent": {
+          "type": "string"
+        },
+        "defaultHeaders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "encodeUrl": {
+          "type": "boolean"
+        },
+        "cookieJar": {
+          "type": "boolean"
+        },
+        "removeReferer": {
+          "description": "Ne pas ajouter de `Referer` en suivant une redirection.",
+          "type": "boolean"
+        },
+        "decompress": {
+          "type": "boolean"
+        },
+        "proxy": {
+          "description": "`system`, `none` ou URL du proxy.",
+          "type": "string"
+        },
+        "dnsOverrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DnsOverride"
+          }
+        },
+        "ipPreference": {
+          "$ref": "#/$defs/IpPreference"
+        },
+        "maxResponseInMemoryMb": {
+          "description": "Au-delà, le body de réponse est écrit sur disque (Mo).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "TlsVersion": {
+      "type": "string",
+      "enum": [
+        "1.0",
+        "1.1",
+        "1.2",
+        "1.3"
+      ]
+    },
+    "HttpVersion": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "1.1",
+        "2",
+        "3"
+      ]
+    },
+    "DnsOverride": {
+      "description": "Résolution DNS forcée.",
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "address"
+      ]
+    },
+    "IpPreference": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "ipv4",
+        "ipv6"
+      ]
     }
   }
 }

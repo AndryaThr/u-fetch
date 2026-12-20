@@ -3,7 +3,7 @@
 //! L'ordre des champs de chaque `record!` est l'ordre canonique des clés.
 //! Les autres types de fichiers (`.gql.yaml`, `.ws.yaml`…) arrivent avec leur plan.
 
-use crate::settings::CollectionSettings;
+use crate::settings::{CollectionSettings, RequestDefaults};
 use crate::{record, string_enum};
 
 /// Version courante du format de fichiers.
@@ -77,6 +77,8 @@ record! {
         opt kind: Option<FieldType> = "type",
         opt value: Option<String> = "value",
         opt src: Option<String> = "src",
+        /// Content-Type de la partie (form-data) ; absent : déduit par libcurl.
+        opt content_type: Option<String> = "contentType",
         #[schemars(extend("default" = true))]
         def(true) enabled: bool = "enabled",
     }
@@ -95,7 +97,7 @@ record! {
 }
 
 record! {
-    /// Requête HTTP `*.req.yaml`.
+    /// Requête HTTP `*.req.yaml`. `method` est libre (PURGE, PROPFIND…).
     pub struct Request {
         req format: u32 = "format",
         req id: String = "id",
@@ -112,6 +114,8 @@ record! {
         opt body: Option<Body> = "body",
         opt auth: Option<Auth> = "auth",
         opt scripts: Option<Scripts> = "scripts",
+        /// Réglages propres à la requête, au-dessus de ceux des dossiers et de la collection.
+        opt settings: Option<RequestDefaults> = "settings",
         opt docs: Option<String> = "docs",
     }
 }
@@ -129,6 +133,35 @@ record! {
         list variables: Vec<KeyValue> = "variables",
         opt auth: Option<Auth> = "auth",
         opt scripts: Option<Scripts> = "scripts",
+        /// Réglages des requêtes du dossier (à la racine : ceux de la collection,
+        /// au-dessus de `ufetch.yaml > settings.requestDefaults`).
+        opt settings: Option<RequestDefaults> = "settings",
+        opt docs: Option<String> = "docs",
+    }
+}
+
+string_enum! {
+    /// Version de SOAP.
+    pub enum SoapVersion {
+        V11 = "1.1",
+        V12 = "1.2",
+    }
+}
+
+record! {
+    /// Requête SOAP brute `*.soap.yaml` (plan 13, étendue par le plan 46).
+    pub struct SoapRequest {
+        req format: u32 = "format",
+        req id: String = "id",
+        req name: String = "name",
+        opt order: Option<String> = "order",
+        req url: String = "url",
+        req soap_version: SoapVersion = "soapVersion",
+        opt action: Option<String> = "action",
+        #[schemars(default)]
+        list headers: Vec<KeyValue> = "headers",
+        req envelope: String = "envelope",
+        opt settings: Option<RequestDefaults> = "settings",
         opt docs: Option<String> = "docs",
     }
 }

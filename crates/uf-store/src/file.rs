@@ -2,7 +2,7 @@
 //! typée et réécriture canonique.
 
 use uf_model::CoreError;
-use uf_model::collection::{Environment, Example, FORMAT, Folder, Manifest, Request};
+use uf_model::collection::{Environment, Example, FORMAT, Folder, Manifest, Request, SoapRequest};
 use uf_model::node::Node;
 use uf_model::record::{FromNode, ToNode, invalid, missing};
 
@@ -14,6 +14,7 @@ pub enum Kind {
     Manifest,
     Folder,
     Request,
+    Soap,
     Environment,
     Example,
 }
@@ -29,6 +30,8 @@ impl Kind {
             Some(Kind::Folder)
         } else if name.ends_with(".req.yaml") && dir.starts_with("collection") {
             Some(Kind::Request)
+        } else if name.ends_with(".soap.yaml") && dir.starts_with("collection") {
+            Some(Kind::Soap)
         } else if dir == "environments" && name.ends_with(".yaml") {
             Some(Kind::Environment)
         } else if dir.ends_with(".examples") && name.ends_with(".yaml") {
@@ -45,26 +48,30 @@ pub enum Item {
     Manifest(Manifest),
     Folder(Folder),
     Request(Request),
+    Soap(SoapRequest),
     Environment(Environment),
     Example(Example),
 }
 
 impl Item {
-    fn from_node(kind: Kind, node: Node) -> Result<Item, CoreError> {
+    /// Contenu typé d'après un arbre (fichier lu, ou brouillon venu de l'UI).
+    pub fn from_node(kind: Kind, node: Node) -> Result<Item, CoreError> {
         Ok(match kind {
             Kind::Manifest => Item::Manifest(Manifest::from_node(node, "")?),
             Kind::Folder => Item::Folder(Folder::from_node(node, "")?),
             Kind::Request => Item::Request(Request::from_node(node, "")?),
+            Kind::Soap => Item::Soap(SoapRequest::from_node(node, "")?),
             Kind::Environment => Item::Environment(Environment::from_node(node, "")?),
             Kind::Example => Item::Example(Example::from_node(node, "")?),
         })
     }
 
-    fn to_node(&self) -> Node {
+    pub fn to_node(&self) -> Node {
         match self {
             Item::Manifest(i) => i.to_node(),
             Item::Folder(i) => i.to_node(),
             Item::Request(i) => i.to_node(),
+            Item::Soap(i) => i.to_node(),
             Item::Environment(i) => i.to_node(),
             Item::Example(i) => i.to_node(),
         }
@@ -152,6 +159,7 @@ mod tests {
             Kind::of("collection/users/get.req.yaml"),
             Some(Kind::Request)
         );
+        assert_eq!(Kind::of("collection/a.soap.yaml"), Some(Kind::Soap));
         assert_eq!(Kind::of("environments/dev.yaml"), Some(Kind::Environment));
         assert_eq!(
             Kind::of("collection/u/get.examples/200.yaml"),

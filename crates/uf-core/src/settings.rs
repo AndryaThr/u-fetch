@@ -508,12 +508,17 @@ impl SettingsStore {
             .map(|root| root.join("ufetch.yaml"))
     }
 
-    fn layer_document(&self, layer: Layer, warnings: &mut Vec<CoreError>) -> Option<Document> {
+    fn layer_document(
+        &self,
+        layer: Layer,
+        manifest: Option<&Path>,
+        warnings: &mut Vec<CoreError>,
+    ) -> Option<Document> {
         match layer {
             Layer::Install => Some(read_layer(self.files.install.as_deref()?, warnings)),
             Layer::User => Some(read_layer(&self.files.user, warnings)),
             Layer::Collection => {
-                let manifest = read_layer(&self.collection_manifest()?, warnings);
+                let manifest = read_layer(manifest?, warnings);
                 let settings = match &manifest.root {
                     Node::Map(m) => m.get("settings").cloned(),
                     _ => None,
@@ -531,17 +536,34 @@ impl SettingsStore {
         }
     }
 
+    /// Couches installation, utilisateur, collection (`manifest`) et CLI.
+    fn layers(&self, manifest: Option<&Path>, warnings: &mut Vec<CoreError>) -> Vec<(Layer, Node)> {
+        [Layer::Install, Layer::User, Layer::Collection, Layer::Cli]
+            .into_iter()
+            .filter_map(|layer| {
+                self.layer_document(layer, manifest, warnings)
+                    .map(|doc| (layer, doc.root))
+            })
+            .collect()
+    }
+
     /// Paramètres effectifs.
     pub fn resolve(&self) -> Resolved {
+        self.resolve_with(self.collection_manifest().as_deref(), Vec::new())
+    }
+
+    /// Paramètres effectifs pour la collection de `root`, avec des couches dossier
+    /// et requête au-dessus de la couche collection (la couche CLI reste au-dessus).
+    pub fn resolve_for(&self, root: &Path, extra: Vec<(Layer, Node)>) -> Resolved {
+        self.resolve_with(Some(&root.join("ufetch.yaml")), extra)
+    }
+
+    fn resolve_with(&self, manifest: Option<&Path>, extra: Vec<(Layer, Node)>) -> Resolved {
         let mut warnings = Vec::new();
-        let layers: Vec<(Layer, Node)> =
-            [Layer::Install, Layer::User, Layer::Collection, Layer::Cli]
-                .into_iter()
-                .filter_map(|layer| {
-                    self.layer_document(layer, &mut warnings)
-                        .map(|doc| (layer, doc.root))
-                })
-                .collect();
+        let mut layers = self.layers(manifest, &mut warnings);
+        let cli = layers.pop_if(|(layer, _)| *layer == Layer::Cli);
+        layers.extend(extra);
+        layers.extend(cli);
         let mut resolved = resolve(&layers);
         warnings.append(&mut resolved.warnings);
         resolved.warnings = warnings;
@@ -580,8 +602,9 @@ impl SettingsStore {
     /// Texte de la couche `scope`, en forme canonique.
     pub fn export(&self, scope: Layer) -> Result<String, CoreError> {
         let mut warnings = Vec::new();
+        let manifest = self.collection_manifest();
         let doc = self
-            .layer_document(scope, &mut warnings)
+            .layer_document(scope, manifest.as_deref(), &mut warnings)
             .ok_or_else(|| readonly(scope))?;
         let canonical = AppSettings::from_node(doc.root, "")?.to_node();
         Ok(yaml::emit(&Document {
@@ -598,8 +621,9 @@ impl SettingsStore {
         edit: impl FnOnce(&mut Node) -> Result<(), CoreError>,
     ) -> Result<Resolved, CoreError> {
         let mut warnings = Vec::new();
+        let manifest = self.collection_manifest();
         let mut doc = self
-            .layer_document(scope, &mut warnings)
+            .layer_document(scope, manifest.as_deref(), &mut warnings)
             .filter(|_| matches!(scope, Layer::User | Layer::Collection))
             .ok_or_else(|| readonly(scope))?;
         edit(&mut doc.root)?;

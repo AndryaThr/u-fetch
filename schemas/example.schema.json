@@ -137,6 +137,10 @@
         "src": {
           "type": "string"
         },
+        "contentType": {
+          "description": "Content-Type de la partie (form-data) ; absent : déduit par libcurl.",
+          "type": "string"
+        },
         "enabled": {
           "type": "boolean",
           "default": true

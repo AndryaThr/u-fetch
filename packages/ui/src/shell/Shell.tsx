@@ -8,7 +8,8 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import type { AppInfo, CollectionInfo, CoreError } from "../bindings";
+import type { AppInfo, CollectionInfo, CoreError, IndexEntry } from "../bindings";
+import { RequestEditor } from "../request/RequestEditor";
 import { CollectionView } from "../collections/CollectionView";
 import { SearchView } from "../search/SearchView";
 import { Tree } from "../tree/Tree";
@@ -39,6 +40,7 @@ const ACTION_ICONS: Partial<Record<Action, IconName>> = {
   "window.new": "app.window",
   "settings.open": "app.settings",
   "search.open": "action.search-all",
+  "split.toggle": "app.layout",
 };
 
 const TAB_ICONS: Record<Tab["kind"], IconName> = {
@@ -46,9 +48,18 @@ const TAB_ICONS: Record<Tab["kind"], IconName> = {
   settings: "app.settings",
   collection: "collection.open",
   search: "action.search",
+  request: "protocol.http",
 };
 
 const COLLECTION_TAB = "collection:";
+const REQUEST_TAB = "request:";
+
+/** Clé d'onglet `request:<collection>:<id>` → identifiants. */
+function requestTarget(key: string): { collectionId: string; requestId: string } {
+  const rest = key.slice(REQUEST_TAB.length);
+  const at = rest.indexOf(":");
+  return { collectionId: rest.slice(0, at), requestId: rest.slice(at + 1) };
+}
 
 /**
  * Coque commune : barre latérale, onglets, barre d'état, palette `Ctrl+K` et
@@ -66,19 +77,25 @@ export function Shell(props: {
   const { t } = i18n;
   const tabs = createTabs(props.initial.tabs);
   const [sidebar, setSidebar] = createSignal(props.initial.sidebar);
+  const [split, setSplit] = createSignal(props.initial.requestSplit);
   const [paletteOpen, setPaletteOpen] = createSignal(false);
   const [notice, setNotice] = createSignal<CoreError>();
 
   createEffect(() => {
-    const state = JSON.stringify({ tabs: tabs.snapshot(), sidebar: sidebar() });
+    const state = JSON.stringify({
+      tabs: tabs.snapshot(),
+      sidebar: sidebar(),
+      requestSplit: split(),
+    });
     if (props.persist) transport.uiStateSet(UI_STATE_KEY, state).catch(() => {});
   });
 
-  // Collection de la barre latérale : celle du dernier onglet de collection actif.
+  // Collection de la barre latérale : celle de l'onglet actif (collection ou requête).
   const [current, setCurrent] = createSignal<string>();
   createEffect(() => {
     const tab = tabs.tabs().find((t) => t.key === tabs.active());
     if (tab?.kind === "collection") setCurrent(tab.key.slice(COLLECTION_TAB.length));
+    else if (tab?.kind === "request") setCurrent(requestTarget(tab.key).collectionId);
   });
   const currentCollection = () => {
     const id = current();
@@ -88,6 +105,12 @@ export function Shell(props: {
 
   const showCollection = (c: CollectionInfo) =>
     tabs.open({ key: `${COLLECTION_TAB}${c.id}`, kind: "collection", title: c.name });
+  const openRequest = (collectionId: string, entry: IndexEntry) =>
+    tabs.open({
+      key: `${REQUEST_TAB}${collectionId}:${entry.id}`,
+      kind: "request",
+      title: entry.name,
+    });
   // `general.collections.openIn` : onglet de cette fenêtre ou nouvelle fenêtre.
   const openCollection = (c: CollectionInfo) => {
     if (settings.get<string>("general.collections.openIn") === "new-window") {
@@ -140,6 +163,11 @@ export function Shell(props: {
     },
     "settings.open": () => tabs.open({ key: "settings", kind: "settings" }),
     "search.open": openSearch,
+    "split.toggle": () =>
+      setSplit((s) => ({
+        ...s,
+        orientation: s.orientation === "horizontal" ? "vertical" : "horizontal",
+      })),
   };
 
   const keymap = createMemo(() => keymapWith(settings.get<KeyBinding[]>("shortcuts")));
@@ -210,6 +238,7 @@ export function Shell(props: {
                 collectionId={id}
                 name={currentCollection()?.name ?? ""}
                 onSearch={openSearch}
+                onOpenRequest={(entry) => openRequest(id, entry)}
               />
             )}
           </Show>
@@ -254,6 +283,20 @@ export function Shell(props: {
                 </Match>
                 <Match when={tab.kind === "settings"}>
                   <SettingsView />
+                </Match>
+                <Match when={tab.kind === "request"}>
+                  {(() => {
+                    const target = requestTarget(tab.key);
+                    return (
+                      <RequestEditor
+                        collectionId={target.collectionId}
+                        requestId={target.requestId}
+                        splitOrientation={split().orientation}
+                        splitSize={split().size}
+                        onSplitResize={(size) => setSplit((s) => ({ ...s, size }))}
+                      />
+                    );
+                  })()}
                 </Match>
               </Switch>
             </section>

@@ -5,8 +5,11 @@ import type {
   CollectionInfo,
   Effective,
   EntryKind,
+  ExecEvent,
+  ImplicitHeader,
   ImportReport,
   ItemRef,
+  JsonValue,
   Layer,
   Match,
   SearchHit,
@@ -108,4 +111,25 @@ export interface Transport {
     onHit: (hit: SearchHit) => void,
   ): Promise<number>;
   searchCancel(): Promise<void>;
+
+  // Requêtes et envoi HTTP (plan 13).
+  /** Contenu d'un fichier de requête (`.req.yaml`, `.soap.yaml`), en JSON. */
+  requestRead(collectionId: string, path: string): Promise<JsonValue>;
+  /** Enregistre le brouillon en forme canonique ; le cœur diffuse l'arbre. */
+  requestSave(collectionId: string, path: string, request: JsonValue): Promise<null>;
+  /** En-têtes ajoutés par l'envoi (affichés grisés dans l'éditeur). */
+  requestImplicitHeaders(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+  ): Promise<ImplicitHeader[]>;
+  /** Envoie le brouillon ; rend l'identifiant d'envoi aussitôt, les événements arrivent par `onEvent`. */
+  requestSend(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+    onEvent: (event: ExecEvent) => void,
+  ): Promise<number>;
+  /** Interrompt un envoi. */
+  requestCancel(execId: number): Promise<void>;
 }

@@ -18,6 +18,8 @@ use tauri_specta::{Builder, collect_commands};
 use uf_core::collections::{
     Added, CloneProgress, CollectionInfo, Collections, ImportReport, ItemRef,
 };
+use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
+use uf_core::request::{ImplicitHeader, implicit_headers, item_from_json, item_to_json};
 use uf_core::search::{Match, SearchHit};
 use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
@@ -540,6 +542,142 @@ async fn item_move(
     .await
 }
 
+/// Contenu d'une requête (`.req.yaml`, `.soap.yaml`), en JSON.
+#[tauri::command]
+async fn request_read(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+) -> Result<JsonValue, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        Ok(JsonValue(item_to_json(&tree.read_request(&path)?)))
+    })
+    .await
+}
+
+/// Enregistre une requête éditée (forme canonique), puis diffuse l'arbre.
+#[tauri::command]
+async fn request_save(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<(), CoreError> {
+    tree_edit(app, collection_id, move |t| {
+        t.save_request(&path, item_from_json(&path, &request.0)?)
+    })
+    .await
+}
+
+/// Headers que l'envoi ajoutera à ce brouillon (affichés grisés).
+#[tauri::command]
+async fn request_implicit_headers(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<Vec<ImplicitHeader>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let item = item_from_json(&path, &request.0)?;
+        let settings = &app.state::<Settings>().store;
+        Ok(implicit_headers(&tree.effective(&path, &item, settings)?))
+    })
+    .await
+}
+
+/// Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
+/// les événements arrivent par `on_event` et le body se lit par `uf://body/{id}`.
+#[tauri::command]
+async fn request_send(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+    on_event: Channel<ExecEvent>,
+) -> Result<ExecId, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let item = item_from_json(&path, &request.0)?;
+        let settings = &app.state::<Settings>().store;
+        let effective = tree.effective(&path, &item, settings)?;
+        let resolved = uf_core::request::resolve(&effective, tree.root())?;
+        Ok(app.state::<Http>().engine.send(resolved, move |event| {
+            let _ = on_event.send(event);
+        }))
+    })
+    .await
+}
+
+/// Interrompt un envoi.
+#[tauri::command]
+fn request_cancel(http: State<'_, Http>, exec_id: ExecId) {
+    http.engine.cancel(exec_id);
+}
+
+/// Moteur HTTP de l'application.
+struct Http {
+    engine: HttpEngine,
+}
+
+/// Taille maximale d'un morceau lu par `uf://body`.
+#[cfg(not(feature = "spike"))]
+const BODY_CHUNK_MAX: u64 = 16 << 20;
+
+/// Protocole `uf://body/{exec_id}?offset=&len=` : lit le body d'une réponse dans
+/// le `BodyStore`, jamais un chemin. `X-Body-Size` donne la taille totale.
+#[cfg(not(feature = "spike"))]
+fn body_protocol(
+    ctx: tauri::UriSchemeContext<'_, tauri::Wry>,
+    request: tauri::http::Request<Vec<u8>>,
+    responder: tauri::UriSchemeResponder,
+) {
+    let app = ctx.app_handle().clone();
+    std::thread::spawn(move || {
+        use tauri::http::{Response, StatusCode};
+        let uri = request.uri();
+        let query = |name: &str| {
+            uri.query()
+                .unwrap_or("")
+                .split('&')
+                .filter_map(|kv| kv.split_once('='))
+                .find(|(k, _)| *k == name)
+                .and_then(|(_, v)| v.parse::<u64>().ok())
+        };
+        let id = uri
+            .path()
+            .strip_prefix("/body/")
+            .and_then(|id| id.parse::<ExecId>().ok());
+        let store = app.state::<Http>().engine.store().clone();
+        let size = id.and_then(|id| store.len(id));
+        let response = match (id, size) {
+            (Some(id), Some(size)) => {
+                let offset = query("offset").unwrap_or(0);
+                let len = query("len").unwrap_or(BODY_CHUNK_MAX).min(BODY_CHUNK_MAX);
+                match store.read(id, offset, len) {
+                    Some(Ok(bytes)) => Response::builder()
+                        .status(StatusCode::OK)
+                        .header("Content-Type", "application/octet-stream")
+                        .header("X-Body-Size", size.to_string())
+                        .header("Access-Control-Allow-Origin", "*")
+                        .header("Access-Control-Expose-Headers", "X-Body-Size")
+                        .body(bytes),
+                    _ => Response::builder()
+                        .status(StatusCode::INTERNAL_SERVER_ERROR)
+                        .body(Vec::new()),
+                }
+            }
+            _ => Response::builder()
+                .status(StatusCode::NOT_FOUND)
+                .body(Vec::new()),
+        };
+        if let Ok(response) = response {
+            responder.respond(response);
+        }
+    });
+}
+
 /// Cherche `query` dans une collection (`collection_id`) ou dans toutes ;
 /// les occurrences arrivent par `on_hit`. Renvoie leur nombre.
 #[tauri::command]
@@ -666,6 +804,11 @@ fn builder() -> Builder<tauri::Wry> {
                 item_move,
                 search,
                 search_cancel,
+                request_read,
+                request_save,
+                request_implicit_headers,
+                request_send,
+                request_cancel,
                 $($extra)*
             ]
         };
@@ -714,7 +857,9 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<ItemRef>()
         .register::<CloneProgress>()
         .register::<TreeSnapshot>()
-        .register::<SearchHit>();
+        .register::<SearchHit>()
+        .register::<ExecEvent>()
+        .register::<ImplicitHeader>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;
@@ -739,7 +884,12 @@ pub fn run() {
             collections,
             cancel: AtomicBool::new(false),
         })
-        .manage(Trees::default());
+        .manage(Trees::default())
+        .manage(Http {
+            engine: HttpEngine::start(),
+        });
+    #[cfg(not(feature = "spike"))]
+    let app = app.register_asynchronous_uri_scheme_protocol("uf", body_protocol);
     #[cfg(feature = "spike")]
     let app = app
         .manage(spike::Bodies::default())
