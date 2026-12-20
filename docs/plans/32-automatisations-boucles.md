@@ -1,41 +1,26 @@
 # 32 : Automatisations : boucles et groupes
 
-> Répéter une étape ou un groupe d'étapes : pour chaque élément d'une liste, N fois, tant que, jusqu'à.
+**Phase** P2 · **Statut** à faire · **Dépend de** 31
 
-**Phase :** P2 · **Dépend de :** [31](31-automatisations-etapes.md)
+## But
+Répéter une étape ou un groupe : pour chaque élément, N fois, tant que, jusqu'à. Groupes imbriqués, pagination dans une boucle, attente active.
 
-## Types de boucles
-| Type | Syntaxe | Exemple |
-|---|---|---|
-| Sur une liste | `forEach: <liste>` + `as: <nom>` | Pour chaque catégorie, id ou ligne d'un CSV |
-| N fois | `times: 10` | Créer 10 commandes de test |
-| Tant que | `while: "<expression>"` | Tant qu'il reste du stock |
-| Jusqu'à | `until: "<expression>"` | Attendre la fin d'un traitement asynchrone (attente active) |
+## Spécification
 
-**Sources de `forEach`** : sortie d'une étape (`"{{steps.categories.collected}}"`, `"{{steps.search.body.$.results[*].id}}"`) ; paramètre (`"{{inputs.ids}}"`, JSON ou valeurs séparées par des virgules) ; liste écrite (`[fr, en, de]`) ; fichier de données (`file: data/clients.csv` ou `.json`, une ligne = un objet).
-
-## Variables dans la boucle
-| Variable | Contenu |
+| Type | Syntaxe |
 |---|---|
-| `{{loop.<as>}}` | Élément courant (`{{loop.client.email}}`) |
-| `{{loop.index}}` | Index, à partir de 0 |
-| `{{loop.count}}` | Nombre total, si connu |
-| `{{loop.parent.<as>}}` | Élément de la boucle englobante |
+| Sur une liste | `loop: { forEach: <liste>, as: <nom> }` |
+| N fois | `loop: { times: 10 }` |
+| Tant que | `loop: { while: "<expr>", maxIterations: N }` |
+| Jusqu'à | `loop: { until: "<expr>", maxIterations: N }` |
 
-## Réglages
-| Réglage | Effet |
-|---|---|
-| `delayMs` | Délai entre deux itérations ; s'applique entre deux requêtes successives, y compris dans un groupe |
-| `maxIterations` | Garde-fou, **obligatoire** pour `while` et `until` |
-| `breakWhen` | Sortie anticipée |
-| `onError` | `stop`, `skip` (itération suivante), `retry` |
-| `collect` | Cumule l'extrait de chaque itération dans `steps.<id>.collected` ; détail dans `steps.<id>.iterations[n]` |
-| `concurrency` | Itérations en parallèle : plan [58](58-flows.md). Jusque-là, séquentiel |
+Sources de `forEach` : sortie d'étape (`"{{steps.categories.collected}}"`, `"{{steps.search.body.$.results[*].id}}"`) ; entrée (`"{{inputs.ids}}"`, JSON ou liste séparée par des virgules) ; liste écrite (`[fr, en, de]`) ; fichier (`file: data/clients.csv` ou `.json`, une ligne = un objet).
 
-- Une boucle peut contenir une étape paginée (pour chaque catégorie, toutes les pages).
-- Les groupes s'imbriquent (pour chaque client : créer une commande, la payer, vérifier son statut).
-- Sorties d'un groupe accessibles via `steps.<groupe>.iterations[n].<étape>.<extrait>`.
-- Attente active : `loop: { until: "{{ steps.job.body.$.state == 'done' }}", delayMs: 5000, maxIterations: 60 }`.
+Variables : `{{loop.<as>}}` (élément, ex. `{{loop.client.email}}`), `{{loop.index}}` (depuis 0), `{{loop.count}}` (si connu), `{{loop.parent.<as>}}`.
+
+Réglages : `delayMs` (entre deux itérations, et entre deux requêtes successives d'un groupe), `maxIterations` (**obligatoire** pour `while`/`until`, sinon erreur de validation `automation-loop-unbounded`), `breakWhen`, `onError: stop | skip | retry`, `collect` (cumul dans `steps.<id>.collected`, détail `steps.<id>.iterations[n]`), `concurrency` (plan 58 ; séquentiel jusque-là).
+
+Sorties d'un groupe : `steps.<groupe>.iterations[n].<étape>.<extrait>`.
 
 ```yaml
   - id: parCategorie
@@ -50,11 +35,25 @@
           collect: $.items[*]
           outputs:
             - { from: steps.produits.collected, file: "exports/{{loop.category}}.csv", format: csv }
-```
-L'UI ajoute un onglet « Boucle » à l'éditeur d'étape ; la chronologie affiche l'itération courante.
 
-## Backend de test
-`/categories`, filtre `?category=`, `/jobs` (202 + `Location`, états pending → running → done/failed) ([04](04-backend-de-test.md)).
+  - id: attendreJob
+    request: 01JFQ5JOBSTATUS00000000000
+    loop: { until: "{{ steps.attendreJob.body.$.state == 'done' }}", delayMs: 5000, maxIterations: 60 }
+```
+
+## À construire
+- Modèle (`uf-model/src/automation.rs`) : `Loop` (enum `ForEach { source, as } | Times | While | Until` + réglages), `Step.loop`, `Group`. Corpus + schéma.
+- Exécuteur (`uf-runner/src/automation.rs`) : pile de contextes de boucle (`loop`, `loop.parent`), lecture CSV/JSON en flux pour `file:`, `collect` et `iterations`, `breakWhen`, `onError` par itération. Événements avec l'itération courante (`AutoEvent::Iteration { step, index, count }`).
+- Validation (`uf-runner/src/validate.rs`) : `maxIterations` requis, ids uniques, références `steps.x` existantes et antérieures.
+- UI : onglet « Boucle » de l'éditeur d'étape ; chronologie avec l'itération courante.
+
+## Backend de test (`tests/server/src/routes/catalog.js`)
+`GET /categories` (8 catégories), filtre `?category=` sur `/products`, `POST /jobs` → 202 + `Location: /jobs/:id`, `GET /jobs/:id` : `pending` → `running` → `done` (ou `failed` selon un paramètre), durée réglable. Tests `node:test`.
+
+## Tests
+- Nombre exact de requêtes (journal) et d'éléments collectés pour : `forEach` (sortie, CSV, entrée), `times`, `while`, `until`, groupes imbriqués, pagination dans une boucle ; délais vérifiés.
+- Validation : `while` sans `maxIterations` refusé.
+- `/jobs` : arrêt à `done` ; échec propre à `maxIterations`.
 
 ## Critères d'acceptation
 - [ ] `forEach` (sortie, CSV, entrée), `times`, `while`, `until`, groupes imbriqués et pagination dans une boucle donnent le nombre attendu de requêtes et d'éléments, avec les bons délais.

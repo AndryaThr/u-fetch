@@ -1,49 +1,56 @@
 # 33 : Automatisations : pagination, sorties fichier, reprise
 
-> Parcourir automatiquement toutes les pages d'une API, cumuler les résultats et les écrire **dans un fichier** (JSON, JSONL, CSV, brut), à mémoire constante, avec reprise après interruption.
+**Phase** P2 · **Statut** à faire · **Dépend de** 31, 32
 
-**Phase :** P2 · **Dépend de :** [31](31-automatisations-etapes.md), [32](32-automatisations-boucles.md)
+## But
+Parcourir toutes les pages d'une API, cumuler et écrire dans un fichier (JSON, JSONL, CSV, brut) à mémoire constante ; reprendre après interruption.
 
-## 1. Pagination (`paginate`)
+## Spécification
+
+### `paginate`
 | Type | Paramètres | Page suivante |
 |---|---|---|
 | `page` | `param`, `start` (1), `step` (1) | `page + step` |
 | `offset` | `param`, `limitParam`, `limit` | `offset + limit` |
-| `cursor` | `param` + `nextFrom` (extracteur, ex. `$.meta.next_cursor`) | Curseur de la réponse précédente |
+| `cursor` | `param`, `nextFrom` (extracteur, ex. `$.meta.next_cursor`) | curseur de la réponse précédente |
 | `link-header` | — | `rel="next"` du header `Link` (RFC 8288) |
 | `next-url` | `nextFrom` (URL complète) | URL extraite |
-| `relay` (GraphQL, avec le plan 45) | `connection` (ex. `$.data.products`), `variable` (`after`) | `pageInfo.endCursor` tant que `hasNextPage` |
+| `relay` (avec 45) | `connection` (`$.data.products`), `variable` (`after`) | `pageInfo.endCursor` tant que `hasNextPage` |
 
-SOAP (avec le plan 46) : `page` ou `cursor` avec un extracteur `xpath` et injection dans l'enveloppe.
+SOAP (avec 46) : `page`/`cursor` + extracteur `xpath`, injection dans l'enveloppe.
+- Arrêt : `stopWhen` (après chaque page) ; implicite si curseur/lien absent ou page plus courte que `limit` ; sinon `maxPages` obligatoire (erreur de validation `automation-pagination-unbounded`).
+- Variables : `steps.<id>.page.body`, `steps.<id>.page.number`, `steps.<id>.collected` ; `collect: <JSONPath>` par page.
 
-**Arrêt :** `stopWhen` (évalué après chaque page) ; implicite si curseur ou lien suivant absent, ou page plus courte que `limit` ; `maxPages` obligatoire si aucun arrêt n'est garanti (le validateur le signale).
-
-**Variables :** `{{steps.<id>.page.body}}`, `{{steps.<id>.page.number}}`, `{{steps.<id>.collected}}`. Cumul par `collect` (JSONPath des éléments de chaque page).
-
-## 2. Sorties (`outputs`)
-Déclarées à la fin de l'automatisation, ou **sur une étape** (écrites à chaque exécution de l'étape, donc à chaque itération).
-
+### `outputs` (fin d'automatisation, ou sur une étape = écrit à chaque exécution/itération)
 | Champ | Valeurs |
 |---|---|
-| `from` | `steps.<id>.collected`, `steps.<id>.body`, `steps.<id>.<extrait>`, ou `all` (rapport complet) |
-| `file` | Relatif à la collection ou absolu ; variables autorisées (`exports/produits-{{$isoDate}}.csv`) |
-| `format` | `json`, `jsonl`, `csv` (colonnes déduites ou listées, séparateur, en-têtes, champs imbriqués aplatis `a.b`), `raw` (body tel quel : binaire, PDF) |
+| `from` | `steps.<id>.collected`, `steps.<id>.body`, `steps.<id>.<extrait>`, `all` (rapport complet) |
+| `file` | relatif à la collection ou absolu ; variables autorisées |
+| `format` | `json`, `jsonl`, `csv` (colonnes déduites de la 1re page ou listées `columns:`, `separator`, `header`, aplatissement `a.b`), `raw` (binaire, PDF) |
 | `mode` | `overwrite`, `append`, `timestamped` |
-| `perPage` | Un fichier par page en plus ou à la place du cumul |
+| `perPage` | un fichier par page, en plus ou à la place du cumul |
+| `includeSecrets` | false par défaut : champs `secret` exclus |
 
-- Écriture **en flux** page par page pour `jsonl` et `csv` (des millions de lignes sans tout charger) ; `json` passe par un fichier temporaire renommé à la fin ; écriture atomique sauf `append`.
-- Dossier cible créé s'il manque. `exports/` est ignoré par le `.gitignore` généré ; si une sortie va ailleurs dans la collection, l'UI propose de l'ignorer aussi.
-- Champs `secret` **exclus** des sorties, sauf `includeSecrets: true`.
+- `jsonl`/`csv` écrits en flux page par page ; `json` dans un temporaire renommé à la fin ; écriture atomique sauf `append`. Dossier créé s'il manque. Sortie hors `exports/` dans la collection : l'UI propose de l'ignorer dans `.gitignore`.
+- `collected` ne doit pas garder tous les éléments en mémoire quand seule une sortie en flux les consomme : brancher `collect` directement sur l'écrivain (itérateur / canal), garder en mémoire seulement si une expression ou une étape suivante lit `collected`.
 
-## 3. Reprise
-- L'état de pagination (dernière page réussie, curseur) est enregistré dans `.ufetch/local.db`.
-- Après une interruption (timeout global, coupure, Ctrl+C), « Reprendre » / `--resume` repart de la page suivante en mode `append`.
+### Reprise
+- État de pagination (dernière page réussie, curseur, compte d'éléments écrits) dans `.ufetch/local.db` (table `automation_state(run_key, step_id, cursor, page, written)`).
+- `--resume` / bouton « Reprendre » : repart de la page suivante, sorties en `append`, même résultat qu'une exécution continue.
 
-## 4. CLI
-`--output <fichier>` remplace le fichier de la première sortie (format déduit de l'extension) ; `--resume`.
+### CLI
+`--output <fichier>` remplace le fichier de la première sortie (format selon l'extension) ; `--resume`.
 
-## Backend de test
-Pagination sous les 5 formes (`/products` page, `/products/offset`, `/products/cursor`, header `Link`, `links.next`), catalogue jusqu'à 2 millions de produits ; panne 401 ciblée en page 37 ([04](04-backend-de-test.md)).
+## À construire
+- Modèle : `Paginate` (enum par type), `Output`. Corpus + schéma.
+- `uf-runner/src/paginate.rs` (calcul de la page suivante, arrêt), `uf-runner/src/output/` (écrivains `JsonlWriter`, `CsvWriter` en flux, `JsonWriter`, `RawWriter` ; trait `OutputSink`). L'écriture de fichiers passe par une abstraction (portabilité wasm : `Storage` ou trait d'écriture fourni par `uf-core`).
+- Export Postman du cas de référence (plan 22/35) : scripts générés qui paginent avec `setNextRequest`.
+
+## Backend de test (`tests/server/src/routes/catalog.js`)
+`/products?page=&size=` (page), `/products/offset?offset=&limit=`, `/products/cursor?cursor=`, `/products/link` (header `Link`), `/products/next` (`links.next`) ; catalogue jusqu'à 2 millions (`PRODUCT_COUNT`) ; 401 ciblé page 37 via `/__admin/faults`. Tests `node:test`.
+
+## Banc
+`automation/export_1m_jsonl_rss` et `…_csv_rss` : RSS max du CLI pendant l'export d'1 million d'éléments ; budget +50 Mo (unité octets dans `bench/budgets.json`).
 
 ## Critères d'acceptation
 - [ ] Le cas de référence (plan 31) tourne de bout en bout avec les 5 types de pagination, un 401 en page 37 (login relancé, reprise en page 37) et des 429 avec `Retry-After`.

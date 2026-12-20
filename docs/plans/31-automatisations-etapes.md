@@ -1,31 +1,32 @@
 # 31 : Automatisations : étapes, passage des sorties, temps
 
-> Lancer des requêtes **complètes** dans l'ordre, en passant **les sorties des requêtes précédentes en paramètres** aux suivantes, avec un **délai entre deux requêtes** et un **timeout par requête**. Les boucles sont le plan [32](32-automatisations-boucles.md), la pagination et les fichiers de sortie le plan [33](33-automatisations-pagination-sorties.md).
+**Phase** P2 · **Statut** à faire · **Dépend de** 26, 30 · **Suite** 32 (boucles), 33 (pagination, sorties)
 
-**Phase :** P2 · **Dépend de :** [26](26-scripts-pm.md), [30](30-runner.md)
+## But
+Fichier `*.auto.yaml` : requêtes complètes exécutées dans l'ordre, sorties des précédentes injectées dans les suivantes, délai entre requêtes, timeout par requête, erreurs, `reauth`. Exécutable dans l'app et par `ufetch run`.
 
-## 1. Cas de référence (complété par les plans 32 et 33)
-> Récupérer tout le catalogue d'une API : `POST /auth/login` → jeton ; `GET /products?page=N` avec ce jeton, page après page jusqu'à la dernière, **2 secondes** entre deux appels ; écrire tous les produits dans `exports/produits.csv`.
+## Cas de référence (complété par 32 et 33)
+Login → jeton ; `GET /products?page=N` avec ce jeton jusqu'à la dernière page, 2 s entre deux appels ; tous les produits dans `exports/produits.csv`.
 
 ```yaml
 # automations/export-produits.auto.yaml
 format: 1
 id: 01JFR0AB12CD34EF56GH78JK90
 name: Export du catalogue produits
-inputs:                           # paramètres, modifiables au lancement
+inputs:
   - name: pageSize
     default: "100"
-defaults:                         # valeurs par défaut de toutes les étapes
-  delayMs: 2000                   # attente entre deux requêtes successives
-  timeoutMs: 15000                # durée max d'une requête
-  onError: stop                   # stop | continue
+defaults:
+  delayMs: 2000          # entre la fin d'une requête et le début de la suivante
+  timeoutMs: 15000       # durée max d'une requête
+  onError: stop          # stop | continue
 steps:
   - id: login
-    request: 01JFQ5LOGIN000000000000000   # auth/login
+    request: 01JFQ5LOGIN000000000000000   # auth/login  (commentaire tenu à jour par l'émetteur)
     extract:
       token: { from: body, path: $.access_token, secret: true }
   - id: products
-    request: 01JFQ5PRODUCTS0000000000000  # catalogue/list-products
+    request: 01JFQ5PRODUCTS0000000000000
     with:
       authToken: "{{steps.login.token}}"
       pageSize: "{{inputs.pageSize}}"
@@ -36,80 +37,55 @@ steps:
 outputs:                                                                         # plan 33
   - { from: steps.products.collected, file: exports/produits.csv, format: csv }
 ```
-La requête `list-products` reste une requête normale de la collection, envoyable seule ; l'automatisation n'en fournit que les valeurs.
 
-## 2. Étapes : chaque étape est une requête complète
-Exécution **séquentielle, dans l'ordre du fichier**. Une étape a **exactement les paramètres d'une requête**, plus ses réglages d'automatisation.
+## Spécification
 
-| Forme | Syntaxe | Usage |
-|---|---|---|
-| **Référence** | `request: <id>` + `override:` facultatif | Réutilise une requête ; `override` modifie **n'importe quelle partie** (méthode, URL, params, headers, body, auth, réglages, scripts, tests), fusion champ par champ, listes par nom |
-| **Requête intégrée** | `http:` (puis `graphql:`, `soap:`, `ws:`, `sse:`, `grpc:`, `mqtt:`, `mcp:` avec leurs plans) | Même schéma que le fichier du type correspondant |
-| **Groupe** | `group:` + `steps:` | Sous-liste d'étapes, pour boucler sur plusieurs requêtes (plan 32) |
-
-Une étape accepte : méthode et URL, path/query params, headers, tous les bodies, toutes les auth (héritage du dossier de la requête référencée), scripts et tests, **tous les réglages** (timeouts, redirections, TLS, version HTTP, certificat client, proxy, cookie jar, encodage).
-
-```yaml
-  - id: login
-    http:
-      method: POST
-      url: "{{baseUrl}}/auth/login"
-      body: { type: json, content: '{ "username": "{{user}}", "password": "{{password}}" }' }
-      settings: { timeoutMs: 5000, followRedirects: false }
-    extract:
-      token: { from: body, path: $.access_token, secret: true }
-  - id: export
-    request: 01JFQ5PRODUCTS0000000000000
-    override:
-      headers: [ { name: Accept, value: text/csv } ]
-      settings: { httpVersion: http2 }
-```
-- Référence par **id** : renommer ou déplacer ne casse rien ; l'émetteur tient à jour le commentaire `# chemin`.
-- L'**éditeur d'étape est l'éditeur de requête**, avec les onglets Extraire, Temps (puis Boucle, Pagination, Sorties). « Détacher » copie la requête référencée en requête intégrée ; « Ajouter à la collection » fait l'inverse.
-- Étape conditionnelle : `if: "{{ steps.login.status == 200 }}"`.
-
-## 3. Passage des sorties
-| Source | Syntaxe |
+### Étapes (séquentielles, ordre du fichier)
+| Forme | Syntaxe |
 |---|---|
-| Valeur extraite | `{{steps.login.token}}` |
-| Statut, durée, header, body | `{{steps.login.status}}`, `{{steps.login.durationMs}}`, `{{steps.login.headers.Set-Cookie}}`, `{{steps.login.body}}` |
-| Paramètres | `{{inputs.pageSize}}` |
-| Depuis un script | `uf.steps.login.token` ; `uf.output("nom", valeur)` crée une sortie |
+| Référence | `request: <ULID>` + `override:` facultatif (n'importe quelle partie de la requête : méthode, URL, params, headers, body, auth, réglages, scripts, tests ; fusion champ par champ, listes fusionnées par `name`) |
+| Requête intégrée | `http:` (même schéma qu'un `.req.yaml`) ; plus tard `graphql:`, `soap:`, `ws:`, `sse:`, `grpc:`, `mqtt:`, `mcp:` |
+| Groupe | `group: { steps: [...] }` (plan 32) |
 
-**Extracteurs** : `body` + `path` (JSONPath) ou `xpath` ; `header` ; `cookie` ; `status` ; `regex` (groupe de capture) ; `script`. Options `default` (sinon valeur absente = erreur d'étape) et `secret` (masquée partout).
+Champs communs d'étape : `id` (unique), `if`, `extract`, `with`, `delayMs`, `delayBeforeMs`, `timeoutMs`, `connectTimeoutMs`, `rateLimit`, `onError`, `expect`, `retry`, `reauth`, `saveTo`. Auth héritée du dossier de la requête référencée.
 
-**Injection** (`with`) : variables visibles **uniquement pendant l'étape**, prioritaires sur toutes les portées sauf les variables locales des scripts. Les extraits ne modifient **jamais** l'environnement, sauf `saveTo: environment` explicite.
+### Sorties et injection
+- Références : `{{steps.<id>.<extrait>}}`, `{{steps.<id>.status}}`, `.durationMs`, `.headers.<Nom>`, `.body`, `{{inputs.<nom>}}`. Scripts : `uf.steps.<id>.<extrait>`, `uf.output(nom, valeur)`.
+- Extracteurs : `{ from: body, path: <JSONPath> }` ou `xpath`, `{ from: header, name }`, `{ from: cookie, name }`, `{ from: status }`, `{ from: regex, pattern, group }`, `{ from: script, code }` ; options `default` (sinon valeur absente = échec de l'étape), `secret` (masquée partout), `saveTo: environment` (seul moyen d'écrire dans l'environnement).
+- `with` : variables visibles **pendant l'étape seulement**, au-dessus de toutes les portées sauf les variables locales des scripts.
 
-**Expressions** (`if`, `stopWhen`, `until`) : langage minimal (comparaisons, `&&`, `||`, `len()`, JSONPath) évalué en Rust, sans QuickJS.
+### Expressions (`if`, `stopWhen`, `until`, `while`, `breakWhen`)
+Langage minimal évalué en Rust, sans QuickJS : littéraux, références `steps.…`/`inputs.…`/`loop.…`, JSONPath (`body.$.items`), `== != < <= > >=`, `&& || !`, `len()`, `contains()`, `empty()`. Écrit entre `{{ … }}`.
 
-## 4. Temps
+### Temps
 | Réglage | Niveau | Effet |
 |---|---|---|
-| `delayMs` | défaut, étape | Attente **entre la fin d'une requête et le début de la suivante**. Fixe ou aléatoire (`{ min: 1000, max: 3000 }`) |
-| `delayBeforeMs` | étape | Attente supplémentaire avant cette étape seulement |
-| `timeoutMs` | défaut, étape | Durée max **d'une requête** (`CURLOPT_TIMEOUT_MS`) ; au-delà, statut `timeout` |
-| `connectTimeoutMs` | défaut, étape | Limite séparée pour la connexion |
-| `maxDurationMs` | automatisation | Garde-fou global ; arrêt propre, sorties déjà collectées écrites |
+| `delayMs` | défaut, étape | fixe ou `{ min, max }` aléatoire ; respecte un `Retry-After` plus long |
+| `delayBeforeMs` | étape | attente supplémentaire avant cette étape |
+| `timeoutMs`, `connectTimeoutMs` | défaut, étape | `CURLOPT_TIMEOUT_MS`, `CURLOPT_CONNECTTIMEOUT_MS` ; dépassement = statut `timeout` |
+| `maxDurationMs` | automatisation | arrêt propre, sorties déjà collectées écrites |
 | `rateLimit` | défaut, étape | `{ requests: 10, perSeconds: 60 }` |
 
-Le délai respecte un `Retry-After` plus long ; le compte à rebours s'affiche.
+### Erreurs
+- `onError: stop | continue` ; échec = erreur réseau, timeout, test échoué, extracteur obligatoire vide, `expect` non respecté.
+- `expect: { status: [200, 201] }` (même évaluation que le plan 27).
+- `retry: { max: 3, backoffMs: 1000, factor: 2, onStatus: [429, 502, 503, 504], onTimeout: true }`.
+- `reauth: { onStatus: [401], rerun: <étape> }` : relance l'étape de login, met à jour ses sorties, rejoue la requête (une fois par requête).
 
-## 5. Erreurs
-| Réglage | Effet |
-|---|---|
-| `onError: stop \| continue` | Échec = erreur réseau, timeout, test échoué ou extracteur obligatoire vide |
-| `expect` | `expect: { status: [200, 201] }` |
-| `retry` | `{ max: 3, backoffMs: 1000, factor: 2, onStatus: [429, 502, 503, 504], onTimeout: true }` |
-| `reauth` | `{ onStatus: [401], rerun: <étape> }` : relance le login, met à jour ses sorties, rejoue la requête (une fois par requête) |
-
-## 6. Exécution
-- **UI :** éditeur en liste (glisser-déposer depuis l'arbre ; **clic sur une valeur de la réponse** pour créer un extracteur) ; **chronologie en direct** (état, durée, compte à rebours, extraits avec secrets masqués) ; lancer, pause, reprise, arrêt, **pas à pas**, **relancer à partir de l'étape N** avec les sorties mémorisées.
-- **CLI :** `ufetch run <fichier.auto.yaml>` avec `-e`, `--env-var`, `--input nom=valeur`, `--delay`, `--timeout`, `--from-step`, `-n`, `-d`, `--reporters` (chaque étape = un cas de test). Code de sortie non nul si une étape échoue.
-- **Moteur** (`uf-runner`) : exécuteur asynchrone séquentiel sur le pipeline d'envoi (connexions réutilisées) ; délais `tokio::time::sleep` annulables ; chaque exécution est enregistrée dans l'historique et comparable à la précédente.
-- **Export vers Postman/Bruno** : dossier ordonné + scripts générés (`pm.collectionVariables.set`, `bru.setVar`) ; le délai devient `--delay-request`. Une collection Postman qui enchaîne avec `setNextRequest` reste exécutable telle quelle par le runner.
+## À construire
+- `crates/uf-model/src/automation.rs` : `record!` `Automation`, `Input`, `Defaults`, `Step` (enum interne Référence / Http / Group selon la clé présente), `Extractor`, `Retry`, `Reauth`, `RateLimit`, `Delay`. `Kind::Automation` (`automations/*.auto.yaml`), corpus canonique, schéma `automation.schema.json`.
+- `crates/uf-runner/src/expr.rs` : parseur + évaluateur d'expressions (portable), tests de table.
+- `crates/uf-runner/src/automation.rs` : exécuteur séquentiel sur le trait `Executor` (plan 30) ; délais par `tokio::time::sleep` annulables (ou horloge monotone + `park_timeout`) ; contexte `steps`/`inputs` ; masquage des extraits `secret` (plan 15) dans événements, rapports, historique. Chaque exécution enregistrée dans l'historique et comparable à la précédente.
+- Événements : `AutoEvent::{StepStarted, Waiting { until }, StepDone { status, duration, extracts (masqués) }, Failed, Finished}`.
+- UI `packages/ui/src/automation/` : éditeur en liste (glisser-déposer depuis l'arbre ; l'éditeur d'étape réutilise l'éditeur de requête + onglets Extraire, Temps ; clic sur une valeur de réponse = extracteur), « Détacher » (référence → `http:`) et « Ajouter à la collection » (inverse) ; chronologie en direct (état, durée, compte à rebours) ; lancer, pause, reprise, arrêt, pas à pas, relancer depuis l'étape N avec les sorties mémorisées.
+- CLI (plan 34) : `ufetch run <fichier.auto.yaml> -e --env-var --input nom=valeur --delay --timeout --from-step -n -d --reporters` ; une étape = un cas de test ; code non nul si une étape échoue.
+- Export Postman/Bruno (plan 22/35) : dossier ordonné + scripts générés (`pm.collectionVariables.set`, `bru.setVar`) ; délai → `--delay-request`.
 
 ## Backend de test
-Login, jetons à durée réglable, 429 + `Retry-After`, pannes ciblées, `/delay` ([04](04-backend-de-test.md)).
+Login, jetons à durée réglable (`tokenTtlMs`), 429 + `Retry-After` (`rateLimit` d'admin), pannes ciblées (`/__admin/faults`), `/delay/:ms` : existent ou arrivent aux plans 04 et 14. Horodatage serveur du journal pour mesurer les délais.
+
+## Banc
+`automation/delay_precision` : écart entre délai configuré et mesuré côté serveur (journal `receivedAt`) ; budget 20 ms.
 
 ## Critères d'acceptation
 - [ ] Une étape `http:` et une étape référencée avec `override` émettent exactement la même requête que la requête seule (journal du backend).
