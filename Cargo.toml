@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/desktop/src-tauri", "xtask"]
+members = ["crates/*", "apps/desktop/src-tauri", "bench", "xtask"]
 default-members = ["crates/*", "apps/desktop/src-tauri"]
 
 [workspace.package]
@@ -20,6 +20,8 @@ uf-db = { path = "crates/uf-db" }
 uf-core = { path = "crates/uf-core" }
 uf-testkit = { path = "crates/uf-testkit" }
 
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+memchr = "2"
 rayon = "1.12"
 saphyr-parser = "0.4"
 schemars = { version = "1.2", features = ["preserve_order"] }

@@ -2,6 +2,9 @@
 //!
 //! Toute la logique vit dans `uf-core` ; ici on ne fait qu'exposer l'API à l'UI.
 
+#[cfg(feature = "spike")]
+mod spike;
+
 use specta_typescript::Typescript;
 use tauri_specta::{Builder, collect_commands};
 
@@ -12,7 +15,17 @@ fn app_info() -> uf_core::AppInfo {
 }
 
 fn builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new().commands(collect_commands![app_info])
+    #[cfg(not(feature = "spike"))]
+    let commands = collect_commands![app_info];
+    #[cfg(feature = "spike")]
+    let commands = collect_commands![
+        app_info,
+        spike::spike_generate_body,
+        spike::spike_stream,
+        spike::spike_rss,
+        spike::spike_report::<tauri::Wry>
+    ];
+    Builder::<tauri::Wry>::new().commands(commands)
 }
 
 const HEADER: &str = "// Fichier généré depuis les types Rust : ne pas modifier.\n// Régénérer avec `cargo xtask gen`.\n";
@@ -47,8 +60,17 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
 /// Lance l'application desktop.
 pub fn run() {
     let builder = builder();
-    tauri::Builder::default()
-        .invoke_handler(builder.invoke_handler())
+    let app = tauri::Builder::default();
+    #[cfg(feature = "spike")]
+    let app = app
+        .manage(spike::Bodies::default())
+        .register_asynchronous_uri_scheme_protocol("uf", spike::protocol)
+        .on_page_load(|webview, payload| {
+            if !payload.url().path().ends_with("spike.html") {
+                let _ = webview.eval("location.replace('/spike.html')");
+            }
+        });
+    app.invoke_handler(builder.invoke_handler())
         .run(tauri::generate_context!())
         .expect("erreur au lancement de l'application");
 }

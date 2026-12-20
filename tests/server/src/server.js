@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import http from "node:http";
+import http2 from "node:http2";
 import { describeBody, readBody } from "./body.js";
 import { HttpError, sendError, sendJson, sleep } from "./http.js";
 import { Router } from "./router.js";
@@ -22,7 +24,11 @@ export function createTestServer(options = {}) {
   adminRoutes(router, state);
   basicRoutes(router);
 
-  const server = http.createServer((req, res) => handle(req, res).catch((err) => fail(res, err)));
+  const onRequest = (req, res) => handle(req, res).catch((err) => fail(res, err));
+  const server = http.createServer(onRequest);
+  // HTTPS : HTTP/2 négocié par ALPN, avec repli HTTP/1.1, certificats de test.
+  let secure = null;
+  const sessions = new Set();
 
   async function handle(req, res) {
     const receivedAt = now();
@@ -40,7 +46,7 @@ export function createTestServer(options = {}) {
     };
 
     res.on("close", () => {
-      const aborted = !res.writableFinished;
+      const aborted = !(res.writableFinished ?? res.writableEnded);
       if (aborted) controller.abort();
       if (admin) return;
       const { body, bodyEncoding } = describeBody(ctx.body.subarray(0, LOG_BODY_BYTES));
@@ -110,9 +116,37 @@ export function createTestServer(options = {}) {
         });
       });
     },
+    /** Écoute en HTTPS (HTTP/2 + HTTP/1.1) ; renvoie l'URL `https://…`. */
+    listenTls(port = 0, host = "127.0.0.1") {
+      const dir = new URL("../certs/", import.meta.url);
+      secure = http2.createSecureServer(
+        {
+          allowHTTP1: true,
+          key: readFileSync(new URL("server.key", dir)),
+          cert: readFileSync(new URL("server.crt", dir)),
+        },
+        onRequest,
+      );
+      secure.on("session", (session) => {
+        sessions.add(session);
+        session.on("close", () => sessions.delete(session));
+      });
+      return new Promise((resolve, reject) => {
+        secure.once("error", reject);
+        secure.listen(port, host, () => {
+          const { port } = secure.address();
+          resolve(`https://${host}:${port}`);
+        });
+      });
+    },
     close() {
       server.closeAllConnections();
-      return new Promise((resolve) => server.close(() => resolve()));
+      const closing = [new Promise((resolve) => server.close(() => resolve()))];
+      if (secure) {
+        for (const session of sessions) session.destroy();
+        closing.push(new Promise((resolve) => secure.close(() => resolve())));
+      }
+      return Promise.all(closing);
     },
   };
 }

@@ -1,6 +1,7 @@
 //! Façade publique d'u-fetch : réunit les autres crates. L'app desktop et le CLI
 //! n'utilisent que cette API, ce qui garantit un comportement identique.
 
+pub mod body;
 pub mod i18n;
 
 use serde::Serialize;

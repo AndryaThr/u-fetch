@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>u-fetch spike</title>
+    <style>
+      body {
+        margin: 0;
+        font: 13px/18px monospace;
+      }
+      #scroller {
+        height: 100vh;
+        overflow-y: scroll;
+        position: relative;
+      }
+      #spacer {
+        width: 1px;
+      }
+      #rows {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        white-space: pre;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="scroller">
+      <div id="spacer"></div>
+      <div id="rows"></div>
+    </div>
+    <script type="module" src="/src/spike.ts"></script>
+  </body>
+</html>

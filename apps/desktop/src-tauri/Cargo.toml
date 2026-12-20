@@ -9,6 +9,10 @@ publish.workspace = true
 [lib]
 name = "uf_desktop"
 
+[features]
+# Spike du plan 02 (gros bodies, protocole uf://, Channel) : `yarn tauri dev --features spike`.
+spike = ["dep:sysinfo"]
+
 [build-dependencies]
 tauri-build.workspace = true
 
@@ -20,6 +24,7 @@ specta.workspace = true
 specta-serde.workspace = true
 specta-typescript.workspace = true
 tauri.workspace = true
+sysinfo = { version = "0.40", optional = true, default-features = false, features = ["system"] }
 tauri-specta.workspace = true
 
 [lints]

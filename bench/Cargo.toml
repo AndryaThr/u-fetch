@@ -1,0 +1,38 @@
+[package]
+name = "uf-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Spikes techniques (plan 02), générateurs de données et bancs (plan 05)"
+
+[lib]
+bench = false
+
+[dependencies]
+uf-model.workspace = true
+uf-store.workspace = true
+curl = { version = "0.4", features = ["static-curl", "static-ssl", "http2", "ntlm"] }
+gix = { version = "0.91", default-features = false, features = ["sha1", "status", "revision", "blob-diff", "parallel"] }
+rquickjs = "0.15"
+
+[dev-dependencies]
+criterion.workspace = true
+uf-testkit.workspace = true
+
+[[bench]]
+name = "store"
+harness = false
+
+[[bench]]
+name = "js"
+harness = false
+
+# Comme le workspace, sauf `unsafe_code` : charger du bytecode QuickJS est
+# `unsafe` (spike QuickJS), autorisé localement avec une justification.
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

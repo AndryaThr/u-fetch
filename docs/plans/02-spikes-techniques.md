@@ -20,4 +20,4 @@ Les spikes propres à une phase ultérieure sont décrits dans leur plan :
 - QuickJS en WASM : [66](66-web-socle.md).
 
 ## Critères d'acceptation
-- [ ] Chaque spike a un résultat mesuré, un ADR mis à jour et du code de preuve conservé dans `bench/` ou `crates/`.
+- [x] Chaque spike a un résultat mesuré, un ADR mis à jour et du code de preuve conservé dans `bench/` ou `crates/`.

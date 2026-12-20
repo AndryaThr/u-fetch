@@ -35,3 +35,11 @@ fn instances_use_distinct_free_ports() {
     let b = TestServer::start().unwrap();
     assert_ne!(a.url(), b.url());
 }
+
+#[test]
+fn serves_https_with_the_test_ca() {
+    let server = TestServer::start_https().unwrap();
+    let url = server.https_url().expect("URL https");
+    assert!(url.starts_with("https://127.0.0.1:"));
+    assert!(uf_testkit::ca_cert().exists());
+}

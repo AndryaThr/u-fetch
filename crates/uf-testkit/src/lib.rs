@@ -17,6 +17,7 @@ const START_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug)]
 pub struct TestServer {
     url: String,
+    https_url: Option<String>,
     addr: String,
     child: Child,
 }
@@ -51,32 +52,52 @@ impl TestServer {
             .map_err(|e| io::Error::new(e.kind(), format!("lancement de `node` : {e}")))?;
 
         let stdout = child.stdout.take().expect("stdout capturé");
+        let https = env.iter().any(|(k, _)| *k == "HTTPS_PORT");
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
-            let mut lines = BufReader::new(stdout).lines();
-            let _ = tx.send(lines.next());
-            // Continue de lire pour ne jamais bloquer le serveur sur un tube plein.
-            for _ in lines {}
-        });
-        let line = match rx.recv_timeout(START_TIMEOUT) {
-            Ok(Some(Ok(line))) => line,
-            other => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(io::Error::other(format!(
-                    "le backend de test n'a pas démarré : {other:?}"
-                )));
+            for line in BufReader::new(stdout).lines() {
+                // Continue de lire pour ne jamais bloquer le serveur sur un tube plein.
+                let _ = tx.send(line);
             }
-        };
-        let url = line
-            .split_whitespace()
-            .find(|w| w.starts_with("http://"))
-            .ok_or_else(|| io::Error::other(format!("URL absente de « {line} »")))?
-            .to_owned();
+        });
+        let mut urls = Vec::new();
+        while urls.len() < if https { 2 } else { 1 } {
+            let line = match rx.recv_timeout(START_TIMEOUT) {
+                Ok(Ok(line)) => line,
+                other => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(io::Error::other(format!(
+                        "le backend de test n'a pas démarré : {other:?}"
+                    )));
+                }
+            };
+            if let Some(url) = line.split_whitespace().find(|w| w.starts_with("http")) {
+                urls.push(url.to_owned());
+            }
+        }
+        let url = urls.remove(0);
+        let https_url = urls.pop();
         let addr = url.trim_start_matches("http://").to_owned();
-        let server = Self { url, addr, child };
+        let server = Self {
+            url,
+            https_url,
+            addr,
+            child,
+        };
         server.reset()?;
         Ok(server)
+    }
+
+    /// Comme [`start`](Self::start), avec en plus un port HTTPS (HTTP/2 + HTTP/1.1)
+    /// servi avec le certificat de test : voir [`ca_cert`].
+    pub fn start_https() -> io::Result<Self> {
+        Self::start_with_env(&[("HTTPS_PORT", "0")])
+    }
+
+    /// URL HTTPS, si l'instance a été démarrée avec [`start_https`](Self::start_https).
+    pub fn https_url(&self) -> Option<&str> {
+        self.https_url.as_deref()
     }
 
     /// URL de base, par exemple `http://127.0.0.1:53124`.
@@ -125,6 +146,11 @@ impl Drop for TestServer {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// Certificat de la CA de test (PEM) qui signe le certificat HTTPS du backend.
+pub fn ca_cert() -> PathBuf {
+    server_dir().join("certs").join("ca.crt")
 }
 
 /// Dossier `tests/server` du dépôt.

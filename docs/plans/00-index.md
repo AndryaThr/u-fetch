@@ -50,7 +50,7 @@ Détail et justification : [74 Architecture](74-reference-architecture.md#6-déc
 ## P0 : Fondations et spikes (2,5 semaines)
 
 - [ ] [01 Socle du monorepo et vérification locale](01-socle-monorepo.md)
-- [ ] [02 Spikes techniques](02-spikes-techniques.md)
+- [x] [02 Spikes techniques](02-spikes-techniques.md)
 - [ ] [03 Format de fichiers](03-format-fichiers.md)
 - [x] [04 Backend de test (socle)](04-backend-de-test.md)
 - [ ] [05 Banc de performance](05-banc-performance.md)

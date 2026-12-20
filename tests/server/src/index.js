@@ -17,6 +17,10 @@ try {
 const server = createTestServer({ config });
 const url = await server.listen(port, host);
 console.log(`u-fetch test server : ${url}`);
+if (process.env.HTTPS_PORT !== undefined) {
+  const secureUrl = await server.listenTls(Number(process.env.HTTPS_PORT), host);
+  console.log(`u-fetch test server (https) : ${secureUrl}`);
+}
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => server.close().then(() => process.exit(0)));

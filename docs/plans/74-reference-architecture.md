@@ -182,12 +182,14 @@ Annulation : `cancel(exec_id)` retire le handle du multi curl, sans attendre la 
 - **Pour :** NTLM, Negotiate/Kerberos, Digest, AWS SigV4, proxys HTTP/HTTPS/SOCKS avec auth, mTLS, timings détaillés (`CURLINFO_*_TIME`), callback de debug pour la vue brute, et une équivalence exacte avec les commandes cURL importées ou exportées. Moteur éprouvé et très rapide. Insomnia l'utilise.
 - **Contre :** dépendance C (compilation statique à mettre au point sur Windows et Linux). HTTP/3 n'est pas disponible avec un build statique simple, d'où un chemin `quinn`/`h3` séparé.
 - **Décision :** libcurl. Le spike P0 doit valider le build statique sur Windows et Linux, avec les timings et la callback de debug.
+- **Statut (spike P0) : validé sous Windows.** libcurl 8.22 statique (curl-sys `static-curl`), TLS Schannel, nghttp2 1.68 : GET HTTPS en HTTP/2 (ALPN) contre le backend de test, timings DNS/TCP/TLS/TTFB ordonnés, callback de debug (ALPN, en-têtes, octets TLS). Reste à faire : NTLM est absent du build statique (`feature_ntlm = false`) malgré la feature `ntlm`, à régler au plan [28](28-auth-avancee.md) ; build Linux (`static-ssl`) non encore vérifié. Preuve : `bench/src/spikes/http.rs`, `bench/tests/spike_http.rs`.
 
 ### ADR-03 : QuickJS plutôt que V8
 - QuickJS : quelques centaines de Ko, contexte créé en moins d'1 ms, sandbox naturelle (aucune API système exposée).
 - V8 (deno_core) : JIT plus rapide sur du calcul lourd, mais +30 Mo et un démarrage plus lent. Les scripts d'API sont courts : le temps de démarrage compte plus que le débit.
 - Compatibilité : les bibliothèques du sandbox Postman sont compilées une fois en bytecode QuickJS au build, et chargées en lazy au premier `require`.
 - **Risque :** une bibliothèque qui dépend d'API Node absentes. Réponse : polyfills ciblés (Buffer, url, querystring, timers) et suite de compatibilité ([qualité](75-reference-qualite-performance-securite.md#2-stratégie-de-tests)).
+- **Statut (spike P0) : validé.** Contexte neuf en 76 µs (< 1 ms) ; chai 4 + lodash 4 chargés depuis le bytecode en 3,0 ms (< 10 ms) ; timeout par le handler d'interruption et limite mémoire fonctionnels. Charger du bytecode est `unsafe` (`Module::load`) : la future crate `uf-script` utilisera `deny(unsafe_code)` avec une exception commentée, le bytecode venant uniquement du build. Preuve : `bench/src/spikes/js.rs`, `bench/tests/spike_js.rs`, banc `js/*`.
 
 ### ADR-04 : YAML canonique, un fichier par requête
 - JSON est valide mais produit des diffs bruyants : chaînes multilignes échappées, virgules.
@@ -195,11 +197,13 @@ Annulation : `cancel(exec_id)` retire le handle du multi curl, sans attendre la 
 - TOML est verbeux pour les listes de headers (`[[headers]]`).
 - YAML, avec **un sous-ensemble strict et un émetteur canonique** (ordre des clés fixe, blocs `|` pour le multiligne, aucune ancre ni alias), est lisible, se diffe bien et est connu de tous. C'est aussi le choix d'Insomnia v5 et de Yaak.
 - Détails dans [03](03-format-fichiers.md).
+- **Statut (spike P0) : validé, crate `saphyr-parser`.** Lecture par événements : refuser ancres, alias, tags et documents multiples est direct, et les scalaires restent non typés (le schéma décide). `serde_yaml_ng` est écarté : non maintenu activement et typé trop tôt. Mesures : lecture d'une requête 15 µs, émission 7 µs, collection de 10 000 requêtes ouverte en 227 ms (< 500 ms, rayon, SSD). Fuzzing par mutation (`cargo xtask fuzz`) : 3,4 millions d'entrées sans erreur après correction de deux cas (`\r` dans un commentaire, scalaire nu de contexte de flux). Preuve : `crates/uf-store`, banc `store/*`.
 
 ### ADR-05 : gix pour les lectures, CLI `git` pour le réseau
 - Le statut, le diff, le log et la lecture de blobs se font avec `gix` : rapide, en process, sans fork.
 - fetch, pull, push et rebase passent par le `git` système. Il gère tout seul les credential helpers, l'agent SSH, la signature GPG/SSH, les hooks et la configuration de l'utilisateur, ce qu'il serait coûteux et fragile de réimplémenter.
 - Si `git` est absent : clone et fetch via gix, et invitation à installer git pour pousser. Le spike P0 réévalue le support du push dans gix.
+- **Statut (spike P0) : validé.** gix 0.91 : log, status, diff d'arbres ; sur un dépôt de 100 000 commits, premier écran (50 commits) en 18 ms (< 300 ms), parcours complet en 376 ms. gix 0.91 ne sait toujours pas pousser : push et pull passent par le CLI `git`, vérifiés contre un dépôt nu local. Preuve : `bench/src/spikes/git.rs`, `bench/tests/spike_git.rs`.
 
 ### ADR-06 : SolidJS
 - La réactivité fine évite les re-rendus en cascade dans de grands arbres et pendant le streaming de logs.
@@ -210,6 +214,11 @@ Annulation : `cancel(exec_id)` retire le handle du multi curl, sans attendre la 
 - Historique, cache d'index, jetons OAuth (chiffrés avec une clé conservée dans le trousseau), état de l'UI (onglets ouverts, tailles des panneaux).
 - Fichier `.ufetch/local.db` dans le workspace pour ce qui est propre au workspace, et base globale dans le répertoire de données de l'OS. Les deux sont ignorés par git.
 - **Aucune donnée de collection n'y est écrite** : on peut la supprimer sans rien perdre d'autre que l'historique.
+
+### ADR-08 : gros bodies et IPC (spike P0)
+- **Montage :** index de lignes **creux** dans le cœur (`uf_core::body::LineIndex`, un décalage toutes les 256 lignes), lignes servies par le protocole `uf://` par fenêtres de 256 lignes, visualiseur virtuel côté webview (seules les lignes visibles existent dans le DOM, défilement mis à l'échelle au-delà de 8 millions de pixels). Code : `apps/desktop/src-tauri/src/spike.rs`, `apps/desktop/src/spike.ts` (feature `spike`, jamais livrée).
+- **Mesures (Windows, WebView2, JSON de 507 Mo, 28 millions de lignes) :** index construit en 200 ms, 1 Mo de mémoire ; balayage complet du fichier en 8 s : 100 fps (fréquence de l'écran), image p95 10,1 ms, aucune image > 33 ms ; lecture de lignes `uf://` p50 2,3 ms, p95 ≤ 4,2 ms ; lecture par plage d'octets 2,3 ms ; Channel : 100 000 événements en 2,1 s (≈ 48 000/s) ; types TS générés (ADR et plan 01).
+- **Statut : validé pour la fluidité et la mémoire du cœur (+1,9 Mo) ; mémoire de la webview au-dessus du budget :** +110 à +150 Mo après un balayage complet (≈ 950 requêtes en 8 s), budget +100 Mo. `Cache-Control: no-store` ne change rien. À reprendre au plan [17](17-visualiseur-reponse.md) : moins de requêtes (fenêtres plus grandes, regroupement, préchargement), livraison par Channel plutôt que `fetch`, mesure sur un défilement réaliste. Le débit du Channel (≈ 48 000 messages/s) impose de regrouper les messages pour le journal temps réel (plan [41](41-moteur-temps-reel.md)).
 
 ## 7. Points d'extension internes (sans API publique avant P5)
 
