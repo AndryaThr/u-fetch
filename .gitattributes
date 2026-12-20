@@ -1,0 +1,8 @@
+# Fins de ligne LF dans le dépôt et la copie de travail, quel que soit l'OS (plan 03)
+* text=auto eol=lf
+
+# Binaires
+*.png binary
+*.ico binary
+*.bmp binary
+*.woff2 binary
