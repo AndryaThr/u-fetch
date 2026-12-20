@@ -1,35 +1,50 @@
 # 21 : Git de base (aperçu, graphe, opérations courantes)
 
-> Un aperçu git pour chaque collection et un petit gestionnaire git intégré : changements, commit, branches, fetch/pull/push, stash, historique avec git graph. Le gestionnaire complet est le plan [37](37-git-gestionnaire-avance.md).
+**Phase** P1 · **Statut** à faire · **Dépend de** 02 (spike git), 11, 12 · **Suite** 37
 
-**Phase :** P1 · **Dépend de :** [02](02-spikes-techniques.md) (spike git), [11](11-gestionnaire-collections.md), [12](12-arbre-collection.md)
+## But
+Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : changements, commit, historique avec graphe, branches, fetch/pull/push, stash. Lectures en process (gix), réseau par le CLI `git`.
 
-## 1. Aperçu git de chaque collection
-- **Dans le gestionnaire de collections** : branche courante ; avance/retard sur l'upstream (selon le dernier fetch, sans appel réseau) ; nombre de modifications non commitées ; dernier commit (message, auteur, date relative) ; **mini graphe** des 20 derniers commits.
-- **Barre d'état** de la collection ouverte : branche (clic pour changer), ↑ avance / ↓ retard, bouton de synchronisation (pull puis push), indicateur d'opération en cours (merge, rebase, conflit).
-- **Badges dans l'arbre** : modifié, nouveau, supprimé, en conflit.
+## Réutiliser
+- `bench/src/spikes/git.rs` (gix 0.91 : log, status, diff d'arbres ; filtrer `is_tree` dans les diffs), banc `git/log_first_screen`, `git/walk_100k`, `bench/src/data.rs::git_repo(n)`.
+- `crates/uf-git` (créée au plan 11 : `init`, `clone`, `toplevel`, `has_unpushed`).
 
-## 2. Panneau Git (onglets P1)
-| Onglet | Fonctions P1 |
-|---|---|
-| **Changements** | Liste par élément (requête, environnement…) et par fichier ; stage par fichier ; annuler des modifications ; commit, amend, message ; « commit et push » |
-| **Historique** | Liste des commits avec **graphe des branches et des merges** (une couleur par branche, prise du schéma de couleurs) ; badges des refs (HEAD, branches locales et distantes, tags) ; hash court, auteur, date, message ; filtres (branches, auteur, message, chemin, période, premier parent) ; détail d'un commit avec **diff texte** |
-| **Branches** | Créer, basculer, supprimer, merge (fast-forward ou non), avance/retard par branche |
-| Remotes (réseau) | **fetch**, **pull** (merge ou rebase), **push** (avec suivi de l'upstream) |
-| **Stash** | Créer, lister, appliquer, pop, supprimer |
-| Autres | `git init`, clone avec progression, identité git, console « Git » (commandes exécutées), annulation d'une opération longue |
+## À construire
 
-La signature des commits est déléguée au `git` système (configuration GPG/SSH respectée).
+### Lectures (`crates/uf-git`, gix ; logique sémantique portable à isoler pour le plan 68)
+- `status(repo, subdir?) -> Vec<FileStatus { path, index, worktree, conflict }>` (filtré sur le sous-dossier si la collection est dans un dépôt parent).
+- `overview(repo) -> Overview { branch, upstream, ahead, behind /*depuis les refs locales, sans réseau*/, dirty_count, last_commit, mini_graph /*20 derniers*/ , operation: Option<Merge|Rebase|CherryPick> }`.
+- `log(repo, filter, cursor, limit) -> Page<CommitRow { id, short, parents, author, date, message, refs }>` ; filtres : branches, auteur, message, chemin, période, premier parent. Utiliser le fichier `commit-graph` s'il existe.
+- `graph_lanes(page) -> Vec<LaneRow>` : placement des branches calculé dans le cœur par pages (algorithme de lanes type `git log --graph` : colonne par branche active, couleurs par indice), l'UI dessine seulement les lignes visibles.
+- `commit_diff(repo, id) -> Vec<FileDiff>` (diff texte, `similar` ou `gix::diff`), `blob(repo, id, path)`.
+- `branches(repo) -> Vec<Branch { name, remote, upstream, ahead, behind, merged }>`, `stash_list`.
 
-## 3. Implémentation
-- Lectures (`status`, diff, log, graphe, contenu des blobs) : **gix**, en process. Le **placement des branches (lanes)** est calculé dans le cœur (fichier `commit-graph` s'il existe), par pages ; l'UI ne dessine que les lignes visibles. Le même code servira dans la version web (plan 68).
-- Réseau et opérations complexes : **CLI `git`** avec `GIT_TERMINAL_PROMPT=0` ; credential helpers ; invite d'authentification dans l'UI transmise via `GIT_ASKPASS` (petit binaire fourni). Sans `git` : clone et fetch via gix, invitation à installer git pour pousser.
-- Le watcher se met en pause pendant une opération ; une seule réconciliation après.
-- Collection en sous-dossier d'un dépôt : `git` lancé à la racine, filtré sur le chemin.
+### Écritures et réseau (CLI `git`)
+- Commandes : `add`, `restore`, `commit [--amend]`, `switch`, `branch -c/-d`, `merge [--ff|--no-ff]`, `fetch`, `pull [--rebase]`, `push [-u]`, `stash push/apply/pop/drop`.
+- Environnement : `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`, `GIT_ASKPASS` = petit binaire `uf-askpass` (dans `apps/desktop`, `[[bin]]`) qui relaie l'invite à l'UI par un socket local / pipe nommé et renvoie la réponse.
+- Progression (`--progress`, stderr) par Channel ; annulation (tuer le process).
+- Signature des commits : déléguée à `git` (config GPG/SSH de l'utilisateur).
+- Sans `git` installé : clone et fetch via gix ; push → erreur `git-missing` avec invitation à installer git.
+- Watcher (plan 12) en pause pendant une opération ; une seule réconciliation après.
+- Console « Git » : journal des commandes exécutées et de leur sortie.
 
-## 4. Sécurité des opérations
-- Confirmation qui **montre ce qui sera perdu** pour toute opération destructrice (annulation de modifications, suppression d'une branche non fusionnée).
-- **Aucune opération réseau sans action de l'utilisateur** (fetch automatique désactivé par défaut).
+### Sécurité
+- Confirmation qui montre ce qui sera perdu : `restore` (liste des fichiers et lignes), suppression de branche non fusionnée (commits concernés).
+- Aucun appel réseau sans action de l'utilisateur ; `git.autoFetch` false par défaut.
+
+### IPC et UI
+- Commandes : `git_overview(collection_id)`, `git_status`, `git_log(filter, cursor)`, `git_commit_diff`, `git_stage(paths)`, `git_unstage`, `git_discard(paths)`, `git_commit(message, amend, push)`, `git_branches`, `git_switch`, `git_branch_create/delete`, `git_merge`, `git_fetch`, `git_pull`, `git_push`, `git_stash_*`, `git_identity_get/set`. Opérations longues : Channel + annulation.
+- Gestionnaire (plan 11) : aperçu complet. Barre d'état : branche (clic = changer), ↑/↓, bouton Synchroniser (pull puis push), opération en cours.
+- Arbre (plan 12) : badges modifié / nouveau / supprimé / conflit.
+- `packages/ui/src/git/` : onglets Changements, Historique (graphe dessiné en canvas ou SVG pour les lignes visibles ; couleurs du schéma, plan 10), Branches, Stash, console.
+
+## Banc
+`git/log_first_screen` existe (budget 300 ms). Ajouter `git/graph_first_screen` (log + lanes des 50 premiers commits) avec le même budget. Défilement 60 fps : mesure E2E.
+
+## Tests
+- Intégration avec un dépôt nu local : clone → modification → commit → push → le dépôt nu contient le commit.
+- Lanes : cas branche, merge, octopus, historique linéaire (tables attendues).
+- Aperçu hors ligne : aucun process `git fetch` lancé, aucun accès réseau (remote factice injoignable : l'aperçu répond quand même).
 
 ## Critères d'acceptation
 - [ ] Cycle complet sans quitter l'app : cloner → modifier → commiter → pousser.

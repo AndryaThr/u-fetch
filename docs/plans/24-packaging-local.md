@@ -1,82 +1,79 @@
 # 24 : Installeurs et structure d'installation (build local)
 
-> **Cibles : Windows et Linux.** Construire en local, par une seule commande, de **vrais installeurs** : sous Windows, un dossier d'installation structuré (exécutables, bibliothèques, configuration, ressources), des raccourcis, la désinstallation et le `PATH`. La publication et les workflows GitHub viennent en fin de projet (plan [70](70-release-publication.md)).
+**Phase** P1 · **Statut** à faire · **Dépend de** 01, 08 · **Suite** 70, 72
 
-**Phase :** P1 · **Dépend de :** [01](01-socle-monorepo.md), [08](08-icones-images.md) (icônes de l'app, images des installeurs) · **Suite :** [70 Release et publication](70-release-publication.md), [72 Signature et canaux](72-signature-canaux.md)
+## But
+`cargo xtask package` construit en local de vrais installeurs pour la plateforme courante (Windows, Linux ; pas macOS), avec une structure d'installation fixe, puis les teste (`--test`).
 
-macOS n'est **pas une cible** : le code reste portable, mais aucun build, test ni support n'est prévu.
+## Artefacts (`dist/<version>/` + `SHA256SUMS`)
 
-## 1. Build local
-- `cargo xtask package` produit les artefacts de la **plateforme courante** (sous Windows : NSIS, MSI, zip portable ; sous Linux : deb, rpm, AppImage, tar.gz), dans `dist/<version>/`, avec `SHA256SUMS`.
-- Les bundles reposent sur les outils de Tauri (`tauri build`), complétés par un script qui assemble la structure du §3.
-- La version vient de `Cargo.toml` (une version unique pour l'app et le CLI).
-
-## 2. Artefacts
 | Plateforme | Artefact | Usage |
 |---|---|---|
-| Windows x64 | **`u-fetch-<version>-setup.exe`** (NSIS) | Installeur principal, par utilisateur (sans admin) ou pour la machine |
-| Windows x64 | **`u-fetch-<version>.msi`** (WiX) | Déploiement en entreprise (GPO, Intune, SCCM), silencieux |
-| Windows x64 | `u-fetch-<version>-windows-x64-portable.zip` | Même structure, mode portable (fichier `portable` : données dans le dossier de l'app) |
-| Linux x64 | **`u-fetch_<version>_amd64.deb`**, **`u-fetch-<version>.x86_64.rpm`** | Debian/Ubuntu ; Fedora/RHEL/openSUSE |
-| Linux x64 | `u-fetch-<version>-x86_64.AppImage` | Toute distribution, sans installation |
-| Linux x64 | `u-fetch-<version>-linux-x64.tar.gz` | Arborescence complète pour `/opt` ou `~/.local` |
+| Windows x64 | `u-fetch-<version>-setup.exe` (NSIS) | par utilisateur (sans admin) ou machine |
+| Windows x64 | `u-fetch-<version>.msi` (WiX) | entreprise (GPO, Intune, SCCM), silencieux |
+| Windows x64 | `u-fetch-<version>-windows-x64-portable.zip` | fichier `portable` → données dans le dossier de l'app |
+| Linux x64 | `u-fetch_<version>_amd64.deb`, `u-fetch-<version>.x86_64.rpm` | Debian/Ubuntu ; Fedora/RHEL/openSUSE |
+| Linux x64 | `u-fetch-<version>-x86_64.AppImage` | toute distribution |
+| Linux x64 | `u-fetch-<version>-linux-x64.tar.gz` | arborescence pour `/opt` ou `~/.local` |
 
-Les archives du CLI seul sont ajoutées par le plan [34](34-cli-profils.md). Linux arm64 et Flatpak : après la 1.0, selon la demande.
+Version : `Cargo.toml` du workspace (une seule pour l'app et le CLI). Archives du CLI seul : plan 34.
 
-## 3. Structure d'installation
+## Structure installée
 
 ### Windows (`C:\Program Files\u-fetch\` ou `%LOCALAPPDATA%\Programs\u-fetch\`)
 ```
 u-fetch\
-├── u-fetch.exe                 ← application desktop
-├── ufetch.exe                  ← CLI (dossier ajouté au PATH, option cochée par défaut)
-├── ufetch-askpass.exe          ← assistant d'authentification git (GIT_ASKPASS)
-├── lib\                        ← bibliothèques livrées (DLL éventuelles, ressources natives)
-├── resources\
-│   ├── locales\                ← en, fr, es
-│   ├── script-libs\            ← bibliothèques du sandbox de scripts (bytecode QuickJS)
-│   ├── themes\                 ← schémas de couleurs intégrés
-│   ├── fonts\                  ← polices fournies (WOFF2, SIL OFL)
-│   └── icons\
-├── config\
-│   └── settings.default.yaml   ← paramètres par défaut de l'installation (modifiables par un admin)
-├── profiles\
-│   └── default.profile.yaml    ← modèle de profil CLI
-├── schemas\                    ← profile, settings, theme et schémas du format
-├── licenses\                   ← LICENSE-MIT, LICENSE-APACHE, NOTICE, THIRD-PARTY.txt (Lucide ISC, polices OFL)
+├── u-fetch.exe            application
+├── ufetch.exe             CLI (dossier ajouté au PATH, option cochée par défaut)
+├── ufetch-askpass.exe     GIT_ASKPASS (plan 21)
+├── lib\                   DLL éventuelles
+├── resources\{locales,script-libs,themes,fonts,icons}\
+├── config\settings.default.yaml   couche « install » (plan 09)
+├── profiles\default.profile.yaml  modèle de profil CLI
+├── schemas\               profile, settings, theme, format
+├── licenses\              LICENSE-MIT, LICENSE-APACHE, NOTICE, THIRD-PARTY.txt (Lucide ISC, polices OFL)
 └── uninstall.exe
 ```
-**Données de l'utilisateur**, jamais dans le dossier d'installation : `%APPDATA%\u-fetch\` (`settings.yaml`, `profiles\`, `themes\`) et `%LOCALAPPDATA%\u-fetch\` (base locale, cache, logs, rapports de crash locaux).
+Données utilisateur hors du dossier d'installation : `%APPDATA%\u-fetch\` (settings, profiles, themes), `%LOCALAPPDATA%\u-fetch\` (base, cache, logs, rapports de crash locaux).
 
-**L'installeur :**
-- crée les raccourcis du menu Démarrer (bureau en option) ;
-- associe le protocole `ufetch://` (ouvrir une collection ou une requête depuis un lien) ;
-- ajoute « Ouvrir avec u-fetch » sur les dossiers (option) ;
-- propose l'ajout au `PATH` ;
-- installe WebView2 s'il est absent (bootstrapper, ou installeur autonome dans la variante hors ligne) ;
-- s'installe en silencieux (`/S` pour NSIS, `msiexec /qn`) ;
-- désinstalle proprement en **conservant les données de l'utilisateur**, sauf case cochée.
+Installeur : raccourcis menu Démarrer (bureau en option) ; protocole `ufetch://` ; « Ouvrir avec u-fetch » sur les dossiers (option) ; ajout au PATH ; WebView2 (bootstrapper, ou installeur autonome dans une variante hors ligne) ; silencieux (`/S`, `msiexec /qn`) ; désinstallation qui conserve les données sauf case cochée.
 
 ### Linux (deb, rpm, FHS)
 ```
-/usr/bin/u-fetch                       ← lien vers /usr/lib/u-fetch/u-fetch
-/usr/bin/ufetch                        ← CLI
-/usr/lib/u-fetch/                      ← exécutables, bibliothèques livrées, ressources
+/usr/bin/u-fetch -> /usr/lib/u-fetch/u-fetch
+/usr/bin/ufetch
+/usr/lib/u-fetch/                      exécutables, bibliothèques, ressources
 /usr/share/u-fetch/schemas/
 /usr/share/u-fetch/profiles/default.profile.yaml
 /usr/share/applications/u-fetch.desktop
 /usr/share/icons/hicolor/*/apps/u-fetch.png
-/usr/share/doc/u-fetch/                ← licences, NOTICE
-/etc/u-fetch/settings.yaml             ← paramètres par défaut du système (conffile)
+/usr/share/doc/u-fetch/                licences, NOTICE
+/etc/u-fetch/settings.yaml             conffile (couche « install »)
 ```
-Données de l'utilisateur (XDG) : `~/.config/u-fetch/`, `~/.local/share/u-fetch/`, `~/.cache/u-fetch/`. Dépendances : WebKitGTK 4.1, libsoup 3. Le `tar.gz` reprend l'arborescence sous un préfixe libre.
+Données XDG : `~/.config/u-fetch/`, `~/.local/share/u-fetch/`, `~/.cache/u-fetch/`. Dépendances : WebKitGTK 4.1, libsoup 3. Le `tar.gz` reprend l'arborescence sous un préfixe libre.
 
-## 4. Tests d'installation en local
-- `cargo xtask package --test` : installation silencieuse, lancement de l'app et du CLI, vérification de la structure installée (script), désinstallation qui conserve les données de l'utilisateur.
-- Windows : sur le poste de développement ou une VM locale (NSIS et MSI). Linux : conteneurs Docker locaux Debian, Ubuntu et Fedora (deb, rpm), AppImage sur l'hôte.
+## À construire
+- `xtask/src/package.rs` : `cargo xtask package [--test]`.
+  1. Build UI (`yarn workspace @u-fetch/desktop build`), puis `tauri build` (bundles NSIS/MSI ou deb/rpm/AppImage) avec `bundle.active = true` dans une config de release (`tauri.conf.json` + `tauri.release.conf.json` fusionnée par `--config`).
+  2. Ressources (`bundle.resources`) et binaires externes (`bundle.externalBin` : `ufetch`, `ufetch-askpass`) pour obtenir la structure ci-dessus. Scripts NSIS (`installer.nsi` template Tauri personnalisé : PATH, protocole, menu dossier, conservation des données) et fragments WiX.
+  3. Zip portable et `tar.gz` assemblés par le script ; `SHA256SUMS`.
+  4. Échec si l'installeur dépasse 25 Mo.
+- `THIRD-PARTY.txt` généré (`cargo about` ou `cargo-deny list` + licences npm).
+- Le chemin de la couche « install » (plan 09) lit `<dossier de l'exe>\config\settings.default.yaml` sous Windows et `/etc/u-fetch/settings.yaml` sous Linux.
+
+## Tests (`cargo xtask package --test`)
+- Windows : installation silencieuse NSIS et MSI (poste ou VM locale), lancement de l'app (attendre `UF_UI_READY` avec `UF_BENCH=1`) et de `ufetch --version`, script de vérification de la structure, désinstallation, données utilisateur conservées.
+- Linux : conteneurs Docker locaux Debian, Ubuntu, Fedora (deb, rpm), AppImage sur l'hôte ; même vérifications (app lancée sous `xvfb-run`).
+- Le script de vérification compare l'arborescence installée à une liste attendue (fichier `xtask/data/install-layout-<os>.txt`).
 
 ## Critères d'acceptation
 - [ ] `cargo xtask package` produit tous les artefacts de la plateforme courante, sous Windows et sous Linux.
 - [ ] La structure installée correspond exactement au §3 (script de vérification).
 - [ ] Installation silencieuse, lancement et désinstallation testés en local ; les données de l'utilisateur sont conservées.
 - [ ] Installeur < 25 Mo.
+
+Note : « §3 » = section « Structure installée » ci-dessus.
+
+## Pièges
+- `ufetch.exe` n'existe qu'au plan 34 : le packaging doit fonctionner sans (entrée facultative) jusque-là, puis le critère de structure se coche après le plan 34.
+- Les polices (≈ 3 Mo) et le bytecode des bibliothèques de scripts comptent dans les 25 Mo.

@@ -1,37 +1,45 @@
 # 25 : Site de documentation (contenu et build local)
 
-> La documentation utilisateur est un **site web** en anglais, français et espagnol, sur le modèle des sites de turbodl et de vault pass. Ce plan livre le site, son contenu de départ et son build local ; il sert aussi la page de téléchargement et les schémas JSON. Le déploiement sur le VPS vient en fin de projet (plan [71](71-deploiement-docs.md)).
+**Phase** P1 · **Statut** à faire · **Dépend de** 06, 08 · Chaque plan de fonction ajoute ses pages dans son commit. Déploiement : plan 71.
 
-**Phase :** P1 · **Dépend de :** [06](06-i18n.md), [08](08-icones-images.md) · Chaque plan de fonction ajoute ses pages dans sa PR.
+## But
+Site statique pré-rendu en/fr/es dans `apps/docs/` (modèle : `turbodl/apps/docs`), contenu de départ, page de téléchargement, schémas JSON à URL stable. Build dans `cargo xtask check`.
 
-## 1. Stack (reprise de `turbodl/apps/docs`)
+## Stack
 | Élément | Choix |
 |---|---|
-| Emplacement | `apps/docs/` |
-| Build | Vite + React + TypeScript ; **pré-rendu** de toutes les pages en HTML statique (build SSR + prerender) |
-| Contenu | Markdown dans `apps/docs/content/<lang>/` (`en`, `fr`, `es`) ; `react-markdown` + `remark-gfm` + `rehype-slug` ; `highlight.js` / `lowlight` |
-| Style | Tailwind CSS + `@tailwindcss/typography` ; thèmes clair et sombre, **Lucide** (`lucide-react`), polices de l'app auto-hébergées (Inter, JetBrains Mono), sans CDN |
-| Recherche | `minisearch`, index par langue généré au build, côté client |
-|| SEO | `sitemap.xml`, `robots.txt`, `og-image.png`, `hreflang`, `404.html` ; favicon, image de partage et captures d'écran fournies par le plan [08](08-icones-images.md) ||
-| Qualité | `oxlint`, `vitest`, vérification des liens internes au build |
+| Emplacement | `apps/docs/` (workspace yarn `@u-fetch/docs`) |
+| Build | Vite + React + TypeScript ; build SSR + pré-rendu de chaque page en HTML |
+| Contenu | Markdown `apps/docs/content/<lang>/` ; `react-markdown` + `remark-gfm` + `rehype-slug` ; coloration `lowlight` |
+| Style | Tailwind CSS + `@tailwindcss/typography` ; clair/sombre ; `lucide-react` ; Inter et JetBrains Mono auto-hébergées ; aucun CDN |
+| Recherche | `minisearch`, index par langue généré au build |
+| SEO | `sitemap.xml`, `robots.txt`, `og-image.png`, `hreflang`, `404.html` ; images du plan 08 |
+| Qualité | oxlint, vitest, vérification des liens internes au build |
 
-**En local :** `yarn docs:dev` (serveur de développement), `yarn docs:build` (build + pré-rendu dans `apps/docs/dist/`), `yarn docs:preview` (sert le build). Le build fait partie de `cargo xtask check`.
+Scripts racine : `yarn docs:dev`, `yarn docs:build` (→ `apps/docs/dist/`), `yarn docs:preview`. Ajouter `yarn docs:build` à la lane TS de `cargo xtask check`.
 
-## 2. Structure du site
+Note : ce site utilise React (pas Solid) ; ajuster `.oxlintrc.json` par dossier si besoin, et exclure `apps/docs` de la règle « pas d'import Lucide hors registre » du plan 07.
+
+## Structure du site
 | Chemin | Contenu |
 |---|---|
-| `/` (`/fr/`, `/es/`) | Accueil : présentation, comparaison avec Postman, captures, téléchargement |
-| `/downloads/` | Alimentée par `downloads/versions.json` (publié par le plan 70) : stable et nightly, Windows et Linux, sommes, signatures, instructions par format. En local, un `versions.json` d'exemple |
-| `/docs/…` | Documentation (§3) |
+| `/`, `/fr/`, `/es/` | Accueil : présentation, comparaison avec Postman, captures, téléchargement |
+| `/downloads/` | Lit `downloads/versions.json` (publié au plan 70 ; en local, un exemple commité) : stable et nightly, Windows et Linux, sommes, signatures, instructions |
+| `/docs/…` | Documentation |
 | `/changelog/` | Généré depuis `CHANGELOG.md` |
-| `/schemas/*.json` | `profile`, `settings`, `theme` et schémas du format, **à URL stable** pour les clés `$schema` |
-| `/legal/` | Confidentialité (« aucune donnée collectée, aucune télémétrie ») et licences, sur le modèle de vault pass |
-| `/app/` | Version web (plan 66), déployée par son propre workflow (plan 73) |
+| `/schemas/*.json` | Copie de `schemas/` (profile, settings, theme, format) à URL stable |
+| `/legal/` | Confidentialité (« aucune donnée collectée, aucune télémétrie »), licences |
+| `/app/` | Version web (plans 66, 73) |
 
-## 3. Plan de la documentation
-P1 livre : **Démarrer** (installation Windows/Linux, première collection, première requête, import depuis Postman), téléchargements, confidentialité. Les autres sections sont ajoutées par les plans qui livrent la fonction : requêtes par protocole, variables et secrets, auth, scripts (`pm.*`, `uf.*`), automatisations, runner et CI, CLI (une page par commande), git, import/export (guides de migration), serveur MCP, paramètres, format de fichiers (**généré depuis les JSON Schemas**), version web, FAQ.
+## Contenu P1
+Démarrer (installation Windows/Linux, première collection, première requête, import depuis Postman), téléchargements, confidentialité. Les autres sections arrivent avec leur plan : protocoles, variables et secrets, auth, scripts (`pm.*`, `uf.*`), automatisations, runner et CI, CLI (une page par commande), git, import/export, serveur MCP, paramètres, format de fichiers (généré depuis les JSON Schemas), version web, FAQ.
 
-**Synchronisation vérifiée par `cargo xtask check` :** options du CLI documentées dans les trois langues (`docs_sync`, plan 34) ; clés de paramètres documentées ; référence du format régénérée ; **même arborescence dans les trois langues**.
+## Contrôles du build (`apps/docs/scripts/verify.ts`)
+- Fichiers présents : `index.html`, `404.html`, `sitemap.xml`, `robots.txt`, `og-image.png`, `downloads/index.html`, `fr/index.html`, `es/index.html`, `schemas/profile.schema.json` (ce dernier n'existe qu'au plan 34 : le vérifier dès qu'il est généré).
+- Même arborescence de `content/` dans les 3 langues.
+- Liens internes valides.
+- `dist/schemas/*` identiques à `schemas/*`.
+- Plus tard : `docs_sync` du CLI (34), clés de paramètres documentées (09), référence du format régénérée.
 
 ## Critères d'acceptation
 - [ ] `yarn docs:build` produit le site complet dans les trois langues (démarrage, installation, téléchargements, confidentialité).
