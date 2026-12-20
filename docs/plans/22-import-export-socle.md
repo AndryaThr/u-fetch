@@ -61,4 +61,5 @@ Exporter::export(items) -> (Vec<OutputFile>, Report)
 ## Écarts (début d'implémentation)
 - `uf-convert::curl` : `detect`, `parse` d'une commande cURL (shell POSIX, `cmd` `^`, PowerShell `` ` ``), options `-X/--request`, `-H/--header`, `-d/--data*`, `-F/--form`, `--url`, `-I/--head`, `-G/--get` ; renvoie `CurlImport` (méthode, URL, en-têtes, body texte ou formulaire).
 - Tests unitaires : guillemets/échappements, corps JSON Unicode, continuations Windows/PowerShell, formulaire fichier, détection et erreurs de syntaxe.
-- Non fait : conversion vers l'IR/écriture d'une collection, les autres parseurs (Postman, Insomnia, Bruno, OpenAPI/Swagger, GraphQL SDL, HAR), les exportateurs, `preview/apply`, `merge_into`, l'UI d'import/export, le backend `/openapi.json`, le corpus et le fuzzing.
+- Non fait : conversion vers l'IR/écriture d'une collection, les parseurs Insomnia, Bruno, OpenAPI/Swagger, GraphQL SDL, HAR, les exportateurs, `preview/apply`, `merge_into`, l'UI d'import/export, le backend `/openapi.json`, le corpus et le fuzzing.
+- `uf-convert::postman` : `detect` et `parse` d'une collection Postman v2.0/v2.1 JSON (dossiers imbriqués, méthode, URL raw, en-têtes actifs, body raw), notes pour auth/body non raw. Tests unitaires associés. Pas encore d'écriture dans l'IR ni de conversion des scripts/variables.

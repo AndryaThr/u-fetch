@@ -4,3 +4,4 @@
 
 pub mod codegen;
 pub mod curl;
+pub mod postman;
