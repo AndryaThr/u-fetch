@@ -1,34 +1,29 @@
 # 45 : GraphQL avancé
 
-> Explorateur et constructeur visuel, subscriptions, upload, persisted queries, batching, `@defer`/`@stream`, et l'intégration complète de GraphQL dans les automatisations.
+**Phase** P3 · **Statut** à faire · **Dépend de** 20, 33, 41
 
-**Phase :** P3 · **Dépend de :** [20](20-graphql-base.md), [41](41-moteur-temps-reel.md), [33](33-automatisations-pagination-sorties.md)
+## But
+Explorateur et constructeur visuel, subscriptions, upload, persisted queries, batching, `@defer`/`@stream`, GraphQL complet dans les automatisations.
 
-## Fonctions
-| Fonction | Détail |
+## À construire
+
+| Fonction | Implémentation |
 |---|---|
-| Explorateur de schéma | Navigation dans les types, recherche, documentation, implémentations et unions |
-| Constructeur visuel | Cocher les champs, comme GraphiQL Explorer, synchronisé dans les deux sens avec le texte |
-| Subscriptions | `graphql-ws`, `subscriptions-transport-ws` (ancien), `graphql-sse` ; journal en direct (moteur du plan 41) |
-| Envoi de fichiers | GraphQL multipart request spec (`Upload`) |
-| Persisted queries | APQ (empreinte SHA-256, renvoi automatique si inconnue du serveur) |
-| Batching | Plusieurs opérations dans un tableau JSON |
-| `@defer` / `@stream` | Réponses incrémentales (multipart mixed) affichées au fil de l'eau |
-| `transport` | `post`, `get`, `ws`, `sse`, `multipart` |
+| Explorateur de schéma | UI : arbre des types (recherche, doc, implémentations, unions) depuis le SDL en cache (plan 20) |
+| Constructeur visuel | UI : cases à cocher façon GraphiQL Explorer ; synchro texte ↔ sélection via le cœur (`graphql_selection_to_query`, `graphql_query_to_selection` avec `apollo-parser`) |
+| Subscriptions | `transport: ws` → protocoles `graphql-ws` et `subscriptions-transport-ws` (adaptateur WS du plan 42, sous-protocole) ; `transport: sse` → `graphql-sse` (plan 43) ; journal du plan 41 |
+| Upload | `transport: multipart` : GraphQL multipart request spec (`operations`, `map`, fichiers) ; variables de type `Upload` → champs `files:` dans `.gql.yaml` |
+| Persisted queries | APQ : `extensions.persistedQuery { version: 1, sha256Hash }`, renvoi de la requête si `PersistedQueryNotFound` |
+| Batching | tableau d'opérations dans un seul POST ; réponse en tableau |
+| `@defer` / `@stream` | réponses `multipart/mixed` incrémentales parsées en flux et affichées au fil de l'eau |
 
-## Tests et scripts
-- `uf.graphql.data(path)`, `uf.graphql.errors()`, `pm.expect(uf.graphql.errors()).to.be.empty`.
-- Validation facultative de chaque réponse contre le schéma (types et nullabilité).
+- `transport` : `post`, `get`, `ws`, `sse`, `multipart` (étendre `GraphqlRequest`, corpus, schéma).
+- Scripts : `uf.graphql.data(path)`, `uf.graphql.errors()` ; validation facultative de chaque réponse contre le schéma (types et nullabilité) : `graphql.validateResponse: true`.
+- Automatisations : étapes `graphql:` ou référence `.gql.yaml` ; injection dans les variables GraphQL (`variables: { after: "{{steps.p.cursor}}" }`) ; pagination `relay` (plan 33).
+- Import/export : Altair (import), schéma en SDL (export), `.http` avec `GRAPHQL` (plan 35).
 
-## Automatisations
-- Étapes `graphql:` ou référence à un `.gql.yaml` ; injection dans les **variables GraphQL** (`variables: { after: "{{steps.p.cursor}}" }`).
-- Pagination **`relay`** native (plan 33).
-
-## Import/export
-Altair GraphQL Client (import) ; export du schéma en SDL ; `.http` avec `GRAPHQL` (plan 35).
-
-## Backend de test
-Subscriptions (graphql-ws, graphql-sse), upload, APQ, batching, `@defer`, pagination relay ([04](04-backend-de-test.md)).
+## Backend de test (`tests/server/src/routes/graphql.js`)
+Subscriptions (`graphql-ws` et `graphql-sse`), upload multipart, APQ, batching, `@defer`, pagination relay. Tests `node:test`.
 
 ## Critères d'acceptation
 - [ ] Les subscriptions reçoivent 10 000 messages sans dégradation de l'UI.

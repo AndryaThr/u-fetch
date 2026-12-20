@@ -1,39 +1,38 @@
 # 43 : SSE (Server-Sent Events)
 
-> Flux SSE en GET ou POST avec body, reprise par `Last-Event-ID`, détection automatique sur une requête HTTP, assemblage des fragments (streaming LLM).
+**Phase** P3 · **Statut** à faire · **Dépend de** 41
 
-**Phase :** P3 · **Dépend de :** [41](41-moteur-temps-reel.md)
+## But
+Flux SSE en GET ou POST avec body, reprise par `Last-Event-ID`, bascule automatique d'une requête HTTP qui reçoit `text/event-stream`, assemblage des fragments (streaming LLM).
 
-## Format
+## Format `*.sse.yaml`
 ```yaml
-# collection/temps-reel/notifications.sse.yaml
 format: 1
 id: 01JFT0SSE0000000000000000A
 name: Notifications
-method: GET                            # POST accepté (API LLM en streaming, etc.)
+method: GET                            # POST accepté
 url: "{{baseUrl}}/events"
 headers:
   - { name: Authorization, value: "Bearer {{authToken}}" }
 body: { type: none }
 sse:
-  events: [order.created, order.paid]  # filtre facultatif sur le champ event
+  events: [order.created, order.paid]  # filtre facultatif sur `event`
   lastEventId: ""
-  reconnect: true                      # respecte le champ retry du serveur
+  reconnect: true                      # respecte `retry`
   showComments: false                  # lignes « : heartbeat »
+  assemble: $.choices[0].delta.content # facultatif : concatène ce champ
 ```
+`record!` `SseRequest` (champs HTTP de `.req.yaml` + `sse`), `Kind::Sse`, corpus, schéma.
 
-## Fonctions
-| Fonction | Détail |
-|---|---|
-| Flux | Parsing conforme (`event`, `data` multiligne, `id`, `retry`, commentaires) ; JSON de `data` formaté |
-| Méthodes et body | GET et **POST avec body** ; tous les réglages HTTP, car le flux passe par le **pipeline libcurl en streaming** (parser maison au-dessus) |
-| Reprise | Reconnexion avec `Last-Event-ID`, respect du `retry`, séparateur dans le journal |
-| Filtrage | Par type d'événement et filtres du journal |
-| **Détection automatique** | Une requête HTTP qui reçoit `text/event-stream` passe en vue flux, dans la même réponse |
-| **Assemblage** | Concatène un champ des événements (ex. `$.choices[0].delta.content`) pour afficher le texte final d'une réponse LLM |
+## À construire
+- `crates/uf-exec/src/realtime/sse.rs` : parser SSE conforme (WHATWG : `event`, `data` multiligne, `id`, `retry`, commentaires, BOM, CR/LF/CRLF) **au-dessus du pipeline libcurl en streaming** (callback d'écriture du moteur du plan 13), donc tous les réglages HTTP s'appliquent (auth, proxy, TLS, cookies).
+- `Adapter` du plan 41 : chaque événement = `Event { kind: event:<nom>, payload: data }` ; JSON de `data` formaté dans le détail.
+- Reprise : reconnexion avec `Last-Event-ID`, délai `retry`, séparateur dans le journal.
+- Bascule : le moteur HTTP signale `Content-Type: text/event-stream` dans `ExecEvent::Headers` ; l'UI passe la réponse en vue flux, le body est consommé par le parser au lieu du `BodyStore`.
+- Assemblage : concaténation du JSONPath `assemble` sur les événements, texte final affiché à part.
 
-## Backend de test
-`/sse` (`Last-Event-ID`, `retry`), `/sse/post`, `/sse/typed`, `/sse/llm`, coupures simulées ([04](04-backend-de-test.md)).
+## Backend de test (`tests/server/src/routes/sse.js`)
+`/sse` (honore `Last-Event-ID`, envoie `retry`), `/sse/post` (POST avec body), `/sse/typed` (plusieurs `event`), `/sse/llm` (fragments façon OpenAI `choices[0].delta.content` puis `[DONE]`), coupure simulée après N événements (`?dropAfter=`). Tests `node:test`.
 
 ## Critères d'acceptation
 - [ ] Une reprise après coupure utilise `Last-Event-ID` et ne perd aucun événement.
