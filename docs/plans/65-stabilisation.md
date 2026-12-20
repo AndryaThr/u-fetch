@@ -1,16 +1,19 @@
 # 65 : Stabilisation 1.0
 
-> Audits, documentation complète et gel du format avant la 1.0.
+**Phase** P6 · **Statut** à faire · **Dépend de** tous les plans P1 à P5
 
-**Phase :** P6 · **Dépend de :** tous les plans P1 à P5
+## But
+Audits, documentation complète, gel du format v1, budgets revérifiés avant la 1.0.
 
-## Périmètre
-- **Accessibilité** : audit manuel (clavier, lecteurs d'écran NVDA et Orca, contrastes) en plus des contrôles `axe-core`.
-- **Sécurité** : audit de la sandbox des scripts, de la preview HTML, du visualizer, du proxy, des plugins et du protocole `uf://` ; campagne de fuzzing prolongée de tous les parsers.
-- **Compatibilité** : `pm-compat` à 99 % ; corpus d'import complété.
-- **Documentation** complète en en, fr, es ; guides de migration « depuis Postman / Insomnia / Bruno / SoapUI ».
-- **Gel du format v1** : engagement de compatibilité ascendante, spécification publiée.
-- Tri des bugs ouverts ; budgets de performance revérifiés sur toutes les mesures.
+## À faire
+- **Accessibilité** : audit manuel (clavier seul, NVDA sous Windows, Orca sous Linux, contrastes) en plus d'`axe-core` ; corriger, puis ajouter un test de non-régression par problème trouvé.
+- **Sécurité** : revue de la sandbox des scripts (plan 26), Preview HTML (17), Visualizer (59), proxy (61), plugins (64), protocole `uf://` (13), serveur MCP (52), agent (67) ; campagne de fuzzing prolongée de tous les parsers (`cargo xtask fuzz` sur chaque cible, plusieurs heures) ; `cargo deny`, `cargo audit`, `yarn npm audit` propres.
+- **Compatibilité** : `pm-compat` ≥ 99 % (plan 26) ; corpus d'import complété (plans 22, 35).
+- **Mémoire** : atteindre le budget RAM au repos < 120 Mo (point ouvert du plan 05 : mesurer la mémoire privée de l'arbre WebView2, réduire).
+- **E2E** : `cargo xtask e2e` (WebdriverIO + `tauri-driver`, Windows et Linux) couvre lancement, envoi, git, import, et le parcours hors ligne (namespace réseau Linux ou proxy qui journalise : zéro connexion hors du backend de test).
+- **Documentation** complète en/fr/es ; guides de migration depuis Postman, Insomnia, Bruno, SoapUI.
+- **Gel du format v1** : spécification publiée sur le site (générée depuis les JSON Schemas + règles du plan 03), engagement de compatibilité ascendante.
+- Tri des bugs ouverts ; `cargo xtask bench` sur Windows et Linux, toutes mesures dans les budgets.
 
 ## Critères d'acceptation
 - [ ] Aucun problème bloquant ouvert à l'issue des audits.

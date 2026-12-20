@@ -1,37 +1,42 @@
 # 67 : Version web : agent local et relais d'équipe
 
-> `ufetch serve` donne à la version web la **parité complète** avec le desktop : les requêtes, git SSH, gRPC, MQTT, mTLS, proxy et MCP passent par le moteur natif.
+**Phase** P7 · **Statut** à faire · **Dépend de** 34, 66
 
-**Phase :** P7 · **Dépend de :** [34](34-cli-profils.md), [66](66-web-socle.md)
+## But
+`ufetch serve` donne à la version web la parité complète avec le desktop (requêtes natives, git SSH, gRPC, MQTT, mTLS, proxy, MCP, trousseau) et sert l'interface web elle-même. Relais d'équipe auto-hébergé en option. **Aucun relais public fourni par le projet.**
 
-## Trois modes d'exécution
+## Modes d'exécution
 | Mode | Fonctionnement | Couverture |
 |---|---|---|
-| **Direct** | `fetch`, WebSocket, EventSource du navigateur | API avec CORS ; fonctions limitées |
-| **Agent local** (recommandé) | `ufetch serve` écoute sur `127.0.0.1` ; la page s'y **appaire** par un jeton unique affiché dans le terminal, ou un lien `ufetch://pair` | **Parité complète**, hors ligne |
-| **Relais d'équipe** (auto-hébergé, facultatif) | `ufetch serve --relay` sur un serveur de l'équipe, avec authentification et **liste d'hôtes autorisés** (protection SSRF) | Équipes qui n'installent pas l'agent sur chaque poste |
+| Direct | `fetch`, WebSocket, EventSource | API avec CORS ; limité |
+| Agent local (recommandé) | `ufetch serve` sur `127.0.0.1` ; appairage par jeton affiché dans le terminal ou lien `ufetch://pair?token=` | parité complète, hors ligne |
+| Relais d'équipe | `ufetch serve --relay` sur un serveur de l'équipe : authentification, liste d'hôtes autorisés (anti-SSRF), journal | équipes sans agent par poste |
 
-Le projet ne fournit **aucun relais public** : ce serait un service cloud et un intermédiaire sur le trafic des utilisateurs, contraire aux principes.
-
-`ufetch serve` **sert aussi l'interface web elle-même** : version web entièrement hors ligne, sans le VPS.
-
-## Parité des fonctions
+## Parité
 | Fonction | Desktop | Web direct | Web + agent |
 |---|:-:|:-:|:-:|
 | Collections, variables, scripts, tests, automatisations, runner, import/export, codegen, diff | ✅ | ✅ | ✅ |
-| API sans CORS ; en-têtes interdits, mTLS, proxy, NTLM/Kerberos, version HTTP | ✅ | ❌ | ✅ |
+| API sans CORS, en-têtes interdits, mTLS, proxy, NTLM/Kerberos, version HTTP | ✅ | ❌ | ✅ |
 | Timings détaillés | ✅ | partiel | ✅ |
 | GraphQL, SOAP | ✅ | si CORS | ✅ |
 | WebSocket (headers de handshake), SSE, Socket.IO | ✅ | partiel | ✅ |
-| gRPC natif, MQTT sur TCP | ✅ | gRPC-Web, MQTT sur WS | ✅ |
+| gRPC natif, MQTT TCP | ✅ | gRPC-Web, MQTT sur WS | ✅ |
 | Git HTTPS / SSH | ✅ | si CORS / ❌ | ✅ |
-| Serveur MCP, mock, proxy de capture, moteur de charge | ✅ | ❌ | ✅ (exécutés par l'agent) |
+| MCP, mock, proxy de capture, charge | ✅ | ❌ | ✅ (exécutés par l'agent) |
 | Trousseau de l'OS | ✅ | coffre chiffré | ✅ |
 
-## Sécurité de l'agent
-- Écoute sur `127.0.0.1` uniquement ; jeton d'appairage ; vérification de l'`Origin` (DNS rebinding).
-- L'agent peut fournir le **trousseau de l'OS** à la place du coffre du navigateur.
-- Relais : authentification obligatoire, liste d'hôtes autorisés, journal des requêtes relayées.
+## À construire
+- `ufetch serve [--port] [--relay] [--allowed-hosts]` (plan 34) : `axum` ; sert le bundle web (embarqué dans le binaire ou dossier) ; API = mêmes commandes que l'IPC desktop, en HTTP (petits payloads) + WebSocket (flux, équivalent des Channels) + plages pour les bodies (équivalent `uf://`).
+- Générer le client TS de l'agent depuis les mêmes types specta que les bindings desktop (une seule source).
+- `apps/web/src/transport-agent.ts` : implémentation de `Transport` sur cette API.
+- Sécurité : `127.0.0.1` seulement (sauf `--relay`) ; jeton d'appairage aléatoire (comparaison en temps constant) ; vérification d'`Origin` (liste : origine servie par l'agent + origine configurée de la version web) contre le DNS rebinding ; trousseau de l'OS fourni par l'agent.
+- Relais : authentification obligatoire (jetons d'équipe ou OIDC du serveur de l'équipe), `allowedHosts` obligatoire, journal des requêtes relayées.
+- UI web : en mode direct, échec CORS détecté → proposition d'appairage.
+
+## Tests
+- Mode direct : requête vers une API sans CORS → bandeau + proposition d'appairage.
+- Avec l'agent : la suite d'intégration du desktop rejouée via le transport agent.
+- Page d'une autre origine (serveur de test sur un autre port) : appels refusés (Origin), et sans jeton : refusés.
 
 ## Critères d'acceptation
 - [ ] Le mode direct signale les limitations et propose l'appairage dès qu'une requête échoue pour CORS.
