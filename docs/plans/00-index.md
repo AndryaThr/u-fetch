@@ -18,8 +18,8 @@
 
 ## Principes non négociables
 
-1. **Local d'abord, hors ligne.** Pas de compte, pas de télémétrie. Aucun appel réseau sans action de l'utilisateur ([garantie hors ligne](74-reference-qualite-performance-securite.md#3-garantie-hors-ligne)).
-2. **La performance est une fonctionnalité.** Budgets chiffrés et mesurés dès P0 ; une régression fait échouer `cargo xtask bench`, puis bloque le merge une fois la CI en place ([budgets](74-reference-qualite-performance-securite.md#1-budgets-de-performance)).
+1. **Local d'abord, hors ligne.** Pas de compte, pas de télémétrie. Aucun appel réseau sans action de l'utilisateur ([garantie hors ligne](75-reference-qualite-performance-securite.md#3-garantie-hors-ligne)).
+2. **La performance est une fonctionnalité.** Budgets chiffrés et mesurés dès P0 ; une régression fait échouer `cargo xtask bench`, puis bloque le merge une fois la CI en place ([budgets](75-reference-qualite-performance-securite.md#1-budgets-de-performance)).
 3. **Les fichiers texte font foi.** Une requête = un fichier lisible, diffable et fusionnable. SQLite ne sert qu'au cache, à l'historique et à l'état local.
 4. **Compatibilité.** Import et export des outils du même genre ; les scripts `pm.*` s'exécutent sans modification.
 5. **Un seul moteur.** L'app et le CLI partagent le même cœur Rust.
@@ -27,7 +27,7 @@
 
 ## Décisions clés
 
-Détail et justification : [73 Architecture](73-reference-architecture.md#6-décisions-darchitecture-adr).
+Détail et justification : [74 Architecture](74-reference-architecture.md#6-décisions-darchitecture-adr).
 
 | Sujet | Choix | Alternative écartée |
 |---|---|---|
@@ -59,104 +59,105 @@ Détail et justification : [73 Architecture](73-reference-architecture.md#6-déc
 ## P1 : MVP HTTP + git (9,5 semaines)
 
 - [ ] [07 Identité visuelle et coque de l'interface](07-identite-visuelle.md)
-- [ ] [08 Paramètres](08-parametres.md)
-- [ ] [09 Schémas de couleurs, lot 1](09-schemas-couleurs.md#lot-1-p1)
-- [ ] [10 Gestionnaire de collections](10-gestionnaire-collections.md)
-- [ ] [11 Arbre de la collection et recherche](11-arbre-collection.md)
-- [ ] [12 Éditeur et envoi de requêtes HTTP](12-editeur-requete-http.md)
-- [ ] [13 Variables et environnements](13-variables-environnements.md)
-- [ ] [14 Secrets (trousseau)](14-secrets.md)
-- [ ] [15 Authentification de base](15-auth-base.md)
-- [ ] [16 Visualiseur de réponse](16-visualiseur-reponse.md)
-- [ ] [17 Historique et rejeu](17-historique.md)
-- [ ] [18 Cookies](18-cookies.md)
-- [ ] [19 GraphQL de base](19-graphql-base.md)
-- [ ] [20 Git de base](20-git-base.md)
-- [ ] [21 Import / export (socle)](21-import-export-socle.md)
-- [ ] [22 Génération de code, lot 1](22-generation-code.md#lot-1-p1)
-- [ ] [23 Installeurs et structure d'installation (build local)](23-packaging-local.md)
-- [ ] [24 Site de documentation (contenu et build local)](24-site-documentation.md)
+- [ ] [08 Icônes et images de l'application](08-icones-images.md)
+- [ ] [09 Paramètres](09-parametres.md)
+- [ ] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
+- [ ] [11 Gestionnaire de collections](11-gestionnaire-collections.md)
+- [ ] [12 Arbre de la collection et recherche](12-arbre-collection.md)
+- [ ] [13 Éditeur et envoi de requêtes HTTP](13-editeur-requete-http.md)
+- [ ] [14 Variables et environnements](14-variables-environnements.md)
+- [ ] [15 Secrets (trousseau)](15-secrets.md)
+- [ ] [16 Authentification de base](16-auth-base.md)
+- [ ] [17 Visualiseur de réponse](17-visualiseur-reponse.md)
+- [ ] [18 Historique et rejeu](18-historique.md)
+- [ ] [19 Cookies](19-cookies.md)
+- [ ] [20 GraphQL de base](20-graphql-base.md)
+- [ ] [21 Git de base](21-git-base.md)
+- [ ] [22 Import / export (socle)](22-import-export-socle.md)
+- [ ] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1)
+- [ ] [24 Installeurs et structure d'installation (build local)](24-packaging-local.md)
+- [ ] [25 Site de documentation (contenu et build local)](25-site-documentation.md)
 
 **Jalon MVP (local) :** une collection Postman réelle de plus de 500 requêtes s'importe et s'exécute ; cycle cloner → modifier → commiter → pousser sans quitter l'app ; budgets P1 respectés ; installeurs construits et testés en local sur Windows et Linux ; site construit en trois langues ; aucun appel réseau non initié.
 
 ## P2 : Scripts, runner, automatisations, CLI (7 semaines)
 
-- [ ] [25 Scripts et API `pm.*`](25-scripts-pm.md)
-- [ ] [26 Tests, assertions en un clic et snapshots](26-tests-assertions.md)
-- [ ] [27 Authentification avancée](27-auth-avancee.md)
-- [ ] [28 Certificats et proxy](28-certificats-proxy.md)
-- [ ] [29 Collection Runner et rapports](29-runner.md)
-- [ ] [30 Automatisations : étapes, sorties, temps](30-automatisations-etapes.md)
-- [ ] [31 Automatisations : boucles et groupes](31-automatisations-boucles.md)
-- [ ] [32 Automatisations : pagination, sorties fichier, reprise](32-automatisations-pagination-sorties.md)
-- [ ] [33 CLI `ufetch` et profils](33-cli-profils.md)
-- [ ] [34 Import / export étendu](34-import-export-etendu.md)
-- [ ] [35 Diff et merge sémantiques](35-diff-merge-semantiques.md)
-- [ ] [36 Gestionnaire git avancé](36-git-gestionnaire-avance.md)
-- [ ] [37 Scan de secrets](37-scan-secrets.md)
-- [ ] [38 Comparaison de réponses et matrice d'environnements](38-comparaison-reponses.md)
-- [ ] [39 Mode watch](39-mode-watch.md)
-- [ ] [09 Schémas de couleurs, lot 2](09-schemas-couleurs.md#lot-2-p2)
-- [ ] [11 Rechercher et remplacer (lot P2)](11-arbre-collection.md#lot-p2--rechercher-et-remplacer)
-- [ ] [14 Secrets d'équipe `age` (lot P2)](14-secrets.md#lot-p2--secrets-déquipe-age)
-- [ ] [22 Génération de code, lot 2](22-generation-code.md#lot-2-p2)
+- [ ] [26 Scripts et API `pm.*`](26-scripts-pm.md)
+- [ ] [27 Tests, assertions en un clic et snapshots](27-tests-assertions.md)
+- [ ] [28 Authentification avancée](28-auth-avancee.md)
+- [ ] [29 Certificats et proxy](29-certificats-proxy.md)
+- [ ] [30 Collection Runner et rapports](30-runner.md)
+- [ ] [31 Automatisations : étapes, sorties, temps](31-automatisations-etapes.md)
+- [ ] [32 Automatisations : boucles et groupes](32-automatisations-boucles.md)
+- [ ] [33 Automatisations : pagination, sorties fichier, reprise](33-automatisations-pagination-sorties.md)
+- [ ] [34 CLI `ufetch` et profils](34-cli-profils.md)
+- [ ] [35 Import / export étendu](35-import-export-etendu.md)
+- [ ] [36 Diff et merge sémantiques](36-diff-merge-semantiques.md)
+- [ ] [37 Gestionnaire git avancé](37-git-gestionnaire-avance.md)
+- [ ] [38 Scan de secrets](38-scan-secrets.md)
+- [ ] [39 Comparaison de réponses et matrice d'environnements](39-comparaison-reponses.md)
+- [ ] [40 Mode watch](40-mode-watch.md)
+- [ ] [10 Schémas de couleurs, lot 2](10-schemas-couleurs.md#lot-2-p2)
+- [ ] [12 Rechercher et remplacer (lot P2)](12-arbre-collection.md#lot-p2--rechercher-et-remplacer)
+- [ ] [15 Secrets d'équipe `age` (lot P2)](15-secrets.md#lot-p2--secrets-déquipe-age)
+- [ ] [23 Génération de code, lot 2](23-generation-code.md#lot-2-p2)
 
 **Jalon bêta (local) :** `pm-compat` ≥ 95 % ; résultats identiques à Newman sur le corpus ; `ufetch` < 20 Mo ; cas de référence des automatisations (login, pagination complète, délai, timeout, export CSV) ; merge sans conflit de deux modifications de champs différents.
 
 ## P3 : Protocoles et MCP (9 semaines)
 
-- [ ] [40 Moteur de session temps réel](40-moteur-temps-reel.md)
-- [ ] [41 WebSocket](41-websocket.md)
-- [ ] [42 SSE](42-sse.md)
-- [ ] [43 Socket.IO](43-socketio.md)
-- [ ] [44 GraphQL avancé](44-graphql-avance.md)
-- [ ] [45 SOAP complet](45-soap-complet.md)
-- [ ] [46 gRPC](46-grpc.md)
-- [ ] [47 MQTT](47-mqtt.md)
-- [ ] [48 HTTP/3 et inspection bas niveau](48-http3-inspection.md)
-- [ ] [49 Requêtes LLM](49-requetes-llm.md)
-- [ ] [50 Client MCP](50-client-mcp.md)
-- [ ] [51 Serveur MCP](51-serveur-mcp.md)
+- [ ] [41 Moteur de session temps réel](41-moteur-temps-reel.md)
+- [ ] [42 WebSocket](42-websocket.md)
+- [ ] [43 SSE](43-sse.md)
+- [ ] [44 Socket.IO](44-socketio.md)
+- [ ] [45 GraphQL avancé](45-graphql-avance.md)
+- [ ] [46 SOAP complet](46-soap-complet.md)
+- [ ] [47 gRPC](47-grpc.md)
+- [ ] [48 MQTT](48-mqtt.md)
+- [ ] [49 HTTP/3 et inspection bas niveau](49-http3-inspection.md)
+- [ ] [50 Requêtes LLM](50-requetes-llm.md)
+- [ ] [51 Client MCP](51-client-mcp.md)
+- [ ] [52 Serveur MCP](52-serveur-mcp.md)
 
 ## P4 : Cycle de vie des API (6 semaines)
 
-- [ ] [52 Éditeur OpenAPI/AsyncAPI et synchronisation](52-openapi-spec.md)
-- [ ] [53 Inférence de schéma et contrats](53-contrats-schemas.md)
-- [ ] [54 Serveur de mock](54-serveur-mock.md)
-- [ ] [55 Documentation d'API générée](55-documentation-api.md)
-- [ ] [56 Planificateur et recettes CI](56-planificateur.md)
-- [ ] [57 Flows](57-flows.md)
-- [ ] [58 Visualizer](58-visualizer.md)
-- [ ] [59 Git : rebase interactif et blame sémantique](59-git-rebase-blame.md)
-- [ ] [41 WebSocket : STOMP (lot P4)](41-websocket.md#lot-p4--stomp)
-- [ ] [43 Socket.IO : msgpack (lot P4)](43-socketio.md#lot-p4)
+- [ ] [53 Éditeur OpenAPI/AsyncAPI et synchronisation](53-openapi-spec.md)
+- [ ] [54 Inférence de schéma et contrats](54-contrats-schemas.md)
+- [ ] [55 Serveur de mock](55-serveur-mock.md)
+- [ ] [56 Documentation d'API générée](56-documentation-api.md)
+- [ ] [57 Planificateur et recettes CI](57-planificateur.md)
+- [ ] [58 Flows](58-flows.md)
+- [ ] [59 Visualizer](59-visualizer.md)
+- [ ] [60 Git : rebase interactif et blame sémantique](60-git-rebase-blame.md)
+- [ ] [42 WebSocket : STOMP (lot P4)](42-websocket.md#lot-p4--stomp)
+- [ ] [44 Socket.IO : msgpack (lot P4)](44-socketio.md#lot-p4)
 
 ## P5 : Innovations avancées (7 semaines)
 
-- [ ] [60 Proxy de capture](60-proxy-capture.md)
-- [ ] [61 Moteur de charge](61-moteur-charge.md)
-- [ ] [62 Assistant IA local](62-assistant-ia.md)
-- [ ] [63 Plugins WASM](63-plugins-wasm.md)
-- [ ] [45 SOAP : WS-Security avancé (lot P5)](45-soap-complet.md#lot-p5--ws-security-avancé)
-- [ ] [34 Import Paw et RAML (lot P5)](34-import-export-etendu.md#formats)
+- [ ] [61 Proxy de capture](61-proxy-capture.md)
+- [ ] [62 Moteur de charge](62-moteur-charge.md)
+- [ ] [63 Assistant IA local](63-assistant-ia.md)
+- [ ] [64 Plugins WASM](64-plugins-wasm.md)
+- [ ] [46 SOAP : WS-Security avancé (lot P5)](46-soap-complet.md#lot-p5--ws-security-avancé)
+- [ ] [35 Import Paw et RAML (lot P5)](35-import-export-etendu.md#formats)
 
 ## P6 : Stabilisation (2 semaines)
 
-- [ ] [64 Stabilisation 1.0](64-stabilisation.md)
+- [ ] [65 Stabilisation 1.0](65-stabilisation.md)
 
 ## P7 : Version web (8 semaines)
 
-- [ ] [65 Version web : socle](65-web-socle.md)
-- [ ] [66 Version web : agent local et relais](66-web-agent.md)
-- [ ] [67 Version web : git et synchronisation](67-web-git.md)
+- [ ] [66 Version web : socle](66-web-socle.md)
+- [ ] [67 Version web : agent local et relais](67-web-agent.md)
+- [ ] [68 Version web : git et synchronisation](68-web-git.md)
 
 ## P8 : CI GitHub, publication et déploiements (4 semaines)
 
-- [ ] [68 Intégration continue (GitHub Actions)](68-ci-github.md)
-- [ ] [69 Release et publication](69-release-publication.md)
-- [ ] [70 Déploiement du site de documentation](70-deploiement-docs.md)
-- [ ] [71 Signature, canaux et mises à jour](71-signature-canaux.md)
-- [ ] [72 Déploiement de la version web](72-deploiement-web.md)
+- [ ] [69 Intégration continue (GitHub Actions)](69-ci-github.md)
+- [ ] [70 Release et publication](70-release-publication.md)
+- [ ] [71 Déploiement du site de documentation](71-deploiement-docs.md)
+- [ ] [72 Signature, canaux et mises à jour](72-signature-canaux.md)
+- [ ] [73 Déploiement de la version web](73-deploiement-web.md)
 
 **Jalon 1.0 :** première release publique signée, installeurs sur GitHub Releases et sur le VPS, site et version web en ligne, CI obligatoire sur la branche principale.
 
@@ -166,9 +167,9 @@ Détail et justification : [73 Architecture](73-reference-architecture.md#6-déc
 
 Ces documents ne sont pas des fonctions : ils s'appliquent à tous les plans.
 
-- [73 Architecture](73-reference-architecture.md) : stack, crates, threads, IPC, conception pour la performance, ADR.
-- [74 Qualité, performance, sécurité](74-reference-qualite-performance-securite.md) : budgets, stratégie de tests, garantie hors ligne, modèle de sécurité, licence.
-- [75 Parité avec Postman](75-reference-parite-postman.md) : où chaque fonction de Postman est traitée, innovations, hors périmètre.
+- [74 Architecture](74-reference-architecture.md) : stack, crates, threads, IPC, conception pour la performance, ADR.
+- [75 Qualité, performance, sécurité](75-reference-qualite-performance-securite.md) : budgets, stratégie de tests, garantie hors ligne, modèle de sécurité, licence.
+- [76 Parité avec Postman](76-reference-parite-postman.md) : où chaque fonction de Postman est traitée, innovations, hors périmètre.
 
 ## Pratiques
 

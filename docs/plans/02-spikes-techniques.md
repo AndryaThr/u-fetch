@@ -1,6 +1,6 @@
 # 02 : Spikes techniques
 
-> Lever les risques techniques **avant** d'écrire les fonctionnalités. Chaque spike se conclut par un ADR mis à jour dans la [référence architecture](73-reference-architecture.md#6-décisions-darchitecture-adr) : « validé » ou « bascule vers l'alternative ».
+> Lever les risques techniques **avant** d'écrire les fonctionnalités. Chaque spike se conclut par un ADR mis à jour dans la [référence architecture](74-reference-architecture.md#6-décisions-darchitecture-adr) : « validé » ou « bascule vers l'alternative ».
 
 **Phase :** P0 · **Dépend de :** [01](01-socle-monorepo.md)
 
@@ -14,10 +14,10 @@
 | **git** | gix (status, diff, log) + CLI `git` (push/pull avec credential helper) ; réévaluation du push dans gix | libgit2 (git2-rs) |
 
 Les spikes propres à une phase ultérieure sont décrits dans leur plan :
-- compression WebSocket : [41](41-websocket.md) ;
-- bibliothèque Socket.IO : [43](43-socketio.md) ;
-- module WSDL/XSD : [45](45-soap-complet.md) ;
-- QuickJS en WASM : [65](65-web-socle.md).
+- compression WebSocket : [42](42-websocket.md) ;
+- bibliothèque Socket.IO : [44](44-socketio.md) ;
+- module WSDL/XSD : [46](46-soap-complet.md) ;
+- QuickJS en WASM : [66](66-web-socle.md).
 
 ## Critères d'acceptation
 - [ ] Chaque spike a un résultat mesuré, un ADR mis à jour et du code de preuve conservé dans `bench/` ou `crates/`.

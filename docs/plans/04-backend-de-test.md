@@ -10,7 +10,7 @@
 | Principe | Détail |
 |---|---|
 | **Grandit avec le produit** | Une PR qui ajoute une fonction ajoute **dans la même PR** les routes nécessaires pour la tester, avec leurs propres tests. Pas de route « pour plus tard » |
-| **Local uniquement** | Écoute sur `127.0.0.1`. Aucun appel sortant : il respecte la [garantie hors ligne](74-reference-qualite-performance-securite.md#3-garantie-hors-ligne) |
+| **Local uniquement** | Écoute sur `127.0.0.1`. Aucun appel sortant : il respecte la [garantie hors ligne](75-reference-qualite-performance-securite.md#3-garantie-hors-ligne) |
 | **Déterministe** | Données générées à partir d'une graine : mêmes paramètres, mêmes réponses, donc des assertions exactes ||
 | **Pilotable** | API d'administration (`/__admin`) : configuration, injection de pannes, journal des requêtes reçues, réinitialisation |
 | **Observable** | Le journal horodate chaque requête (ms haute résolution), avec méthode, chemin, headers, body, statut et interruption éventuelle par le client. C'est ainsi qu'on vérifie délais, timeouts et valeurs injectées |
@@ -38,7 +38,7 @@ tests/server/
 - **Manuel :** `cd tests/server && npm start` → `u-fetch test server : http://127.0.0.1:4010`.
 - **Depuis les tests Rust :** une fixture partagée (`uf-testkit`) lance `node tests/server/src/index.js` avec `PORT=0`, lit l'URL sur la première ligne de stdout, appelle `POST /__admin/reset` avant chaque test et arrête le process à la fin.
 - **E2E et banc de performance :** même principe, une instance par job.
-- **Vérification :** `npm test` dans `tests/server` fait partie de `cargo xtask check` ; il deviendra un job de la CI avec le plan [68](68-ci-github.md).
+- **Vérification :** `npm test` dans `tests/server` fait partie de `cargo xtask check` ; il deviendra un job de la CI avec le plan [69](69-ci-github.md).
 
 ### Configuration
 Variables d'environnement au démarrage (`PORT`, `HOST`, `TOKEN_TTL_MS`, `PRODUCT_COUNT`, …), modifiables à chaud via `PATCH /__admin/config`.
@@ -73,28 +73,28 @@ POST /__admin/faults
 
 | Plan | Routes |
 |---|---|
-| [12 Éditeur HTTP](12-editeur-requete-http.md) | Echo enrichi (JSON, urlencoded, multipart résumé par taille + SHA-256, binaire), `/get`, `/post`…, `/headers`, `/redirect/:n`, `/redirect-to`, `/drip`, `POST /soap/raw` |
-| [13 Variables](13-variables-environnements.md) | `POST /auth/login` (jeton + cookie `session`), `GET /auth/me`, `GET /products?page=&size=` protégé |
-| [15 Auth de base](15-auth-base.md) | `/basic-auth/:u/:p`, `/bearer`, `/api-key`, `/digest-auth/:u/:p` |
-| [16 Visualiseur](16-visualiseur-reponse.md) | `/gzip`, `/deflate`, `/brotli`, `/html`, `/xml`, `/image/png`, `/pdf` |
-| [18 Cookies](18-cookies.md) | `/cookies`, `/cookies/set`, `/cookies/delete` |
-| [19 GraphQL de base](19-graphql-base.md) | `POST/GET /graphql` : requêtes, mutations, variables, erreurs partielles, introspection protégée |
-| [21 Import/export](21-import-export-socle.md) | `GET /openapi.json` (spec OpenAPI 3.1 du backend lui-même) |
-| [25 Scripts](25-scripts-pm.md), [26 Tests](26-tests-assertions.md) | CRUD `/products/:id` avec validation 422 ; réponses variées pour la suite `pm-compat` |
-| [27 Auth avancée](27-auth-avancee.md) | OAuth 2 (`/oauth/authorize`, `/oauth/token` tous flux, `/oauth/userinfo`), `POST /auth/refresh`, vérification OAuth 1.0a, SigV4, Hawk, JWT, EdgeGrid |
-| [28 Certificats et proxy](28-certificats-proxy.md) | HTTPS avec CA de test, `/mtls`, certificats expiré et autosigné, proxy `CONNECT` authentifié |
-| [30](30-automatisations-etapes.md) à [32 Automatisations](32-automatisations-pagination-sorties.md) | Pagination sous 5 formes, `/categories`, jetons à durée réglable, `/jobs` (202 + polling), 429 + `Retry-After`, pannes ciblées |
-| [41 WebSocket](41-websocket.md) | `/ws/*` (echo, ticker, auth, jsonrpc, close, flaky, binary, large, flood, compression) |
-| [42 SSE](42-sse.md) | `/sse`, `/sse/post`, `/sse/typed`, `/sse/llm`, coupures simulées |
-| [43 Socket.IO](43-socketio.md) | Serveurs Socket.IO v2, v3, v4 |
-| [44 GraphQL avancé](44-graphql-avance.md) | Subscriptions, upload, APQ, batching, `@defer`, pagination relay |
-| [45 SOAP](45-soap-complet.md) | Service SOAP 1.1/1.2 avec WSDL, Faults, WS-Security, MTOM |
-| [46 gRPC](46-grpc.md), [47 MQTT](47-mqtt.md) | Service gRPC + reflection ; broker MQTT (aedes) |
-| [48 HTTP/3 et inspection](48-http3-inspection.md) | HTTP/2 TLS + ALPN sur port dédié (HTTP/3 : conteneur Docker local) |
-| [49 LLM](49-requetes-llm.md), [50 Client MCP](50-client-mcp.md) | LLM factice OpenAI/Anthropic ; serveur MCP factice |
-| [53 Contrats](53-contrats-schemas.md), [52 OpenAPI](52-openapi-spec.md) | Variante `/v2/…` qui s'écarte de la spec, spec modifiable, schéma GraphQL v2, réponses hors XSD |
-| [41 WebSocket, lot STOMP](41-websocket.md) | Broker STOMP sur WebSocket |
-| [60 Proxy de capture](60-proxy-capture.md), [61 Charge](61-moteur-charge.md) | Pages HTML qui appellent l'API ; `GET /load/ok` |
+| [13 Éditeur HTTP](13-editeur-requete-http.md) | Echo enrichi (JSON, urlencoded, multipart résumé par taille + SHA-256, binaire), `/get`, `/post`…, `/headers`, `/redirect/:n`, `/redirect-to`, `/drip`, `POST /soap/raw` |
+| [14 Variables](14-variables-environnements.md) | `POST /auth/login` (jeton + cookie `session`), `GET /auth/me`, `GET /products?page=&size=` protégé |
+| [16 Auth de base](16-auth-base.md) | `/basic-auth/:u/:p`, `/bearer`, `/api-key`, `/digest-auth/:u/:p` |
+| [17 Visualiseur](17-visualiseur-reponse.md) | `/gzip`, `/deflate`, `/brotli`, `/html`, `/xml`, `/image/png`, `/pdf` |
+| [19 Cookies](19-cookies.md) | `/cookies`, `/cookies/set`, `/cookies/delete` |
+| [20 GraphQL de base](20-graphql-base.md) | `POST/GET /graphql` : requêtes, mutations, variables, erreurs partielles, introspection protégée |
+| [22 Import/export](22-import-export-socle.md) | `GET /openapi.json` (spec OpenAPI 3.1 du backend lui-même) |
+| [26 Scripts](26-scripts-pm.md), [27 Tests](27-tests-assertions.md) | CRUD `/products/:id` avec validation 422 ; réponses variées pour la suite `pm-compat` |
+| [28 Auth avancée](28-auth-avancee.md) | OAuth 2 (`/oauth/authorize`, `/oauth/token` tous flux, `/oauth/userinfo`), `POST /auth/refresh`, vérification OAuth 1.0a, SigV4, Hawk, JWT, EdgeGrid |
+| [29 Certificats et proxy](29-certificats-proxy.md) | HTTPS avec CA de test, `/mtls`, certificats expiré et autosigné, proxy `CONNECT` authentifié |
+| [31](31-automatisations-etapes.md) à [33 Automatisations](33-automatisations-pagination-sorties.md) | Pagination sous 5 formes, `/categories`, jetons à durée réglable, `/jobs` (202 + polling), 429 + `Retry-After`, pannes ciblées |
+| [42 WebSocket](42-websocket.md) | `/ws/*` (echo, ticker, auth, jsonrpc, close, flaky, binary, large, flood, compression) |
+| [43 SSE](43-sse.md) | `/sse`, `/sse/post`, `/sse/typed`, `/sse/llm`, coupures simulées |
+| [44 Socket.IO](44-socketio.md) | Serveurs Socket.IO v2, v3, v4 |
+| [45 GraphQL avancé](45-graphql-avance.md) | Subscriptions, upload, APQ, batching, `@defer`, pagination relay |
+| [46 SOAP](46-soap-complet.md) | Service SOAP 1.1/1.2 avec WSDL, Faults, WS-Security, MTOM |
+| [47 gRPC](47-grpc.md), [48 MQTT](48-mqtt.md) | Service gRPC + reflection ; broker MQTT (aedes) |
+| [49 HTTP/3 et inspection](49-http3-inspection.md) | HTTP/2 TLS + ALPN sur port dédié (HTTP/3 : conteneur Docker local) |
+| [50 LLM](50-requetes-llm.md), [51 Client MCP](51-client-mcp.md) | LLM factice OpenAI/Anthropic ; serveur MCP factice |
+| [54 Contrats](54-contrats-schemas.md), [53 OpenAPI](53-openapi-spec.md) | Variante `/v2/…` qui s'écarte de la spec, spec modifiable, schéma GraphQL v2, réponses hors XSD |
+| [42 WebSocket, lot STOMP](42-websocket.md) | Broker STOMP sur WebSocket |
+| [61 Proxy de capture](61-proxy-capture.md), [62 Charge](62-moteur-charge.md) | Pages HTML qui appellent l'API ; `GET /load/ok` |
 
 NTLM et Kerberos sont testés contre un conteneur dédié (IIS ou Samba), hors de ce backend. Le banc de débit du moteur de charge vise une cible native (nginx ou petit serveur Rust), le backend Node serait le goulot.
 

@@ -2,18 +2,18 @@
 
 > Jetons de design, icônes Lucide, polices par zone, et la coque commune à tous les écrans : disposition, onglets, palette de commandes, raccourcis. Tous les écrans suivants s'appuient dessus.
 
-**Phase :** P1 · **Dépend de :** [01](01-socle-monorepo.md), [06](06-i18n.md) · **Suite :** [08 Paramètres](08-parametres.md), [09 Schémas de couleurs](09-schemas-couleurs.md)
+**Phase :** P1 · **Dépend de :** [01](01-socle-monorepo.md), [06](06-i18n.md) · **Suite :** [08 Icônes et images](08-icones-images.md), [09 Paramètres](09-parametres.md), [10 Schémas de couleurs](10-schemas-couleurs.md)
 
 ## 1. Jetons de design
 - Couleurs, espacements, rayons, tailles de police et d'icônes définis comme **jetons**, appliqués en **variables CSS** (pas de runtime CSS-in-JS).
 - Le thème CodeMirror est dérivé des mêmes jetons.
 - Deux densités : `compact` (icônes 16 px) et `comfortable` (20 px).
-- Les schémas de couleurs (plan 09) ne font que fournir des valeurs pour ces jetons.
+- Les schémas de couleurs (plan 10) ne font que fournir des valeurs pour ces jetons.
 
 ## 2. Icônes : Lucide
 - **Une seule famille** dans l'app et sur le site : [Lucide](https://lucide.dev) (ISC). `lucide-solid` dans l'app, `lucide-react` sur le site.
 - **Registre centralisé** `packages/ui/src/icons.ts` : des noms sémantiques (`protocol.websocket`, `git.branch`, `action.send`, `status.error`, `env.protected`…) pointent vers les composants Lucide. Les écrans n'importent jamais une icône directement.
-- **Icônes manquantes** (GraphQL, gRPC, Socket.IO, MQTT, SOAP) : dessinées **dans le style Lucide** (grille 24 px, trait 2 px, extrémités arrondies) dans `packages/ui/src/icons/custom/`, enregistrées dans le même registre.
+- **Icônes manquantes** (GraphQL, gRPC, Socket.IO, MQTT, SOAP…) : dessinées **dans le style Lucide** par le plan [08](08-icones-images.md) (sources dans `assets/protocols/`, composants dans `packages/ui/src/icons/custom/`), enregistrées dans le même registre.
 - Le trait suit la couleur du texte ou un jeton (méthodes HTTP, statuts, environnement).
 - Import par icône (tree-shaking), SVG en ligne, sans police d'icônes ni requête.
 - **Accessibilité :** icône décorative en `aria-hidden` ; bouton à icône seule avec `aria-label` traduit et infobulle. L'information n'est jamais portée par l'icône seule.
@@ -37,7 +37,7 @@ Chaque zone a **sa propre police**. Les défauts sont volontairement différents
 - Disposition : barre latérale (collections, arbre, historique, git), zone d'onglets, vue scindée requête/réponse (horizontale ou verticale, tailles mémorisées), barre d'état.
 - **Onglets** : épinglés, aperçu (onglet temporaire), fermeture des autres, réouverture du dernier fermé ; état restauré au redémarrage (SQLite local). Plusieurs fenêtres.
 - **Palette de commandes** (`Ctrl+K`) : toutes les actions, les requêtes et les collections, recherche floue (`nucleo` côté cœur).
-- **Raccourcis** : tout est faisable au clavier ; raccourcis remappables (le remappage arrive avec le plan 08).
+- **Raccourcis** : tout est faisable au clavier ; raccourcis remappables (le remappage arrive avec le plan 09).
 - Accessibilité : rôles ARIA, ordre de focus, compatible lecteurs d'écran.
 
 ## Critères d'acceptation

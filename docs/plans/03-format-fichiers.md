@@ -2,7 +2,7 @@
 
 > Le format canonique sur disque : un fichier YAML par élément, diffable et fusionnable, lisible à la main. Toutes les fonctions qui lisent ou écrivent une collection reposent sur lui.
 
-**Phase :** P0 (cœur du format) · **Dépend de :** [02](02-spikes-techniques.md) (crate YAML retenue) · **Suite :** [10 Gestionnaire de collections](10-gestionnaire-collections.md), [14 Secrets](14-secrets.md), [35 Diff et merge sémantiques](35-diff-merge-semantiques.md)
+**Phase :** P0 (cœur du format) · **Dépend de :** [02](02-spikes-techniques.md) (crate YAML retenue) · **Suite :** [11 Gestionnaire de collections](11-gestionnaire-collections.md), [15 Secrets](15-secrets.md), [36 Diff et merge sémantiques](36-diff-merge-semantiques.md)
 
 ## 1. Objectifs
 
@@ -15,13 +15,13 @@
 ## 2. Arborescence d'une collection
 
 ```
-mon-api/                          ← une collection = un dépôt git (plan 10)
+mon-api/                          ← une collection = un dépôt git (plan 11)
 ├── ufetch.yaml                   ← manifeste : nom, version de format, réglages partagés
 ├── .gitignore                    ← généré (§6)
 ├── environments/
 │   ├── dev.yaml
 │   ├── staging.yaml
-│   └── prod.secrets.age          ← secrets d'équipe chiffrés (plan 14)
+│   └── prod.secrets.age          ← secrets d'équipe chiffrés (plan 15)
 ├── collection/
 │   ├── _folder.yaml              ← auth, headers, variables, scripts de la collection
 │   ├── users/
@@ -31,16 +31,16 @@ mon-api/                          ← une collection = un dépôt git (plan 10)
 │   │   └── get-user.examples/
 │   │       ├── 200-ok.yaml
 │   │       └── 404-not-found.yaml
-│   ├── chat.ws.yaml              ← WebSocket (plan 41)
-│   ├── notifications.sse.yaml    ← SSE (plan 42)
-│   ├── jeu.sio.yaml              ← Socket.IO (plan 43)
-│   ├── orders.grpc.yaml          ← gRPC (plan 46)
-│   ├── search.gql.yaml           ← GraphQL (plan 19)
-│   └── get-product.soap.yaml     ← SOAP (plan 45)
-├── automations/                  ← enchaînements de requêtes (plans 30 à 32)
+│   ├── chat.ws.yaml              ← WebSocket (plan 42)
+│   ├── notifications.sse.yaml    ← SSE (plan 43)
+│   ├── jeu.sio.yaml              ← Socket.IO (plan 44)
+│   ├── orders.grpc.yaml          ← gRPC (plan 47)
+│   ├── search.gql.yaml           ← GraphQL (plan 20)
+│   └── get-product.soap.yaml     ← SOAP (plan 46)
+├── automations/                  ← enchaînements de requêtes (plans 31 à 33)
 │   └── export-produits.auto.yaml
 ├── exports/                      ← sorties d'automatisation par défaut (ignoré par git)
-├── scripts/lib/                  ← modules partagés (pm.require, plan 25)
+├── scripts/lib/                  ← modules partagés (pm.require, plan 26)
 ├── specs/                        ← openapi.yaml, *.graphql, *.wsdl, *.xsd (copies hors ligne)
 ├── protos/                       ← fichiers .proto (optionnel)
 └── .ufetch/                      ← LOCAL, jamais commité
@@ -143,7 +143,7 @@ variables:
   - name: baseUrl
     value: https://dev.api.example.com
   - name: apiKey
-    secret: true          # valeur absente du fichier (plan 14)
+    secret: true          # valeur absente du fichier (plan 15)
 ```
 
 ### Exemple enregistré `get-user.examples/200-ok.yaml`
@@ -180,9 +180,9 @@ exports/
 L'app vérifie à l'ouverture que `.ufetch/` est bien ignoré et le signale sinon.
 
 ## 7. Édition externe et outillage
-- Les fichiers peuvent être modifiés dans VS Code ou ailleurs : le watcher recharge l'élément (plan 11). Si l'élément est ouvert **et** modifié dans l'UI, un bandeau propose « recharger / garder la mienne / comparer ».
+- Les fichiers peuvent être modifiés dans VS Code ou ailleurs : le watcher recharge l'élément (plan 12). Si l'élément est ouvert **et** modifié dans l'UI, un bandeau propose « recharger / garder la mienne / comparer ».
 - Un **JSON Schema** de chaque type de fichier est généré depuis les types Rust (schemars) et publié dans `schemas/*.json`, pour l'autocomplétion dans les IDE (en-tête `# yaml-language-server: $schema=…` optionnel).
-- `ufetch fmt` réécrit en forme canonique ; `ufetch fmt --check` sert de contrôle (hooks, CI). En P0, ces deux fonctions existent dans `uf-store` et sont testées ; la commande CLI arrive avec le plan 33.
+- `ufetch fmt` réécrit en forme canonique ; `ufetch fmt --check` sert de contrôle (hooks, CI). En P0, ces deux fonctions existent dans `uf-store` et sont testées ; la commande CLI arrive avec le plan 34.
 
 ## Critères d'acceptation
 - [ ] Aller-retour lecture → écriture **à l'octet près** sur un corpus de fichiers canoniques.

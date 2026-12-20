@@ -1,8 +1,8 @@
 # 05 : Banc de performance
 
-> La performance est la priorité n° 1 : elle se mesure dès le premier jour, **en local**, et une régression doit être visible avant de commiter. Ce plan pose le harnais ; chaque fonction y ajoute la mesure de son budget. Le branchement en CI arrive avec le plan [68](68-ci-github.md).
+> La performance est la priorité n° 1 : elle se mesure dès le premier jour, **en local**, et une régression doit être visible avant de commiter. Ce plan pose le harnais ; chaque fonction y ajoute la mesure de son budget. Le branchement en CI arrive avec le plan [69](69-ci-github.md).
 
-**Phase :** P0 · **Dépend de :** [01](01-socle-monorepo.md), [04](04-backend-de-test.md) · **Référence :** [budgets de performance](74-reference-qualite-performance-securite.md#1-budgets-de-performance)
+**Phase :** P0 · **Dépend de :** [01](01-socle-monorepo.md), [04](04-backend-de-test.md) · **Référence :** [budgets de performance](75-reference-qualite-performance-securite.md#1-budgets-de-performance)
 
 ## Périmètre
 
@@ -23,7 +23,7 @@
 Toute opération qui peut dépasser 16 ms passe hors du thread UI. Toute opération qui peut dépasser 100 ms affiche une progression et peut être annulée.
 
 ### Budgets ajoutés par les plans
-Chaque plan de fonction qui a un budget dans la [table de référence](74-reference-qualite-performance-securite.md#1-budgets-de-performance) ajoute sa mesure au banc **dans la même PR**. Exemples : ouverture de 10 000 requêtes (plan 11), surcoût d'envoi (plan 12), JSON de 500 Mo (plan 16), graphe git (plan 20), script pre-request (plan 25), runner (plan 29), délai d'automatisation (plan 30), journal temps réel (plan 40), mock (plan 54), moteur de charge (plan 61).
+Chaque plan de fonction qui a un budget dans la [table de référence](75-reference-qualite-performance-securite.md#1-budgets-de-performance) ajoute sa mesure au banc **dans la même PR**. Exemples : ouverture de 10 000 requêtes (plan 12), surcoût d'envoi (plan 13), JSON de 500 Mo (plan 17), graphe git (plan 21), script pre-request (plan 26), runner (plan 30), délai d'automatisation (plan 31), journal temps réel (plan 41), mock (plan 55), moteur de charge (plan 62).
 
 ## Critères d'acceptation
 - [ ] `cargo xtask bench` tourne sous Windows et sous Linux et compare à la référence.
