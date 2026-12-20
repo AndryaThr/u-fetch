@@ -17,3 +17,5 @@ error-settings-scope-forbidden = El ajuste «{ $path }» no se puede definir en 
 error-settings-scope-readonly = Los ajustes del nivel { $layer } no se pueden modificar aquí.
 error-settings-file-invalid = El archivo de ajustes «{ $path }» no se puede leer: { $message }
 error-settings-watch-failed = No se puede vigilar el archivo de ajustes: { $reason }
+error-theme-extends-cycle = Unos esquemas de colores se extienden en bucle: { $chain }.
+error-theme-not-found = Esquema de colores «{ $name }» no encontrado.

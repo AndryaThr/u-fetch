@@ -1,6 +1,7 @@
 import { createMemo, createResource, createSignal, For, Show, type JSX } from "solid-js";
 import { useApp } from "../context";
 import { LANGUAGES } from "../i18n";
+import { SCHEMES, schemeName } from "../theme/apply";
 import { EMBEDDED_FONTS } from "../theme/fonts";
 import { fields, labelId, type Field } from "./settings";
 
@@ -115,6 +116,19 @@ function Widget(props: { field: Field; id: string; save(value: unknown): void })
     const text = t(key);
     return text === key ? option : text;
   };
+
+  if (path.startsWith("general.colorScheme.")) {
+    return (
+      <select
+        id={props.id}
+        aria-describedby={describedBy}
+        value={String(value() ?? "")}
+        onChange={(e) => props.save(e.currentTarget.value)}
+      >
+        <For each={SCHEMES}>{(id) => <option value={id}>{schemeName(id)}</option>}</For>
+      </select>
+    );
+  }
 
   if (path.startsWith("fonts.") && path.endsWith(".family")) {
     const embedded: readonly string[] = [...EMBEDDED_FONTS.sans, ...EMBEDDED_FONTS.mono];

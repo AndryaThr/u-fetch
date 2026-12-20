@@ -17,3 +17,5 @@ error-settings-scope-forbidden = Le paramètre « { $path } » ne peut pas être
 error-settings-scope-readonly = Les paramètres du niveau { $layer } ne sont pas modifiables ici.
 error-settings-file-invalid = Le fichier de paramètres « { $path } » est illisible : { $message }
 error-settings-watch-failed = Impossible de surveiller le fichier de paramètres : { $reason }
+error-theme-extends-cycle = Des schémas de couleurs s’étendent en boucle : { $chain }.
+error-theme-not-found = Schéma de couleurs « { $name } » introuvable.

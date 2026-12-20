@@ -8,6 +8,7 @@ use std::time::Instant;
 use std::{env, fs, thread};
 
 mod bench;
+mod contrast;
 mod i18n;
 mod icons;
 mod offline;
@@ -200,10 +201,11 @@ fn check() -> Result {
         (rust, ts.join().expect("file TypeScript"))
     });
     let i18n = check_i18n();
+    let contrast = check_contrast();
     // Le build de l'UI n'est à jour que si la file TypeScript a réussi.
     let offline = if ts.is_ok() { check_offline() } else { Ok(()) };
 
-    let failures: Vec<_> = [rust, ts, i18n, offline]
+    let failures: Vec<_> = [rust, ts, i18n, contrast, offline]
         .into_iter()
         .filter_map(|r| r.err())
         .collect();
@@ -231,6 +233,24 @@ fn check_i18n() -> std::result::Result<(), (String, String)> {
     } else {
         println!("  ÉCHEC {label:<44}");
         Err((label.to_owned(), errors.join("\n")))
+    }
+}
+
+fn check_contrast() -> std::result::Result<(), (String, String)> {
+    let label = "contraste des schémas de couleurs (WCAG)";
+    let failures = match contrast::load(&root().join("packages/ui/src/theme/schemes")) {
+        Ok(schemes) => schemes
+            .iter()
+            .flat_map(|(id, scheme)| contrast::failures(id, scheme))
+            .collect(),
+        Err(e) => vec![e],
+    };
+    if failures.is_empty() {
+        println!("  ok    {label:<44}");
+        Ok(())
+    } else {
+        println!("  ÉCHEC {label:<44}");
+        Err((label.to_owned(), failures.join("\n")))
     }
 }
 

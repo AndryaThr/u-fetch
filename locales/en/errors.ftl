@@ -17,3 +17,5 @@ error-settings-scope-forbidden = Setting “{ $path }” cannot be set at the { 
 error-settings-scope-readonly = Settings of the { $layer } level cannot be modified here.
 error-settings-file-invalid = Settings file “{ $path }” is unreadable: { $message }
 error-settings-watch-failed = Cannot watch the settings file: { $reason }
+error-theme-extends-cycle = Color schemes extend each other in a loop: { $chain }.
+error-theme-not-found = Color scheme “{ $name }” not found.

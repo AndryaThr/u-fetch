@@ -24,7 +24,7 @@ crates/uf-db        vide (plan 18).
 crates/uf-testkit   TestServer : lance tests/server pour les tests Rust.
 apps/desktop        Tauri : src-tauri/src/lib.rs (commandes), src/transport.ts (impl Tauri), src/main.ts.
 packages/ui         UI SolidJS partagée : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
-                    icons.tsx (registre <Icon>), theme/ (tokens.css, fonts.css + fonts/, fonts.ts), shell/ (Shell, TabBar, tabs,
+                    icons.tsx (registre <Icon>), theme/ (tokens.css, fonts.css + fonts/, fonts.ts, apply.ts + schemes/*.yaml), shell/ (Shell, TabBar, tabs,
                     CommandPalette, Splitter, keymap), settings/ (settings.ts, SettingsView), views/, illustrations.tsx,
                     uiState.ts, testing.ts (transport et paramètres factices, axe).
 locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl, settings.ftl.
@@ -43,7 +43,7 @@ Règles de dépendance : `uf-model` ne dépend de rien d'interne. Les crates de 
 
 | Commande | Rôle |
 |---|---|
-| `cargo xtask check` | Tout le contrôle, à lancer avant chaque commit : fmt, clippy `-D warnings` (`--all-targets --all-features`), tests, wasm32, cargo-deny, yarn lint/typecheck/vitest, build vite + aucune URL externe dans `dist/`, `node --test` du backend, audit npm, traductions. |
+| `cargo xtask check` | Tout le contrôle, à lancer avant chaque commit : fmt, clippy `-D warnings` (`--all-targets --all-features`), tests, wasm32, cargo-deny, yarn lint/typecheck/vitest, build vite + aucune URL externe dans `dist/`, contraste WCAG des schémas de couleurs, `node --test` du backend, audit npm, traductions. |
 | `cargo xtask gen` | Régénère les fichiers générés (`UF_UPDATE_GENERATED=1`) : `schemas/*.schema.json`, `apps/desktop/src/bindings.ts`, `packages/ui/src/bindings.ts`. |
 | `cargo xtask bench [--only <filtre>] [--save-baseline]` | Banc ; échec si régression > 10 % ou budget dépassé. |
 | `cargo xtask icons` | Icônes et images (ICO, PNG, BMP, favicon, PWA, images de partage) depuis `assets/**/*.svg` ; écrit `assets/generated/` et `apps/desktop/src-tauri/icons/`. |
@@ -123,7 +123,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [07 Identité visuelle et coque](07-identite-visuelle.md) (Linux à vérifier)
 - [ ] [08 Icônes et images](08-icones-images.md) (fait sauf vérifications Linux, installeurs au plan 24, site au plan 25)
 - [x] [09 Paramètres](09-parametres.md)
-- [ ] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
+- [x] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
 - [ ] [11 Gestionnaire de collections](11-gestionnaire-collections.md)
 - [ ] [12 Arbre de la collection et recherche](12-arbre-collection.md)
 - [ ] [13 Éditeur et envoi HTTP](13-editeur-requete-http.md)

@@ -1,0 +1,24 @@
+name: GitHub light
+extends: u-fetch-light
+colors:
+  bg: "#ffffff"
+  bg-subtle: "#f6f8fa"
+  bg-hover: "#eff2f5"
+  bg-selected: "#ddf4ff"
+  fg: "#1f2328"
+  fg-muted: "#59636e"
+  border: "#d1d9e0"
+  accent: "#0969da"
+  focus: "#0969da"
+  mark: "#0969da"
+syntax:
+  string: "#0a3069"
+  number: "#0550ae"
+  keyword: "#cf222e"
+  property: "#0550ae"
+  comment: "#59636e"
+  punctuation: "#1f2328"
+  tag: "#116329"
+  attribute: "#0550ae"
+  variable: "#953800"
+  function: "#6639ba"

@@ -6275,6 +6275,8 @@ dependencies = [
  "oxipng",
  "resvg",
  "serde_json",
+ "uf-model",
+ "uf-store",
 ]
 
 [[package]]

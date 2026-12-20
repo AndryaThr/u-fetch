@@ -1,6 +1,6 @@
 # 10 : Schémas de couleurs
 
-**Phase** P1 (lot 1) + P2 (lot 2) · **Statut** à faire · **Dépend de** 07, 09
+**Phase** P1 (lot 1) + P2 (lot 2) · **Statut** lot 1 fait · **Dépend de** 07, 09
 
 ## But
 Mode (`system`/`light`/`dark`) et schéma (un pour le clair, un pour le sombre) séparés. Un schéma donne les valeurs des jetons du plan 07. Changement instantané. Réglage utilisateur seulement.
@@ -29,8 +29,9 @@ syntax:
 
 ### Lot 1 (P1)
 - Schémas intégrés en YAML dans `packages/ui/src/theme/schemes/` (même format que les schémas personnalisés) : `u-fetch-light`, `u-fetch-dark`, `github-light`, `github-dark`, `high-contrast-light`, `high-contrast-dark` (AAA).
-- `packages/ui/src/theme/apply.ts` : résout `extends`, écrit les variables `--uf-color-*` sur `<html>`, sans rechargement. Le thème CodeMirror (plan 07) lit les mêmes variables.
-- Contrôle de contraste dans `cargo xtask check` : script (Rust dans xtask ou test Vitest) qui calcule le ratio WCAG des paires définies (texte/surface, méthode/surface, statut/surface…) pour chaque schéma intégré : AA (4,5:1 texte normal) partout, AAA (7:1) pour contraste élevé.
+- `packages/ui/src/theme/apply.ts` : lit le sous-ensemble YAML des schémas, résout `extends`, écrit `--uf-color-<jeton>` (`.` → `-`) et `--uf-syntax-<jeton>` sur `<html>`, sans rechargement ; `data-mode` et `color-scheme` suivent le mode. Les couleurs ne vivent plus dans `tokens.css`. Le thème CodeMirror (plan 13) lira les mêmes variables.
+- Écran des paramètres : `general.colorScheme.*` proposés en liste des schémas intégrés.
+- Contrôle de contraste dans `cargo xtask check` (`xtask/src/contrast.rs`, étape « contraste des schémas ») : calcule le ratio WCAG des paires définies (texte/surface, méthode/surface, statut/surface…) pour chaque schéma intégré : AA (4,5:1 texte normal) partout, AAA (7:1) pour contraste élevé.
 
 ### Lot 2 (P2)
 - Schémas : One Light/Dark, Solarized clair/sombre, Gruvbox clair/sombre, Catppuccin Latte/Mocha, Nord, Dracula, Tokyo Night, Monokai (sombres), variantes daltonisme d'u-fetch (formes et libellés en plus de la couleur).
@@ -46,8 +47,8 @@ syntax:
 ## Critères d'acceptation
 
 ### Lot 1 (P1)
-- [ ] Lot 1 : les trois schémas et le mode système fonctionnent, avec changement instantané.
-- [ ] Tous les schémas intégrés respectent WCAG AA (contrôle automatisé dans `cargo xtask check`) ; les variantes contraste élevé respectent AAA.
+- [x] Lot 1 : les trois schémas et le mode système fonctionnent, avec changement instantané (Vitest ; à revoir dans l'app lancée).
+- [x] Tous les schémas intégrés respectent WCAG AA (contrôle automatisé dans `cargo xtask check`) ; les variantes contraste élevé respectent AAA.
 
 ### Lot 2 (P2)
 - [ ] Lot 2 : schéma personnalisé avec `extends` rechargé à chaud ; un thème VS Code populaire s'importe correctement.

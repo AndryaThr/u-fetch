@@ -1,25 +1,9 @@
-/* Jetons de design (plan 07). Les écrans n'emploient que ces variables ; les
- * schémas de couleurs (plan 10) les redéfinissent. Aucun CSS-in-JS. */
+/* Jetons de design (plan 07). Les écrans n'emploient que ces variables. Aucun CSS-in-JS. */
 @import "./fonts.css";
 
 :root {
-  color-scheme: light dark;
-
-  --uf-color-bg: #ffffff;
-  --uf-color-bg-subtle: #f4f5f7;
-  --uf-color-bg-raised: #ffffff;
-  --uf-color-bg-hover: #e9ebef;
-  --uf-color-bg-selected: #dde6f8;
-  --uf-color-fg: #1d2129;
-  --uf-color-fg-muted: #5b6270;
-  --uf-color-border: #d5d9e0;
-  --uf-color-accent: #2f5fd0;
-  --uf-color-accent-fg: #ffffff;
-  --uf-color-focus: #2f5fd0;
-  --uf-color-warning: #8a5a00;
-  --uf-color-danger: #b42318;
-  --uf-color-mark: #2f5fd0;
-  --uf-color-backdrop: rgb(0 0 0 / 0.3);
+  /* Couleurs : --uf-color-* et --uf-syntax-*, écrites par theme/apply.ts
+   * depuis le schéma actif (theme/schemes/*.yaml). */
   --uf-shadow-raised: 0 8px 28px rgb(0 0 0 / 0.18);
 
   --uf-space-1: 2px;
@@ -64,25 +48,8 @@
   --uf-control-height: 32px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --uf-color-bg: #1b1d22;
-    --uf-color-bg-subtle: #22252b;
-    --uf-color-bg-raised: #2a2d34;
-    --uf-color-bg-hover: #30343c;
-    --uf-color-bg-selected: #2d3b5c;
-    --uf-color-fg: #e4e6eb;
-    --uf-color-fg-muted: #a0a6b2;
-    --uf-color-border: #3a3e47;
-    --uf-color-accent: #6f98f4;
-    --uf-color-accent-fg: #10131a;
-    --uf-color-focus: #8aabf7;
-    --uf-color-warning: #e8b54a;
-    --uf-color-danger: #f2877d;
-    --uf-color-mark: #8aabf7;
-    --uf-color-backdrop: rgb(0 0 0 / 0.5);
-    --uf-shadow-raised: 0 8px 28px rgb(0 0 0 / 0.5);
-  }
+:root[data-mode="dark"] {
+  --uf-shadow-raised: 0 8px 28px rgb(0 0 0 / 0.5);
 }
 
 [data-zone="ui"],

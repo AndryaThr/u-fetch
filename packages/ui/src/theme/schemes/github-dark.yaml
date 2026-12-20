@@ -1,0 +1,26 @@
+name: GitHub dark
+extends: u-fetch-dark
+colors:
+  bg: "#0d1117"
+  bg-subtle: "#151b23"
+  bg-raised: "#151b23"
+  bg-hover: "#212830"
+  bg-selected: "#1c2d41"
+  fg: "#f0f6fc"
+  fg-muted: "#9198a1"
+  border: "#3d444d"
+  accent: "#4493f8"
+  accent-fg: "#0d1117"
+  focus: "#4493f8"
+  mark: "#4493f8"
+syntax:
+  string: "#a5d6ff"
+  number: "#79c0ff"
+  keyword: "#ff7b72"
+  property: "#79c0ff"
+  comment: "#9198a1"
+  punctuation: "#f0f6fc"
+  tag: "#7ee787"
+  attribute: "#79c0ff"
+  variable: "#ffa657"
+  function: "#d2a8ff"

@@ -3,6 +3,7 @@ import { AppContext } from "./context";
 import { createI18n, negotiate } from "./i18n";
 import { createSettings } from "./settings/settings";
 import { Shell } from "./shell/Shell";
+import { createTheme, type ThemeSettings } from "./theme/apply";
 import { createFonts, type FontSettings } from "./theme/fonts";
 import type { Transport } from "./transport";
 import { loadUiState } from "./uiState";
@@ -10,6 +11,7 @@ import { loadUiState } from "./uiState";
 export function App(props: { transport: Transport }) {
   const i18n = createI18n(negotiate(navigator.languages));
   const settings = createSettings(props.transport);
+  createTheme(document.documentElement, () => settings.get<ThemeSettings>("general"));
   const [systemFonts, setSystemFonts] = createSignal<readonly string[]>([]);
   const ignore = () => {};
   const fonts = createFonts(

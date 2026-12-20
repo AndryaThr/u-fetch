@@ -351,3 +351,54 @@ kbd {
   padding: var(--uf-space-4);
   color: var(--uf-color-fg-muted);
 }
+
+.uf-error {
+  color: var(--uf-color-danger);
+}
+
+/* Paramètres */
+
+.uf-settings {
+  max-width: 960px;
+}
+
+.uf-settings-search {
+  width: 100%;
+  margin-bottom: var(--uf-space-5);
+}
+
+.uf-settings-group h2 {
+  margin: var(--uf-space-6) 0 var(--uf-space-3);
+  font-size: 1.15em;
+}
+
+.uf-setting {
+  display: grid;
+  grid-template-columns: 1fr minmax(200px, 320px);
+  gap: var(--uf-space-5);
+  padding: var(--uf-space-4) 0;
+  border-bottom: 1px solid var(--uf-color-border);
+}
+
+.uf-setting-text p {
+  margin: var(--uf-space-1) 0 0;
+}
+
+.uf-setting-origin {
+  font-size: 0.9em;
+  color: var(--uf-color-fg-muted);
+}
+
+.uf-setting-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--uf-space-2);
+}
+
+.uf-setting-control > select,
+.uf-setting-control > input:not([type="checkbox"]),
+.uf-setting-list,
+.uf-setting-list textarea {
+  width: 100%;
+}
