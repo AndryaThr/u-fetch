@@ -11,17 +11,15 @@ export const DEFAULT_UI_STATE: UiState = {
   sidebar: { visible: true, width: 260 },
 };
 
-const KEY = "uf-ui-state";
-const KINDS: readonly string[] = ["start", "settings"];
+/** Clé de l'état de la coque dans la table `ui_state` de la base globale (plan 11). */
+export const UI_STATE_KEY = "shell";
+const KINDS: readonly string[] = ["start", "settings", "collection"];
 
-// Provisoire : `localStorage`, remplacé par la table `ui_state` d'`uf-db` au plan 11.
-// Seules ces deux fonctions changeront.
-
-/** État enregistré, valeur par défaut pour tout champ absent ou invalide. */
-export function loadUiState(): UiState {
+/** État enregistré (`null` : rien), valeur par défaut pour tout champ absent ou invalide. */
+export function parseUiState(text: string | null): UiState {
   let raw: Record<string, unknown> = {};
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    const value: unknown = JSON.parse(text ?? "{}");
     if (value && typeof value === "object") raw = value as Record<string, unknown>;
   } catch {
     // Illisible : défauts.
@@ -30,13 +28,20 @@ export function loadUiState(): UiState {
   const tabs = raw.tabs as Partial<TabsState> | undefined;
   if (Array.isArray(tabs?.tabs)) {
     state.tabs = {
-      tabs: tabs.tabs.filter(
-        (t: Partial<Tab>): t is Tab =>
-          typeof t?.key === "string" &&
-          KINDS.includes(t.kind ?? "") &&
-          typeof t.pinned === "boolean" &&
-          typeof t.preview === "boolean",
-      ),
+      tabs: tabs.tabs
+        .filter(
+          (t: Partial<Tab>): t is Tab =>
+            typeof t?.key === "string" &&
+            KINDS.includes(t.kind ?? "") &&
+            typeof t.pinned === "boolean" &&
+            typeof t.preview === "boolean" &&
+            (t.title === undefined || typeof t.title === "string"),
+        )
+        .map(({ key, kind, pinned, preview, title }) =>
+          title === undefined
+            ? { key, kind, pinned, preview }
+            : { key, kind, pinned, preview, title },
+        ),
       active: typeof tabs.active === "string" ? tabs.active : undefined,
     };
   }
@@ -46,12 +51,4 @@ export function loadUiState(): UiState {
     state.sidebar.width = sidebar.width;
   }
   return state;
-}
-
-export function persistUiState(state: UiState): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-  } catch {
-    // Stockage indisponible : l'état n'est simplement pas conservé.
-  }
 }

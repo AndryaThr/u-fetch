@@ -22,9 +22,9 @@ export const commands = {
 	paletteSearch: (query: string, items: string[], options?: InvokeOptions) => __TAURI_INVOKE<Match[]>("palette_search", { query, items }, options),
 	/**
 	 * Ouvre une nouvelle fenêtre de l'application (étiquette `w-<n>`, couverte
-	 * par la capability `default`).
+	 * par la capability `default`), avec une collection ouverte si `collection` est donné.
 	 */
-	openWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_window", undefined, options),
+	openWindow: (collection: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_window", { collection }, options),
 	/** Paramètres effectifs, avec provenance et avertissements. */
 	settingsGet: (options?: InvokeOptions) => __TAURI_INVOKE<Effective>("settings_get", undefined, options),
 	/** JSON Schema des paramètres (`schemas/settings.schema.json`). */
@@ -42,6 +42,45 @@ export const commands = {
 	 * (éditeur externe, autre fenêtre).
 	 */
 	settingsWatch: (onChange: Channel<Effective>, options?: InvokeOptions) => __TAURI_INVOKE<null>("settings_watch", { onChange }, options),
+	/** Collections connues, avec branche et état sur disque. */
+	collectionsList: (options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize[]>("collections_list", undefined, options),
+	/** Crée une collection `name` dans `parent` (défaut : `general.collections.defaultFolder`). */
+	collectionCreate: (parent: string | null, name: string, options?: InvokeOptions) => __TAURI_INVOKE<Added_Serialize>("collection_create", { parent, name }, options),
+	/** Clone `url` dans `parent` ; progression par `on_progress`, annulable. */
+	collectionClone: (url: string, parent: string | null, onProgress: Channel<CloneProgress>, options?: InvokeOptions) => __TAURI_INVOKE<Added_Serialize>("collection_clone", { url, parent, onProgress }, options),
+	/** Annule le clone (ou l'import) en cours. */
+	collectionCloneCancel: (options?: InvokeOptions) => __TAURI_INVOKE<void>("collection_clone_cancel", undefined, options),
+	/** Ajoute une collection existante. */
+	collectionAdd: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<Added_Serialize>("collection_add", { path }, options),
+	/** Vrai si supprimer les fichiers perdrait du travail non poussé. */
+	collectionUnpushed: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("collection_unpushed", { id }, options),
+	/** Retire de la liste, et supprime le dossier si `delete_files`. */
+	collectionRemove: (id: string, deleteFiles: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_remove", { id, deleteFiles }, options),
+	/** Nouveau dossier d'une collection introuvable. */
+	collectionRelocate: (id: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize>("collection_relocate", { id, path }, options),
+	/** Couleur, étiquettes et archivage d'une collection. */
+	collectionSet: (id: string, color: string | null, tags: string[], archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize>("collection_set", { id, color, tags, archived }, options),
+	/** Ajoute ou retire un favori ; renvoie le nouvel état. */
+	favoriteToggle: (item: ItemRef_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("favorite_toggle", { item }, options),
+	/** Favoris, dans l'ordre de l'utilisateur. */
+	favoritesList: (options?: InvokeOptions) => __TAURI_INVOKE<ItemRef_Serialize[]>("favorites_list", undefined, options),
+	/** Range les favoris dans l'ordre donné. */
+	favoritesReorder: (order: ItemRef_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<ItemRef_Serialize[]>("favorites_reorder", { order }, options),
+	/** Éléments ouverts récemment. */
+	recentsList: (options?: InvokeOptions) => __TAURI_INVOKE<ItemRef_Serialize[]>("recents_list", undefined, options),
+	/** Note l'ouverture d'une collection ou d'un élément. */
+	collectionOpened: (item: ItemRef_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_opened", { item }, options),
+	/** Liste des collections en YAML. */
+	collectionsExport: (options?: InvokeOptions) => __TAURI_INVOKE<string>("collections_export", undefined, options),
+	/** Importe une liste ; les collections absentes sont reclonées dans `general.collections.defaultFolder`. */
+	collectionsImport: (yaml: string, onProgress: Channel<CloneProgress>, options?: InvokeOptions) => __TAURI_INVOKE<ImportReport_Serialize>("collections_import", { yaml, onProgress }, options),
+	/** État de l'interface (onglets, panneaux) enregistré sous `key`. */
+	uiStateGet: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("ui_state_get", { key }, options),
+	uiStateSet: (key: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ui_state_set", { key, value }, options),
+	/** Dialogue natif de choix de dossier. */
+	pickFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_folder", undefined, options),
+	/** Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé. */
+	saveText: (name: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("save_text", { name, text }, options),
 };
 
 /** Built-in Tauri events */
@@ -81,12 +120,84 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  Collection ajoutée, avec ses avertissements. */
+export type Added = Added_Serialize | Added_Deserialize;
+
+/**  Collection ajoutée, avec ses avertissements. */
+export type Added_Deserialize = {
+	collection: CollectionInfo_Deserialize,
+	warnings: CoreError[],
+};
+
+/**  Collection ajoutée, avec ses avertissements. */
+export type Added_Serialize = {
+	collection: CollectionInfo_Serialize,
+	warnings: CoreError[],
+};
+
 /**  Identité de l'application, telle que l'affiche l'UI. */
 export type AppInfo = {
 	name: string,
 	version: string,
 	/**  Langue du système si elle est livrée (`en`, `fr`, `es`), sinon `en`. */
 	systemLanguage: string,
+};
+
+/**  Progression d'un clone, pour l'UI. */
+export type CloneProgress = {
+	/**  Collection en cours (utile pendant un import). */
+	name: string,
+	/**  Phase nommée par git (`Receiving objects`…). */
+	phase: string,
+	percent: number,
+};
+
+/**  Collection de la liste, telle que l'affiche l'écran d'accueil. */
+export type CollectionInfo = CollectionInfo_Serialize | CollectionInfo_Deserialize;
+
+/**  Collection de la liste, telle que l'affiche l'écran d'accueil. */
+export type CollectionInfo_Deserialize = {
+	/**  Dossier ou manifeste introuvable : proposer de relocaliser. */
+	missing: boolean,
+	/**  Branche courante (l'aperçu git complet vient du plan 21). */
+	branch?: string | null,
+	favorite: boolean,
+} & CollectionRow_Deserialize;
+
+/**  Collection de la liste, telle que l'affiche l'écran d'accueil. */
+export type CollectionInfo_Serialize = {
+	/**  Dossier ou manifeste introuvable : proposer de relocaliser. */
+	missing: boolean,
+	/**  Branche courante (l'aperçu git complet vient du plan 21). */
+	branch: string | null,
+	favorite: boolean,
+} & CollectionRow_Serialize;
+
+/**  Collection connue. Les dates sont en millisecondes Unix. */
+export type CollectionRow = CollectionRow_Serialize | CollectionRow_Deserialize;
+
+/**  Collection connue. Les dates sont en millisecondes Unix. */
+export type CollectionRow_Deserialize = {
+	id: string,
+	path: string,
+	name: string,
+	color?: string | null,
+	archived: boolean,
+	tags: string[],
+	addedAt: number | null,
+	lastOpenedAt?: number | null,
+};
+
+/**  Collection connue. Les dates sont en millisecondes Unix. */
+export type CollectionRow_Serialize = {
+	id: string,
+	path: string,
+	name: string,
+	color: string | null,
+	archived: boolean,
+	tags: string[],
+	addedAt: number | null,
+	lastOpenedAt: number | null,
 };
 
 /**  Erreur du cœur, sérialisable et traduisible. */
@@ -108,6 +219,45 @@ export type Effective = {
 
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
+
+/**  Bilan d'un import de liste. */
+export type ImportReport = ImportReport_Serialize | ImportReport_Deserialize;
+
+/**  Bilan d'un import de liste. */
+export type ImportReport_Deserialize = {
+	/**  Collections ajoutées (déjà présentes sur disque ou reclonées). */
+	added: CollectionInfo_Deserialize[],
+	/**  Entrées ignorées, avec la raison. */
+	errors: CoreError[],
+};
+
+/**  Bilan d'un import de liste. */
+export type ImportReport_Serialize = {
+	/**  Collections ajoutées (déjà présentes sur disque ou reclonées). */
+	added: CollectionInfo_Serialize[],
+	/**  Entrées ignorées, avec la raison. */
+	errors: CoreError[],
+};
+
+/**  Type d'élément favori ou récent. */
+export type ItemKind = "collection" | "request" | "automation";
+
+/**  Élément favori ou récent : une collection (`item_id` vide) ou un élément d'une collection. */
+export type ItemRef = ItemRef_Serialize | ItemRef_Deserialize;
+
+/**  Élément favori ou récent : une collection (`item_id` vide) ou un élément d'une collection. */
+export type ItemRef_Deserialize = {
+	kind: ItemKind,
+	collectionId: string,
+	itemId?: string,
+};
+
+/**  Élément favori ou récent : une collection (`item_id` vide) ou un élément d'une collection. */
+export type ItemRef_Serialize = {
+	kind: ItemKind,
+	collectionId: string,
+	itemId: string,
+};
 
 /**  Valeur JSON libre échangée avec l'UI (`unknown` côté TypeScript). */
 export type JsonValue = unknown;

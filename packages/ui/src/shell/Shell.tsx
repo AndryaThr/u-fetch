@@ -8,12 +8,14 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import type { AppInfo, CoreError } from "../bindings";
+import type { AppInfo, CollectionInfo, CoreError } from "../bindings";
+import { CollectionView } from "../collections/CollectionView";
+import { collectionRef } from "../collections/store";
 import { useApp } from "../context";
 import type { IconName } from "../icons";
 import { Illustration } from "../illustrations";
 import { zoneOf } from "../theme/fonts";
-import { persistUiState, type UiState } from "../uiState";
+import { UI_STATE_KEY, type UiState } from "../uiState";
 import { SettingsView } from "../settings/SettingsView";
 import { StartView } from "../views/StartView";
 import { CommandPalette, type PaletteEntry } from "./CommandPalette";
@@ -39,14 +41,24 @@ const ACTION_ICONS: Partial<Record<Action, IconName>> = {
 const TAB_ICONS: Record<Tab["kind"], IconName> = {
   start: "tab.start",
   settings: "app.settings",
+  collection: "collection.open",
 };
+
+const COLLECTION_TAB = "collection:";
 
 /**
  * Coque commune : barre latérale, onglets, barre d'état, palette `Ctrl+K` et
- * raccourcis. `initial` : état restauré (uiState.ts), réenregistré à chaque changement.
+ * raccourcis. `initial` : état restauré (uiState.ts), réenregistré à chaque
+ * changement si `persist`. `collection` : collection à ouvrir au démarrage
+ * (fenêtre ouverte pour elle).
  */
-export function Shell(props: { info?: AppInfo; initial: UiState }) {
-  const { i18n, transport, fonts, settings } = useApp();
+export function Shell(props: {
+  info?: AppInfo;
+  initial: UiState;
+  persist: boolean;
+  collection?: string;
+}) {
+  const { i18n, transport, fonts, settings, collections } = useApp();
   const { t } = i18n;
   const tabs = createTabs(props.initial.tabs);
   const [sidebar, setSidebar] = createSignal(props.initial.sidebar);
@@ -54,7 +66,26 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
   const [notice, setNotice] = createSignal<CoreError>();
 
   createEffect(() => {
-    persistUiState({ tabs: tabs.snapshot(), sidebar: sidebar() });
+    const state = JSON.stringify({ tabs: tabs.snapshot(), sidebar: sidebar() });
+    if (props.persist) transport.uiStateSet(UI_STATE_KEY, state).catch(() => {});
+  });
+
+  const showCollection = (c: CollectionInfo) =>
+    tabs.open({ key: `${COLLECTION_TAB}${c.id}`, kind: "collection", title: c.name });
+  // `general.collections.openIn` : onglet de cette fenêtre ou nouvelle fenêtre.
+  const openCollection = (c: CollectionInfo) => {
+    if (settings.get<string>("general.collections.openIn") === "new-window") {
+      transport.openWindow(c.id).catch((error: CoreError) => setNotice(error));
+    } else showCollection(c);
+    collections.opened(collectionRef(c.id)).catch(() => {});
+  };
+  // Fenêtre ouverte pour une collection : l'ouvrir dès que la liste est lue.
+  let pending = props.collection;
+  createEffect(() => {
+    const c = pending ? collections.byId(pending) : undefined;
+    if (!c) return;
+    pending = undefined;
+    showCollection(c);
   });
 
   const newTab = () => tabs.open({ key: `start-${crypto.randomUUID()}`, kind: "start" });
@@ -89,7 +120,7 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
     "zoom.out": zoom(-1),
     "zoom.reset": zoom(0),
     "window.new": () => {
-      transport.openWindow().catch((error: CoreError) => setNotice(error));
+      transport.openWindow(null).catch((error: CoreError) => setNotice(error));
     },
     "settings.open": () => tabs.open({ key: "settings", kind: "settings" }),
   };
@@ -107,6 +138,15 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     const action = actionOf(e, keymap());
+    // `Ctrl+1…9` : collection favorite de ce rang.
+    if (!action && e.ctrlKey && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
+      const c = collections.favoriteCollections()[Number(e.key) - 1];
+      if (c && !c.missing) {
+        e.preventDefault();
+        openCollection(c);
+      }
+      return;
+    }
     if (!action) return;
     e.preventDefault();
     handlers[action]();
@@ -126,7 +166,7 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
     window.removeEventListener("wheel", onWheel);
   });
 
-  const title = (tab: Tab) => t(`tab-${tab.kind}`);
+  const title = (tab: Tab) => tab.title ?? t(`tab-${tab.kind}`);
   const activeTab = () => tabs.tabs().find((tab) => tab.key === tabs.active());
 
   return (
@@ -173,7 +213,10 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
             >
               <Switch>
                 <Match when={tab.kind === "start"}>
-                  <StartView info={props.info} keymap={keymap()} />
+                  <StartView info={props.info} keymap={keymap()} onOpen={openCollection} />
+                </Match>
+                <Match when={tab.kind === "collection"}>
+                  <CollectionView id={tab.key.slice(COLLECTION_TAB.length)} />
                 </Match>
                 <Match when={tab.kind === "settings"}>
                   <SettingsView />

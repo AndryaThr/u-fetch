@@ -1,0 +1,56 @@
+import { For, Show } from "solid-js";
+import { useApp } from "../context";
+import { Icon } from "../icons";
+import { Illustration } from "../illustrations";
+
+/** Onglet d'une collection ouverte. L'arbre des requêtes arrive au plan 12. */
+export function CollectionView(props: { id: string }) {
+  const { i18n, collections } = useApp();
+  const { t } = i18n;
+  const collection = () => collections.byId(props.id);
+  return (
+    <div class="uf-view">
+      <Show
+        when={collection()}
+        fallback={
+          <div class="uf-empty">
+            <Illustration name="collection-missing" />
+            <p class="uf-muted">{t("collection-unknown")}</p>
+          </div>
+        }
+      >
+        {(c) => (
+          <>
+            <h1>{c().name}</h1>
+            <p class="uf-muted uf-path">{c().path}</p>
+            <p class="uf-collection-meta">
+              <Show when={c().branch}>
+                {(branch) => (
+                  <span class="uf-badge">
+                    <Icon name="git.branch" label={t("collections-branch")} />
+                    {branch()}
+                  </span>
+                )}
+              </Show>
+              <For each={c().tags}>{(tag) => <span class="uf-badge">{tag}</span>}</For>
+            </p>
+            <Show
+              when={!c().missing}
+              fallback={
+                <div class="uf-empty">
+                  <Illustration name="collection-missing" />
+                  <p class="uf-warning">{t("collections-missing")}</p>
+                </div>
+              }
+            >
+              <div class="uf-empty">
+                <Illustration name="empty-collection" />
+                <p class="uf-muted">{t("collection-empty")}</p>
+              </div>
+            </Show>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}

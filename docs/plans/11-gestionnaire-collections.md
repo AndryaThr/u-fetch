@@ -1,6 +1,6 @@
 # 11 : Gestionnaire de collections
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 03, 07 · **Lié à** 21 (aperçu git), 22 (import)
+**Phase** P1 · **Statut** fait (Windows ; Linux et app lancée à vérifier) · **Dépend de** 03, 07 · **Lié à** 21 (aperçu git), 22 (import)
 
 ## But
 Écran d'accueil : collections connues, favoris (collections et requêtes), récents, étiquettes, création / clone / ajout / retrait. **Une collection = un dossier = un dépôt git.** Les données du gestionnaire sont locales à l'utilisateur, jamais dans un dépôt.
@@ -44,10 +44,22 @@ Aucune route HTTP. Les tests de clone utilisent un dépôt nu local (`file://` e
 - Migrations de `uf-db` : base vide → dernière version ; ouverture idempotente.
 
 ## Critères d'acceptation
-- [ ] Créer, cloner (HTTPS et SSH), ajouter et retirer une collection depuis l'écran.
-- [ ] Favoris de collections et de requêtes persistants, triables, accessibles au clavier.
-- [ ] Aucune donnée du gestionnaire n'apparaît dans `git status` d'une collection.
-- [ ] Export de la liste puis import sur une machine vierge : les collections sont reclonées.
+- [ ] Créer, cloner (HTTPS et SSH), ajouter et retirer une collection depuis l'écran. Vérifié : cœur (dépôt nu local, chemin) et écran (Vitest, transport factice). À vérifier : app lancée, clone HTTPS et SSH réels.
+- [x] Favoris de collections et de requêtes persistants, triables, accessibles au clavier (uf-db + Vitest : bascule, Alt+Haut/Bas, glisser-déposer, `Ctrl+1…9`).
+- [x] Aucune donnée du gestionnaire n'apparaît dans `git status` d'une collection (test `creates_a_canonical_committed_collection`, `--ignored` compris).
+- [x] Export de la liste puis import sur une machine vierge : les collections sont reclonées (test `export_then_import_on_a_blank_machine_reclones`, Windows ; Linux à vérifier).
+
+## Écarts
+- ULID sans crate : `uf_model::id::ulid(millis, random)` (portable, l'appelant fournit horloge et aléa) ; `uf_core::collections::new_id()` tire l'aléa de `RandomState` (graine du système).
+- `slug::unique(base, taken)` gère les collisions ; `collections::free_dir(parent, name)` choisit le dossier.
+- Sans identité git configurée, le commit initial est signé `u-fetch <u-fetch@localhost>` (sinon `git commit` échoue).
+- `environments/` est créé vide : git ne le suit pas, il est absent après un clone.
+- Commandes en plus : `collection_clone_cancel`, `collection_unpushed`, `collection_opened`, `favorites_list`, `ui_state_get/set`, `pick_folder` et `save_text` (`tauri-plugin-dialog`, appelé seulement côté Rust : aucune permission JS). Import de la liste par le sélecteur de fichier du webview.
+- `has_unpushed` compte aussi les modifications non commitées (elles seraient perdues de la même façon).
+- Une fenêtre ouverte pour une collection (`?collection=<id>`) n'enregistre pas l'état de la coque, pour ne pas écraser celui de la fenêtre principale.
+- `Ctrl+1…9` ne sont pas remappables dans `shortcuts`.
+- Favoris de requêtes : stockés, affichés et triables ; leur ouverture arrive avec le plan 13. L'onglet de collection affiche nom, chemin, branche et étiquettes ; l'arbre arrive au plan 12.
+- Base globale illisible au démarrage : repli sur une base en mémoire (l'app démarre).
 
 ## Pièges
 - `uf-git` et `uf-db` ne sont pas portables (wasm) : ne pas les ajouter à la liste wasm32.

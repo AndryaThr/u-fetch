@@ -7,6 +7,7 @@ import { createFonts } from "../theme/fonts";
 import { fakeSettings, fakeTransport } from "../testing";
 import { createSettings, fields, labelId } from "./settings";
 import { SettingsView } from "./SettingsView";
+import { createCollections } from "../collections/store";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -56,7 +57,16 @@ function renderView() {
     },
   );
   render(() => (
-    <AppContext.Provider value={{ i18n, transport, settings, fonts, systemFonts: () => ["Arial"] }}>
+    <AppContext.Provider
+      value={{
+        i18n,
+        transport,
+        settings,
+        fonts,
+        systemFonts: () => ["Arial"],
+        collections: createCollections(transport),
+      }}
+    >
       <SettingsView />
     </AppContext.Provider>
   ));

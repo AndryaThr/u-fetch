@@ -24,6 +24,7 @@ tabs-label = Pestañas abiertas
 tabs-empty = No hay pestañas abiertas. { $shortcut } para abrir una.
 tab-start = Inicio
 tab-settings = Ajustes
+tab-collection = Colección
 tab-pinned = (fijada)
 tab-preview = (vista previa)
 sidebar-label = Barra lateral

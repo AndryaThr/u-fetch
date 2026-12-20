@@ -1,6 +1,6 @@
 import axe from "axe-core";
 import schema from "../../../schemas/settings.schema.json?raw";
-import type { Effective, Layer, Match } from "./bindings";
+import type { CollectionInfo, Effective, ItemRef, Layer, Match } from "./bindings";
 import { DEFAULT_FONTS } from "./theme/fonts";
 import type { Transport } from "./transport";
 
@@ -93,6 +93,138 @@ export function fakeSettings() {
   };
 }
 
+/** Collection de test. */
+export function collectionInfo(id: string, name: string, extra: Partial<CollectionInfo> = {}) {
+  return {
+    id,
+    name,
+    path: `/collections/${id}`,
+    color: null,
+    archived: false,
+    tags: [],
+    addedAt: 0,
+    lastOpenedAt: null,
+    missing: false,
+    branch: "main",
+    favorite: false,
+    ...extra,
+  } satisfies CollectionInfo;
+}
+
+const sameItem = (a: ItemRef, b: ItemRef) =>
+  a.kind === b.kind && a.collectionId === b.collectionId && (a.itemId ?? "") === (b.itemId ?? "");
+
+/** Gestionnaire de collections en mémoire. `calls` garde la trace des appels. */
+export function fakeCollections(initial: CollectionInfo[] = []) {
+  let list = structuredClone(initial);
+  let favorites: ItemRef[] = initial
+    .filter((c) => c.favorite)
+    .map((c) => ({ kind: "collection", collectionId: c.id, itemId: "" }));
+  const recents: ItemRef[] = [];
+  const ui = new Map<string, string>();
+  const calls: unknown[][] = [];
+  let next = initial.length;
+  const unknown = (id: string) => ({ code: "collection-unknown", args: { id } });
+  const find = (id: string) => {
+    const c = list.find((c) => c.id === id);
+    if (!c) throw unknown(id);
+    return c;
+  };
+  const view = (c: CollectionInfo): CollectionInfo => ({
+    ...c,
+    favorite: favorites.some((f) => sameItem(f, { kind: "collection", collectionId: c.id })),
+  });
+  const add = (name: string, path: string) => {
+    const c = collectionInfo(`C${++next}`, name, { path });
+    list.push(c);
+    return { collection: view(c), warnings: [] };
+  };
+  return {
+    calls,
+    ui,
+    transport: {
+      collectionsList: async () => list.map(view),
+      collectionCreate: async (parent: string | null, name: string) => {
+        calls.push(["create", parent, name]);
+        return add(name, `${parent ?? "/default"}/${name.toLowerCase()}`);
+      },
+      collectionClone: async (url: string, parent: string | null, onProgress) => {
+        calls.push(["clone", url, parent]);
+        onProgress({ name: "repo", phase: "Receiving objects", percent: 50 });
+        return add("repo", `${parent ?? "/default"}/repo`);
+      },
+      collectionCloneCancel: async () => {
+        calls.push(["cancel"]);
+      },
+      collectionAdd: async (path: string) => {
+        calls.push(["add", path]);
+        return add(path.split("/").pop() ?? path, path);
+      },
+      collectionUnpushed: async (id: string) => find(id).tags.includes("unpushed"),
+      collectionRemove: async (id: string, deleteFiles: boolean) => {
+        find(id);
+        calls.push(["remove", id, deleteFiles]);
+        list = list.filter((c) => c.id !== id);
+        favorites = favorites.filter((f) => f.collectionId !== id);
+        return null;
+      },
+      collectionRelocate: async (id: string, path: string) => {
+        const c = find(id);
+        Object.assign(c, { path, missing: false });
+        return view(c);
+      },
+      collectionSet: async (
+        id: string,
+        color: string | null,
+        tags: string[],
+        archived: boolean,
+      ) => {
+        const c = find(id);
+        Object.assign(c, { color, tags, archived });
+        return view(c);
+      },
+      favoriteToggle: async (item: ItemRef) => {
+        find(item.collectionId);
+        const had = favorites.some((f) => sameItem(f, item));
+        favorites = had ? favorites.filter((f) => !sameItem(f, item)) : [...favorites, item];
+        return !had;
+      },
+      favoritesList: async () => structuredClone(favorites),
+      favoritesReorder: async (order: ItemRef[]) => {
+        const rank = (f: ItemRef) => {
+          const i = order.findIndex((o) => sameItem(o, f));
+          return i < 0 ? Infinity : i;
+        };
+        favorites = [...favorites].sort((a, b) => rank(a) - rank(b));
+        return structuredClone(favorites);
+      },
+      recentsList: async () => structuredClone(recents),
+      collectionOpened: async (item: ItemRef) => {
+        find(item.collectionId);
+        const i = recents.findIndex((r) => sameItem(r, item));
+        if (i >= 0) recents.splice(i, 1);
+        recents.unshift(item);
+        return null;
+      },
+      collectionsExport: async () => "- path: /a\n",
+      collectionsImport: async (yaml: string) => {
+        calls.push(["import", yaml]);
+        return { added: [], errors: [] };
+      },
+      uiStateGet: async (key: string) => ui.get(key) ?? null,
+      uiStateSet: async (key: string, value: string) => {
+        ui.set(key, value);
+        return null;
+      },
+      pickFolder: async () => "/picked/folder",
+      saveText: async (name: string, text: string) => {
+        calls.push(["save", name, text]);
+        return true;
+      },
+    } satisfies Partial<Transport>,
+  };
+}
+
 /** Transport factice pour les tests : recherche par sous-chaîne, paramètres en mémoire. */
 export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
   return {
@@ -108,6 +240,7 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
       }),
     openWindow: async () => null,
     ...fakeSettings().transport,
+    ...fakeCollections().transport,
     ...overrides,
   };
 }

@@ -28,6 +28,7 @@ specta-typescript.workspace = true
 tauri.workspace = true
 sysinfo = { version = "0.40", optional = true, default-features = false, features = ["system"] }
 tauri-specta.workspace = true
+tauri-plugin-dialog = "2.9.0"
 
 [lints]
 workspace = true

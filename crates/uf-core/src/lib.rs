@@ -2,6 +2,7 @@
 //! n'utilisent que cette API, ce qui garantit un comportement identique.
 
 pub mod body;
+pub mod collections;
 pub mod fonts;
 pub mod i18n;
 pub mod search;

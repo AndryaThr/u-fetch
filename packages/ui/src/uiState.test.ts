@@ -1,27 +1,35 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_UI_STATE, loadUiState, persistUiState } from "./uiState";
-
-beforeEach(() => localStorage.clear());
+import { describe, expect, it } from "vitest";
+import { DEFAULT_UI_STATE, parseUiState } from "./uiState";
 
 describe("état de la coque", () => {
   it("relit ce qui a été enregistré", () => {
     const state = structuredClone(DEFAULT_UI_STATE);
     state.sidebar = { visible: false, width: 300 };
-    persistUiState(state);
-    expect(loadUiState()).toEqual(state);
+    state.tabs.tabs.push({
+      key: "collection:C1",
+      kind: "collection",
+      pinned: true,
+      preview: false,
+      title: "Shop",
+    });
+    expect(parseUiState(JSON.stringify(state))).toEqual(state);
+    expect(parseUiState(null)).toEqual(DEFAULT_UI_STATE);
   });
 
   it("ignore un état illisible ou des champs invalides", () => {
-    localStorage.setItem("uf-ui-state", "{pas du json");
-    expect(loadUiState()).toEqual(DEFAULT_UI_STATE);
-    localStorage.setItem(
-      "uf-ui-state",
+    expect(parseUiState("{pas du json")).toEqual(DEFAULT_UI_STATE);
+    const state = parseUiState(
       JSON.stringify({
-        tabs: { tabs: [{ key: "x", kind: "inconnu", pinned: false, preview: false }, null] },
+        tabs: {
+          tabs: [
+            { key: "x", kind: "inconnu", pinned: false, preview: false },
+            { key: "y", kind: "start", pinned: false, preview: false, title: 3 },
+            null,
+          ],
+        },
         sidebar: { visible: "oui", width: "large" },
       }),
     );
-    const state = loadUiState();
     expect(state.tabs.tabs).toEqual([]);
     expect(state.sidebar).toEqual(DEFAULT_UI_STATE.sidebar);
   });

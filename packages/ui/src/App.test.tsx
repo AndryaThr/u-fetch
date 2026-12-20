@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { axeViolations, fakeTransport } from "./testing";
 
@@ -11,10 +11,10 @@ const transport = (systemLanguage: string) =>
 const ctrl = (key: string, extra: KeyboardEventInit = {}) =>
   fireEvent.keyDown(window, { key, ctrlKey: true, ...extra });
 
-beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 async function openPaletteAndRun(label: string) {
+  await screen.findAllByRole("tab"); // état de la coque lu
   ctrl("k");
   const input = await screen.findByRole("combobox");
   fireEvent.input(input, { target: { value: label } });
@@ -81,6 +81,7 @@ describe("Palette", () => {
 
   it("se parcourt aux flèches", async () => {
     render(() => <App transport={transport("en")} />);
+    await screen.findAllByRole("tab");
     ctrl("k");
     const input = await screen.findByRole("combobox");
     await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(2));
@@ -121,12 +122,13 @@ describe("Onglets au clavier", () => {
     expect(screen.getByText(/No open tab/)).toBeTruthy();
   });
 
-  it("garde les onglets d'une session à l'autre", async () => {
-    const first = render(() => <App transport={transport("en")} />);
+  it("garde les onglets d'une session à l'autre, dans la base globale", async () => {
+    const shared = transport("en");
+    const first = render(() => <App transport={shared} />);
     await screen.findByRole("tab");
     ctrl("t");
     first.unmount();
-    render(() => <App transport={transport("en")} />);
+    render(() => <App transport={shared} />);
     expect(await screen.findAllByRole("tab")).toHaveLength(2);
   });
 });

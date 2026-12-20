@@ -1,4 +1,5 @@
 import { createContext, useContext } from "solid-js";
+import type { CollectionsStore } from "./collections/store";
 import type { I18n } from "./i18n";
 import type { Settings } from "./settings/settings";
 import type { Fonts } from "./theme/fonts";
@@ -10,6 +11,8 @@ export interface AppServices {
   transport: Transport;
   fonts: Fonts;
   settings: Settings;
+  /** Collections connues, favoris et récents (plan 11). */
+  collections: CollectionsStore;
   /** Familles installées (vide tant que le cœur n'a pas répondu). */
   systemFonts: () => readonly string[];
 }

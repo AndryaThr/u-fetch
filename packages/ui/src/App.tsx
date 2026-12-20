@@ -1,4 +1,5 @@
-import { createEffect, createResource, createSignal } from "solid-js";
+import { createEffect, createResource, createSignal, Show } from "solid-js";
+import { createCollections } from "./collections/store";
 import { AppContext } from "./context";
 import { createI18n, negotiate } from "./i18n";
 import { createSettings } from "./settings/settings";
@@ -6,11 +7,20 @@ import { Shell } from "./shell/Shell";
 import { createTheme, type ThemeSettings } from "./theme/apply";
 import { createFonts, type FontSettings } from "./theme/fonts";
 import type { Transport } from "./transport";
-import { loadUiState } from "./uiState";
+import { parseUiState, UI_STATE_KEY } from "./uiState";
 
 export function App(props: { transport: Transport }) {
   const i18n = createI18n(negotiate(navigator.languages));
   const settings = createSettings(props.transport);
+  const collections = createCollections(props.transport);
+  // Fenêtre ouverte pour une collection (`?collection=<id>`) : son état n'est pas
+  // enregistré, pour ne pas écraser celui de la fenêtre principale.
+  const collection = new URLSearchParams(location.search).get("collection") ?? undefined;
+  const [uiState] = createResource(async () =>
+    parseUiState(
+      collection ? null : await props.transport.uiStateGet(UI_STATE_KEY).catch(() => null),
+    ),
+  );
   createTheme(document.documentElement, () => settings.get<ThemeSettings>("general"));
   const [systemFonts, setSystemFonts] = createSignal<readonly string[]>([]);
   const ignore = () => {};
@@ -47,9 +57,20 @@ export function App(props: { transport: Transport }) {
   });
 
   return (
-    <AppContext.Provider value={{ i18n, transport: props.transport, fonts, settings, systemFonts }}>
+    <AppContext.Provider
+      value={{ i18n, transport: props.transport, fonts, settings, systemFonts, collections }}
+    >
       <div class="uf-root" lang={i18n.language()}>
-        <Shell info={info()} initial={loadUiState()} />
+        <Show when={uiState()}>
+          {(initial) => (
+            <Shell
+              info={info()}
+              initial={initial()}
+              persist={!collection}
+              collection={collection}
+            />
+          )}
+        </Show>
       </div>
     </AppContext.Provider>
   );

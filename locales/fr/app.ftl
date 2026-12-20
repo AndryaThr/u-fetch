@@ -24,6 +24,7 @@ tabs-label = Onglets ouverts
 tabs-empty = Aucun onglet ouvert. { $shortcut } pour en ouvrir un.
 tab-start = Accueil
 tab-settings = Paramètres
+tab-collection = Collection
 tab-pinned = (épinglé)
 tab-preview = (aperçu)
 sidebar-label = Barre latérale

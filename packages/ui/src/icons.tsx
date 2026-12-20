@@ -1,12 +1,19 @@
 import type { Component, JSX } from "solid-js";
 // Seul fichier autorisé à importer Lucide (règle oxlint) ; une icône par import.
 import AppWindow from "lucide-solid/icons/app-window";
+import Archive from "lucide-solid/icons/archive";
 import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
 import Command from "lucide-solid/icons/command";
+import Download from "lucide-solid/icons/download";
 import FileText from "lucide-solid/icons/file-text";
+import FolderOpen from "lucide-solid/icons/folder-open";
+import FolderSearch from "lucide-solid/icons/folder-search";
 import GitBranch from "lucide-solid/icons/git-branch";
+import GitFork from "lucide-solid/icons/git-fork";
+import GripVertical from "lucide-solid/icons/grip-vertical";
 import Network from "lucide-solid/icons/network";
 import PanelLeft from "lucide-solid/icons/panel-left";
+import Pencil from "lucide-solid/icons/pencil";
 import Pin from "lucide-solid/icons/pin";
 import Plus from "lucide-solid/icons/plus";
 import Radio from "lucide-solid/icons/radio";
@@ -17,7 +24,10 @@ import Send from "lucide-solid/icons/send";
 import SettingsIcon from "lucide-solid/icons/settings";
 import Sparkles from "lucide-solid/icons/sparkles";
 import ShieldCheck from "lucide-solid/icons/shield-check";
+import Star from "lucide-solid/icons/star";
+import Trash from "lucide-solid/icons/trash";
 import Type from "lucide-solid/icons/type";
+import Upload from "lucide-solid/icons/upload";
 import X from "lucide-solid/icons/x";
 import ZoomIn from "lucide-solid/icons/zoom-in";
 import ZoomOut from "lucide-solid/icons/zoom-out";
@@ -63,6 +73,17 @@ export const icons = {
   "action.reopen": RotateCcw,
   "action.zoom-in": ZoomIn,
   "action.zoom-out": ZoomOut,
+  "action.edit": Pencil,
+  "action.delete": Trash,
+  "action.favorite": Star,
+  "action.drag": GripVertical,
+  "action.import": Upload,
+  "action.export": Download,
+  "collection.open": FolderOpen,
+  "collection.add": FolderOpen,
+  "collection.clone": GitFork,
+  "collection.relocate": FolderSearch,
+  "collection.archived": Archive,
   "app.command": Command,
   "app.window": AppWindow,
   "app.sidebar": PanelLeft,

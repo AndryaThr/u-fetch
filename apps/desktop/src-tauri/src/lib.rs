@@ -5,13 +5,18 @@
 #[cfg(feature = "spike")]
 mod spike;
 
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use specta_typescript::Typescript;
 use tauri::ipc::Channel;
 use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::DialogExt;
 use tauri_specta::{Builder, collect_commands};
+use uf_core::collections::{
+    Added, CloneProgress, CollectionInfo, Collections, ImportReport, ItemRef,
+};
 use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
 };
@@ -47,12 +52,16 @@ fn palette_search(query: String, items: Vec<String>) -> Vec<Match> {
 }
 
 /// Ouvre une nouvelle fenêtre de l'application (étiquette `w-<n>`, couverte
-/// par la capability `default`).
+/// par la capability `default`), avec une collection ouverte si `collection` est donné.
 #[tauri::command]
-fn open_window(app: tauri::AppHandle) -> Result<(), CoreError> {
+fn open_window(app: tauri::AppHandle, collection: Option<String>) -> Result<(), CoreError> {
     static NEXT: AtomicU32 = AtomicU32::new(1);
     let label = format!("w-{}", NEXT.fetch_add(1, Ordering::Relaxed));
-    WebviewWindowBuilder::new(&app, label, WebviewUrl::App("index.html".into()))
+    let page = match collection.filter(|id| id.chars().all(|c| c.is_ascii_alphanumeric())) {
+        Some(id) => format!("index.html?collection={id}"),
+        None => "index.html".to_owned(),
+    };
+    WebviewWindowBuilder::new(&app, label, WebviewUrl::App(page.into()))
         .title("u-fetch")
         .inner_size(1200.0, 800.0)
         .min_inner_size(640.0, 400.0)
@@ -144,6 +153,271 @@ fn settings_watch(
     Ok(())
 }
 
+/// Gestionnaire de collections et annulation du clone en cours.
+struct CollectionsState {
+    collections: Collections,
+    cancel: AtomicBool,
+}
+
+/// Dossier où créer ou cloner : `parent` s'il est donné, sinon `general.collections.defaultFolder`.
+fn parent_dir(settings: &Settings, parent: Option<String>) -> PathBuf {
+    let folder = parent.filter(|p| !p.trim().is_empty()).or_else(|| {
+        settings
+            .store
+            .resolve()
+            .settings
+            .general
+            .and_then(|g| g.collections)
+            .and_then(|c| c.default_folder)
+    });
+    uf_core::collections::expand_home(folder.as_deref().unwrap_or("~/u-fetch/collections"))
+}
+
+/// Les opérations git et disque ne bloquent pas le thread de l'IPC.
+async fn blocking<T: Send + 'static>(
+    run: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
+) -> Result<T, CoreError> {
+    tauri::async_runtime::spawn_blocking(run)
+        .await
+        .map_err(|e| CoreError::new("unknown").arg("code", e.to_string()))?
+}
+
+/// Collections connues, avec branche et état sur disque.
+#[tauri::command]
+async fn collections_list(app: tauri::AppHandle) -> Result<Vec<CollectionInfo>, CoreError> {
+    blocking(move || app.state::<CollectionsState>().collections.list()).await
+}
+
+/// Crée une collection `name` dans `parent` (défaut : `general.collections.defaultFolder`).
+#[tauri::command]
+async fn collection_create(
+    app: tauri::AppHandle,
+    parent: Option<String>,
+    name: String,
+) -> Result<Added, CoreError> {
+    blocking(move || {
+        let dir = uf_core::collections::free_dir(&parent_dir(&app.state(), parent), &name);
+        app.state::<CollectionsState>()
+            .collections
+            .create(&dir, &name)
+    })
+    .await
+}
+
+/// Clone `url` dans `parent` ; progression par `on_progress`, annulable.
+#[tauri::command]
+async fn collection_clone(
+    app: tauri::AppHandle,
+    url: String,
+    parent: Option<String>,
+    on_progress: Channel<CloneProgress>,
+) -> Result<Added, CoreError> {
+    blocking(move || {
+        let name = uf_core::collections::repo_name(&url);
+        let dir = uf_core::collections::free_dir(&parent_dir(&app.state(), parent), &name);
+        let manager = app.state::<CollectionsState>();
+        manager.cancel.store(false, Ordering::Relaxed);
+        manager.collections.clone(
+            &url,
+            &dir,
+            |p| drop(on_progress.send(CloneProgress::new(&name, p))),
+            &manager.cancel,
+        )
+    })
+    .await
+}
+
+/// Annule le clone (ou l'import) en cours.
+#[tauri::command]
+fn collection_clone_cancel(manager: State<'_, CollectionsState>) {
+    manager.cancel.store(true, Ordering::Relaxed);
+}
+
+/// Ajoute une collection existante.
+#[tauri::command]
+async fn collection_add(app: tauri::AppHandle, path: String) -> Result<Added, CoreError> {
+    blocking(move || {
+        app.state::<CollectionsState>()
+            .collections
+            .add(Path::new(&path))
+    })
+    .await
+}
+
+/// Vrai si supprimer les fichiers perdrait du travail non poussé.
+#[tauri::command]
+async fn collection_unpushed(app: tauri::AppHandle, id: String) -> Result<bool, CoreError> {
+    blocking(move || {
+        app.state::<CollectionsState>()
+            .collections
+            .has_unpushed(&id)
+    })
+    .await
+}
+
+/// Retire de la liste, et supprime le dossier si `delete_files`.
+#[tauri::command]
+async fn collection_remove(
+    app: tauri::AppHandle,
+    id: String,
+    delete_files: bool,
+) -> Result<(), CoreError> {
+    blocking(move || {
+        app.state::<CollectionsState>()
+            .collections
+            .remove(&id, delete_files)
+    })
+    .await
+}
+
+/// Nouveau dossier d'une collection introuvable.
+#[tauri::command]
+async fn collection_relocate(
+    app: tauri::AppHandle,
+    id: String,
+    path: String,
+) -> Result<CollectionInfo, CoreError> {
+    blocking(move || {
+        app.state::<CollectionsState>()
+            .collections
+            .relocate(&id, Path::new(&path))
+    })
+    .await
+}
+
+/// Couleur, étiquettes et archivage d'une collection.
+#[tauri::command]
+async fn collection_set(
+    app: tauri::AppHandle,
+    id: String,
+    color: Option<String>,
+    tags: Vec<String>,
+    archived: bool,
+) -> Result<CollectionInfo, CoreError> {
+    blocking(move || {
+        app.state::<CollectionsState>()
+            .collections
+            .set(&id, color.as_deref(), &tags, archived)
+    })
+    .await
+}
+
+/// Ajoute ou retire un favori ; renvoie le nouvel état.
+#[tauri::command]
+fn favorite_toggle(manager: State<'_, CollectionsState>, item: ItemRef) -> Result<bool, CoreError> {
+    manager.collections.toggle_favorite(&item)
+}
+
+/// Favoris, dans l'ordre de l'utilisateur.
+#[tauri::command]
+fn favorites_list(manager: State<'_, CollectionsState>) -> Result<Vec<ItemRef>, CoreError> {
+    manager.collections.favorites()
+}
+
+/// Range les favoris dans l'ordre donné.
+#[tauri::command]
+fn favorites_reorder(
+    manager: State<'_, CollectionsState>,
+    order: Vec<ItemRef>,
+) -> Result<Vec<ItemRef>, CoreError> {
+    manager.collections.reorder_favorites(&order)
+}
+
+/// Éléments ouverts récemment.
+#[tauri::command]
+fn recents_list(manager: State<'_, CollectionsState>) -> Result<Vec<ItemRef>, CoreError> {
+    manager.collections.recents()
+}
+
+/// Note l'ouverture d'une collection ou d'un élément.
+#[tauri::command]
+fn collection_opened(manager: State<'_, CollectionsState>, item: ItemRef) -> Result<(), CoreError> {
+    manager.collections.opened(&item)
+}
+
+/// Liste des collections en YAML.
+#[tauri::command]
+async fn collections_export(app: tauri::AppHandle) -> Result<String, CoreError> {
+    blocking(move || app.state::<CollectionsState>().collections.export()).await
+}
+
+/// Importe une liste ; les collections absentes sont reclonées dans `general.collections.defaultFolder`.
+#[tauri::command]
+async fn collections_import(
+    app: tauri::AppHandle,
+    yaml: String,
+    on_progress: Channel<CloneProgress>,
+) -> Result<ImportReport, CoreError> {
+    blocking(move || {
+        let into = parent_dir(&app.state(), None);
+        let manager = app.state::<CollectionsState>();
+        manager.cancel.store(false, Ordering::Relaxed);
+        manager.collections.import(
+            &yaml,
+            &into,
+            |name, p| drop(on_progress.send(CloneProgress::new(name, p))),
+            &manager.cancel,
+        )
+    })
+    .await
+}
+
+/// État de l'interface (onglets, panneaux) enregistré sous `key`.
+#[tauri::command]
+fn ui_state_get(
+    manager: State<'_, CollectionsState>,
+    key: String,
+) -> Result<Option<String>, CoreError> {
+    manager.collections.ui_state(&key)
+}
+
+#[tauri::command]
+fn ui_state_set(
+    manager: State<'_, CollectionsState>,
+    key: String,
+    value: String,
+) -> Result<(), CoreError> {
+    manager.collections.set_ui_state(&key, &value)
+}
+
+/// Dialogue natif de choix de dossier.
+#[tauri::command]
+async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .blocking_pick_folder()
+            .and_then(|p| p.into_path().ok())
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé.
+#[tauri::command]
+async fn save_text(app: tauri::AppHandle, name: String, text: String) -> Result<bool, CoreError> {
+    blocking(move || {
+        let Some(path) = app
+            .dialog()
+            .file()
+            .set_file_name(&name)
+            .blocking_save_file()
+            .and_then(|p| p.into_path().ok())
+        else {
+            return Ok(false);
+        };
+        std::fs::write(&path, text).map_err(|e| {
+            CoreError::new("io")
+                .arg("path", path.display().to_string())
+                .arg("message", e.to_string())
+        })?;
+        Ok(true)
+    })
+    .await
+}
+
 fn builder() -> Builder<tauri::Wry> {
     // Commandes de l'app, suivies de celles passées en argument.
     macro_rules! app_commands {
@@ -161,6 +435,26 @@ fn builder() -> Builder<tauri::Wry> {
                 settings_import,
                 settings_export,
                 settings_watch,
+                collections_list,
+                collection_create,
+                collection_clone,
+                collection_clone_cancel,
+                collection_add,
+                collection_unpushed,
+                collection_remove,
+                collection_relocate,
+                collection_set,
+                favorite_toggle,
+                favorites_list,
+                favorites_reorder,
+                recents_list,
+                collection_opened,
+                collections_export,
+                collections_import,
+                ui_state_get,
+                ui_state_set,
+                pick_folder,
+                save_text,
                 $($extra)*
             ]
         };
@@ -202,7 +496,12 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<uf_core::CoreError>()
         .register::<Match>()
         .register::<Effective>()
-        .register::<Layer>();
+        .register::<Layer>()
+        .register::<CollectionInfo>()
+        .register::<Added>()
+        .register::<ImportReport>()
+        .register::<ItemRef>()
+        .register::<CloneProgress>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;
@@ -212,11 +511,21 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
 /// Lance l'application desktop.
 pub fn run() {
     let builder = builder();
-    let app = tauri::Builder::default().manage(Settings {
-        store: SettingsStore::new(SettingsFiles::system()),
-        subscribers: Mutex::new(Vec::new()),
-        watcher: Mutex::new(None),
-    });
+    // Base globale illisible : l'app démarre quand même, sur une base en mémoire.
+    let collections = Collections::open_global()
+        .or_else(|_| Collections::in_memory())
+        .expect("base SQLite en mémoire");
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Settings {
+            store: SettingsStore::new(SettingsFiles::system()),
+            subscribers: Mutex::new(Vec::new()),
+            watcher: Mutex::new(None),
+        })
+        .manage(CollectionsState {
+            collections,
+            cancel: AtomicBool::new(false),
+        });
     #[cfg(feature = "spike")]
     let app = app
         .manage(spike::Bodies::default())

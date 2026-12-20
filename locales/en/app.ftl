@@ -24,6 +24,7 @@ tabs-label = Open tabs
 tabs-empty = No open tab. Press { $shortcut } to open one.
 tab-start = Start
 tab-settings = Settings
+tab-collection = Collection
 tab-pinned = (pinned)
 tab-preview = (preview)
 sidebar-label = Sidebar

@@ -1,7 +1,7 @@
 import { createSignal, type Accessor } from "solid-js";
 
 /** Contenu d'un onglet. Les requêtes (plan 13) et autres vues s'y ajouteront. */
-export type TabKind = "start" | "settings";
+export type TabKind = "start" | "settings" | "collection";
 
 export interface Tab {
   /** Identité de ce qui est ouvert : rouvrir la même clé réactive l'onglet existant. */
@@ -10,6 +10,8 @@ export interface Tab {
   pinned: boolean;
   /** Aperçu temporaire : remplacé par le prochain aperçu, sauf s'il est gardé. */
   preview: boolean;
+  /** Titre propre à l'élément ouvert (nom de collection) ; sinon celui du type. */
+  title?: string;
 }
 
 export interface TabsState {
@@ -20,7 +22,7 @@ export interface TabsState {
 export interface Tabs {
   tabs: Accessor<readonly Tab[]>;
   active: Accessor<string | undefined>;
-  open(tab: { key: string; kind: TabKind }, options?: { preview?: boolean }): void;
+  open(tab: { key: string; kind: TabKind; title?: string }, options?: { preview?: boolean }): void;
   activate(key: string): void;
   close(key: string): void;
   closeOthers(key: string): void;

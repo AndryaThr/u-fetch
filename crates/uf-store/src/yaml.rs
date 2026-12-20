@@ -140,6 +140,7 @@ pub fn emit(doc: &Document) -> String {
     let mut out = doc.header.clone();
     match &doc.root {
         Node::Map(map) if !map.is_empty() => emit_map(map, 0, false, &mut out),
+        Node::Seq(items) if !items.is_empty() => emit_seq(items, 0, &mut out),
         other => {
             emit_inline_or_block(other, 0, &mut out);
         }
@@ -346,6 +347,7 @@ mod tests {
         roundtrip("# yaml-language-server: $schema=x.json\na: b\n");
         assert_eq!(parse("# a\rb: 1\n").unwrap().header, "");
         roundtrip("nested:\n  deep:\n    -\n      - x\n      - y\n    - z\n");
+        roundtrip("- path: /a\n  tags:\n    - x\n- path: /b\n");
         roundtrip("seq:\n  - |\n    bloc\n    dans liste\n  - k: |-\n      a\n      b\n    l: m\n");
     }
 
