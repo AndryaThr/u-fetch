@@ -14,12 +14,22 @@ fn app_info() -> uf_core::AppInfo {
     uf_core::app_info()
 }
 
+/// L'UI est affichée et interactive. Avec `UF_BENCH=1`, l'événement est écrit
+/// sur stdout pour le harnais de démarrage (`cargo xtask bench`, plan 05).
+#[tauri::command]
+fn ui_ready() {
+    if std::env::var_os("UF_BENCH").is_some() {
+        println!("UF_UI_READY");
+    }
+}
+
 fn builder() -> Builder<tauri::Wry> {
     #[cfg(not(feature = "spike"))]
-    let commands = collect_commands![app_info];
+    let commands = collect_commands![app_info, ui_ready];
     #[cfg(feature = "spike")]
     let commands = collect_commands![
         app_info,
+        ui_ready,
         spike::spike_generate_body,
         spike::spike_stream,
         spike::spike_rss,

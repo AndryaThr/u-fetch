@@ -7,4 +7,5 @@ import { commands } from "./bindings";
  */
 export const tauriTransport: Transport = {
   appInfo: commands.appInfo,
+  uiReady: commands.uiReady,
 };

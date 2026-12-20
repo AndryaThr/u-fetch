@@ -10,3 +10,4 @@ workspace = true
 
 [dependencies]
 fluent-syntax.workspace = true
+serde_json.workspace = true

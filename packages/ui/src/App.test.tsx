@@ -5,6 +5,7 @@ import type { Transport } from "./transport";
 
 const transport = (systemLanguage: string): Transport => ({
   appInfo: async () => ({ name: "u-fetch", version: "1.2.3", systemLanguage }),
+  uiReady: async () => {},
 });
 
 afterEach(cleanup);

@@ -9,16 +9,22 @@ description = "Spikes techniques (plan 02), générateurs de données et bancs (
 [lib]
 bench = false
 
+[[bin]]
+name = "measure"
+bench = false
+
 [dependencies]
+uf-core.workspace = true
 uf-model.workspace = true
 uf-store.workspace = true
 curl = { version = "0.4", features = ["static-curl", "static-ssl", "http2", "ntlm"] }
 gix = { version = "0.91", default-features = false, features = ["sha1", "status", "revision", "blob-diff", "parallel"] }
 rquickjs = "0.15"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+uf-testkit.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
-uf-testkit.workspace = true
 
 [[bench]]
 name = "store"
@@ -26,6 +32,14 @@ harness = false
 
 [[bench]]
 name = "js"
+harness = false
+
+[[bench]]
+name = "git"
+harness = false
+
+[[bench]]
+name = "body"
 harness = false
 
 # Comme le workspace, sauf `unsafe_code` : charger du bytecode QuickJS est

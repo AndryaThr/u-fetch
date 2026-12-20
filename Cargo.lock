@@ -4979,6 +4979,8 @@ dependencies = [
  "curl",
  "gix",
  "rquickjs",
+ "sysinfo",
+ "uf-core",
  "uf-model",
  "uf-store",
  "uf-testkit",
@@ -5760,6 +5762,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "fluent-syntax",
+ "serde_json",
 ]
 
 [[package]]

@@ -8,6 +8,7 @@ export function App(props: { transport: Transport }) {
   const [info] = createResource(async () => {
     const info = await props.transport.appInfo();
     i18n.setLanguage(negotiate([info.systemLanguage]));
+    requestAnimationFrame(() => void props.transport.uiReady());
     return info;
   });
 

@@ -54,3 +54,47 @@ pub fn collection(n: usize) -> PathBuf {
 pub fn sample_request() -> String {
     request(42)
 }
+
+fn data_dir(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../target/bench-data")
+        .join(name)
+}
+
+/// Dépôt git de `commits` commits linéaires (généré une fois, réutilisé).
+pub fn git_repo(commits: usize) -> PathBuf {
+    let dir = data_dir(&format!("git-{commits}"));
+    if !dir.join(".git").join("HEAD").exists()
+        || crate::spikes::git::count_commits(&dir).ok() != Some(commits)
+    {
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::spikes::git::generate_repo(&dir, commits).expect("génération du dépôt de banc");
+    }
+    dir
+}
+
+/// JSON reformaté d'environ `megabytes` Mo (un élément ≈ 127 octets sur 7 lignes).
+pub fn large_json(megabytes: usize) -> PathBuf {
+    use std::io::Write;
+    let path = data_dir(&format!("large-{megabytes}mb.json"));
+    if path.exists() {
+        return path;
+    }
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let items = megabytes * 1_000_000 / 127;
+    let mut out = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&path).unwrap());
+    writeln!(out, "[").unwrap();
+    for i in 0..items {
+        let comma = if i + 1 < items { "," } else { "" };
+        write!(
+            out,
+            "  {{\n    \"id\": {i},\n    \"name\": \"Item {i}\",\n    \"price\": {}.{:02},\n    \"tags\": [\"alpha\", \"beta\"],\n    \"active\": {}\n  }}{comma}\n",
+            i % 997,
+            i % 100,
+            i % 2 == 0
+        )
+        .unwrap();
+    }
+    writeln!(out, "]").unwrap();
+    path
+}

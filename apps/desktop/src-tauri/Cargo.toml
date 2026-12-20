@@ -12,6 +12,8 @@ name = "uf_desktop"
 [features]
 # Spike du plan 02 (gros bodies, protocole uf://, Channel) : `yarn tauri dev --features spike`.
 spike = ["dep:sysinfo"]
+# Build autonome (UI embarquée) sans la CLI Tauri : harnais de démarrage du banc.
+custom-protocol = ["tauri/custom-protocol"]
 
 [build-dependencies]
 tauri-build.workspace = true

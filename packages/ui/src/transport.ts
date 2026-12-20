@@ -7,4 +7,6 @@ import type { AppInfo } from "./bindings";
  */
 export interface Transport {
   appInfo(): Promise<AppInfo>;
+  /** Signale que l'interface est affichée et interactive (mesure du démarrage, plan 05). */
+  uiReady(): Promise<void>;
 }

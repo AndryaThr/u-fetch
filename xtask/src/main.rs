@@ -7,6 +7,7 @@ use std::process::{Command, ExitCode, Output};
 use std::time::Instant;
 use std::{env, fs, thread};
 
+mod bench;
 mod i18n;
 
 /// Crates du cœur portable : elles doivent compiler en `wasm32-unknown-unknown` (version web).
@@ -17,6 +18,7 @@ usage : cargo xtask <commande>
 
   check     format, lint, tests, portabilité wasm, licences et audits (Rust et TS)
   gen       régénère les fichiers dérivés de Rust (bindings TypeScript, JSON Schemas)
+  bench     bancs de performance comparés à la référence (--only <nom>, --save-baseline)
   fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
   hooks     installe les hooks git facultatifs (pre-commit, pre-push)";
 
@@ -25,6 +27,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("check") => check(),
         Some("gen") => generate(),
+        Some("bench") => bench(&args[1..]),
         Some("fuzz") => fuzz(args.get(1).map(String::as_str)),
         Some("hooks") => hooks(),
         _ => {
@@ -261,6 +264,88 @@ fn generate() -> Result {
     Ok(())
 }
 
+fn run_status(program: &str, args: &[&str]) -> Result {
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    let status = command(program, &args)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("échec : {program} {}", args.join(" ")))
+    }
+}
+
+fn run_measure(args: &[&str]) -> std::result::Result<bench::Measures, String> {
+    let mut all = vec![
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "uf-bench",
+        "--bin",
+        "measure",
+        "--",
+    ];
+    all.extend(args);
+    let all: Vec<String> = all.iter().map(|a| a.to_string()).collect();
+    let out = command("cargo", &all).output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(format!(
+            "measure {args:?} : {}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    Ok(bench::parse_measure_lines(&String::from_utf8_lossy(
+        &out.stdout,
+    )))
+}
+
+/// Bancs de performance (plan 05).
+fn bench(args: &[String]) -> Result {
+    let options = bench::parse_args(args)?;
+    let only = options.only.as_deref();
+    let wants = |group: &str| only.is_none_or(|o| group.starts_with(o) || o.starts_with(group));
+
+    let mut criterion = vec!["bench", "-p", "uf-bench", "--benches", "--"];
+    if let Some(o) = only {
+        criterion.push(o);
+    }
+    criterion.extend(["--warm-up-time", "1", "--measurement-time", "3"]);
+    println!("cargo xtask bench : criterion");
+    run_status("cargo", &criterion)?;
+    let mut measures = bench::criterion_results(&root().join("target/criterion"), only);
+
+    if wants("http") {
+        println!("cargo xtask bench : libcurl contre curl (10 000 requêtes)");
+        measures.extend(run_measure(&["http", "10000"])?);
+    }
+    if wants("startup") {
+        println!("cargo xtask bench : démarrage de l'app (build release)");
+        run_status("yarn", &["workspace", "@u-fetch/desktop", "build"])?;
+        run_status(
+            "cargo",
+            &[
+                "build",
+                "-q",
+                "--release",
+                "-p",
+                "uf-desktop",
+                "--features",
+                "custom-protocol",
+            ],
+        )?;
+        let exe = root()
+            .join("target/release")
+            .join(format!("uf-desktop{}", std::env::consts::EXE_SUFFIX));
+        measures.extend(run_measure(&["startup", &exe.to_string_lossy(), "3"])?);
+    }
+    if measures.is_empty() {
+        return Err(format!("aucune mesure pour {only:?}"));
+    }
+    bench::report(&root(), &measures, &options)
+}
+
 /// Fuzzing par mutation des parseurs (sans libFuzzer : Windows et Linux).
 fn fuzz(seconds: Option<&str>) -> Result {
     let seconds = seconds.unwrap_or("60");
@@ -294,8 +379,7 @@ fn fuzz(seconds: Option<&str>) -> Result {
 
 const PRE_COMMIT: &str =
     "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo fmt --all --check\nyarn lint\n";
-const PRE_PUSH: &str =
-    "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo xtask check\n";
+const PRE_PUSH: &str = "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo xtask check\ncargo xtask bench\n";
 
 fn hooks() -> Result {
     let out = command(

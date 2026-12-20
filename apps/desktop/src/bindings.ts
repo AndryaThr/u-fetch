@@ -11,6 +11,11 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/** Renvoie le nom et la version de l'application. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**
+	 * L'UI est affichée et interactive. Avec `UF_BENCH=1`, l'événement est écrit
+	 * sur stdout pour le harnais de démarrage (`cargo xtask bench`, plan 05).
+	 */
+	uiReady: (options?: InvokeOptions) => __TAURI_INVOKE<void>("ui_ready", undefined, options),
 };
 
 /** Built-in Tauri events */
