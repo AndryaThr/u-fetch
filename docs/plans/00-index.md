@@ -140,7 +140,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [ ] [21 Git de base](21-git-base.md) (lectures et panneau en lecture faits ; opérations, graphe, diff à faire)
 - [ ] [22 Import / export (socle)](22-import-export-socle.md) (début : parseur cURL ; reste à faire)
 - [x] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1) (curl, fetch, python-requests)
-- [ ] [24 Installeurs (build local)](24-packaging-local.md) (début : cargo xtask package + archive portable ; installeurs à faire)
+- [ ] [24 Installeurs (build local)](24-packaging-local.md) (Windows : setup.exe, MSI et portable produits/vérifiés ; Linux, structure et tests d'installation à faire)
 - [ ] [25 Site de documentation](25-site-documentation.md) (site statique trilingue et build faits ; stack React/Vite et recherche à faire)
 
 Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ; cloner → modifier → commiter → pousser dans l'app ; budgets P1 tenus ; installeurs testés sur Windows et Linux ; site en 3 langues ; zéro appel réseau non initié.

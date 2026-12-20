@@ -1,6 +1,6 @@
 # 24 : Installeurs et structure d'installation (build local)
 
-**Phase** P1 · **Statut** partiel (commande `cargo xtask package` et archive portable Windows/Linux ; installeurs et tests d'installation à faire) · **Dépend de** 01, 08 · **Suite** 70, 72
+**Phase** P1 · **Statut** partiel (installeurs NSIS/MSI et portable Windows produits et vérifiés ; Linux, structure installée et tests d'installation à faire) · **Dépend de** 01, 08 · **Suite** 70, 72
 
 ## But
 `cargo xtask package` construit en local de vrais installeurs pour la plateforme courante (Windows, Linux ; pas macOS), avec une structure d'installation fixe, puis les teste (`--test`).
@@ -67,10 +67,10 @@ Données XDG : `~/.config/u-fetch/`, `~/.local/share/u-fetch/`, `~/.cache/u-fetc
 - Le script de vérification compare l'arborescence installée à une liste attendue (fichier `xtask/data/install-layout-<os>.txt`).
 
 ## Critères d'acceptation
-- [ ] `cargo xtask package` produit tous les artefacts de la plateforme courante, sous Windows et sous Linux.
+- [ ] `cargo xtask package` produit tous les artefacts de la plateforme courante, sous Windows et sous Linux. Windows produit setup.exe, MSI et portable zip ; Linux non testé.
 - [ ] La structure installée correspond exactement au §3 (script de vérification).
 - [ ] Installation silencieuse, lancement et désinstallation testés en local ; les données de l'utilisateur sont conservées.
-- [ ] Installeur < 25 Mo.
+- [x] Installeur < 25 Mo. Setup 6,3 Mo, MSI 8,7 Mo (Windows).
 
 Note : « §3 » = section « Structure installée » ci-dessus.
 
@@ -78,7 +78,6 @@ Note : « §3 » = section « Structure installée » ci-dessus.
 - `ufetch.exe` n'existe qu'au plan 34 : le packaging doit fonctionner sans (entrée facultative) jusque-là, puis le critère de structure se coche après le plan 34.
 - Les polices (≈ 3 Mo) et le bytecode des bibliothèques de scripts comptent dans les 25 Mo.
 ## Écarts (début d'implémentation)
-- `cargo xtask package [--test] [--skip-build]` : build UI puis `tauri build --no-bundle`, assemblage d'une copie portable (`u-fetch.exe` + marqueur `portable`) et archive `dist/<version>/u-fetch-<version>-windows-x64-portable.zip` (Linux : `…-linux-x64.tar.gz`), `SHA256SUMS`, auto-test `--test`.
-- `xtask/src/package.rs` ne produit pas encore les installeurs NSIS/MSI, deb/rpm/AppImage ; les outils externes (makensis, WiX, dpkg-deb, rpmbuild, AppImage) n'étaient pas disponibles sur le poste.
-- Non fait : structure installée complète (CLI, askpass, ressources, licences, profils, schémas), configuration `tauri.release.conf.json`, raccourcis/protocole/PATH, désinstallation, vérification de l'arborescence, limite 25 Mo et tests d'installation silencieuse. La version ne lit pas encore de champ `recipients`/CLI.
-- Le build release n'a pas été exécuté pendant l'ajout (compilation longue) ; seuls la compilation de xtask, ses tests unitaires et l'aide de commande ont été vérifiés.
+- `cargo xtask package [--test] [--skip-build]` : build UI puis `yarn tauri build --bundles nsis msi` (Windows), copie des installeurs dans `dist/<version>/`, assemblage d'une copie portable (`u-fetch.exe` + marqueur `portable`) et archive `u-fetch-<version>-windows-x64-portable.zip` (Linux : `…-linux-x64.tar.gz`), `SHA256SUMS` pour les trois artefacts, auto-test `--test`.
+- Vérifié sur Windows : Tauri a téléchargé NSIS 3.13 et WiX 3.14 puis produit `u-fetch_0.1.0_x64-setup.exe` (6 305 522 octets) et `u-fetch_0.1.0_x64_en-US.msi` (8 691 712 octets) ; `cargo xtask package --test --skip-build` les a copiés sous `u-fetch-0.1.0-setup.exe` / `u-fetch-0.1.0.msi`, avec le portable zip (8 398 731 octets) et des SHA-256 cohérents. Le portable contient `u-fetch.exe` (22 429 184 octets) et le marqueur `portable`.
+- Non fait : structure installée complète (CLI, askpass, ressources, licences, profils, schémas), configuration `tauri.release.conf.json`, raccourcis/protocole/PATH, désinstallation, vérification de l'arborescence, tests d'installation silencieuse et lancement, artefacts Linux (deb/rpm/AppImage/tar.gz non testés). Les installeurs n'ont pas été exécutés.
