@@ -5,7 +5,7 @@ Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte n
 ## Règles non négociables
 
 1. **Aucun appel réseau** sans action de l'utilisateur. Pas de télémétrie, pas de CDN, polices et libs embarquées.
-2. **Performance** : budgets chiffrés (tableau plus bas). Une mesure qui a un budget entre dans le banc dans le même commit.
+2. **Performance** : budgets chiffrés (tableau plus bas), vérifiés **à la fin seulement** (plan 65). Pendant les plans, on code sans pessimisation évidente (conception du plan 74), mais on n'écrit pas de mesure de banc et on ne bloque pas sur un budget.
 3. **Les fichiers texte font foi.** SQLite = cache, historique, état local seulement.
 4. **Un seul moteur** : toute logique dans `crates/`, l'UI n'est qu'une vue. Le CLI (plan 34) appelle le même `uf-core`.
 5. **Aucun texte en dur** dans l'UI ni dans les erreurs : Fluent en/fr/es.
@@ -55,7 +55,7 @@ Windows : toolchain MSVC (`rustup override set stable-x86_64-pc-windows-msvc`). 
 3. Commande Tauri fine dans `apps/desktop/src-tauri/src/lib.rs` (ajouter à `collect_commands!`), méthode ajoutée à l'interface `Transport` (`packages/ui/src/transport.ts`) et à son implémentation (`apps/desktop/src/transport.ts`), puis `cargo xtask gen`.
 4. Routes du backend de test nécessaires + leurs tests `node:test`.
 5. Clés Fluent dans les 3 langues. Erreurs : `CoreError::new("code").arg(..)` → clé `error-<code>` dans `locales/*/errors.ftl`. Un nouveau fichier `.ftl` côté Rust doit être ajouté à `Lang::sources()` (`crates/uf-core/src/i18n.rs`).
-6. Tests (unitaires + intégration avec `uf_testkit::TestServer`), mesure au banc si le plan a un budget (entrée dans `bench/budgets.json`).
+6. Tests (unitaires + intégration avec `uf_testkit::TestServer`). Section « Banc » et critères de performance du plan : reportés au plan 65, laissés décochés avec la mention « perf : plan 65 » ; ils ne bloquent pas la case du plan.
 7. `cargo xtask check` vert.
 8. Cocher les critères du plan (une case ne se coche que si c'est vérifié ; noter « Linux à vérifier » si seul Windows l'est) et la case du plan ici quand tous ses critères le sont.
 9. Commit par étape testée : Conventional Commits en français, `git commit -s`, ligne `Co-Authored-By`. Ne jamais pousser sans demande.
@@ -72,7 +72,7 @@ Windows : toolchain MSVC (`rustup override set stable-x86_64-pc-windows-msvc`). 
 
 ## Budgets de performance
 
-Machine de référence : 4 cœurs, 16 Go, SSD. Ajouter la mesure au banc dans le plan indiqué.
+Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces mesures s'écrivent et se vérifient au plan 65. La colonne « Plan » indique d'où vient la fonction mesurée.
 
 | Mesure | Budget | Plan |
 |---|---|---|

@@ -13,7 +13,8 @@ Audits, documentation complète, gel du format v1, budgets revérifiés avant la
 - **E2E** : `cargo xtask e2e` (WebdriverIO + `tauri-driver`, Windows et Linux) couvre lancement, envoi, git, import, et le parcours hors ligne (namespace réseau Linux ou proxy qui journalise : zéro connexion hors du backend de test).
 - **Documentation** complète en/fr/es ; guides de migration depuis Postman, Insomnia, Bruno, SoapUI.
 - **Gel du format v1** : spécification publiée sur le site (générée depuis les JSON Schemas + règles du plan 03), engagement de compatibilité ascendante.
-- Tri des bugs ouverts ; `cargo xtask bench` sur Windows et Linux, toutes mesures dans les budgets.
+- **Performance** (reportée ici depuis tous les plans) : écrire les mesures des sections « Banc » des plans et leurs entrées dans `bench/budgets.json`, puis `cargo xtask bench` sur Windows et Linux, toutes mesures dans les budgets ; corriger ce qui dépasse.
+- Tri des bugs ouverts.
 
 ## Critères d'acceptation
 - [ ] Aucun problème bloquant ouvert à l'issue des audits.
