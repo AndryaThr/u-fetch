@@ -50,3 +50,4 @@ fonts-sample = Sphinx of black quartz, judge my vow. 0O 1lI -> != =>
 density-label = Density
 density-compact = Compact
 density-comfortable = Comfortable
+app-tagline = Local, free API client

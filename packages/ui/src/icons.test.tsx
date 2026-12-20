@@ -1,6 +1,6 @@
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
-import { Icon, icons, type IconName } from "./icons";
+import { Icon, icons, PROTOCOLS, type IconName } from "./icons";
 
 afterEach(cleanup);
 
@@ -12,6 +12,10 @@ describe("icônes", () => {
       expect(container.querySelector("svg"), name).not.toBeNull();
       unmount();
     }
+  });
+
+  it("chaque protocole connu a son icône", () => {
+    for (const protocol of PROTOCOLS) expect(icons).toHaveProperty([`protocol.${protocol}`]);
   });
 
   it("est décorative sans libellé", () => {

@@ -9,6 +9,7 @@ use std::{env, fs, thread};
 
 mod bench;
 mod i18n;
+mod icons;
 mod offline;
 
 /// Crates du cœur portable : elles doivent compiler en `wasm32-unknown-unknown` (version web).
@@ -20,6 +21,7 @@ usage : cargo xtask <commande>
   check     format, lint, tests, portabilité wasm, licences et audits (Rust et TS)
   gen       régénère les fichiers dérivés de Rust (bindings TypeScript, JSON Schemas)
   bench     bancs de performance comparés à la référence (--only <nom>, --save-baseline)
+  icons     génère icônes et images (ICO, PNG, BMP, favicon, PWA) depuis assets/*.svg
   fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
   hooks     installe les hooks git facultatifs (pre-commit, pre-push)";
 
@@ -29,6 +31,7 @@ fn main() -> ExitCode {
         Some("check") => check(),
         Some("gen") => generate(),
         Some("bench") => bench(&args[1..]),
+        Some("icons") => icons(),
         Some("fuzz") => fuzz(args.get(1).map(String::as_str)),
         Some("hooks") => hooks(),
         _ => {
@@ -319,6 +322,27 @@ fn run_measure(args: &[&str]) -> std::result::Result<bench::Measures, String> {
     Ok(bench::parse_measure_lines(&String::from_utf8_lossy(
         &out.stdout,
     )))
+}
+
+/// Icônes et images depuis les sources SVG (plan 08).
+fn icons() -> Result {
+    let root = root();
+    let taglines = i18n::LANGUAGES
+        .iter()
+        .map(|lang| {
+            let tagline = i18n::message(&root, lang, "app.ftl", "app-tagline")
+                .ok_or_else(|| format!("locales/{lang}/app.ftl : clé app-tagline absente"))?;
+            Ok((lang.to_string(), tagline))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut icons = icons::Icons::new(
+        &root.join("assets"),
+        &root.join("assets/generated"),
+        &root.join("apps/desktop/src-tauri/icons"),
+    );
+    icons.generate(&taglines)?;
+    println!("{} images générées et vérifiées", icons.count());
+    Ok(())
 }
 
 /// Bancs de performance (plan 05).

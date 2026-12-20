@@ -17,3 +17,6 @@ apps/desktop/src-tauri/gen/
 # Éditeurs, OS
 .DS_Store
 Thumbs.db
+
+# Images générées (plan 08) ; celles de Tauri sont commitées
+assets/generated/

@@ -23,7 +23,7 @@
       }
     },
     {
-      "files": ["packages/ui/src/icons.tsx", "packages/ui/src/icons/custom/**"],
+      "files": ["packages/ui/src/icons.tsx"],
       "rules": {
         "no-restricted-imports": [
           "error",

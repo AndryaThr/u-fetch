@@ -29,11 +29,12 @@ packages/ui         UI SolidJS partagée : App.tsx, context.ts (useApp), i18n.ts
 locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl.
 tests/server        backend de test Node (sans dépendance) : src/routes/*.js, test/*.test.js.
 bench               uf-bench : benches criterion, src/bin/measure.rs, data.rs (générateurs), spikes/, budgets.json, baseline/<os>.json.
-xtask               cargo xtask check | gen | bench | fuzz | hooks.
+xtask               cargo xtask check | gen | bench | icons | fuzz | hooks.
+assets/             sources SVG (brand, protocols, illustrations, installer) ; generated/ ignoré.
 schemas/            JSON Schemas générés depuis uf-model.
 ```
 
-À créer plus tard, seulement quand leur code arrive : `uf-auth`, `uf-script`, `uf-runner`, `uf-git`, `uf-mcp`, `uf-mock`, `uf-proxy`, `uf-load`, `apps/cli`, `apps/docs`, `apps/web`, `tests/corpus`, `assets/`. Pas de crate vide.
+À créer plus tard, seulement quand leur code arrive : `uf-auth`, `uf-script`, `uf-runner`, `uf-git`, `uf-mcp`, `uf-mock`, `uf-proxy`, `uf-load`, `apps/cli`, `apps/docs`, `apps/web`, `tests/corpus`. Pas de crate vide.
 
 Règles de dépendance : `uf-model` ne dépend de rien d'interne. Les crates de protocole ne se connaissent pas. Seul `uf-core` assemble. Tauri n'apparaît que dans `apps/desktop`. Une dépendance déclarée doit être utilisée (`cargo::unused_dependencies`). Crates portables (`uf-model`, `uf-store`, `uf-vars`, `uf-convert`, puis `uf-runner` et la logique de `uf-git`) : compilent en `wasm32-unknown-unknown`, aucun accès direct au disque, réseau, SQLite ou trousseau.
 
@@ -44,6 +45,7 @@ Règles de dépendance : `uf-model` ne dépend de rien d'interne. Les crates de 
 | `cargo xtask check` | Tout le contrôle, à lancer avant chaque commit : fmt, clippy `-D warnings` (`--all-targets --all-features`), tests, wasm32, cargo-deny, yarn lint/typecheck/vitest, build vite + aucune URL externe dans `dist/`, `node --test` du backend, audit npm, traductions. |
 | `cargo xtask gen` | Régénère les fichiers générés (`UF_UPDATE_GENERATED=1`) : `schemas/*.schema.json`, `apps/desktop/src/bindings.ts`, `packages/ui/src/bindings.ts`. |
 | `cargo xtask bench [--only <filtre>] [--save-baseline]` | Banc ; échec si régression > 10 % ou budget dépassé. |
+| `cargo xtask icons` | Icônes et images (ICO, PNG, BMP, favicon, PWA, images de partage) depuis `assets/**/*.svg` ; écrit `assets/generated/` et `apps/desktop/src-tauri/icons/`. |
 | `cargo xtask fuzz [secondes]` | Fuzzing par mutation du parseur YAML. |
 | `yarn tauri dev` | Lance l'app. |
 | `cd tests/server && npm start` | Backend de test sur `http://127.0.0.1:4010`. |

@@ -16,6 +16,7 @@ export function StartView(props: { info?: AppInfo }) {
           </h1>
         )}
       </Show>
+      <p class="uf-muted">{t("app-tagline")}</p>
       <h2>{t("start-shortcuts")}</h2>
       <dl class="uf-shortcuts">
         <For each={bound}>

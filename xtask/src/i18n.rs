@@ -94,6 +94,26 @@ pub fn check(root: &Path) -> (Vec<String>, Vec<String>) {
     (errors, warnings)
 }
 
+/// Texte d'un message simple (sans variable) de `locales/<lang>/<file>`.
+pub fn message(root: &Path, lang: &str, file: &str, id: &str) -> Option<String> {
+    use fluent_syntax::ast::{Entry, PatternElement};
+    let source = fs::read_to_string(root.join("locales").join(lang).join(file)).ok()?;
+    let resource = fluent_syntax::parser::parse(source).ok()?;
+    resource.body.into_iter().find_map(|entry| match entry {
+        Entry::Message(m) if m.id.name == id => Some(
+            m.value?
+                .elements
+                .into_iter()
+                .filter_map(|e| match e {
+                    PatternElement::TextElement { value } => Some(value),
+                    PatternElement::Placeable { .. } => None,
+                })
+                .collect(),
+        ),
+        _ => None,
+    })
+}
+
 /// Une clé est utilisée si elle apparaît telle quelle, si un gabarit `préfixe-${`
 /// la construit, ou, pour `error-<code>`, si le code apparaît comme chaîne.
 fn is_used(key: &str, code: &str) -> bool {
@@ -123,6 +143,10 @@ fn hardcoded_texts(source: &str) -> Vec<(usize, String)> {
         while let Some(start) = rest.find('>') {
             let arrow = start > 0 && rest.as_bytes()[start - 1] == b'=';
             rest = &rest[start + 1..];
+            // Fin d'un paramètre de type (`glob<string>(`), pas un texte JSX.
+            if rest.starts_with('(') {
+                continue;
+            }
             let Some(end) = rest.find(['<', '{']) else {
                 break;
             };
@@ -187,6 +211,7 @@ mod tests {
         let src = "return <h1>Hello {name}</h1>;\nconst a = <p>{t(\"x\")}</p>;\n<input placeholder=\"Search\" />";
         let found: Vec<_> = hardcoded_texts(src).into_iter().map(|(_, t)| t).collect();
         assert_eq!(found, ["Hello", "Search"]);
+        assert!(hardcoded_texts("const x = glob<string>(\"a/*.svg\", {").is_empty());
     }
 
     #[test]

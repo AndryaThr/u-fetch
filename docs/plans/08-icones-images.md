@@ -1,6 +1,6 @@
 # 08 : Icônes et images de l'application
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 07 · **Utilisé par** 24, 25, 66
+**Phase** P1 · **Statut** fait sauf vérifications Linux, installeurs (plan 24) et site (plan 25) · **Dépend de** 07 · **Utilisé par** 24, 25, 66
 
 ## But
 Une source SVG par visuel ; toutes les déclinaisons (ICO, PNG, BMP, favicon, PWA) générées par `cargo xtask icons` ; rien de téléchargé à l'exécution.
@@ -11,14 +11,14 @@ Une source SVG par visuel ; toutes les déclinaisons (ICO, PNG, BMP, favicon, PW
 ```
 assets/
 ├── README.md            grille, couleurs, règles, usage du nom et du logo
-├── brand/               logo.svg, icon.svg, icon-small.svg (16–32 px, simplifiée), icon-mono.svg
-├── protocols/           graphql, grpc, socketio, mqtt, soap, sse, mcp, llm, websocket (si Lucide ne convient pas)
+├── brand/               logo.svg, icon.svg, icon-small.svg (16–32 px, simplifiée), icon-mono.svg, icon-mono-white.svg
+├── protocols/           graphql, grpc, socketio, mqtt, soap, sse, mcp (websocket, llm, http : Lucide)
 ├── illustrations/       états vides : aucune collection, collection vide, aucun historique, aucune réponse,
 │                        recherche vide, hors ligne, erreur de chargement, collection introuvable, accueil
 ├── installer/           sources des images NSIS et WiX
 └── generated/           sorties (ignoré par git, sauf ce que Tauri exige dans src-tauri/icons/)
 ```
-SVG nettoyés (`svgo`) et commités. Style Lucide pour protocoles et illustrations : grille 24 px, trait 2 px, extrémités et angles arrondis, `currentColor` et variables CSS (suivent le schéma de couleurs et le contraste élevé). Pictogrammes évocateurs, pas les logos officiels.
+SVG écrits à la main, minimaux, commités (pas de `svgo` : rien à nettoyer). Style Lucide pour protocoles et illustrations : grille 24 px, trait 2 px, extrémités et angles arrondis, `currentColor` et variables CSS (suivent le schéma de couleurs et le contraste élevé). Pictogrammes évocateurs, pas les logos officiels.
 
 ### `cargo xtask icons` (`xtask/src/icons.rs`)
 Rendu `resvg` + `tiny-skia`, encodage `png`, `ico` (crate `ico`), BMP (crate `image`), optimisation `oxipng` (lib). `icon-small.svg` pour 16–32 px, `icon.svg` au-delà.
@@ -36,8 +36,8 @@ Rendu `resvg` + `tiny-skia`, encodage `png`, `ico` (crate `ico`), BMP (crate `im
 La commande échoue si une source manque ou si une sortie n'a pas la bonne taille.
 
 ### UI
-- `packages/ui/src/icons/custom/*.tsx` : composants SVG des protocoles, enregistrés dans `icons.ts` (`protocol.graphql`, …).
-- `packages/ui/src/illustrations/*.tsx` : chargés à la demande (`lazy`), `aria-hidden`, message porté par le texte traduit.
+- `packages/ui/src/icons.tsx` charge `assets/protocols/*.svg` (`?raw`, une seule source) et les enregistre (`protocol.graphql`, …) ; `PROTOCOLS` liste les protocoles connus.
+- `packages/ui/src/illustrations.tsx` : `<Illustration name>` charge `assets/illustrations/*.svg` à la demande (un fichier par illustration dans le build), `aria-hidden`, message porté par le texte traduit.
 
 ### Captures (`cargo xtask screenshots`)
 Playwright pilote l'UI en mode navigateur avec un `Transport` simulé et une collection de démonstration ; captures en/fr/es × clair/sombre dans `apps/docs/` (plan 25). Jamais retouchées. Peut attendre que le plan 25 existe.
@@ -51,11 +51,11 @@ Playwright pilote l'UI en mode navigateur avec un `Transport` simulé et une col
 - Vitest : chaque protocole connu a une entrée dans le registre.
 
 ## Critères d'acceptation
-- [ ] `cargo xtask icons` génère toutes les déclinaisons du §3 à partir des seules sources SVG, sous Windows et sous Linux.
-- [ ] L'icône de l'app est nette à 16, 32 et 256 px sous Windows, et dans GNOME et KDE.
-- [ ] Les installeurs NSIS et MSI affichent leurs images aux bonnes dimensions.
-- [ ] Chaque protocole a son icône dans le registre ; aucune icône n'est importée hors du registre.
-- [ ] Les illustrations suivent le schéma de couleurs actif, y compris en contraste élevé.
-- [ ] Le favicon, l'image de partage et les icônes PWA sont présents dans le build du site et de la version web.
+- [ ] `cargo xtask icons` génère toutes les déclinaisons du §3 à partir des seules sources SVG, sous Windows et sous Linux. (Windows : fait, 24 images vérifiées ; Linux à vérifier.)
+- [ ] L'icône de l'app est nette à 16, 32 et 256 px sous Windows, et dans GNOME et KDE. (PNG 32 et 512 vus nets ; barre des tâches Windows, GNOME, KDE à vérifier.)
+- [ ] Les installeurs NSIS et MSI affichent leurs images aux bonnes dimensions. (BMP générés aux bonnes tailles ; affichage au plan 24.)
+- [x] Chaque protocole a son icône dans le registre ; aucune icône n'est importée hors du registre.
+- [x] Les illustrations suivent le schéma de couleurs actif, y compris en contraste élevé (currentColor et variables `--uf-color-*`, test Vitest).
+- [ ] Le favicon, l'image de partage et les icônes PWA sont présents dans le build du site et de la version web. (Générés ; à brancher aux plans 25 et 66.)
 
 Note : « §3 » = tableau des sorties de `cargo xtask icons` ci-dessus.

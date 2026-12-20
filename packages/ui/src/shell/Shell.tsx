@@ -2,6 +2,7 @@ import { createEffect, createSignal, Match, onCleanup, onMount, Show, Switch } f
 import type { AppInfo, CoreError } from "../bindings";
 import { useApp } from "../context";
 import type { IconName } from "../icons";
+import { Illustration } from "../illustrations";
 import { DEFAULT_FONTS, zoneOf } from "../theme/fonts";
 import { persistUiState, type UiState } from "../uiState";
 import { AppearanceView } from "../views/AppearanceView";
@@ -126,7 +127,10 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
     >
       <Show when={sidebar().visible}>
         <nav class="uf-sidebar" aria-label={t("sidebar-label")}>
-          <p class="uf-muted">{t("sidebar-empty")}</p>
+          <div class="uf-empty">
+            <Illustration name="no-collection" />
+            <p class="uf-muted">{t("sidebar-empty")}</p>
+          </div>
         </nav>
         <Splitter
           orientation="vertical"
@@ -143,9 +147,12 @@ export function Shell(props: { info?: AppInfo; initial: UiState }) {
           when={activeTab()}
           keyed
           fallback={
-            <p class="uf-view uf-muted">
-              {t("tabs-empty", { shortcut: DEFAULT_KEYMAP["tab.new"] ?? "" })}
-            </p>
+            <div class="uf-view uf-empty">
+              <Illustration name="welcome" />
+              <p class="uf-muted">
+                {t("tabs-empty", { shortcut: DEFAULT_KEYMAP["tab.new"] ?? "" })}
+              </p>
+            </div>
           }
         >
           {(tab) => (

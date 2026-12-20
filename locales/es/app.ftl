@@ -50,3 +50,4 @@ fonts-sample = El veloz murciélago hindú comía feliz cardillo y kiwi. 0O 1lI 
 density-label = Densidad
 density-compact = Compacta
 density-comfortable = Cómoda
+app-tagline = Cliente de API local y libre

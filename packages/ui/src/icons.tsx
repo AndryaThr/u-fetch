@@ -14,6 +14,7 @@ import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Rows2 from "lucide-solid/icons/rows-2";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
+import Sparkles from "lucide-solid/icons/sparkles";
 import ShieldCheck from "lucide-solid/icons/shield-check";
 import Type from "lucide-solid/icons/type";
 import X from "lucide-solid/icons/x";
@@ -21,6 +22,35 @@ import ZoomIn from "lucide-solid/icons/zoom-in";
 import ZoomOut from "lucide-solid/icons/zoom-out";
 
 type IconComponent = Component<JSX.SvgSVGAttributes<SVGSVGElement> & { size?: number | string }>;
+
+// Icônes maison (protocoles sans équivalent Lucide) : source unique dans
+// assets/protocols/*.svg, même style que Lucide (grille 24, trait 2, currentColor).
+const custom = import.meta.glob<string>("../../../assets/protocols/*.svg", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+function svgIcon(name: string): IconComponent {
+  const svg = custom[`../../../assets/protocols/${name}.svg`];
+  if (svg === undefined) throw new Error(`assets/protocols/${name}.svg manquant`);
+  // Contenu local, figé au build : aucune donnée externe n'est injectée.
+  return () => <span class="uf-svg" innerHTML={svg} />;
+}
+
+/** Protocoles connus ; chacun a une icône `protocol.<nom>` dans le registre. */
+export const PROTOCOLS = [
+  "http",
+  "websocket",
+  "sse",
+  "socketio",
+  "graphql",
+  "grpc",
+  "mqtt",
+  "soap",
+  "mcp",
+  "llm",
+] as const;
 
 /** Registre des icônes par rôle : les écrans nomment un rôle, jamais une icône Lucide. */
 export const icons = {
@@ -40,6 +70,14 @@ export const icons = {
   "tab.start": FileText,
   "protocol.http": Network,
   "protocol.websocket": Radio,
+  "protocol.sse": svgIcon("sse"),
+  "protocol.socketio": svgIcon("socketio"),
+  "protocol.graphql": svgIcon("graphql"),
+  "protocol.grpc": svgIcon("grpc"),
+  "protocol.mqtt": svgIcon("mqtt"),
+  "protocol.soap": svgIcon("soap"),
+  "protocol.mcp": svgIcon("mcp"),
+  "protocol.llm": Sparkles,
   "git.branch": GitBranch,
   "status.error": CircleAlert,
   "env.protected": ShieldCheck,

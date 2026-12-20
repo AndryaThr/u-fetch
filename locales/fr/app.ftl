@@ -50,3 +50,4 @@ fonts-sample = Portez ce vieux whisky au juge blond qui fume. 0O 1lI -> != =>
 density-label = Densité
 density-compact = Compacte
 density-comfortable = Confortable
+app-tagline = Client d’API local et libre
