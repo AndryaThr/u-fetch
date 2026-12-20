@@ -416,6 +416,148 @@ pub fn overview(dir: &Path) -> Result<GitOverview, CoreError> {
         operation: operation(dir),
     })
 }
+fn run_owned(dir: &Path, args: &[String]) -> Result<String, CoreError> {
+    let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
+    run(dir, &borrowed)
+}
+
+/// `git add -- paths`.
+pub fn stage(dir: &Path, paths: &[String]) -> Result<(), CoreError> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec!["add".to_owned(), "--".to_owned()];
+    args.extend(paths.iter().cloned());
+    run_owned(dir, &args).map(drop)
+}
+
+/// Retire des chemins de l'index (`git reset -- paths`).
+pub fn unstage(dir: &Path, paths: &[String]) -> Result<(), CoreError> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec![
+        "reset".to_owned(),
+        "--quiet".to_owned(),
+        "HEAD".to_owned(),
+        "--".to_owned(),
+    ];
+    args.extend(paths.iter().cloned());
+    run_owned(dir, &args).map(drop)
+}
+
+/// Abandonne les modifications de la copie de travail (`git restore --worktree`).
+pub fn discard(dir: &Path, paths: &[String]) -> Result<(), CoreError> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec![
+        "restore".to_owned(),
+        "--worktree".to_owned(),
+        "--".to_owned(),
+    ];
+    args.extend(paths.iter().cloned());
+    run_owned(dir, &args).map(drop)
+}
+
+/// Commit (éventuellement `--amend`) ; même repli d'identité que `commit_all`.
+pub fn commit(dir: &Path, message: &str, amend: bool) -> Result<(), CoreError> {
+    let configured = output(dir, &["config", "user.email"])?.status.success();
+    let name = format!("user.name={FALLBACK_NAME}");
+    let email = format!("user.email={FALLBACK_EMAIL}");
+    let mut args: Vec<String> = Vec::new();
+    if !configured {
+        args.extend(["-c".to_owned(), name, "-c".to_owned(), email]);
+    }
+    args.extend([
+        "commit".to_owned(),
+        "--quiet".to_owned(),
+        "--no-verify".to_owned(),
+        "-m".to_owned(),
+        message.to_owned(),
+    ]);
+    if amend {
+        args.push("--amend".to_owned());
+    }
+    run_owned(dir, &args).map(drop)
+}
+
+/// Bascule de branche.
+pub fn switch(dir: &Path, name: &str) -> Result<(), CoreError> {
+    run(dir, &["switch", name]).map(drop)
+}
+
+/// Crée une branche et bascule dessus (`git switch -c`).
+pub fn branch_create(dir: &Path, name: &str) -> Result<(), CoreError> {
+    run(dir, &["switch", "-c", name]).map(drop)
+}
+
+/// Supprime une branche ; `force` utilise `-D` après confirmation de l'UI.
+pub fn branch_delete(dir: &Path, name: &str, force: bool) -> Result<(), CoreError> {
+    run(dir, &["branch", if force { "-D" } else { "-d" }, name]).map(drop)
+}
+
+/// Fusionne une branche.
+pub fn merge(dir: &Path, name: &str, no_ff: bool) -> Result<(), CoreError> {
+    if no_ff {
+        run(dir, &["merge", "--no-ff", name]).map(drop)
+    } else {
+        run(dir, &["merge", name]).map(drop)
+    }
+}
+
+/// `git fetch [remote]`.
+pub fn fetch(dir: &Path, remote: Option<&str>) -> Result<String, CoreError> {
+    match remote {
+        Some(remote) => run(dir, &["fetch", remote]),
+        None => run(dir, &["fetch"]),
+    }
+}
+
+/// `git pull [--rebase] [remote]`.
+pub fn pull(dir: &Path, rebase: bool, remote: Option<&str>) -> Result<String, CoreError> {
+    let mut args: Vec<&str> = vec!["pull"];
+    if rebase {
+        args.push("--rebase");
+    }
+    if let Some(remote) = remote {
+        args.push(remote);
+    }
+    run(dir, &args)
+}
+
+/// `git push [-u] [remote]`.
+pub fn push(dir: &Path, remote: Option<&str>, set_upstream: bool) -> Result<String, CoreError> {
+    let mut args: Vec<&str> = vec!["push"];
+    if set_upstream {
+        args.push("-u");
+        args.push(remote.unwrap_or("origin"));
+        args.push("HEAD");
+    } else if let Some(remote) = remote {
+        args.push(remote);
+    }
+    run(dir, &args)
+}
+
+/// Pile `git stash push`.
+pub fn stash_push(dir: &Path, message: Option<&str>) -> Result<(), CoreError> {
+    match message {
+        Some(message) => run(dir, &["stash", "push", "-q", "-m", message]).map(drop),
+        None => run(dir, &["stash", "push", "-q"]).map(drop),
+    }
+}
+
+pub fn stash_apply(dir: &Path) -> Result<(), CoreError> {
+    run(dir, &["stash", "apply", "-q"]).map(drop)
+}
+
+pub fn stash_pop(dir: &Path) -> Result<(), CoreError> {
+    run(dir, &["stash", "pop", "-q"]).map(drop)
+}
+
+pub fn stash_drop(dir: &Path) -> Result<(), CoreError> {
+    run(dir, &["stash", "drop", "-q"]).map(drop)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -536,5 +678,60 @@ mod tests {
         assert_eq!(rows[0].worktree, "M");
         assert_eq!(overview(&dir).unwrap().dirty_count, 1);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn operations_stage_commit_branch_merge_stash() {
+        let dir = temp("operations");
+        init(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "1").unwrap();
+        commit_all(&dir, "one").unwrap();
+        let main = branch(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "2").unwrap();
+        let paths = vec!["a.txt".to_owned()];
+        stage(&dir, &paths).unwrap();
+        assert_eq!(status(&dir).unwrap()[0].index, "M");
+        unstage(&dir, &paths).unwrap();
+        assert_eq!(status(&dir).unwrap()[0].worktree, "M");
+        stage(&dir, &paths).unwrap();
+        commit(&dir, "two", false).unwrap();
+        assert_eq!(log(&dir, 10).unwrap().len(), 2);
+        branch_create(&dir, "feature").unwrap();
+        std::fs::write(dir.join("b.txt"), "b").unwrap();
+        commit_all(&dir, "three").unwrap();
+        switch(&dir, &main).unwrap();
+        merge(&dir, "feature", false).unwrap();
+        assert_eq!(log(&dir, 10).unwrap().len(), 3);
+        std::fs::write(dir.join("a.txt"), "stash").unwrap();
+        stash_push(&dir, Some("wip")).unwrap();
+        assert!(status(&dir).unwrap().is_empty());
+        stash_pop(&dir).unwrap();
+        assert!(!status(&dir).unwrap().is_empty());
+        discard(&dir, &paths).unwrap();
+        assert!(status(&dir).unwrap().is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn clone_modify_commit_push_cycle() {
+        let root = temp("cycle");
+        let source = root.join("source");
+        repo_with_commit(&source);
+        let bare = root.join("bare.git");
+        run(&root, &["clone", "--quiet", "--bare", "source", "bare.git"]).unwrap();
+        let target = root.join("copy");
+        clone(
+            &bare.to_string_lossy(),
+            &target,
+            |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        std::fs::write(target.join("b.txt"), "b").unwrap();
+        stage(&target, &["b.txt".to_owned()]).unwrap();
+        commit(&target, "cycle: b", false).unwrap();
+        push(&target, None, true).unwrap();
+        assert!(!has_unpushed(&target).unwrap());
+        let top = run(&bare, &["log", "-1", "--format=%s"]).unwrap();
+        assert_eq!(top, "cycle: b");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

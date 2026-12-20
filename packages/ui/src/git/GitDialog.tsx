@@ -13,6 +13,8 @@ export function GitDialog(props: { collectionId: string; onClose(): void }) {
   const [branches, setBranches] = createSignal<BranchRow[]>([]);
   const [failure, setFailure] = createSignal<CoreError>();
   const [busy, setBusy] = createSignal(false);
+  const [message, setMessage] = createSignal("");
+  const [amend, setAmend] = createSignal(false);
 
   const load = () => {
     setBusy(true);
@@ -33,6 +35,32 @@ export function GitDialog(props: { collectionId: string; onClose(): void }) {
       .finally(() => setBusy(false));
   };
   onMount(load);
+  const run = (action: () => Promise<GitOverview>) => {
+    setBusy(true);
+    setFailure(undefined);
+    action()
+      .then((info) => {
+        setOverview(info);
+        load();
+      })
+      .catch((reason: CoreError) => {
+        setFailure(reason);
+        setBusy(false);
+      });
+  };
+  const stageAll = () =>
+    run(() =>
+      transport.gitStage(
+        props.collectionId,
+        files().map((file) => file.path),
+      ),
+    );
+  const commit = () => run(() => transport.gitCommit(props.collectionId, message(), amend()));
+  const fetch = () => run(() => transport.gitFetch(props.collectionId, null));
+  const pull = () => run(() => transport.gitPull(props.collectionId, false, null));
+  const push = () => run(() => transport.gitPush(props.collectionId, null, !overview()?.upstream));
+  const stashPush = () => run(() => transport.gitStashPush(props.collectionId, message() || null));
+  const stashPop = () => run(() => transport.gitStashPop(props.collectionId));
   const when = (seconds: number) => new Date(seconds * 1000).toLocaleString();
 
   return (
@@ -96,6 +124,45 @@ export function GitDialog(props: { collectionId: string; onClose(): void }) {
           </tbody>
         </table>
       </Show>
+      <div class="uf-git-actions">
+        <button type="button" disabled={busy()} onClick={stageAll}>
+          {t("git-stage-all")}
+        </button>
+        <label class="uf-request-field">
+          <span>{t("git-commit-message")}</span>
+          <input
+            type="text"
+            value={message()}
+            onInput={(event) => setMessage(event.currentTarget.value)}
+          />
+        </label>
+        <label class="uf-check">
+          <input
+            type="checkbox"
+            checked={amend()}
+            onChange={(event) => setAmend(event.currentTarget.checked)}
+          />
+          <span>{t("git-amend")}</span>
+        </label>
+        <button type="button" class="uf-primary" disabled={busy()} onClick={commit}>
+          {t("git-commit")}
+        </button>
+        <button type="button" disabled={busy()} onClick={fetch}>
+          {t("git-fetch")}
+        </button>
+        <button type="button" disabled={busy()} onClick={pull}>
+          {t("git-pull")}
+        </button>
+        <button type="button" disabled={busy()} onClick={push}>
+          {t("git-push")}
+        </button>
+        <button type="button" disabled={busy()} onClick={stashPush}>
+          {t("git-stash")}
+        </button>
+        <button type="button" disabled={busy()} onClick={stashPop}>
+          {t("git-stash-pop")}
+        </button>
+      </div>
       <h3>{t("git-history")}</h3>
       <Show when={commits().length !== 0} fallback={<p class="uf-muted">{t("git-no-commits")}</p>}>
         <ul class="uf-git-history">

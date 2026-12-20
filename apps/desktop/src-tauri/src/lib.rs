@@ -1053,6 +1053,205 @@ async fn git_branches(
     })
     .await
 }
+/// Stage des chemins puis renvoie l'aperçu git.
+#[tauri::command]
+async fn git_stage(
+    app: tauri::AppHandle,
+    collection_id: String,
+    paths: Vec<String>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::stage(tree.root(), &paths)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_unstage(
+    app: tauri::AppHandle,
+    collection_id: String,
+    paths: Vec<String>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::unstage(tree.root(), &paths)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_discard(
+    app: tauri::AppHandle,
+    collection_id: String,
+    paths: Vec<String>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::discard(tree.root(), &paths)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_commit(
+    app: tauri::AppHandle,
+    collection_id: String,
+    message: String,
+    amend: bool,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::commit(tree.root(), &message, amend)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_switch(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::switch(tree.root(), &name)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_branch_create(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::branch_create(tree.root(), &name)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_branch_delete(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+    force: bool,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::branch_delete(tree.root(), &name, force)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_merge(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+    no_ff: bool,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::merge(tree.root(), &name, no_ff)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_fetch(
+    app: tauri::AppHandle,
+    collection_id: String,
+    remote: Option<String>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::fetch(tree.root(), remote.as_deref())?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_pull(
+    app: tauri::AppHandle,
+    collection_id: String,
+    rebase: bool,
+    remote: Option<String>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::pull(tree.root(), rebase, remote.as_deref())?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_push(
+    app: tauri::AppHandle,
+    collection_id: String,
+    remote: Option<String>,
+    set_upstream: bool,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::push(tree.root(), remote.as_deref(), set_upstream)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_stash_push(
+    app: tauri::AppHandle,
+    collection_id: String,
+    message: Option<String>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::stash_push(tree.root(), message.as_deref())?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_stash_pop(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::stash_pop(tree.root())?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_stash_drop(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::stash_drop(tree.root())?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
 /// Moteur HTTP de l'application.
 struct Http {
     engine: HttpEngine,
@@ -1563,6 +1762,20 @@ fn builder() -> Builder<tauri::Wry> {
                 git_status,
                 git_log,
                 git_branches,
+                git_stage,
+                git_unstage,
+                git_discard,
+                git_commit,
+                git_switch,
+                git_branch_create,
+                git_branch_delete,
+                git_merge,
+                git_fetch,
+                git_pull,
+                git_push,
+                git_stash_push,
+                git_stash_pop,
+                git_stash_drop,
                 resolve_preview,
                 environments_list,
                 environment_activate,

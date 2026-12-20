@@ -190,6 +190,20 @@ export interface Transport {
   gitStatus(collectionId: string): Promise<FileStatus[]>;
   gitLog(collectionId: string, limit: number | null): Promise<CommitRow[]>;
   gitBranches(collectionId: string): Promise<BranchRow[]>;
+  gitStage(collectionId: string, paths: string[]): Promise<GitOverview>;
+  gitUnstage(collectionId: string, paths: string[]): Promise<GitOverview>;
+  gitDiscard(collectionId: string, paths: string[]): Promise<GitOverview>;
+  gitCommit(collectionId: string, message: string, amend: boolean): Promise<GitOverview>;
+  gitSwitch(collectionId: string, name: string): Promise<GitOverview>;
+  gitBranchCreate(collectionId: string, name: string): Promise<GitOverview>;
+  gitBranchDelete(collectionId: string, name: string, force: boolean): Promise<GitOverview>;
+  gitMerge(collectionId: string, name: string, noFf: boolean): Promise<GitOverview>;
+  gitFetch(collectionId: string, remote: string | null): Promise<GitOverview>;
+  gitPull(collectionId: string, rebase: boolean, remote: string | null): Promise<GitOverview>;
+  gitPush(collectionId: string, remote: string | null, setUpstream: boolean): Promise<GitOverview>;
+  gitStashPush(collectionId: string, message: string | null): Promise<GitOverview>;
+  gitStashPop(collectionId: string): Promise<GitOverview>;
+  gitStashDrop(collectionId: string): Promise<GitOverview>;
 
   // Variables, environnements et diagnostics (plan 14).
   /** Auth effective et sa provenance (héritage `inherit` résolu). */

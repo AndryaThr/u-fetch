@@ -1,6 +1,6 @@
 # 21 : Git de base (aperçu, graphe, opérations courantes)
 
-**Phase** P1 · **Statut** partiel (lectures status/overview/log/branches et panneau en lecture) · **Dépend de** 02 (spike git), 11, 12 · **Suite** 37
+**Phase** P1 · **Statut** partiel (lectures + opérations courantes et panneau Git ; graphe/diff et askpass à faire) · **Dépend de** 02 (spike git), 11, 12 · **Suite** 37
 
 ## But
 Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : changements, commit, historique avec graphe, branches, fetch/pull/push, stash. Lectures en process (gix), réseau par le CLI `git`.
@@ -47,12 +47,13 @@ Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : ch
 - Aperçu hors ligne : aucun process `git fetch` lancé, aucun accès réseau (remote factice injoignable : l'aperçu répond quand même).
 
 ## Critères d'acceptation
-- [ ] Cycle complet sans quitter l'app : cloner → modifier → commiter → pousser.
+- [x] Cycle complet sans quitter l'app : cloner → modifier → commiter → pousser. Test `clone_modify_commit_push_cycle` (dépôt nu local) et actions du dialogue Git.
 - [ ] Historique avec graphe sur un dépôt de 100 000 commits : premier écran < 300 ms, défilement à 60 fps (banc).
 - [ ] L'aperçu git du gestionnaire ne déclenche aucun appel réseau (test hors ligne).
 ## Écarts (implémentation partielle)
-- Cœur `uf-git` ajoute `status`, `overview`, `log` et `branches` en s'appuyant sur la CLI git déjà présente (pas gix). Le parseur de statut lit `--porcelain=v1 -z`, `log` utilise des séparateurs littéraux (les `%x1f` ne sont pas interprétés partout), `branches` lit `ahead`/`behind` et `operation` regarde MERGE_HEAD/CHERRY_PICK_HEAD/REBASE_HEAD/rebase-*.
-- `overview` reste strictement local : branche, upstream, compteurs depuis les refs locales, dernier commit, nombre de fichiers modifiés. Aucune commande réseau.
-- IPC : `git_overview`, `git_status`, `git_log`, `git_branches`. UI : dialogue Git en lecture seule (aperçu, changements, historique, branches) depuis la vue collection.
-- Non fait : `commit_diff`, `blob`, `graph_lanes`, diff, staging/discard/commit/switch/branch creation/merge/fetch/pull/push/stash, progression/annulation, askpass, badges dans l'arbre, console Git, bancs. Le cycle complet et l'historique graphique 100 000 commits ne sont pas validés.
-- Tests : dépôt temporaire (init + commit) vérifie statut, log, branches et aperçu ; autres tests existants conservés.
+- Cœur `uf-git` : `status`, `overview`, `log`, `branches` via la CLI git (pas gix), séparateurs littéraux pour log/branches, `operation` lit MERGE_HEAD/CHERRY_PICK_HEAD/REBASE_HEAD/rebase-*.
+- Opérations ajoutées : `stage`, `unstage`, `discard`, `commit` (avec `--amend`), `switch`, `branch_create`, `branch_delete(force)`, `merge(no_ff)`, `fetch`, `pull(rebase)`, `push(set_upstream)`, `stash_push/pop/drop`. Cycles testés sur dépôts temporaires, y compris clone → modification → commit → push vers un dépôt nu local.
+- IPC : `git_overview`, `git_status`, `git_log`, `git_branches`, `git_stage`, `git_unstage`, `git_discard`, `git_commit`, `git_switch`, `git_branch_create`, `git_branch_delete`, `git_merge`, `git_fetch`, `git_pull`, `git_push`, `git_stash_push`, `git_stash_pop`, `git_stash_drop`.
+- UI : dialogue Git avec aperçu, changements, historique, branches ; boutons Indexer tout, Committer (message, amend), Fetch, Pull, Push, Stash et Pop stash. Pas de sélection ligne à ligne, pas de confirmation de perte, pas de clavier.
+- Non fait : `commit_diff`, `blob`, `graph_lanes`, graphe, badge dans l'arbre, console Git, barre d'état, askpass, progression/annulation, identité, gestion fine des opérations concurrentes, `git.autoFetch`. Le critère 100 000 commits et le test hors ligne avec remote injoignable restent à faire.
+- `overview` n'appelle que des commandes locales (rev-parse, rev-list, status, log) ; aucun fetch n'est déclenché par l'aperçu.

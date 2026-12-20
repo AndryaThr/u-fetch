@@ -154,6 +154,21 @@ export const commands = {
 	gitLog: (collectionId: string, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<CommitRow[]>("git_log", { collectionId, limit }, options),
 	/** Branches locales et leur suivi. */
 	gitBranches: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<BranchRow_Serialize[]>("git_branches", { collectionId }, options),
+	/** Stage des chemins puis renvoie l'aperçu git. */
+	gitStage: (collectionId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stage", { collectionId, paths }, options),
+	gitUnstage: (collectionId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_unstage", { collectionId, paths }, options),
+	gitDiscard: (collectionId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_discard", { collectionId, paths }, options),
+	gitCommit: (collectionId: string, message: string, amend: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_commit", { collectionId, message, amend }, options),
+	gitSwitch: (collectionId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_switch", { collectionId, name }, options),
+	gitBranchCreate: (collectionId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_branch_create", { collectionId, name }, options),
+	gitBranchDelete: (collectionId: string, name: string, force: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_branch_delete", { collectionId, name, force }, options),
+	gitMerge: (collectionId: string, name: string, noFf: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_merge", { collectionId, name, noFf }, options),
+	gitFetch: (collectionId: string, remote: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_fetch", { collectionId, remote }, options),
+	gitPull: (collectionId: string, rebase: boolean, remote: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_pull", { collectionId, rebase, remote }, options),
+	gitPush: (collectionId: string, remote: string | null, setUpstream: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_push", { collectionId, remote, setUpstream }, options),
+	gitStashPush: (collectionId: string, message: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_push", { collectionId, message }, options),
+	gitStashPop: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_pop", { collectionId }, options),
+	gitStashDrop: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_drop", { collectionId }, options),
 	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
 	resolvePreview: (collectionId: string, path: string, template: string, options?: InvokeOptions) => __TAURI_INVOKE<TemplatePreview_Serialize>("resolve_preview", { collectionId, path, template }, options),
 	/** Environnements, variables globales et portée collection. */
