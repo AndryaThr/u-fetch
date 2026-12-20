@@ -630,6 +630,18 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     cookiesClear: async () => [],
     cookiesImport: async () => [],
     cookiesExport: async () => "",
+    gitOverview: async () => ({
+      branch: null,
+      upstream: null,
+      ahead: 0,
+      behind: 0,
+      dirtyCount: 0,
+      lastCommit: null,
+      operation: null,
+    }),
+    gitStatus: async () => [],
+    gitLog: async () => [],
+    gitBranches: async () => [],
     ...overrides,
   };
 }

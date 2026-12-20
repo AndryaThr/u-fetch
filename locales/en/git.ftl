@@ -1,0 +1,16 @@
+git-open = Git
+git-title = Git
+git-branch = Branch
+git-ahead = { $count } ahead
+git-behind = { $count } behind
+git-dirty = { $count } modified
+git-operation = Operation in progress: { $name }
+git-last-commit = Last commit:
+git-refresh = Refresh
+git-files = Changes
+git-no-changes = No changes.
+git-state = State
+git-path = Path
+git-history = History
+git-no-commits = No commits.
+git-branches = Branches

@@ -1,6 +1,6 @@
 # 21 : Git de base (aperçu, graphe, opérations courantes)
 
-**Phase** P1 · **Statut** à faire · **Dépend de** 02 (spike git), 11, 12 · **Suite** 37
+**Phase** P1 · **Statut** partiel (lectures status/overview/log/branches et panneau en lecture) · **Dépend de** 02 (spike git), 11, 12 · **Suite** 37
 
 ## But
 Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : changements, commit, historique avec graphe, branches, fetch/pull/push, stash. Lectures en process (gix), réseau par le CLI `git`.
@@ -50,3 +50,9 @@ Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : ch
 - [ ] Cycle complet sans quitter l'app : cloner → modifier → commiter → pousser.
 - [ ] Historique avec graphe sur un dépôt de 100 000 commits : premier écran < 300 ms, défilement à 60 fps (banc).
 - [ ] L'aperçu git du gestionnaire ne déclenche aucun appel réseau (test hors ligne).
+## Écarts (implémentation partielle)
+- Cœur `uf-git` ajoute `status`, `overview`, `log` et `branches` en s'appuyant sur la CLI git déjà présente (pas gix). Le parseur de statut lit `--porcelain=v1 -z`, `log` utilise des séparateurs littéraux (les `%x1f` ne sont pas interprétés partout), `branches` lit `ahead`/`behind` et `operation` regarde MERGE_HEAD/CHERRY_PICK_HEAD/REBASE_HEAD/rebase-*.
+- `overview` reste strictement local : branche, upstream, compteurs depuis les refs locales, dernier commit, nombre de fichiers modifiés. Aucune commande réseau.
+- IPC : `git_overview`, `git_status`, `git_log`, `git_branches`. UI : dialogue Git en lecture seule (aperçu, changements, historique, branches) depuis la vue collection.
+- Non fait : `commit_diff`, `blob`, `graph_lanes`, diff, staging/discard/commit/switch/branch creation/merge/fetch/pull/push/stash, progression/annulation, askpass, badges dans l'arbre, console Git, bancs. Le cycle complet et l'historique graphique 100 000 commits ne sont pas validés.
+- Tests : dépôt temporaire (init + commit) vérifie statut, log, branches et aperçu ; autres tests existants conservés.

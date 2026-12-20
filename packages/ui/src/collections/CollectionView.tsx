@@ -4,6 +4,7 @@ import { Icon } from "../icons";
 import { Illustration } from "../illustrations";
 import { HistoryDialog } from "../history/HistoryDialog";
 import { CookieDialog } from "../cookies/CookieDialog";
+import { GitDialog } from "../git/GitDialog";
 
 /** Onglet d'une collection ouverte. L'arbre des requêtes arrive au plan 12. */
 export function CollectionView(props: { id: string }) {
@@ -12,6 +13,7 @@ export function CollectionView(props: { id: string }) {
   const collection = () => collections.byId(props.id);
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [cookiesOpen, setCookiesOpen] = createSignal(false);
+  const [gitOpen, setGitOpen] = createSignal(false);
   return (
     <div class="uf-view">
       <Show
@@ -54,12 +56,18 @@ export function CollectionView(props: { id: string }) {
                 <button type="button" onClick={() => setCookiesOpen(true)}>
                   {t("cookies-open")}
                 </button>
+                <button type="button" onClick={() => setGitOpen(true)}>
+                  {t("git-open")}
+                </button>
               </p>
               <Show when={historyOpen()}>
                 <HistoryDialog collectionId={props.id} onClose={() => setHistoryOpen(false)} />
               </Show>
               <Show when={cookiesOpen()}>
                 <CookieDialog collectionId={props.id} onClose={() => setCookiesOpen(false)} />
+              </Show>
+              <Show when={gitOpen()}>
+                <GitDialog collectionId={props.id} onClose={() => setGitOpen(false)} />
               </Show>
               <div class="uf-empty">
                 <Illustration name="empty-collection" />

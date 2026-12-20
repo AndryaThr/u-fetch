@@ -22,6 +22,14 @@ export type AuthProvenance = {
 	path: string,
 };
 
+export type BranchRow = {
+	name: string,
+	current: boolean,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+};
+
 /**  Progression d'un clone, pour l'UI. */
 export type CloneProgress = {
 	/**  Collection en cours (utile pendant un import). */
@@ -50,6 +58,18 @@ export type CollectionRow = {
 	tags: string[],
 	addedAt: number | null,
 	lastOpenedAt?: number | null,
+};
+
+/**  Ligne de l'historique. */
+export type CommitRow = {
+	id: string,
+	short: string,
+	parents: string[],
+	author: string,
+	/**  Date d'auteur en secondes Unix. */
+	date: number | null,
+	message: string,
+	refs: string[],
 };
 
 /**  Brouillon d'ajout depuis le gestionnaire. */
@@ -148,6 +168,27 @@ export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connecte
 export type FileIssue = {
 	path: string,
 	error: CoreError,
+};
+
+/**  Fichier modifié vu par `git status`. */
+export type FileStatus = {
+	path: string,
+	/**  Lettre de l'index (`M`, `A`, `D`, `R`, `?`…). */
+	index: string,
+	/**  Lettre de l'arbre de travail. */
+	worktree: string,
+	conflict: boolean,
+};
+
+export type GitOverview = {
+	branch?: string | null,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+	dirtyCount: number,
+	lastCommit?: CommitRow | null,
+	/**  `merge`, `rebase` ou `cherry-pick` pendant une opération. */
+	operation?: string | null,
 };
 
 /**  Variable globale de la base globale (plan 14). */

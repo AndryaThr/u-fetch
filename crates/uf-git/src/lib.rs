@@ -220,6 +220,202 @@ pub fn clone(
     }
 }
 
+/// Fichier modifié vu par `git status`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FileStatus {
+    pub path: String,
+    /// Lettre de l'index (`M`, `A`, `D`, `R`, `?`…).
+    pub index: String,
+    /// Lettre de l'arbre de travail.
+    pub worktree: String,
+    pub conflict: bool,
+}
+
+/// Ligne de l'historique.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct CommitRow {
+    pub id: String,
+    pub short: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    /// Date d'auteur en secondes Unix.
+    pub date: f64,
+    pub message: String,
+    pub refs: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct BranchRow {
+    pub name: String,
+    pub current: bool,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct GitOverview {
+    pub branch: Option<String>,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    pub dirty_count: u32,
+    pub last_commit: Option<CommitRow>,
+    /// `merge`, `rebase` ou `cherry-pick` pendant une opération.
+    pub operation: Option<String>,
+}
+
+/// Statut porcelain v1 (`git status --porcelain=v1 -z`).
+pub fn status(dir: &Path) -> Result<Vec<FileStatus>, CoreError> {
+    let text = run(dir, &["status", "--porcelain=v1", "-z"])?;
+    let mut out = Vec::new();
+    for entry in text.split('\0') {
+        if entry.len() < 4 {
+            continue;
+        }
+        let index = entry[..1].to_owned();
+        let worktree = entry[1..2].to_owned();
+        let path = entry[3..].to_owned();
+        let conflict = index == "U"
+            || worktree == "U"
+            || (index == "A" && worktree == "A")
+            || (index == "D" && worktree == "D");
+        out.push(FileStatus {
+            path,
+            index,
+            worktree,
+            conflict,
+        });
+    }
+    Ok(out)
+}
+
+/// Derniers commits avec parents, auteur, date, message et décorations.
+pub fn log(dir: &Path, limit: u32) -> Result<Vec<CommitRow>, CoreError> {
+    let count = limit.clamp(1, 10_000).to_string();
+    // Séparateurs littéraux : `%x1f` n'est pas interprété par toutes les versions de git.
+    let format = "--format=%H\u{1f}%h\u{1f}%P\u{1f}%an\u{1f}%at\u{1f}%s\u{1f}%D\u{1e}".to_owned();
+    let text = run(dir, &["log", &format, "-n", &count])?;
+    let mut rows = Vec::new();
+    for chunk in text.split('\u{1e}') {
+        let record = chunk.trim();
+        if record.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = record.split('\u{1f}').collect();
+        if fields.len() < 7 {
+            continue;
+        }
+        let refs = fields[6]
+            .split(", ")
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .collect();
+        rows.push(CommitRow {
+            id: fields[0].to_owned(),
+            short: fields[1].to_owned(),
+            parents: fields[2].split_whitespace().map(str::to_owned).collect(),
+            author: fields[3].to_owned(),
+            date: fields[4].parse().unwrap_or_default(),
+            message: fields[5].to_owned(),
+            refs,
+        });
+    }
+    Ok(rows)
+}
+/// Branches locales avec leur suivi ; `ahead`/`behind` lus depuis `%(upstream:track)`.
+pub fn branches(dir: &Path) -> Result<Vec<BranchRow>, CoreError> {
+    let format =
+        "--format=%(HEAD)\u{1f}%(refname:short)\u{1f}%(upstream:short)\u{1f}%(upstream:track)"
+            .to_owned();
+    let text = run(dir, &["branch", &format])?;
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split('\u{1f}').collect();
+        if fields.len() < 4 {
+            continue;
+        }
+        let track = fields[3];
+        let number = |label: &str| -> u32 {
+            track
+                .split(',')
+                .find_map(|part| part.trim().strip_prefix(label))
+                .and_then(|value| value.trim().parse().ok())
+                .unwrap_or(0)
+        };
+        rows.push(BranchRow {
+            name: fields[1].to_owned(),
+            current: fields[0] == "*",
+            upstream: (!fields[2].is_empty()).then(|| fields[2].to_owned()),
+            ahead: number("ahead "),
+            behind: number("behind "),
+        });
+    }
+    Ok(rows)
+}
+/// Détecte une opération en cours à partir des fichiers du dossier git.
+fn operation(dir: &Path) -> Option<String> {
+    let git_dir = run(dir, &["rev-parse", "--git-dir"]).ok()?;
+    let path = dir.join(git_dir.trim());
+    for (file, name) in [
+        ("MERGE_HEAD", "merge"),
+        ("CHERRY_PICK_HEAD", "cherry-pick"),
+        ("REBASE_HEAD", "rebase"),
+    ] {
+        if path.join(file).exists() {
+            return Some(name.to_owned());
+        }
+    }
+    if path.join("rebase-merge").exists() || path.join("rebase-apply").exists() {
+        return Some("rebase".to_owned());
+    }
+    None
+}
+
+/// Aperçu local : branche, suivi, compteurs et dernier commit (aucun appel réseau).
+pub fn overview(dir: &Path) -> Result<GitOverview, CoreError> {
+    let branch = branch(dir);
+    let upstream = run(
+        dir,
+        &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+    )
+    .ok()
+    .filter(|value| !value.is_empty());
+    let (mut ahead, mut behind) = (0u32, 0u32);
+    if upstream.is_some()
+        && let Ok(counts) = run(dir, &["rev-list", "--left-right", "--count", "HEAD...@{u}"])
+    {
+        let mut parts = counts.split_whitespace();
+        ahead = parts
+            .next()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        behind = parts
+            .next()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+    }
+    let dirty_count = status(dir)?.len() as u32;
+    let last_commit = log(dir, 1)?.into_iter().next();
+    Ok(GitOverview {
+        branch,
+        upstream,
+        ahead,
+        behind,
+        dirty_count,
+        last_commit,
+        operation: operation(dir),
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -316,5 +512,29 @@ mod tests {
         assert_eq!(cancelled.code, "git-cancelled");
         assert!(!root.join("cancelled").exists());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+    #[test]
+    fn overview_log_branches_and_status() {
+        let dir = temp("overview");
+        repo_with_commit(&dir);
+        let log = log(&dir, 10).unwrap();
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].message, "chore: first");
+        assert!(log[0].date > 0.0);
+        assert_eq!(log[0].parents.len(), 0);
+        let info = overview(&dir).unwrap();
+        assert_eq!(info.branch.as_deref(), branch(&dir).as_deref());
+        assert_eq!(info.dirty_count, 0);
+        assert_eq!(info.last_commit.as_ref().unwrap().id, log[0].id);
+        assert!(info.operation.is_none());
+        let branches = branches(&dir).unwrap();
+        assert!(branches.iter().any(|row| row.current));
+        std::fs::write(dir.join("a.txt"), "changed").unwrap();
+        let rows = status(&dir).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].path, "a.txt");
+        assert_eq!(rows[0].worktree, "M");
+        assert_eq!(overview(&dir).unwrap().dirty_count, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

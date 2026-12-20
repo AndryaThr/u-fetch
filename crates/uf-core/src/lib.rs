@@ -22,6 +22,7 @@ use serde::Serialize;
 pub use uf_convert as convert;
 pub use uf_db as db;
 pub use uf_exec as exec;
+pub use uf_git as git;
 pub use uf_model::{CoreError, ErrorArg};
 pub use uf_store::index::{EntryKind, IndexEntry};
 

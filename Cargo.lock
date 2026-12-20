@@ -7160,6 +7160,8 @@ dependencies = [
 name = "uf-git"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "specta",
  "uf-model",
 ]
 

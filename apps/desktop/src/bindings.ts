@@ -146,6 +146,14 @@ export const commands = {
 	cookiesImport: (collectionId: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<CookieView_Serialize[]>("cookies_import", { collectionId, text }, options),
 	/** Exporte le jar au format Netscape. */
 	cookiesExport: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("cookies_export", { collectionId }, options),
+	/** Aperçu local du dépôt git de la collection (aucun réseau). */
+	gitOverview: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_overview", { collectionId }, options),
+	/** Fichiers modifiés du dépôt de la collection. */
+	gitStatus: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<FileStatus[]>("git_status", { collectionId }, options),
+	/** Derniers commits (limite par défaut 50). */
+	gitLog: (collectionId: string, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<CommitRow[]>("git_log", { collectionId, limit }, options),
+	/** Branches locales et leur suivi. */
+	gitBranches: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<BranchRow_Serialize[]>("git_branches", { collectionId }, options),
 	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
 	resolvePreview: (collectionId: string, path: string, template: string, options?: InvokeOptions) => __TAURI_INVOKE<TemplatePreview_Serialize>("resolve_preview", { collectionId, path, template }, options),
 	/** Environnements, variables globales et portée collection. */
@@ -246,6 +254,24 @@ export type AuthProvenance = {
 	path: string,
 };
 
+export type BranchRow = BranchRow_Serialize | BranchRow_Deserialize;
+
+export type BranchRow_Deserialize = {
+	name: string,
+	current: boolean,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+};
+
+export type BranchRow_Serialize = {
+	name: string,
+	current: boolean,
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+};
+
 /**  Progression d'un clone, pour l'UI. */
 export type CloneProgress = {
 	/**  Collection en cours (utile pendant un import). */
@@ -301,6 +327,18 @@ export type CollectionRow_Serialize = {
 	tags: string[],
 	addedAt: number | null,
 	lastOpenedAt: number | null,
+};
+
+/**  Ligne de l'historique. */
+export type CommitRow = {
+	id: string,
+	short: string,
+	parents: string[],
+	author: string,
+	/**  Date d'auteur en secondes Unix. */
+	date: number | null,
+	message: string,
+	refs: string[],
 };
 
 /**  Brouillon d'ajout depuis le gestionnaire. */
@@ -476,6 +514,40 @@ export type ExecEvent_Serialize = { event: "dns"; ms: number | null } | { event:
 export type FileIssue = {
 	path: string,
 	error: CoreError,
+};
+
+/**  Fichier modifié vu par `git status`. */
+export type FileStatus = {
+	path: string,
+	/**  Lettre de l'index (`M`, `A`, `D`, `R`, `?`…). */
+	index: string,
+	/**  Lettre de l'arbre de travail. */
+	worktree: string,
+	conflict: boolean,
+};
+
+export type GitOverview = GitOverview_Serialize | GitOverview_Deserialize;
+
+export type GitOverview_Deserialize = {
+	branch?: string | null,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+	dirtyCount: number,
+	lastCommit?: CommitRow | null,
+	/**  `merge`, `rebase` ou `cherry-pick` pendant une opération. */
+	operation?: string | null,
+};
+
+export type GitOverview_Serialize = {
+	branch: string | null,
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+	dirtyCount: number,
+	lastCommit: CommitRow | null,
+	/**  `merge`, `rebase` ou `cherry-pick` pendant une opération. */
+	operation: string | null,
 };
 
 /**  Variable globale de la base globale (plan 14). */

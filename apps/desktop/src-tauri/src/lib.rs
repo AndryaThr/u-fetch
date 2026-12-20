@@ -21,6 +21,7 @@ use uf_core::collections::{
 use uf_core::db::{HistoryRow, LocalDb};
 use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
+use uf_core::git::{BranchRow, CommitRow, FileStatus, GitOverview};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery, HistoryRecord};
 use uf_core::lint::Diagnostic;
 use uf_core::request::{
@@ -1000,6 +1001,58 @@ async fn cookies_export(app: tauri::AppHandle, collection_id: String) -> Result<
     })
     .await
 }
+/// Aperçu local du dépôt git de la collection (aucun réseau).
+#[tauri::command]
+async fn git_overview(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Fichiers modifiés du dépôt de la collection.
+#[tauri::command]
+async fn git_status(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<Vec<FileStatus>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::status(tree.root())
+    })
+    .await
+}
+
+/// Derniers commits (limite par défaut 50).
+#[tauri::command]
+async fn git_log(
+    app: tauri::AppHandle,
+    collection_id: String,
+    limit: Option<u32>,
+) -> Result<Vec<CommitRow>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::log(tree.root(), limit.unwrap_or(50))
+    })
+    .await
+}
+
+/// Branches locales et leur suivi.
+#[tauri::command]
+async fn git_branches(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<Vec<BranchRow>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::branches(tree.root())
+    })
+    .await
+}
 /// Moteur HTTP de l'application.
 struct Http {
     engine: HttpEngine,
@@ -1506,6 +1559,10 @@ fn builder() -> Builder<tauri::Wry> {
                 cookies_clear,
                 cookies_import,
                 cookies_export,
+                git_overview,
+                git_status,
+                git_log,
+                git_branches,
                 resolve_preview,
                 environments_list,
                 environment_activate,
@@ -1580,6 +1637,10 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<HistoryRow>()
         .register::<CookieDraft>()
         .register::<CookieView>()
+        .register::<GitOverview>()
+        .register::<FileStatus>()
+        .register::<CommitRow>()
+        .register::<BranchRow>()
         .register::<GlobalVariable>()
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()

@@ -7,8 +7,12 @@ import type {
   CookieView,
   Diagnostic,
   Effective,
+  BranchRow,
+  CommitRow,
   EffectiveAuth,
   EntryKind,
+  FileStatus,
+  GitOverview,
   ExecEvent,
   EnvironmentsState,
   GlobalVariable,
@@ -182,6 +186,10 @@ export interface Transport {
   cookiesClear(collectionId: string, domain: string | null): Promise<CookieView[]>;
   cookiesImport(collectionId: string, text: string): Promise<CookieView[]>;
   cookiesExport(collectionId: string): Promise<string>;
+  gitOverview(collectionId: string): Promise<GitOverview>;
+  gitStatus(collectionId: string): Promise<FileStatus[]>;
+  gitLog(collectionId: string, limit: number | null): Promise<CommitRow[]>;
+  gitBranches(collectionId: string): Promise<BranchRow[]>;
 
   // Variables, environnements et diagnostics (plan 14).
   /** Auth effective et sa provenance (héritage `inherit` résolu). */
