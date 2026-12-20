@@ -1,26 +1,31 @@
 # 37 : Gestionnaire git avancé
 
-> Compléter le gestionnaire git du plan [21](21-git-base.md) pour ne plus avoir besoin d'un client externe : stage par ligne, cherry-pick, revert, reset, rebase, tags, remotes, conflits, annulation par reflog, ouverture sur la forge.
+**Phase** P2 · **Statut** à faire · **Dépend de** 21, 36 · **Suite** 60 (rebase interactif, blame)
 
-**Phase :** P2 · **Dépend de :** [21](21-git-base.md), [36](36-diff-merge-semantiques.md)
+## But
+Compléter le panneau Git du plan 21 pour se passer d'un client externe.
 
-## Périmètre
-| Onglet | Ajouts |
-|---|---|
-| **Changements** | Stage **par bloc et par ligne** ; `Signed-off-by` ; aide Conventional Commits ; scan de secrets avant commit (plan 38) |
-| **Historique** | **Diff sémantique** dans le détail d'un commit (« ce commit a modifié l'URL de *Get user* et ajouté 2 tests ») ; comparaison de deux commits ou branches ; actions sur un commit : checkout (HEAD détaché), créer une branche ou un tag ici, **cherry-pick**, **revert**, **reset** (soft, mixed, hard), copier le hash, **ouvrir sur la forge** (URL déduite du remote : GitHub, GitLab, Gitea, Bitbucket, Azure DevOps) |
-| **Branches** | Créer depuis n'importe quel commit, renommer, supprimer (locale ou distante), définir l'upstream, **rebase**, comparer deux branches |
-| **Remotes** | Ajouter, modifier, supprimer (HTTPS ou SSH) ; fetch d'un remote ou de tous, avec prune ; pull fast-forward seulement ; push des tags ; **force-with-lease uniquement**, jamais de force simple |
-| **Stash** | Fichiers non suivis inclus en option, aperçu du contenu |
-| **Tags** | Créer (léger ou annoté), supprimer, pousser |
-| **Conflits** | Résolution sémantique (plan 36) |
-| **Annuler** | « Annuler la dernière opération » (commit, merge, reset, rebase) via le **reflog**, avec aperçu de l'état restauré |
-| Autres | Édition du `.gitignore` ; détection de Git LFS et des sous-modules (signalés, non gérés) |
+## À ajouter (dans `crates/uf-git` + `packages/ui/src/git/`)
+
+| Onglet | Ajouts | Implémentation |
+|---|---|---|
+| Changements | stage par bloc et par ligne ; `Signed-off-by` ; aide Conventional Commits ; scan de secrets avant commit (plan 38) | patch partiel construit dans le cœur puis `git apply --cached` ; `git commit -s` |
+| Historique | diff sémantique du commit (plan 36) ; comparer deux commits/branches ; checkout (HEAD détaché), branche ou tag ici, cherry-pick, revert, reset soft/mixed/hard, copier le hash, ouvrir sur la forge | URL de forge déduite du remote (GitHub, GitLab, Gitea, Bitbucket, Azure DevOps : fonctions pures testées) |
+| Branches | créer depuis un commit, renommer, supprimer (locale/distante), upstream, rebase, comparer | CLI `git` |
+| Remotes | ajouter, modifier, supprimer (HTTPS/SSH) ; fetch d'un ou de tous avec prune ; pull ff-only ; push des tags ; **force-with-lease uniquement** | aucune commande `--force` simple n'existe dans l'API |
+| Stash | non suivis en option, aperçu | `git stash push -u`, `git stash show -p` |
+| Tags | créer léger/annoté, supprimer, pousser | |
+| Conflits | résolution sémantique (plan 36) | |
+| Annuler | dernière opération (commit, merge, reset, rebase) via le reflog, aperçu de l'état restauré | lecture du reflog (gix), `git reset --keep <entrée>` |
+| Autres | édition du `.gitignore` ; Git LFS et sous-modules détectés et signalés, non gérés | |
 
 ## Sécurité
-Confirmation qui **montre ce qui sera perdu** : reset hard, suppression d'une branche non fusionnée, force-with-lease, suppression d'un tag distant. Le reflog permet de revenir en arrière.
+Confirmation qui montre ce qui sera perdu : reset hard (fichiers et lignes), suppression de branche non fusionnée (commits), force-with-lease (commits distants écrasés), suppression de tag distant. Push forcé simple impossible (aucune fonction ne le permet).
 
-Le rebase interactif et le blame sémantique sont le plan [60](60-git-rebase-blame.md).
+## Tests
+- Chaque opération sur un dépôt de test (temporaire) + dépôt nu, y compris l'annulation par reflog.
+- Stage par ligne : le commit contient exactement les lignes choisies (`git show`).
+- API : aucune voie vers `push --force`.
 
 ## Critères d'acceptation
 - [ ] Chaque opération est testée sur un dépôt de test, y compris l'annulation par reflog.
