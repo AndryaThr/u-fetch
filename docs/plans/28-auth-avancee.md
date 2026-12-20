@@ -1,24 +1,43 @@
 # 28 : Authentification avancée
 
-> OAuth 2.0 et 1.0a, signatures (AWS SigV4, Hawk, EdgeGrid, ASAP, JWT) et auth Windows (NTLM, Negotiate), au-dessus du trait `AuthScheme` du plan [16](16-auth-base.md).
+**Phase** P2 · **Statut** à faire · **Dépend de** 15, 16
 
-**Phase :** P2 · **Dépend de :** [15](15-secrets.md), [16](16-auth-base.md)
+## But
+OAuth 2.0 (tous flux, PKCE, refresh), OAuth 1.0a, AWS SigV4, Hawk, EdgeGrid, ASAP, JWT, NTLM, Negotiate, au-dessus du trait `AuthScheme` du plan 16.
 
-## Périmètre
-| Type | Détail |
-|---|---|
-| **OAuth 2.0** | Authorization Code (+ **PKCE**), Implicit, Client Credentials, Password, Device Code ; **refresh automatique** ; navigateur système avec callback sur `localhost` ; gestionnaire de jetons (liste, détail, révocation) ; jetons stockés chiffrés (plan 15) |
-| OAuth 1.0a | HMAC-SHA1/256, RSA-SHA1/256, PLAINTEXT |
-| AWS Signature v4 | Dont STS session token |
-| NTLM, Negotiate/Kerberos | Natifs via libcurl |
-| Hawk, Akamai EdgeGrid, ASAP (Atlassian), JWT Bearer | Signature HS/RS/ES/PS |
+## À construire
 
-- Crate `uf-auth` (un module par type), extraite quand ce plan arrive.
-- Signatures calculées **après** la résolution des variables et des scripts pre-request.
-- Les vecteurs de test officiels (RFC, AWS, OAuth) sont des tests unitaires.
+### Crate `crates/uf-auth` (extraite ici depuis `uf-exec/src/auth/`)
+Un module par type, chacun implémente `AuthScheme::apply` après la résolution des variables et des scripts pre-request.
 
-## Backend de test
-OAuth 2 (`/oauth/authorize` à validation automatique, `/oauth/token` tous flux, `/oauth/userinfo`), `POST /auth/refresh`, vérification OAuth 1.0a, SigV4, Hawk, JWT, EdgeGrid : le serveur recalcule la signature et renvoie 200 ou 401 avec le détail de l'écart ([04](04-backend-de-test.md)). NTLM et Kerberos : conteneur Docker dédié (Samba), lancé en local par `cargo xtask e2e`.
+| Type | `auth.type` | Champs principaux | Implémentation |
+|---|---|---|---|
+| OAuth 2.0 | `oauth2` | `grant` (`authorization_code`, `implicit`, `client_credentials`, `password`, `device_code`), `authUrl`, `tokenUrl`, `clientId`, `clientSecret`, `scope`, `pkce`, `audience`, `tokenName`, `addTo` (header/query) | crate `oauth2` ou implémentation directe sur le moteur HTTP ; navigateur système (crate `open`) + callback sur `127.0.0.1:<port libre>` (petit serveur `tiny_http`) ; refresh automatique avant expiration et sur 401 |
+| OAuth 1.0a | `oauth1` | `consumerKey/Secret`, `token/Secret`, `signatureMethod` (HMAC-SHA1/256, RSA-SHA1/256, PLAINTEXT), `realm`, `addTo` | `hmac`, `sha1`, `sha2`, `rsa` |
+| AWS SigV4 | `awsv4` | `accessKey`, `secretKey`, `sessionToken`, `region`, `service` | `aws-sigv4` ou implémentation (vecteurs AWS) |
+| NTLM | `ntlm` | `username`, `password`, `domain` | libcurl `http_auth(ntlm)` |
+| Negotiate/Kerberos | `negotiate` | — | libcurl `http_auth(gssnegotiate)` |
+| Hawk | `hawk` | `id`, `key`, `algorithm`, `ext`, `app`, `dlg` | implémentation |
+| Akamai EdgeGrid | `edgegrid` | `clientToken`, `clientSecret`, `accessToken`, `baseUrl`, `headersToSign` | implémentation |
+| ASAP | `asap` | `issuer`, `audience`, `keyId`, `privateKey`, `algorithm` | `jsonwebtoken` |
+| JWT Bearer | `jwt` | `algorithm` (HS/RS/ES/PS), `secret` ou `privateKey`, `payload`, `headerPrefix`, `addTo` | `jsonwebtoken` |
+
+- Ajouter les variantes à `AuthConfig` (plan 16) + corpus canonique + schéma.
+- **NTLM** : le build libcurl statique n'a pas NTLM (`feature_ntlm = false`, spike P0). Vérifier les features de `curl-sys` (`ntlm` exige une crypto disponible avec Schannel : tester `static-ssl`/OpenSSL vendu ou activer `CURL_DISABLE_NTLM=OFF`). Documenter la solution dans l'ADR-02 du plan 74.
+
+### Jetons OAuth
+- Table `oauth_tokens(collection_id, auth_key, access_token BLOB, refresh_token BLOB, expires_at, scope)` dans `.ufetch/local.db`, chiffrée (clé AES-GCM dans le trousseau, plan 15). Jamais en clair sur disque.
+- Gestionnaire de jetons (UI) : liste, détail (claims décodés pour JWT), révocation (`revocationUrl` si fourni), suppression.
+
+## Backend de test (`tests/server/src/routes/oauth.js`, `signatures.js`)
+- `/oauth/authorize` (validation automatique, redirection avec `code`), `/oauth/token` (tous les flux, PKCE obligatoire pour `public-client`, jetons à durée `tokenTtlMs`), `/oauth/userinfo`, `/oauth/device/code` + polling, `POST /auth/refresh`.
+- Vérification : `/verify/oauth1`, `/verify/sigv4`, `/verify/hawk`, `/verify/jwt`, `/verify/edgegrid` : le serveur recalcule la signature et renvoie 200, ou 401 avec le détail de l'écart.
+- NTLM/Kerberos : conteneur Docker Samba lancé par `cargo xtask e2e` (hors backend).
+
+## Tests
+- Vecteurs officiels en tests unitaires : RFC 5849 (OAuth 1), suite AWS SigV4, RFC 7636 (PKCE), vecteurs Hawk, RFC 7515/7518 (JWT).
+- Bout en bout : chaque flux OAuth 2 (refresh compris), chaque signature vérifiée par le backend.
+- Disque : après un flux OAuth, aucun jeton en clair dans `.ufetch/` (recherche de la chaîne).
 
 ## Critères d'acceptation
 - [ ] Chaque flux OAuth 2 fonctionne de bout en bout contre le backend de test, refresh compris.

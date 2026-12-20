@@ -1,23 +1,48 @@
 # 29 : Certificats et proxy
 
-> Certificats client (mTLS) et CA personnalisées par hôte, proxys HTTP/HTTPS/SOCKS5 avec authentification.
+**Phase** P2 · **Statut** à faire · **Dépend de** 09, 13
 
-**Phase :** P2 · **Dépend de :** [09](09-parametres.md), [13](13-editeur-requete-http.md)
+## But
+Certificats client (mTLS) et CA personnalisées par hôte ; proxys HTTP/HTTPS/SOCKS5 avec authentification et exclusions.
 
-## Périmètre
-### Certificats
-- **Certificats client** PEM (cert + clé) et PFX/P12 (avec mot de passe secret), associés à un hôte ou un motif d'hôte.
-- **CA personnalisées** par hôte ou globales (CA interne d'entreprise), en plus du magasin système.
-- Réglages `caCertificates` et `clientCertificates` (plan 09) aux niveaux installation, utilisateur et collection (chemins relatifs à la collection).
-- La vérification TLS reste activée par défaut ; la désactiver pour une requête est **signalé visuellement en permanence**.
+## À construire
 
-### Proxy
-- `system` (proxy de l'OS, PAC), `none`, ou personnalisé : HTTP, HTTPS, SOCKS5 ; authentification ; liste d'exclusions.
-- Par défaut d'installation (administrateur), par utilisateur, par requête.
-- Variables d'environnement `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` respectées par le CLI.
+### Paramètres (plan 09, niveaux install, user, collection)
+```yaml
+caCertificates:                 # en plus du magasin système
+  - path: certs/ca-interne.pem  # relatif à la collection au niveau collection
+    hosts: ["*.corp.example"]   # vide = global
+clientCertificates:
+  - hosts: ["api.example.com"]
+    cert: certs/client.pem
+    key: certs/client.key       # PEM
+  - hosts: ["*.bank.example"]
+    pfx: certs/client.p12
+    passphraseSecret: clientCertPass   # nom d'une variable secrète (plan 15)
+proxy:
+  mode: system                  # system | none | custom
+  url: http://proxy:3128        # http, https, socks5, socks5h
+  auth: { username: …, passwordSecret: … }
+  exclude: ["localhost", "127.0.0.1", "*.internal"]
+```
+
+### Moteur (`crates/uf-exec/src/http.rs`)
+- Sélection du certificat client et des CA par motif d'hôte (glob simple `*.domaine`).
+- libcurl : `ssl_cert`/`ssl_key` (PEM), `ssl_cert_type("P12")` (PFX) ; CA : `cainfo` ou `ssl_cainfo_blob` + magasin système (Schannel : `CURLSSLOPT_NATIVE_CA` ; Linux : bundle système). Vérifier ce que supporte le TLS choisi (Schannel sous Windows, OpenSSL vendu sous Linux).
+- Erreurs TLS explicites : `tls-expired`, `tls-self-signed`, `tls-hostname`, `tls-unknown-ca`, `tls-client-cert` (clés Fluent).
+- Proxy : `system` = réglages OS (Windows : WinHTTP/IE + PAC, crate `windows`/`proxy_cfg` ; Linux : variables `*_PROXY` et GNOME/KDE si disponibles) ; `custom` = `proxy`, `proxy_type`, `proxy_username/password`, `noproxy`. Le CLI respecte `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`.
+- Vérification TLS désactivée sur une requête : indicateur permanent dans l'éditeur et la réponse.
 
 ## Backend de test
-HTTPS avec CA de test, `/mtls` (certificat client exigé), certificats expiré et autosigné sur des ports dédiés, proxy `CONNECT` authentifié ([04](04-backend-de-test.md)).
+- HTTPS avec CA de test (existe : `start_https()`, `ca_cert()`).
+- `/mtls` sur un port TLS dédié qui exige un certificat client signé par la CA de test (générer `certs/client.{crt,key,p12}` dans `certs/gen.sh`).
+- Ports dédiés avec certificat **expiré** et **autosigné** (variables `EXPIRED_PORT`, `SELFSIGNED_PORT` ; URLs affichées par l'index).
+- Proxy `CONNECT` authentifié (`PROXY_PORT`, identifiants `proxy`/`proxy`) qui journalise les hôtes traversés (`/__admin/proxy-log`).
+
+## Tests
+- `/mtls` : PEM et PFX → 200 ; sans certificat → erreur TLS.
+- Certificat expiré → `tls-expired` ; autosigné → `tls-self-signed`.
+- Proxy : toutes les requêtes passent par lui (journal) ; hôtes exclus non.
 
 ## Critères d'acceptation
 - [ ] `/mtls` passe avec le bon certificat (PEM et PFX), échoue sans.

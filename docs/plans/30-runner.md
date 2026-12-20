@@ -1,18 +1,40 @@
 # 30 : Collection Runner et rapports
 
-> Exécuter une collection ou un dossier comme le runner de Postman et Newman : itérations, fichiers de données, délais, `setNextRequest`, rapports CLI, JSON, JUnit et HTML.
+**Phase** P2 · **Statut** à faire · **Dépend de** 26, 27
 
-**Phase :** P2 · **Dépend de :** [26](26-scripts-pm.md), [27](27-tests-assertions.md)
+## But
+Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre, itérations, données CSV/JSON, délais, `setNextRequest`, reporters cli/json/JUnit/HTML. Même moteur pour l'app et `ufetch run`.
 
-## Périmètre
-- Sélection et **ordre** des requêtes ; **itérations** ; **délai** entre requêtes ; **fichiers de données** CSV/JSON (portée « données ») ; persistance ou non des variables ; arrêt au premier échec ; `pm.execution.setNextRequest` / `skipRequest`.
-- UI : écran de lancement, progression en direct, résultats par requête et par itération, filtre sur les échecs, relance des échecs.
-- **Reporters** : cli, json, **JUnit**, HTML autonome. Chaque exécution est enregistrée dans l'historique.
-- Moteur `uf-runner` au-dessus du pipeline d'envoi : connexions et sessions TLS réutilisées.
-- Exécution par `ufetch run` (plan 34), y compris d'une **collection Postman directement**, sans conversion.
+## À construire
 
-## Compatibilité
-Test comparatif **Newman vs `ufetch run`** (`cargo xtask e2e`, Newman installé par npm) sur le corpus : mêmes requêtes émises (capturées par le backend de test) et mêmes résultats d'assertions.
+### Crate `crates/uf-runner` (créée ici ; logique portable, exécution réseau injectée)
+- `RunPlan { items: Vec<ItemId> /*ordre*/, iterations, data: Option<DataSet>, delay_ms, persist_variables, bail /*arrêt au premier échec*/, environment }`.
+- `DataSet` : CSV (crate `csv`) ou JSON (tableau d'objets) → portée `data` par itération (plan 14).
+- `trait Executor { fn send(&self, req: EffectiveRequest) -> ExecOutcome; fn run_scripts(…) }` implémenté par `uf-core` (moteur HTTP du plan 13, pool de scripts du plan 26) : `uf-runner` ne dépend ni de curl ni de QuickJS.
+- Boucle : pour chaque itération, pour chaque requête : pre-request → envoi → post-response → tests (plan 27) ; `setNextRequest(nom|id|null)` et `skipRequest` ; délai précis (horloge monotone).
+- Événements en flux : `RunEvent::{Started, ItemStarted, ItemDone { result }, IterationDone, Finished { summary }}`.
+- Résultats enregistrés dans l'historique (plan 18), avec un `run_id`.
+- Connexions et sessions TLS réutilisées (moteur partagé).
+
+### Reporters (`crates/uf-runner/src/report/`)
+- `cli` (sortie lisible, couleurs si TTY), `json` (schéma documenté), `junit` (XML compatible GitHub Actions et GitLab : `testsuites > testsuite (par requête) > testcase (par test)`, `failure` avec message), `html` autonome (un fichier, CSS/JS en ligne, aucune ressource distante).
+
+### Exécution d'une collection Postman sans conversion
+- `ufetch run collection.postman.json` : import en mémoire via `uf-convert` (plan 22), puis même boucle.
+
+### UI
+- Écran de lancement (sélection et ordre par glisser-déposer, itérations, fichier de données, délai, persistance, arrêt au premier échec), progression en direct, résultats par requête et itération, filtre « échecs », relance des échecs.
+- Commandes : `run_start(plan) -> run_id` + Channel de `RunEvent`, `run_cancel(run_id)`, `run_report(run_id, format) -> String`.
+
+## Banc
+`runner/1000_requests_with_tests` : collection de 1 000 requêtes avec un test chacune, contre le backend local ; budget 3 s.
+
+## Compatibilité Newman
+`cargo xtask e2e` (à créer si absent) : installe Newman via npm dans un dossier temporaire, exécute chaque collection de `tests/corpus/postman/` avec Newman puis avec `ufetch run`, compare les requêtes émises (`/__admin/log`, normalisées : ordre des headers, horodatages) et les résultats d'assertions.
+
+## Tests
+- `setNextRequest` (saut, fin anticipée), `skipRequest`, itérations avec données CSV et JSON.
+- JUnit : validation contre le XSD JUnit courant ; affichage vérifié dans GitHub Actions et GitLab CI (une fois la CI en place, plan 69).
 
 ## Critères d'acceptation
 - [ ] 1 000 requêtes avec tests contre le backend local en < 3 s (banc).
