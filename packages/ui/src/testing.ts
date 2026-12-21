@@ -719,6 +719,10 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     gitStashPush: async () => ({}) as GitOverview,
     gitStashPop: async () => ({}) as GitOverview,
     gitStashDrop: async () => ({}) as GitOverview,
+    runStart: async () => "RUN",
+    runCancel: async () => {},
+    runReport: async () => "",
+    runPickData: async () => null,
     ...overrides,
   };
 }

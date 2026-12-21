@@ -16,10 +16,10 @@ Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte n
 ```
 crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, auth (AuthConfig typée + variantes avancées), expect, snapshot, order (indexation fractionnaire), settings (AppSettings, builtin, CA/client/proxy), id (ulid), slug, CoreError. Aucune E/S. wasm32.
 crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (FsStorage, MemStorage ; rename, remove, metadata), file (Kind, Item, ItemFile), collection (load/save/move_item), index (Index, IndexEntry, create/rename/duplicate/delete/move_to). wasm32.
-crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), request (effective, variables, auth), variables (environnements, overrides), secrets (trousseau, masquage), import (aperçu, écriture, export Postman), paths (dossiers de données, copie portable), lint, watch (surveillance regroupée), scripts (plan 26), assertion/snapshot (plan 27), oauth_tokens (chiffrés AES-GCM), send. Seule crate appelée par l'app et le CLI.
+crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), request (effective, variables, auth), variables (environnements, overrides), secrets (trousseau, masquage), import (aperçu, écriture, export Postman), paths (dossiers de données, copie portable), lint, watch (surveillance regroupée), scripts (plan 26), assertion/snapshot (plan 27), oauth_tokens (chiffrés AES-GCM), send, runner (envoi complet partagé : Pipeline::prepare / complete, boucle de collection, plan 30). Seule crate appelée par l'app et le CLI.
 crates/uf-script    sandbox QuickJS par thread, API pm.*, dialectes, bibliothèques embarquées et pm-compat (plan 26).
 crates/uf-auth      OAuth 2/1, AWS SigV4, Hawk, EdgeGrid, JWT/ASAP : signatures et formulaires sans E/S (plan 28).
-crates/uf-runner    Collection Runner portable : plan, données CSV/JSON, événements, rapports CLI/JSON/JUnit/HTML (plan 30, partiel).
+crates/uf-runner    Collection Runner portable : plan, données CSV/JSON, événements, annulation, rapports CLI/JSON/JUnit/HTML (plan 30, partiel).
 crates/uf-vars      portées, résolution {{nom}} récursive, provenance et variables dynamiques $random* (plan 14). wasm32.
 crates/uf-exec      exécution : moteur HTTP multi libcurl, BodyStore, schémas d'auth (plans 13, 16), auth avancée, NTLM/Negotiate, CA et certificats client, proxy (plans 28, 29).
 crates/uf-convert   import/export (plan 22) : ir (Import, Report, Note, ext.<format>), detect/import, postman (import + export v2.1), insomnia, openapi (3.x, Swagger 2.0, JSON/YAML), har (import + export), curl, graphql_schema ; codegen (plan 23). wasm32.
@@ -32,8 +32,9 @@ packages/ui         UI SolidJS partagée : App.tsx, context.ts (useApp), i18n.ts
                     CommandPalette, Splitter, keymap, Dialog), settings/ (settings.ts, SettingsView), collections/ (store,
                     CollectionsView, CollectionView, dialogs), tree/ (store, Tree virtualisé), search/ (SearchView), request/ (RequestEditor, AuthTab, BodyTab, CodeEditor…),
                     editor/ (extension variables), variables/ (environnements, diagnostics, secret manquant), views/, illustrations.tsx, uiState.ts (table ui_state),
+                    runner/ (RunnerDialog : lancement, progression, résultats, rapports),
                     testing.ts (transport, paramètres et collections factices, axe).
-locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl, settings.ftl, collections.ftl, request.ftl, variables.ftl, auth.ftl, lint.ftl.
+locales/{en,fr,es}  app.ftl, languages.ftl, errors.ftl, settings.ftl, collections.ftl, request.ftl, variables.ftl, auth.ftl, lint.ftl, runner.ftl.
 tests/server        backend de test Node (sans dépendance) : src/routes/*.js, test/*.test.js.
 bench               uf-bench : benches criterion, src/bin/measure.rs, data.rs (générateurs), spikes/, budgets.json, baseline/<os>.json.
 xtask               cargo xtask check | gen | bench | icons | fuzz | hooks.
@@ -110,8 +111,9 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 - Linux jamais vérifié (plans 01, 02 libcurl `static-ssl`, 05, 07 `system_fonts`).
 - NTLM est activé dans libcurl statique (define `CURL_ENABLE_NTLM` via CFLAGS, plan 28) ; validation NTLM/Negotiate contre le conteneur dédié pas encore faite.
 - Plan 28 partiel : UI/gestionnaire de jetons, refresh automatique sur 401, vecteurs officiels Hawk/EdgeGrid/JWT restent à faire.
-- Plan 29 partiel : mTLS positif à revalider sous Schannel Windows (`SEC_E_INTERNAL_ERROR`).
-- Plan 30 partiel : intégration uf-core/UI/CLI, Newman et validation JUnit en CI restent à faire.
+- Plan 29 partiel : mTLS positif à revalider sous Schannel Windows (`SEC_E_INTERNAL_ERROR`). Les libellés des paramètres CA, certificats client et proxy sont désormais traduits dans les trois langues.
+- Plan 30 partiel : `ufetch run` (plan 34), glisser-déposer de l'ordre dans l'UI, Newman et validation JUnit en CI restent à faire.
+- `yarn npm audit` est rouge sur les bibliothèques de scripts embarquées (plan 26) : `crypto-js` est déprécié (exigé par pm-compat) et `cheerio` tire `css-what` < 8.1 ; à traiter avec le plan 65.
 - Webview : +110 à +150 Mo sur un body de 500 Mo (budget +100, plan 17).
 - RSS au démarrage : 368 Mo mesurés (arbre WebView2, pages partagées comptées) contre 120 Mo visés : affiner la mesure puis réduire (plans 07, 65).
 - Les mesures du banc sont bruitées : refaire la référence sur une machine calme.
@@ -153,13 +155,13 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 
 ### P2 : scripts, runner, automatisations, CLI
 
-> Point d'étape au 21/12/2026 : **26 et 27 sont faits** (avec les réserves indiquées). **28, 29 et 30 sont partiels** : le travail est commité et leurs critères restants sont notés sur chaque ligne et dans les plans.
+> Point d'étape au 21/12/2026 : **26 et 27 sont faits** (avec les réserves indiquées). **28, 29 et 30 sont partiels** : le travail est commité et leurs critères restants sont notés sur chaque ligne et dans les plans. Le runner (30) est désormais branché sur le cœur et sur l'UI ; il ne lui manque que `ufetch run` (plan 34), Newman et le banc.
 
 - [x] [26 Scripts `pm.*`](26-scripts-pm.md) (Windows ; Linux et app lancée à vérifier ; banc : plan 65)
 - [x] [27 Tests, assertions, snapshots](27-tests-assertions.md) (Windows ; Linux et app lancée à vérifier ; `ufetch run` : plan 34)
 - [ ] [28 Authentification avancée](28-auth-avancee.md) (partiel : OAuth 2 et signatures vérifiés ; UI jetons, auto-refresh et conteneur NTLM/Negotiate à compléter)
 - [ ] [29 Certificats et proxy](29-certificats-proxy.md) (partiel : erreurs TLS et proxy testés ; mTLS positif à revalider sous Schannel Windows)
-- [ ] [30 Collection Runner](30-runner.md) (partiel : boucle, données, contrôles et rapports ; UI, CLI, Newman et banc à faire)
+- [ ] [30 Collection Runner](30-runner.md) (partiel : boucle, données, contrôles, rapports, intégration au cœur et UI ; CLI, Newman et banc à faire)
 - [ ] [31 Automatisations : étapes](31-automatisations-etapes.md)
 - [ ] [32 Automatisations : boucles](32-automatisations-boucles.md)
 - [ ] [33 Automatisations : pagination, sorties](33-automatisations-pagination-sorties.md)

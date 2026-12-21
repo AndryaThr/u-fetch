@@ -151,6 +151,7 @@ pub struct ItemContext {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RunnerTest {
     pub name: String,
     pub passed: bool,
@@ -198,6 +199,7 @@ pub trait Executor {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ItemResult {
     pub iteration: u32,
     pub index: u32,
@@ -216,6 +218,7 @@ impl ItemResult {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct IterationSummary {
     pub iteration: u32,
     pub passed: u32,
@@ -225,6 +228,7 @@ pub struct IterationSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RunSummary {
     pub iterations: u32,
     pub requests: u32,
@@ -239,6 +243,7 @@ pub struct RunSummary {
 /// Événements en flux, utilisables par une UI ou un CLI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum RunEvent {
     Started {
         iterations: u32,
@@ -261,6 +266,7 @@ pub enum RunEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RunReport {
     pub results: Vec<ItemResult>,
     pub iterations: Vec<IterationSummary>,

@@ -289,6 +289,8 @@ export type HistoryQuery = {
 	from?: number | null,
 	to?: number | null,
 	collection?: string | null,
+	/**  N'garder que les envois d'une exécution du runner (plan 30). */
+	run?: string | null,
 	offset?: number,
 	limit?: number,
 };
@@ -307,6 +309,8 @@ export type HistoryRow = {
 	durationMs: number | null,
 	size: number | null,
 	bodyTruncated: boolean,
+	/**  Exécution du runner (plan 30) ; absent pour un envoi manuel. */
+	runId?: string | null,
 };
 
 /**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */
@@ -381,6 +385,23 @@ export type ItemRef = {
 	kind: ItemKind,
 	collectionId: string,
 	itemId?: string,
+};
+
+export type ItemResult = {
+	iteration: number,
+	index: number,
+	id: string,
+	name: string,
+	skipped: boolean,
+	tests: RunnerTest[],
+	error?: string | null,
+};
+
+export type IterationSummary = {
+	iteration: number,
+	passed: number,
+	failed: number,
+	skipped: number,
 };
 
 /**  Valeur JSON libre échangée avec l'UI (`unknown` côté TypeScript). */
@@ -459,6 +480,61 @@ export type ResponseMeta = {
 	compressedSize?: number | null,
 	/**  Tous les `Set-Cookie` reçus, redirections comprises (plan 19). */
 	setCookies: Header[],
+};
+
+/**  Jeu de données d'une exécution, déjà lu (CSV ou JSON). */
+export type RunData = {
+	/**  `csv` ou `json`. */
+	format: string,
+	/**  Nom du fichier, pour l'affichage. */
+	name: string,
+	text: string,
+};
+
+/**  Événements en flux, utilisables par une UI ou un CLI. */
+export type RunEvent = ({ event: "started"; iterations: number; items: number }) & { id?: never; index?: never; iteration?: never; name?: never; result?: never } | ({ event: "itemStarted"; iteration: number; index: number; id: string; name: string }) & { items?: never; iterations?: never; result?: never } | ({ event: "itemDone"; iteration: number; index: number; result: ItemResult }) & { id?: never; items?: never; iterations?: never; name?: never } | {
+	event: "iterationDone",
+} & IterationSummary | {
+	event: "finished",
+} & RunSummary;
+
+export type RunReport = {
+	results: ItemResult[],
+	iterations: IterationSummary[],
+	summary: RunSummary,
+};
+
+/**  Demande d'exécution de l'UI ou du CLI : chemins des requêtes et contrôles. */
+export type RunRequest = {
+	/**  Chemins des fichiers de requête, dans l'ordre d'exécution. */
+	items: string[],
+	iterations: number,
+	data?: RunData | null,
+	delayMs: number,
+	/**  Écrire les modifications de variables des scripts à la fin. */
+	persistVariables: boolean,
+	/**  Arrêt au premier échec. */
+	bail: boolean,
+	/**  Environnement imposé (identifiant ou nom). */
+	environment?: string | null,
+};
+
+export type RunSummary = {
+	iterations: number,
+	requests: number,
+	passed: number,
+	failed: number,
+	skipped: number,
+	tests: number,
+	failedTests: number,
+	stopped: boolean,
+};
+
+export type RunnerTest = {
+	name: string,
+	passed: boolean,
+	skipped?: boolean,
+	error?: string | null,
 };
 
 /**  Diagnostic de syntaxe d'un éditeur de script (`script_lint`). */

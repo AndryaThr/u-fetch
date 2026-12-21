@@ -264,6 +264,17 @@ export const commands = {
 	secretStatus: (collectionId: string, envId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("secret_status", { collectionId, envId, name }, options),
 	/** Diagnostics de la collection (variables non définies, URL en dur, secrets en clair…). */
 	collectionLint: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<Diagnostic[]>("collection_lint", { collectionId }, options),
+	/**
+	 * Lance une exécution de collection ; rend son `run_id` aussitôt, les
+	 * événements arrivent par `on_event` et le rapport par `run_report`.
+	 */
+	runStart: (collectionId: string, request: RunRequest_Deserialize, onEvent: Channel<RunEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<string>("run_start", { collectionId, request, onEvent }, options),
+	/** Demande l'arrêt d'une exécution ; elle s'arrête avant la requête suivante. */
+	runCancel: (runId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("run_cancel", { runId }, options),
+	/** Rapport d'une exécution terminée : `cli`, `json`, `junit` ou `html`. */
+	runReport: (runId: string, format: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("run_report", { runId, format }, options),
+	/** Choisit un fichier de données (CSV ou JSON) et le lit pour le runner. */
+	runPickData: (options?: InvokeOptions) => __TAURI_INVOKE<RunData | null>("run_pick_data", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -764,6 +775,8 @@ export type HistoryQuery_Deserialize = {
 	from?: number | null,
 	to?: number | null,
 	collection?: string | null,
+	/**  N'garder que les envois d'une exécution du runner (plan 30). */
+	run?: string | null,
 	offset?: number,
 	limit?: number,
 };
@@ -778,6 +791,8 @@ export type HistoryQuery_Serialize = {
 	from: number | null,
 	to: number | null,
 	collection: string | null,
+	/**  N'garder que les envois d'une exécution du runner (plan 30). */
+	run: string | null,
 	offset: number,
 	limit: number,
 };
@@ -799,6 +814,8 @@ export type HistoryRow_Deserialize = {
 	durationMs: number | null,
 	size: number | null,
 	bodyTruncated: boolean,
+	/**  Exécution du runner (plan 30) ; absent pour un envoi manuel. */
+	runId?: string | null,
 };
 
 /**  Ligne résumée de l'historique (plan 18). */
@@ -815,6 +832,8 @@ export type HistoryRow_Serialize = {
 	durationMs: number | null,
 	size: number | null,
 	bodyTruncated: boolean,
+	/**  Exécution du runner (plan 30) ; absent pour un envoi manuel. */
+	runId: string | null,
 };
 
 /**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */
@@ -976,6 +995,35 @@ export type ItemRef_Serialize = {
 	itemId: string,
 };
 
+export type ItemResult = ItemResult_Serialize | ItemResult_Deserialize;
+
+export type ItemResult_Deserialize = {
+	iteration: number,
+	index: number,
+	id: string,
+	name: string,
+	skipped: boolean,
+	tests: RunnerTest_Deserialize[],
+	error?: string | null,
+};
+
+export type ItemResult_Serialize = {
+	iteration: number,
+	index: number,
+	id: string,
+	name: string,
+	skipped: boolean,
+	tests: RunnerTest_Serialize[],
+	error: string | null,
+};
+
+export type IterationSummary = {
+	iteration: number,
+	passed: number,
+	failed: number,
+	skipped: number,
+};
+
 /**  Valeur JSON libre échangée avec l'UI (`unknown` côté TypeScript). */
 export type JsonValue = unknown;
 
@@ -1091,6 +1139,92 @@ export type ResponseMeta_Serialize = {
 	compressedSize: number | null,
 	/**  Tous les `Set-Cookie` reçus, redirections comprises (plan 19). */
 	setCookies: Header[],
+};
+
+/**  Jeu de données d'une exécution, déjà lu (CSV ou JSON). */
+export type RunData = {
+	/**  `csv` ou `json`. */
+	format: string,
+	/**  Nom du fichier, pour l'affichage. */
+	name: string,
+	text: string,
+};
+
+/**  Événements en flux, utilisables par une UI ou un CLI. */
+export type RunEvent = RunEvent_Serialize | RunEvent_Deserialize;
+
+/**  Événements en flux, utilisables par une UI ou un CLI. */
+export type RunEvent_Deserialize = ({ event: "started"; iterations: number; items: number }) & { id?: never; index?: never; iteration?: never; name?: never; result?: never } | ({ event: "itemStarted"; iteration: number; index: number; id: string; name: string }) & { items?: never; iterations?: never; result?: never } | ({ event: "itemDone"; iteration: number; index: number; result: ItemResult_Deserialize }) & { id?: never; items?: never; iterations?: never; name?: never } | {
+	event: "iterationDone",
+} & IterationSummary | {
+	event: "finished",
+} & RunSummary;
+
+/**  Événements en flux, utilisables par une UI ou un CLI. */
+export type RunEvent_Serialize = ({ event: "started"; iterations: number; items: number }) & { id?: never; index?: never; iteration?: never; name?: never; result?: never } | ({ event: "itemStarted"; iteration: number; index: number; id: string; name: string }) & { items?: never; iterations?: never; result?: never } | ({ event: "itemDone"; iteration: number; index: number; result: ItemResult_Serialize }) & { id?: never; items?: never; iterations?: never; name?: never } | {
+	event: "iterationDone",
+} & IterationSummary | {
+	event: "finished",
+} & RunSummary;
+
+/**  Demande d'exécution de l'UI ou du CLI : chemins des requêtes et contrôles. */
+export type RunRequest = RunRequest_Serialize | RunRequest_Deserialize;
+
+/**  Demande d'exécution de l'UI ou du CLI : chemins des requêtes et contrôles. */
+export type RunRequest_Deserialize = {
+	/**  Chemins des fichiers de requête, dans l'ordre d'exécution. */
+	items: string[],
+	iterations: number,
+	data?: RunData | null,
+	delayMs: number,
+	/**  Écrire les modifications de variables des scripts à la fin. */
+	persistVariables: boolean,
+	/**  Arrêt au premier échec. */
+	bail: boolean,
+	/**  Environnement imposé (identifiant ou nom). */
+	environment?: string | null,
+};
+
+/**  Demande d'exécution de l'UI ou du CLI : chemins des requêtes et contrôles. */
+export type RunRequest_Serialize = {
+	/**  Chemins des fichiers de requête, dans l'ordre d'exécution. */
+	items: string[],
+	iterations: number,
+	data: RunData | null,
+	delayMs: number,
+	/**  Écrire les modifications de variables des scripts à la fin. */
+	persistVariables: boolean,
+	/**  Arrêt au premier échec. */
+	bail: boolean,
+	/**  Environnement imposé (identifiant ou nom). */
+	environment: string | null,
+};
+
+export type RunSummary = {
+	iterations: number,
+	requests: number,
+	passed: number,
+	failed: number,
+	skipped: number,
+	tests: number,
+	failedTests: number,
+	stopped: boolean,
+};
+
+export type RunnerTest = RunnerTest_Serialize | RunnerTest_Deserialize;
+
+export type RunnerTest_Deserialize = {
+	name: string,
+	passed: boolean,
+	skipped?: boolean,
+	error?: string | null,
+};
+
+export type RunnerTest_Serialize = {
+	name: string,
+	passed: boolean,
+	skipped: boolean,
+	error: string | null,
 };
 
 /**  Diagnostic de syntaxe d'un éditeur de script (`script_lint`). */

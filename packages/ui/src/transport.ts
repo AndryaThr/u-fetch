@@ -32,6 +32,9 @@ import type {
   LinesInfo,
   Layer,
   Match,
+  RunData,
+  RunEvent,
+  RunRequest,
   ScriptReport,
   ScriptDiagnostic,
   SearchHit,
@@ -299,6 +302,23 @@ export interface Transport {
   globalDelete(name: string): Promise<GlobalVariable[]>;
   /** Variables non définies, URL en dur, secrets en clair… */
   collectionLint(collectionId: string): Promise<Diagnostic[]>;
+
+  // Collection Runner (plan 30).
+  /**
+   * Lance une exécution ; rend son `runId` aussitôt, les événements arrivent
+   * par `onEvent` et le rapport par `runReport` une fois l'exécution finie.
+   */
+  runStart(
+    collectionId: string,
+    request: RunRequest,
+    onEvent: (event: RunEvent) => void,
+  ): Promise<string>;
+  /** Demande l'arrêt : l'exécution s'arrête avant la requête suivante. */
+  runCancel(runId: string): Promise<void>;
+  /** Rapport d'une exécution terminée (`cli`, `json`, `junit`, `html`). */
+  runReport(runId: string, format: "cli" | "json" | "junit" | "html"): Promise<string>;
+  /** Choisit un fichier de données (CSV ou JSON) et le lit. */
+  runPickData(): Promise<RunData | null>;
 
   // Secrets personnels (plan 15) : le trousseau ne renvoie jamais la valeur en clair.
   secretSet(collectionId: string, envId: string, name: string, value: string): Promise<null>;

@@ -30,7 +30,9 @@ use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
 };
 use uf_core::response::TablePage;
-use uf_core::runner::{Completion, Pipeline, Prepared, SendContext, Tail};
+use uf_core::runner::{
+    Completion, Pipeline, Prepared, RunData, RunEvent, RunReport, RunRequest, SendContext, Tail,
+};
 use uf_core::script::ScriptPool;
 use uf_core::scripts::ScriptReport;
 use uf_core::search::{Match, SearchHit};
@@ -762,6 +764,108 @@ async fn request_send(
             Some(on_scripts),
             on_event,
         ))
+    })
+    .await
+}
+
+/// Exécutions du runner en cours ou terminées (plan 30).
+#[derive(Default)]
+struct Runs {
+    /// Drapeau d'annulation par exécution en cours.
+    cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Rapport des exécutions terminées, pour `run_report`.
+    reports: Mutex<HashMap<String, RunReport>>,
+}
+
+/// Lance une exécution de collection ; rend son `run_id` aussitôt, les
+/// événements arrivent par `on_event` et le rapport par `run_report`.
+#[tauri::command]
+async fn run_start(
+    app: tauri::AppHandle,
+    collection_id: String,
+    request: RunRequest,
+    on_event: Channel<RunEvent>,
+) -> Result<String, CoreError> {
+    let run_id = uf_core::collections::new_id();
+    let (tree, _) = {
+        let app = app.clone();
+        let id = collection_id.clone();
+        blocking(move || open_tree(&app, &id, None)).await?
+    };
+    let plan = uf_core::runner::build_plan(&tree, &request)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    app.state::<Runs>()
+        .cancels
+        .lock()
+        .expect("verrou")
+        .insert(run_id.clone(), cancel.clone());
+    let handle = app.clone();
+    let id = run_id.clone();
+    std::thread::spawn(move || {
+        let report = {
+            let pipeline = pipeline(&handle, &tree, &collection_id);
+            uf_core::runner::run(&pipeline, &plan, &id, cancel, |event| {
+                let _ = on_event.send(event.clone());
+            })
+        };
+        let runs = handle.state::<Runs>();
+        runs.cancels.lock().expect("verrou").remove(&id);
+        runs.reports.lock().expect("verrou").insert(id, report);
+    });
+    Ok(run_id)
+}
+
+/// Demande l'arrêt d'une exécution ; elle s'arrête avant la requête suivante.
+#[tauri::command]
+fn run_cancel(runs: State<'_, Runs>, run_id: String) {
+    if let Some(cancel) = runs.cancels.lock().expect("verrou").get(&run_id) {
+        cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Rapport d'une exécution terminée : `cli`, `json`, `junit` ou `html`.
+#[tauri::command]
+fn run_report(runs: State<'_, Runs>, run_id: String, format: String) -> Result<String, CoreError> {
+    let report = runs
+        .reports
+        .lock()
+        .expect("verrou")
+        .get(&run_id)
+        .cloned()
+        .ok_or_else(|| CoreError::new("run-unknown").arg("id", run_id))?;
+    uf_core::runner::format_report(&report, &format)
+}
+
+/// Choisit un fichier de données (CSV ou JSON) et le lit pour le runner.
+#[tauri::command]
+async fn run_pick_data(app: tauri::AppHandle) -> Result<Option<RunData>, CoreError> {
+    blocking(move || {
+        let Some(path) = app
+            .dialog()
+            .file()
+            .add_filter("CSV, JSON", &["csv", "json"])
+            .blocking_pick_file()
+            .and_then(|p| p.into_path().ok())
+        else {
+            return Ok(None);
+        };
+        let text = std::fs::read_to_string(&path).map_err(|e| {
+            CoreError::new("io")
+                .arg("path", path.display().to_string())
+                .arg("message", e.to_string())
+        })?;
+        let format = match path.extension().and_then(|e| e.to_str()) {
+            Some("json") => "json",
+            _ => "csv",
+        };
+        Ok(Some(RunData {
+            format: format.to_owned(),
+            name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            text,
+        }))
     })
     .await
 }
@@ -2424,6 +2528,10 @@ fn builder() -> Builder<tauri::Wry> {
                 secret_delete,
                 secret_status,
                 collection_lint,
+                run_start,
+                run_cancel,
+                run_report,
+                run_pick_data,
                 $($extra)*
             ]
         };
@@ -2504,7 +2612,11 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<uf_core::script::TestResult>()
         .register::<uf_core::script::LogEntry>()
         .register::<uf_core::script::SentRequest>()
-        .register::<uf_core::script::Phase>();
+        .register::<uf_core::script::Phase>()
+        .register::<RunRequest>()
+        .register::<RunData>()
+        .register::<RunEvent>()
+        .register::<RunReport>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;
@@ -2530,6 +2642,7 @@ pub fn run() {
             cancel: AtomicBool::new(false),
         })
         .manage(Trees::default())
+        .manage(Runs::default())
         .manage(PendingImport::default())
         .manage(Scripting {
             pool: ScriptPool::new(None),

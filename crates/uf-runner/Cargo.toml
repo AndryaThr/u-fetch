@@ -6,10 +6,15 @@ license.workspace = true
 publish.workspace = true
 description = "Collection Runner : ordre, données, contrôles d'exécution et rapports (plan 30)"
 
+[features]
+# Dérive `specta::Type` sur les types exposés à l'UI (événements et rapport).
+specta = ["dep:specta"]
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
 csv = "1"
+specta = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 # 30 : Collection Runner et rapports
 
-**Phase** P2 · **Statut** partiel (cœur `uf-runner` et rapports livrés ; intégration hôte/UI/CLI, banc, Newman et JUnit CI à faire) · **Dépend de** 26, 27
+**Phase** P2 · **Statut** partiel (cœur `uf-runner`, intégration hôte, UI et rapports livrés ; `ufetch run` (plan 34), banc, Newman et JUnit CI à faire) · **Dépend de** 26, 27
 
 ## But
 Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre, itérations, données CSV/JSON, délais, `setNextRequest`, reporters cli/json/JUnit/HTML. Même moteur pour l'app et `ufetch run`.
@@ -26,6 +26,11 @@ Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre,
 - Écran de lancement (sélection et ordre par glisser-déposer, itérations, fichier de données, délai, persistance, arrêt au premier échec), progression en direct, résultats par requête et itération, filtre « échecs », relance des échecs.
 - Commandes : `run_start(plan) -> run_id` + Channel de `RunEvent`, `run_cancel(run_id)`, `run_report(run_id, format) -> String`.
 
+### Intégration dans l'hôte (fait)
+- `uf_core::runner` : `Pipeline::prepare` (variables, portée `data`, environnement imposé, scripts pre-request) puis `complete` (`expect:`, snapshots, post-response, cookies, historique). L'app desktop et le runner partagent ce chemin ; l'envoi réseau est injecté (`send`), jamais ouvert par le cœur.
+- Historique : chaque envoi d'une exécution porte un `run_id` (migration 6 de `local.db`), filtrable par `HistoryQuery.run`.
+- Commandes livrées : `run_start`, `run_cancel`, `run_report`, `run_pick_data` ; écran `RunnerDialog` (sélection, ordre par boutons ↑/↓ — le glisser-déposer reste à faire —, itérations, données, délai, persistance, arrêt au premier échec, progression, filtre « échecs », relance des échecs, export des quatre rapports).
+
 ## Banc
 `runner/1000_requests_with_tests` : collection de 1 000 requêtes avec un test chacune, contre le backend local ; budget 3 s.
 
@@ -37,6 +42,6 @@ Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre,
 - JUnit : validation contre le XSD JUnit courant ; affichage vérifié dans GitHub Actions et GitLab CI (une fois la CI en place, plan 69).
 
 ## Critères d'acceptation
-- [ ] 1 000 requêtes avec tests contre le backend local en < 3 s (banc).
+- [ ] 1 000 requêtes avec tests contre le backend local en < 3 s (banc) — perf : plan 65.
 - [ ] Résultats identiques à Newman sur tout le corpus.
 - [ ] Le rapport JUnit est lu correctement par GitHub Actions et GitLab CI.

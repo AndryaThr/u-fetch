@@ -134,6 +134,11 @@ export const tauriTransport: Transport = {
   globalSet: commands.globalSet,
   globalDelete: commands.globalDelete,
   collectionLint: commands.collectionLint,
+  runStart: (collectionId, request, onEvent) =>
+    commands.runStart(collectionId, request, channelOf(onEvent)),
+  runCancel: commands.runCancel,
+  runReport: (runId, format) => commands.runReport(runId, format),
+  runPickData: commands.runPickData,
   secretSet: commands.secretSet,
   secretDelete: commands.secretDelete,
   secretStatus: commands.secretStatus,

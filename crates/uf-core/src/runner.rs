@@ -524,6 +524,77 @@ impl uf_runner::Executor for CollectionExecutor<'_> {
     }
 }
 
+/// Jeu de données d'une exécution, déjà lu (CSV ou JSON).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RunData {
+    /// `csv` ou `json`.
+    pub format: String,
+    /// Nom du fichier, pour l'affichage.
+    pub name: String,
+    pub text: String,
+}
+
+impl RunData {
+    fn parse(&self) -> Result<DataSet, CoreError> {
+        let parsed = match self.format.as_str() {
+            "csv" => DataSet::csv(&self.text),
+            "json" => DataSet::json(&self.text),
+            other => {
+                return Err(CoreError::new("run-data-format").arg("format", other.to_owned()));
+            }
+        };
+        parsed.map_err(|message| CoreError::new("run-data-invalid").arg("message", message))
+    }
+}
+
+/// Demande d'exécution de l'UI ou du CLI : chemins des requêtes et contrôles.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RunRequest {
+    /// Chemins des fichiers de requête, dans l'ordre d'exécution.
+    pub items: Vec<String>,
+    pub iterations: u32,
+    pub data: Option<RunData>,
+    pub delay_ms: u32,
+    /// Écrire les modifications de variables des scripts à la fin.
+    pub persist_variables: bool,
+    /// Arrêt au premier échec.
+    pub bail: bool,
+    /// Environnement imposé (identifiant ou nom).
+    pub environment: Option<String>,
+}
+
+/// Plan d'exécution d'après une demande et la collection ouverte.
+pub fn build_plan(tree: &Tree, request: &RunRequest) -> Result<RunPlan, CoreError> {
+    if request.items.is_empty() {
+        return Err(CoreError::new("run-plan-empty"));
+    }
+    Ok(RunPlan {
+        items: plan_items(tree, &request.items)?,
+        iterations: request.iterations.max(1),
+        data: request.data.as_ref().map(RunData::parse).transpose()?,
+        delay_ms: u64::from(request.delay_ms),
+        persist_variables: request.persist_variables,
+        bail: request.bail,
+        environment: request.environment.clone(),
+    })
+}
+
+/// Rapport d'exécution dans un format de sortie (`cli`, `json`, `junit`, `html`).
+pub fn format_report(report: &RunReport, format: &str) -> Result<String, CoreError> {
+    match format {
+        "cli" => Ok(report::cli(report)),
+        "json" => report::json(report)
+            .map_err(|message| CoreError::new("run-report-failed").arg("message", message)),
+        "junit" => Ok(report::junit(report)),
+        "html" => Ok(report::html(report)),
+        other => Err(CoreError::new("run-report-format").arg("format", other.to_owned())),
+    }
+}
+
 /// Éléments du plan d'après les chemins des fichiers de la collection ouverte.
 pub fn plan_items(tree: &Tree, paths: &[String]) -> Result<Vec<PlanItem>, CoreError> {
     paths

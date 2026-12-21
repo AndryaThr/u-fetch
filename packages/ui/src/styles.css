@@ -1741,3 +1741,65 @@ button:disabled {
   align-items: center;
   gap: var(--uf-space-1);
 }
+
+/* Collection Runner (plan 30) */
+.uf-runner-items {
+  border: 1px solid var(--uf-color-border);
+  padding: var(--uf-space-2);
+  margin: var(--uf-space-2) 0;
+}
+
+.uf-runner-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.uf-runner-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--uf-space-2);
+}
+
+.uf-runner-list li label {
+  display: flex;
+  align-items: center;
+  gap: var(--uf-space-1);
+  flex: 1;
+}
+
+.uf-runner-options,
+.uf-runner-actions,
+.uf-runner-data,
+.uf-runner-reports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uf-space-2);
+  margin: var(--uf-space-2) 0;
+}
+
+.uf-runner-results {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+  margin: var(--uf-space-2) 0;
+}
+
+.uf-runner-results th,
+.uf-runner-results td {
+  border-bottom: 1px solid var(--uf-color-border);
+  padding: var(--uf-space-1) var(--uf-space-2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.uf-runner-results td span {
+  display: block;
+}
+
+.uf-runner-failed td {
+  background: var(--uf-color-surface-sunken);
+}

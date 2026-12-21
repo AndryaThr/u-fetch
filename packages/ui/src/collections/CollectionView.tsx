@@ -5,6 +5,7 @@ import { Illustration } from "../illustrations";
 import { HistoryDialog } from "../history/HistoryDialog";
 import { CookieDialog } from "../cookies/CookieDialog";
 import { GitDialog } from "../git/GitDialog";
+import { RunnerDialog } from "../runner/RunnerDialog";
 import type { ImportApplied } from "../bindings";
 import { ImportDialog } from "./ImportDialog";
 
@@ -33,6 +34,7 @@ export function CollectionView(props: { id: string }) {
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [cookiesOpen, setCookiesOpen] = createSignal(false);
   const [gitOpen, setGitOpen] = createSignal(false);
+  const [runnerOpen, setRunnerOpen] = createSignal(false);
   return (
     <div class="uf-view">
       <Show
@@ -78,6 +80,9 @@ export function CollectionView(props: { id: string }) {
                 <button type="button" onClick={() => setGitOpen(true)}>
                   {t("git-open")}
                 </button>
+                <button type="button" onClick={() => setRunnerOpen(true)}>
+                  {t("runner-open")}
+                </button>
                 <button type="button" onClick={() => setImportOpen(true)}>
                   {t("import-open")}
                 </button>
@@ -103,6 +108,9 @@ export function CollectionView(props: { id: string }) {
               </Show>
               <Show when={gitOpen()}>
                 <GitDialog collectionId={props.id} onClose={() => setGitOpen(false)} />
+              </Show>
+              <Show when={runnerOpen()}>
+                <RunnerDialog collectionId={props.id} onClose={() => setRunnerOpen(false)} />
               </Show>
               <div class="uf-empty">
                 <Illustration name="empty-collection" />
