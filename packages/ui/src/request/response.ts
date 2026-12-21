@@ -64,12 +64,27 @@ export function reduceResponse(state: ResponseViewState, event: ExecEvent): Resp
   }
 }
 
-/** URL `uf://` du body d'une réponse (identifiant connu du cœur, jamais un chemin). */
-export function bodyUrl(execId: number, offset = 0, len?: number): string {
+/** Base des URL `uf://`. */
+function ufBase(): string {
   // WebView2 sert les schémas custom via http://<schéma>.localhost ; construit sans
   // littéral `http://`, le contrôle hors ligne interdisant toute URL externe dans le bundle.
   const windows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
-  const base = `${windows ? "http" : "uf"}://${windows ? "uf.localhost" : "localhost"}`;
+  return `${windows ? "http" : "uf"}://${windows ? "uf.localhost" : "localhost"}`;
+}
+
+/** URL `uf://` d'une fenêtre de lignes d'une vue préparée par `responseLines`. */
+export function linesUrl(execId: number, start: number, count: number, pretty: boolean): string {
+  const query = new URLSearchParams({
+    start: String(start),
+    count: String(count),
+    pretty: pretty ? "1" : "0",
+  });
+  return `${ufBase()}/lines/${execId}?${query.toString()}`;
+}
+
+/** URL `uf://` du body d'une réponse (identifiant connu du cœur, jamais un chemin). */
+export function bodyUrl(execId: number, offset = 0, len?: number): string {
+  const base = ufBase();
   const query = new URLSearchParams();
   if (offset > 0) query.set("offset", String(offset));
   if (len !== undefined) query.set("len", String(len));

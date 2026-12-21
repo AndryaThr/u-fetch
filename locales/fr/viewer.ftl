@@ -16,3 +16,6 @@ viewer-cookies-empty = Aucun cookie dans cette réponse.
 viewer-timing-starttransfer = Premier octet : { $ms }
 viewer-timing-total = Total : { $ms }
 viewer-compressed = { $size } compressés
+viewer-save = Enregistrer la réponse
+viewer-saved = Réponse enregistrée.
+viewer-indexing = Préparation du visualiseur de grande réponse…

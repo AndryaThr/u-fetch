@@ -133,7 +133,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [14 Variables et environnements](14-variables-environnements.md) (Windows ; Linux et app lancée à vérifier)
 - [x] [15 Secrets (trousseau)](15-secrets.md) (Windows ; Linux et app lancée à vérifier)
 - [x] [16 Authentification de base](16-auth-base.md) (Windows ; Linux et app lancée à vérifier)
-- [ ] [17 Visualiseur de réponse](17-visualiseur-reponse.md) (vues, JSONPath, tableau, décompression faits ; banc 500 Mo et virtualisation à faire)
+- [x] [17 Visualiseur de réponse](17-visualiseur-reponse.md) (mesures 500 Mo et JSONPath en flux : plan 65 ; jq et exemples : voir écarts)
 - [x] [18 Historique et rejeu](18-historique.md) (banc 100k : plan 65 ; app lancée à vérifier)
 - [x] [19 Cookies](19-cookies.md) (Windows ; Linux et app lancée à vérifier)
 - [ ] [20 GraphQL de base](20-graphql-base.md) (backend de test, modèle .gql.yaml et corps/query faits ; validation, introspection et UI à faire)

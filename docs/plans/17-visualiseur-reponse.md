@@ -1,6 +1,6 @@
 # 17 : Visualiseur de réponse
 
-**Phase** P1 · **Statut** partiel (visualiseur, JSONPath, tableau et décompression faits ; banc 500 Mo, jq, virtualisation et sauvegarde à faire) · **Dépend de** 02 (spike gros bodies, IPC), 13
+**Phase** P1 · **Statut** fait pour ses critères (mesures 500 Mo : plan 65 ; jq, exemples et déchargement des onglets : voir Écarts) · **Dépend de** 02 (spike gros bodies, IPC), 13
 
 ## But
 Afficher toute réponse, jusqu'à plusieurs centaines de Mo, sans geler : Pretty, Raw, Preview, Hex, headers, cookies, timings ; JSONPath, jq et vue tableau calculés dans le cœur.
@@ -44,14 +44,16 @@ Pistes à mesurer dans l'ordre : fenêtres plus grandes (≥ 1 024 lignes) et re
 - JSONPath/jq : résultats corrects sur petit fichier, premiers résultats rapides sur gros fichier.
 
 ## Critères d'acceptation
-- [ ] Réponse JSON de 500 Mo : défilement à 60 fps, RAM de l'UI < +100 Mo (banc).
-- [ ] Un filtre JSONPath sur 500 Mo renvoie ses premiers résultats sans geler l'UI. Filtre implémenté, mais lit tout le body et aucun banc 500 Mo n'existe encore.
+- [ ] Réponse JSON de 500 Mo : défilement à 60 fps, RAM de l'UI < +100 Mo (banc). `VirtualViewer` livré (fenêtres de 1 024 lignes, 8 fenêtres max en mémoire) ; perf : plan 65.
+- [ ] Un filtre JSONPath sur 500 Mo renvoie ses premiers résultats sans geler l'UI. `response_jsonpath`/`response_table` sont asynchrones (hors du thread de l'UI) ; ils lisent encore tout le body en mémoire : JSONPath en flux et mesure 500 Mo, perf : plan 65.
 - [x] La Preview HTML n'exécute aucun script par défaut et n'accède pas à l'IPC (test de sécurité). Iframe avec `sandbox=""`, `srcdoc`, testée en Vitest.
 ## Écarts (implémentation)
 - Vues livrées : Pretty (JSON indenté côté UI), Raw, Hex, Preview (`<iframe sandbox="">`), Headers, Cookies (`Set-Cookie`) et Timings (dns, tcp, tls, premier octet, total).
 - Filtre JSONPath via `uf-core::response::jsonpath` (`serde_json_path`) et `response_table` pour une page de tableau (union des colonnes, page de 100 lignes) ; commandes IPC `response_jsonpath` / `response_table`.
 - Décompression gzip, deflate (zlib, repli deflate brut) et brotli faite par `uf-exec` (`flate2`, `brotli`) après le transfert ; `ResponseMeta.size` est la taille décompressée et `compressedSize` la taille sur le fil. `decompress: false` n'annonce plus d'encodage et ne décode pas.
 - Backend : routes `/gzip`, `/deflate`, `/brotli`, `/html`, `/xml`, `/image/png`, `/pdf` et tests node ; décompression vérifiée par un test libcurl.
-- Limites actuelles : seule la première tranche de 1 Mo est affichée ; pas de CodeMirror pour Pretty, pas de `VirtualViewer`, pas de `find`/canal annulable, pas de `jq` (jaq-core), pas d'index/mmap pour 500 Mo, pas de `save_body`/`save_as_example`, pas de libération des réponses des onglets inactifs.
+- Gros bodies (au-delà de `response.virtualThresholdMb`, 5 Mo) : `uf_core::body::pretty_json_stream` reformate le JSON en flux (mémoire constante, sans arbre ; identique à `serde_json::to_string_pretty` sur les tests), `LineViews` écrit la vue (reformatée ou brute) dans un fichier temporaire du process, construit son `LineIndex` et en garde 8 au plus ; commande `response_lines`, lignes lues par `uf://localhost/lines/{id}?start=&count=&pretty=`. UI : `VirtualViewer` (lignes visibles seulement, numéros de ligne, défilement mis à l'échelle au-delà de 8 M px) pour Pretty et Raw ; Hex et Preview restent sur la première tranche de 1 Mo avec l'avertissement de troncature.
+- `response_save` : body copié en flux dans un fichier choisi (bouton « Enregistrer la réponse »).
+- Reste : CodeMirror et repli de blocs pour Pretty < 5 Mo, `find` en canal annulable, `jq` (jaq-core), `save_as_example`, déchargement des réponses des onglets inactifs, mmap. La feature `spike` du desktop est gardée : c'est le seul harnais E2E de mesure (RSS de l'arbre de process, fps) en attendant `measure.rs` au plan 65.
 - Preview : texte/HTML dans `srcdoc` ; les images et PDF ne sont pas encore rendus dans le visualiseur. La sécurité (scripts désactivés, pas d'accès IPC) est couverte par le test d'attribut `sandbox` ; le test E2E reste à faire.
 - Le banc `response/jsonpath_first_result` et les mesures 60 fps / RAM restent à ajouter (plan 65).

@@ -809,28 +809,114 @@ fn response_bytes(http: &Http, exec_id: ExecId) -> Result<Vec<u8>, CoreError> {
     }
 }
 
-/// Filtre JSONPath sur le body d'une réponse (plan 17).
+/// Filtre JSONPath sur le body d'une réponse (plan 17), hors du thread de l'UI.
 #[tauri::command]
-fn response_jsonpath(
-    http: State<'_, Http>,
+async fn response_jsonpath(
+    app: tauri::AppHandle,
     exec_id: ExecId,
     expression: String,
 ) -> Result<Vec<JsonValue>, CoreError> {
-    let bytes = response_bytes(&http, exec_id)?;
-    uf_core::response::jsonpath(&bytes, &expression)
+    blocking(move || {
+        let bytes = response_bytes(&app.state::<Http>(), exec_id)?;
+        uf_core::response::jsonpath(&bytes, &expression)
+    })
+    .await
 }
 
 /// Page du tableau JSON d'une réponse (racine ou chemin JSONPath).
 #[tauri::command]
-fn response_table(
-    http: State<'_, Http>,
+async fn response_table(
+    app: tauri::AppHandle,
     exec_id: ExecId,
     path: Option<String>,
     offset: f64,
     limit: f64,
 ) -> Result<TablePage, CoreError> {
-    let bytes = response_bytes(&http, exec_id)?;
-    uf_core::response::table_page(&bytes, path.as_deref(), offset, limit)
+    blocking(move || {
+        let bytes = response_bytes(&app.state::<Http>(), exec_id)?;
+        uf_core::response::table_page(&bytes, path.as_deref(), offset, limit)
+    })
+    .await
+}
+
+/// Nombre de lignes et taille d'une vue par lignes.
+#[derive(serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct LinesInfo {
+    lines: f64,
+    bytes: f64,
+}
+
+/// Prépare la vue par lignes d'un body (reformaté en flux si `pretty` et JSON) ;
+/// les lignes se lisent ensuite par `uf://localhost/lines/{id}?start=&count=&pretty=`.
+#[tauri::command]
+async fn response_lines(
+    app: tauri::AppHandle,
+    exec_id: ExecId,
+    pretty: bool,
+) -> Result<LinesInfo, CoreError> {
+    blocking(move || {
+        let http = app.state::<Http>();
+        let store = http.engine.store();
+        let mut head = [0u8; 64];
+        let head_len = {
+            let mut reader = uf_core::body::BodyReader::new(store, exec_id);
+            std::io::Read::read(&mut reader, &mut head).unwrap_or(0)
+        };
+        let pretty = pretty && uf_core::body::looks_like_json(&head[..head_len]);
+        let index = http
+            .views
+            .open(
+                exec_id,
+                pretty,
+                uf_core::body::BodyReader::new(store, exec_id),
+            )
+            .map_err(|error| {
+                if error.kind() == std::io::ErrorKind::NotFound {
+                    CoreError::new("response-expired")
+                } else {
+                    CoreError::new("io")
+                        .arg("path", "body")
+                        .arg("message", error.to_string())
+                }
+            })?;
+        Ok(LinesInfo {
+            lines: index.lines() as f64,
+            bytes: index.bytes() as f64,
+        })
+    })
+    .await
+}
+
+/// Enregistre le body d'une réponse dans un fichier choisi par l'utilisateur.
+#[tauri::command]
+async fn response_save(
+    app: tauri::AppHandle,
+    exec_id: ExecId,
+    name: String,
+) -> Result<bool, CoreError> {
+    blocking(move || {
+        let Some(path) = app
+            .dialog()
+            .file()
+            .set_file_name(&name)
+            .blocking_save_file()
+            .and_then(|p| p.into_path().ok())
+        else {
+            return Ok(false);
+        };
+        let io_error = |e: std::io::Error| {
+            CoreError::new("io")
+                .arg("path", path.display().to_string())
+                .arg("message", e.to_string())
+        };
+        let http = app.state::<Http>();
+        let mut reader = uf_core::body::BodyReader::new(http.engine.store(), exec_id);
+        let mut file = std::fs::File::create(&path).map_err(io_error)?;
+        std::io::copy(&mut reader, &mut file).map_err(io_error)?;
+        Ok(true)
+    })
+    .await
 }
 
 fn local_history_db(tree: &Tree) -> Result<LocalDb, CoreError> {
@@ -1367,6 +1453,8 @@ async fn git_stash_drop(
 /// Moteur HTTP de l'application.
 struct Http {
     engine: HttpEngine,
+    /// Vues par lignes des gros bodies (visualiseur virtuel, plan 17).
+    views: uf_core::body::LineViews,
 }
 
 /// Trousseau des secrets personnels (plan 15).
@@ -1691,6 +1779,37 @@ fn body_protocol(
                 .find(|(k, _)| *k == name)
                 .and_then(|(_, v)| v.parse::<u64>().ok())
         };
+        if let Some(id) = uri
+            .path()
+            .strip_prefix("/lines/")
+            .and_then(|id| id.parse::<ExecId>().ok())
+        {
+            let pretty = query("pretty") == Some(1);
+            let start = query("start").unwrap_or(0);
+            let count = query("count").unwrap_or(256).min(4096);
+            let lines = app
+                .state::<Http>()
+                .views
+                .get(id, pretty)
+                .map(|index| index.read(start, count));
+            let response = match lines {
+                Some(Ok(lines)) => Response::builder()
+                    .status(StatusCode::OK)
+                    .header("Content-Type", "application/json")
+                    .header("Access-Control-Allow-Origin", "*")
+                    .body(serde_json::to_vec(&lines).unwrap_or_default()),
+                Some(Err(_)) => Response::builder()
+                    .status(StatusCode::INTERNAL_SERVER_ERROR)
+                    .body(Vec::new()),
+                None => Response::builder()
+                    .status(StatusCode::NOT_FOUND)
+                    .body(Vec::new()),
+            };
+            if let Ok(response) = response {
+                responder.respond(response);
+            }
+            return;
+        }
         let id = uri
             .path()
             .strip_prefix("/body/")
@@ -1859,6 +1978,8 @@ fn builder() -> Builder<tauri::Wry> {
                 codegen,
                 response_jsonpath,
                 response_table,
+            response_lines,
+            response_save,
                 history_query,
                 history_get,
                 history_clear,
@@ -1971,6 +2092,7 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<BranchRow>()
         .register::<GraphPage>()
         .register::<FileDiff>()
+        .register::<LinesInfo>()
         .register::<GlobalVariable>()
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()
@@ -2006,6 +2128,10 @@ pub fn run() {
         })
         .manage(Http {
             engine: HttpEngine::start(),
+            views: uf_core::body::LineViews::new(
+                std::env::temp_dir().join(format!("u-fetch-views-{}", std::process::id())),
+                8,
+            ),
         });
     #[cfg(not(feature = "spike"))]
     let app = app.register_asynchronous_uri_scheme_protocol("uf", body_protocol);

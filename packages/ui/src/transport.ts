@@ -25,6 +25,7 @@ import type {
   ImportReport,
   ItemRef,
   JsonValue,
+  LinesInfo,
   Layer,
   Match,
   SearchHit,
@@ -159,6 +160,10 @@ export interface Transport {
   ): Promise<string>;
   /** Filtre JSONPath sur le body d'une réponse (plan 17). */
   responseJsonpath(execId: number, expression: string): Promise<JsonValue[]>;
+  /** Prépare la vue par lignes d'un gros body (lue ensuite par `uf://…/lines/`). */
+  responseLines(execId: number, pretty: boolean): Promise<LinesInfo>;
+  /** Enregistre le body dans un fichier choisi par l'utilisateur ; faux si annulé. */
+  responseSave(execId: number, name: string): Promise<boolean>;
   /** Page du tableau JSON d'une réponse ; `path` nul = racine. */
   responseTable(
     execId: number,

@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import type { CoreError, TablePage } from "../bindings";
+import type { CoreError, LinesInfo, TablePage } from "../bindings";
 import { useApp } from "../context";
 import {
   JSONPATH_PLACEHOLDER,
@@ -10,6 +10,7 @@ import {
   statusColor,
   type ResponseViewState,
 } from "./response";
+import { VirtualViewer } from "./VirtualViewer";
 
 const MAX_PREVIEW = 1_000_000;
 
@@ -25,7 +26,7 @@ interface BodyView {
 
 /** Visualiseur de réponse : Pretty/Raw/Hex/Preview, JSONPath, tableau, en-têtes, cookies, temps. */
 export function ResponsePane(props: { state: ResponseViewState; execId?: number }) {
-  const { i18n, transport } = useApp();
+  const { i18n, transport, settings } = useApp();
   const { t, error } = i18n;
   const [view, setView] = createSignal<ResponseTab>("pretty");
   const [body, setBody] = createSignal<BodyView>({ loading: false });
@@ -34,6 +35,49 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
   const [table, setTable] = createSignal<TablePage>();
   const [actionError, setActionError] = createSignal<CoreError>();
   const [busy, setBusy] = createSignal(false);
+  const [lines, setLines] = createSignal<LinesInfo & { pretty: boolean; execId: number }>();
+  const [saved, setSaved] = createSignal(false);
+  /** Au-delà de ce seuil (paramètre `response.virtualThresholdMb`), visualiseur virtuel. */
+  const threshold = () => (settings.get<number>("response.virtualThresholdMb") ?? 5) * 1024 * 1024;
+  const large = () => (props.state.meta?.size ?? 0) > threshold();
+  const lineMode = () => (view() === "pretty" ? true : view() === "raw" ? false : undefined);
+  createEffect(() => {
+    const id = props.execId;
+    const pretty = lineMode();
+    if (props.state.phase !== "done" || id === undefined || !large() || pretty === undefined) {
+      return;
+    }
+    const current = lines();
+    if (current && current.execId === id && current.pretty === pretty) return;
+    setLines(undefined);
+    transport
+      .responseLines(id, pretty)
+      .then((info) => setLines({ ...info, pretty, execId: id }))
+      .catch((reason: CoreError) => setActionError(reason));
+  });
+  const virtual = () => {
+    const info = lines();
+    return large() && info && info.execId === props.execId && info.pretty === lineMode()
+      ? info
+      : undefined;
+  };
+  const saveBody = () =>
+    runAction(async () => {
+      const id = props.execId;
+      if (id === undefined) return;
+      const type =
+        props.state.meta?.headers.find((h) => h.name.toLowerCase() === "content-type")?.value ?? "";
+      const extension = type.includes("json")
+        ? "json"
+        : type.includes("xml")
+          ? "xml"
+          : type.includes("html")
+            ? "html"
+            : type.startsWith("text/")
+              ? "txt"
+              : "bin";
+      setSaved(await transport.responseSave(id, `response.${extension}`));
+    });
 
   createEffect(() => {
     const state = props.state;
@@ -73,7 +117,7 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
   const bodyText = () => body().text ?? "";
   const prettyText = createMemo(() => {
     const text = bodyText();
-    if (text === "") return "";
+    if (text === "" || large()) return text;
     try {
       return JSON.stringify(JSON.parse(text), null, 2);
     } catch {
@@ -272,6 +316,14 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
                 <button type="button" disabled={busy()} onClick={() => runTable(0)}>
                   {t("viewer-table")}
                 </button>
+                <button type="button" disabled={busy()} onClick={saveBody}>
+                  {t("viewer-save")}
+                </button>
+                <Show when={saved()}>
+                  <span class="uf-muted" role="status">
+                    {t("viewer-saved")}
+                  </span>
+                </Show>
               </div>
             </Show>
             <Show when={actionError()}>
@@ -348,7 +400,28 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
                   </p>
                 )}
               </Show>
-              <Show when={!body().loading && body().text !== undefined}>
+              <Show when={virtual()}>
+                {(info) => (
+                  <VirtualViewer
+                    execId={info().execId}
+                    pretty={info().pretty}
+                    lines={info().lines ?? 0}
+                    label={label(view())}
+                  />
+                )}
+              </Show>
+              <Show when={large() && lineMode() !== undefined && !virtual()}>
+                <p class="uf-muted" role="status">
+                  {t("viewer-indexing")}
+                </p>
+              </Show>
+              <Show
+                when={
+                  !body().loading &&
+                  body().text !== undefined &&
+                  !(large() && lineMode() !== undefined)
+                }
+              >
                 <Show when={bodyText() !== ""}>
                   <Show when={view() === "pretty"}>
                     <pre class="uf-response-body" data-zone="output" tabIndex={0}>

@@ -16,3 +16,6 @@ viewer-cookies-empty = No cookies in this response.
 viewer-timing-starttransfer = First byte: { $ms }
 viewer-timing-total = Total: { $ms }
 viewer-compressed = { $size } compressed
+viewer-save = Save response
+viewer-saved = Response saved.
+viewer-indexing = Preparing the large response viewer…

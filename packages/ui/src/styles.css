@@ -1553,3 +1553,31 @@ button:disabled {
 .uf-diff-del {
   color: var(--uf-syntax-keyword);
 }
+
+/* Visualiseur virtuel des gros bodies (plan 17). */
+.uf-virtual-viewer {
+  position: relative;
+  height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--uf-color-border);
+  border-radius: var(--uf-radius-sm);
+}
+.uf-virtual-rows {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+.uf-virtual-row {
+  display: flex;
+  gap: var(--uf-space-3);
+  white-space: pre;
+  line-height: 18px;
+}
+.uf-virtual-number {
+  flex: none;
+  min-width: 7ch;
+  text-align: right;
+  color: var(--uf-color-fg-muted);
+  user-select: none;
+}

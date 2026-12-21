@@ -69,6 +69,8 @@ export const tauriTransport: Transport = {
   codegen: commands.codegen,
   responseJsonpath: commands.responseJsonpath,
   responseTable: commands.responseTable,
+  responseLines: commands.responseLines,
+  responseSave: commands.responseSave,
   historyQuery: commands.historyQuery,
   historyGet: commands.historyGet,
   historyClear: commands.historyClear,

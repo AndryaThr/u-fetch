@@ -329,6 +329,12 @@ export type LaneRow = {
 /**  Niveaux, du plus faible au plus fort. */
 export type Layer = "builtin" | "install" | "user" | "collection" | "folder" | "request" | "cli";
 
+/**  Nombre de lignes et taille d'une vue par lignes. */
+export type LinesInfo = {
+	lines: number | null,
+	bytes: number | null,
+};
+
 /**  Un élément retenu par [`fuzzy`]. */
 export type Match = {
 	/**  Position de l'élément dans la liste reçue. */

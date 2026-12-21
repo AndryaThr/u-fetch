@@ -120,10 +120,17 @@ export const commands = {
 	requestAuth: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveAuth_Serialize>("request_auth", { collectionId, path, request }, options),
 	/** Génère du code (curl, fetch, python-requests) pour la requête résolue. */
 	codegen: (collectionId: string, path: string, request: JsonValue, generator: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("codegen", { collectionId, path, request, generator }, options),
-	/** Filtre JSONPath sur le body d'une réponse (plan 17). */
+	/** Filtre JSONPath sur le body d'une réponse (plan 17), hors du thread de l'UI. */
 	responseJsonpath: (execId: number, expression: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue[]>("response_jsonpath", { execId, expression }, options),
 	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */
 	responseTable: (execId: number, path: string | null, offset: number | null, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("response_table", { execId, path, offset, limit }, options),
+	/**
+	 * Prépare la vue par lignes d'un body (reformaté en flux si `pretty` et JSON) ;
+	 * les lignes se lisent ensuite par `uf://localhost/lines/{id}?start=&count=&pretty=`.
+	 */
+	responseLines: (execId: number, pretty: boolean, options?: InvokeOptions) => __TAURI_INVOKE<LinesInfo>("response_lines", { execId, pretty }, options),
+	/** Enregistre le body d'une réponse dans un fichier choisi par l'utilisateur. */
+	responseSave: (execId: number, name: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("response_save", { execId, name }, options),
 	/** Recherche dans l'historique de la collection (FTS5 + filtres). */
 	historyQuery: (collectionId: string, query: HistoryQuery_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<HistoryRow_Serialize[]>("history_query", { collectionId, query }, options),
 	/** Détail décodé d'une entrée d'historique. */
@@ -827,6 +834,12 @@ export type LaneRow = {
 
 /**  Niveaux, du plus faible au plus fort. */
 export type Layer = "builtin" | "install" | "user" | "collection" | "folder" | "request" | "cli";
+
+/**  Nombre de lignes et taille d'une vue par lignes. */
+export type LinesInfo = {
+	lines: number | null,
+	bytes: number | null,
+};
 
 /**  Un élément retenu par [`fuzzy`]. */
 export type Match = {

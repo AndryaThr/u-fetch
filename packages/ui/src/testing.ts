@@ -620,6 +620,8 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     ...fakeRequests().transport,
     ...fakeVariables().transport,
     codegen: async () => "curl 'https://example.test/'",
+    responseLines: async () => ({ lines: 0, bytes: 0 }),
+    responseSave: async () => true,
     historyQuery: async () => [],
     historyGet: async () => null,
     historyClear: async () => 0,
