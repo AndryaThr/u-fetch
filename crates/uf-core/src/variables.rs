@@ -589,10 +589,36 @@ pub fn load_variables(
     collection_id: &str,
     extra: Vec<Scope>,
 ) -> Result<LoadedVariables, CoreError> {
+    load_variables_in(storage, path, globals, secrets, collection_id, extra, None)
+}
+
+/// Comme [`load_variables`], avec un environnement imposé (identifiant ou nom)
+/// au lieu de l'environnement actif : le runner (plan 30) et le CLI choisissent
+/// l'environnement d'une exécution sans toucher aux surcharges du dépôt.
+pub fn load_variables_in(
+    storage: &dyn Storage,
+    path: &str,
+    globals: &[GlobalVariable],
+    secrets: &dyn SecretStore,
+    collection_id: &str,
+    extra: Vec<Scope>,
+    environment: Option<&str>,
+) -> Result<LoadedVariables, CoreError> {
     let overrides = read_overrides(storage)?;
     let manifest = manifest_of(storage);
     let entries = environment_entries(storage);
-    let active = active_id(&overrides, manifest.as_ref(), &entries);
+    let active = match environment {
+        Some(wanted) => Some(
+            entries
+                .iter()
+                .find(|entry| entry.env.id == wanted || entry.env.name == wanted)
+                .map(|entry| entry.env.id.clone())
+                .ok_or_else(|| {
+                    CoreError::new("environment-unknown").arg("id", wanted.to_owned())
+                })?,
+        ),
+        None => active_id(&overrides, manifest.as_ref(), &entries),
+    };
     let mut scopes: Vec<Scope> = Vec::new();
     let mut missing: Vec<MissingSecret> = Vec::new();
 

@@ -116,6 +116,9 @@ const LOCAL_MIGRATIONS: &[&str] = &[
         scope TEXT,
         PRIMARY KEY (collection_id, auth_key)
     );",
+    // 6 : exécution du runner à laquelle appartient l'envoi (plan 30).
+    "ALTER TABLE history ADD COLUMN run_id TEXT;
+    CREATE INDEX history_run_id ON history(run_id);",
 ];
 
 /// Récents conservés par type d'élément.
@@ -636,6 +639,8 @@ pub struct HistoryRow {
     pub duration_ms: f64,
     pub size: f64,
     pub body_truncated: bool,
+    /// Exécution du runner (plan 30) ; absent pour un envoi manuel.
+    pub run_id: Option<String>,
 }
 
 /// Nouvel envoi à ajouter à l'historique ; les blobs sont déjà encodés (zstd).
@@ -659,6 +664,8 @@ pub struct NewHistory {
     pub response_text: String,
     /// Tests de scripts, JSON (`[{ name, passed, error, line, skipped }]`).
     pub tests: Option<String>,
+    /// Exécution du runner (plan 30) ; absent pour un envoi manuel.
+    pub run_id: Option<String>,
 }
 
 /// Filtres de recherche de l'historique.
@@ -671,6 +678,8 @@ pub struct HistoryFilter {
     pub from: Option<i64>,
     pub to: Option<i64>,
     pub collection: Option<String>,
+    /// N'garder que les envois d'une exécution du runner (plan 30).
+    pub run: Option<String>,
 }
 
 /// Entrée complète avec les blobs stockés.
@@ -697,10 +706,11 @@ fn history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryRow> {
         duration_ms: row.get(9)?,
         size: row.get(10)?,
         body_truncated: row.get::<_, i64>(11)? != 0,
+        run_id: row.get(12)?,
     })
 }
 
-const HISTORY_COLUMNS: &str = "h.id, h.exec_id, h.collection_id, h.item_id, h.sent_at, h.method, h.url, h.host, h.status, h.duration_ms, h.size, h.body_truncated";
+const HISTORY_COLUMNS: &str = "h.id, h.exec_id, h.collection_id, h.item_id, h.sent_at, h.method, h.url, h.host, h.status, h.duration_ms, h.size, h.body_truncated, h.run_id";
 
 /// Échappe une requête utilisateur en termes FTS5 entre guillemets avec préfixe.
 fn fts_query(text: &str) -> String {
@@ -715,8 +725,8 @@ impl LocalDb {
     pub fn history_insert(&self, entry: &NewHistory) -> Result<f64, CoreError> {
         self.conn
             .execute(
-                "INSERT INTO history (exec_id, collection_id, item_id, sent_at, method, url, host, status, duration_ms, size, request, response_meta, response_body, body_truncated, tests)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                "INSERT INTO history (exec_id, collection_id, item_id, sent_at, method, url, host, status, duration_ms, size, request, response_meta, response_body, body_truncated, tests, run_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
                 params![
                     entry.exec_id,
                     entry.collection_id,
@@ -733,6 +743,7 @@ impl LocalDb {
                     entry.response_body,
                     i64::from(entry.body_truncated),
                     entry.tests,
+                    entry.run_id,
                 ],
             )
             .map_err(db_error)?;
@@ -777,6 +788,9 @@ impl LocalDb {
         if let Some(collection) = &filter.collection {
             add("h.collection_id = ?", collection.clone().into());
         }
+        if let Some(run) = &filter.run {
+            add("h.run_id = ?", run.clone().into());
+        }
         if let Some(text) = filter
             .text
             .as_deref()
@@ -816,10 +830,10 @@ impl LocalDb {
             .query_map(params![id as i64], |row| {
                 Ok(HistoryEntry {
                     row: history_row(row)?,
-                    request: row.get(12)?,
-                    response_meta: row.get(13)?,
-                    response_body: row.get(14)?,
-                    tests: row.get(15)?,
+                    request: row.get(13)?,
+                    response_meta: row.get(14)?,
+                    response_body: row.get(15)?,
+                    tests: row.get(16)?,
                 })
             })
             .map_err(db_error)?;

@@ -7765,6 +7765,7 @@ dependencies = [
  "uf-exec",
  "uf-git",
  "uf-model",
+ "uf-runner",
  "uf-script",
  "uf-store",
  "uf-testkit",

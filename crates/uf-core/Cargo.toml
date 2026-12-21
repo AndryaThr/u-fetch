@@ -20,6 +20,7 @@ uf-vars.workspace = true
 uf-convert.workspace = true
 uf-script.workspace = true
 uf-auth.workspace = true
+uf-runner.workspace = true
 aes-gcm = "0.10"
 base64 = "0.22"
 url = "2"

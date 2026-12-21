@@ -115,6 +115,8 @@ pub struct HistoryRecord<'a> {
     pub policy: HistoryPolicy,
     /// Tests de scripts et validations `expect:` de cet envoi.
     pub tests: &'a [uf_script::TestResult],
+    /// Exécution du runner à laquelle cet envoi appartient (plan 30).
+    pub run_id: Option<&'a str>,
 }
 
 /// Détail décodé pour l'UI.
@@ -143,6 +145,8 @@ pub struct HistoryQuery {
     pub from: Option<f64>,
     pub to: Option<f64>,
     pub collection: Option<String>,
+    /// N'garder que les envois d'une exécution du runner (plan 30).
+    pub run: Option<String>,
     pub offset: u32,
     pub limit: u32,
 }
@@ -157,6 +161,7 @@ impl HistoryQuery {
             from: self.from.map(|value| value as i64),
             to: self.to.map(|value| value as i64),
             collection: self.collection.clone(),
+            run: self.run.clone(),
         }
     }
 }
@@ -297,6 +302,7 @@ pub fn record(db: &LocalDb, input: &HistoryRecord<'_>) -> Result<f64, CoreError>
             input.policy.save_secrets,
         ),
         tests,
+        run_id: input.run_id.map(str::to_owned),
     })?;
     let cutoff = input
         .policy

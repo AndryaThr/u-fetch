@@ -23,15 +23,16 @@ use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
 use uf_core::git::{BranchRow, CommitRow, FileDiff, FileStatus, GitOverview, GraphPage};
 use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
-use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery, HistoryRecord};
+use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery};
 use uf_core::import::ImportSummary;
 use uf_core::lint::Diagnostic;
 use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
 };
 use uf_core::response::TablePage;
-use uf_core::script::{Phase, ScriptInfo, ScriptPool};
-use uf_core::scripts::{ScriptReport, ScriptRun};
+use uf_core::runner::{Completion, Pipeline, Prepared, SendContext, Tail};
+use uf_core::script::ScriptPool;
+use uf_core::scripts::ScriptReport;
 use uf_core::search::{Match, SearchHit};
 use uf_core::secrets::{KeyringStore, SecretStore};
 use uf_core::settings::{
@@ -622,275 +623,111 @@ async fn request_implicit_headers(
     .await
 }
 
-/// Requête prête à envoyer, avec ce qu'il faut pour l'historique et les cookies.
-struct Prepared {
-    resolved: uf_core::exec::ResolvedRequest,
-    secret_values: Vec<String>,
-    cookies_enabled: bool,
-    /// Scripts post-response à lancer à la fin de l'envoi.
-    post: Option<PostScripts>,
-    /// Validation sans script (`expect:`) après la réponse (plan 27).
-    expect: Option<uf_core::request::Expect>,
-    /// Canal des bilans de scripts et de la validation `expect`.
-    channel: Option<Channel<ScriptReport>>,
-    /// Chemin de la requête source pour évaluer ses snapshots (absent au rejeu exact).
-    snapshot_path: Option<String>,
-}
-
-/// Phase post-response d'un envoi : scripts, variables et canal de l'UI.
-struct PostScripts {
-    run: ScriptRun,
-    loaded: variables::LoadedVariables,
-}
-
 /// Pool des scripts (plan 26) : un runtime QuickJS par thread, créé au premier script.
 struct Scripting {
     pool: ScriptPool,
 }
 
-/// Identifiant et nom d'un fichier de requête.
-fn item_identity(item: &uf_core::Item) -> (String, String) {
-    match item {
-        uf_core::Item::Request(r) => (r.id.clone(), r.name.clone()),
-        uf_core::Item::Graphql(g) => (g.id.clone(), g.name.clone()),
-        uf_core::Item::Soap(s) => (s.id.clone(), s.name.clone()),
-        _ => (String::new(), String::new()),
+/// Dépendances d'un envoi complet au-dessus de l'état de l'application
+/// (`uf_core::runner`) : la logique vit dans le cœur, pas ici.
+fn pipeline<'a>(app: &'a tauri::AppHandle, tree: &'a Tree, collection_id: &str) -> Pipeline<'a> {
+    let handle = app.clone();
+    Pipeline {
+        tree,
+        settings: &app.state::<Settings>().inner().store,
+        collections: Some(&app.state::<CollectionsState>().inner().collections),
+        pool: &app.state::<Scripting>().inner().pool,
+        secrets: app.state::<AppSecrets>().inner().store.as_ref(),
+        send: Arc::new(move |request| uf_core::send::wait(&handle.state::<Http>().engine, request)),
+        collection_id: collection_id.to_owned(),
     }
 }
 
-/// Requête résolue d'un brouillon (`item`) du fichier `path`, avec les cookies du
-/// bocal de la collection et les valeurs secrètes à masquer. Avec `scripts`,
-/// exécute les scripts pre-request (collection approuvée) et prépare les
-/// post-response ; leurs bilans partent sur ce canal.
+/// Requête résolue d'un brouillon (`item`) du fichier `path`. Avec `channel`,
+/// les scripts pre-request s'exécutent (collection approuvée) et leurs bilans
+/// partent sur ce canal ; `script-skipped` si le script annule l'envoi.
 fn prepare_send(
     app: &tauri::AppHandle,
     tree: &Tree,
     collection_id: &str,
     path: &str,
     item: &uf_core::Item,
-    scripts: Option<Channel<ScriptReport>>,
-) -> Result<Prepared, CoreError> {
-    let mut effective = {
-        let settings = &app.state::<Settings>().store;
-        tree.effective(path, item, settings)?
-    };
-    let mut loaded = load_variables(app, tree, collection_id, path)?;
-    let jar = local_history_db(tree)
-        .ok()
-        .and_then(|db| db.cookies_load().ok().flatten())
-        .map(|json| CookieJar::from_json(&json));
-    let mut post = None;
-    if let Some(channel) = scripts.as_ref() {
-        let set = uf_core::scripts::collect(tree.storage(), path, item)?;
-        let collections = &app.state::<CollectionsState>().collections;
-        if !set.is_empty() && !collections.is_trusted(collection_id).unwrap_or(false) {
-            let _ = channel.send(ScriptReport::blocked(Phase::PreRequest));
-        } else if !set.is_empty() {
-            let limits = {
-                let settings = app.state::<Settings>();
-                uf_core::scripts::limits(&settings.store.resolve_for(tree.root(), Vec::new()))
-            };
-            let (id, name) = item_identity(item);
-            let info = ScriptInfo {
-                iteration: 0,
-                iteration_count: 1,
-                location: uf_core::scripts::location(path, &name),
-                request_name: Some(name),
-                request_id: Some(id),
-            };
-            let handle = app.clone();
-            let host = uf_core::scripts::Host::new(
-                tree.root(),
-                effective.settings.clone(),
-                Box::new(move |request| {
-                    uf_core::send::wait(&handle.state::<Http>().engine, request)
-                }),
-            );
-            let mut run = ScriptRun::new(set, limits, info, Arc::new(host));
-            run.environment_name = loaded.active_environment.clone();
-            run.cookies = uf_core::scripts::cookies_view(
-                jar.as_ref()
-                    .and_then(|j| j.header_for(&effective.url))
-                    .as_deref(),
-            );
-            let pool = &app.state::<Scripting>().pool;
-            if let Some(result) = run.pre(pool, &mut effective, &mut loaded) {
-                uf_core::scripts::persist(
-                    tree.storage(),
-                    Some(collections),
-                    &loaded,
-                    &result.changes,
-                )?;
-                let _ = channel.send(ScriptReport::from_result(Phase::PreRequest, &result));
-                if result.skip {
-                    return Err(CoreError::new("script-skipped"));
-                }
-            }
-            post = Some(PostScripts {
-                run,
-                loaded: loaded.clone(),
-            });
-        }
-    }
-    let mut rendered = uf_core::request::render_variables(&effective, &loaded)?;
-    let cookies_enabled = rendered.settings.cookie_jar.unwrap_or(true);
-    if cookies_enabled && let Some(cookie) = jar.as_ref().and_then(|j| j.header_for(&rendered.url))
-    {
-        uf_core::request::add_cookie_header(&mut rendered, &cookie);
-    }
-    let resolved = uf_core::request::resolve(&rendered, tree.root())?;
-    let secret_values = uf_core::variables::secret_values(&loaded);
-    let expect = uf_core::request::expectation(item).cloned();
-    Ok(Prepared {
-        resolved,
-        secret_values,
-        cookies_enabled,
-        post,
-        expect,
-        channel: scripts,
-        snapshot_path: Some(path.to_owned()),
-    })
-}
-
-/// Scripts post-response d'un envoi terminé ; le bilan part vers l'UI.
-fn run_post_scripts(
-    app: &tauri::AppHandle,
-    root: &Path,
-    mut post: PostScripts,
-    meta: &uf_core::exec::ResponseMeta,
-    body: &[u8],
     channel: Option<&Channel<ScriptReport>>,
-) -> Vec<uf_core::script::TestResult> {
-    let pool = &app.state::<Scripting>().pool;
-    let response = uf_core::scripts::response_view(meta, body);
-    let Some(result) = post.run.post(pool, response, &mut post.loaded) else {
-        return Vec::new();
+) -> Result<Prepared, CoreError> {
+    let context = SendContext {
+        scripts: channel.is_some(),
+        ..SendContext::default()
     };
-    let collections = &app.state::<CollectionsState>().collections;
-    let mut report = ScriptReport::from_result(Phase::PostResponse, &result);
-    if let Err(error) =
-        uf_core::scripts::persist_at(root, Some(collections), &post.loaded, &result.changes)
-    {
-        report.errors.push(uf_core::script::ScriptFailure {
-            code: error.code,
-            message: String::new(),
-            origin: String::new(),
-            source: None,
-            line: None,
-        });
+    let prepared =
+        pipeline(app, tree, collection_id).prepare(path, item, &context, &mut |report| {
+            if let Some(channel) = channel {
+                let _ = channel.send(report);
+            }
+        })?;
+    if prepared.skip {
+        return Err(CoreError::new("script-skipped"));
     }
-    let tests = report.tests.clone();
-    if let Some(channel) = channel {
-        let _ = channel.send(report);
-    }
-    tests
+    Ok(prepared)
 }
 
-/// Envoie `resolved` ; à la fin, met à jour les cookies et l'historique hors du
-/// chemin d'envoi. Les événements arrivent par `on_event`.
+/// Envoie `prepared` ; à la fin, scripts post-response, validations, cookies et
+/// historique passent par `uf_core::runner::complete`, hors du chemin d'envoi.
 fn dispatch(
     app: &tauri::AppHandle,
     tree: &Tree,
     collection_id: String,
     item_id: String,
     prepared: Prepared,
+    channel: Option<Channel<ScriptReport>>,
     on_event: Channel<ExecEvent>,
 ) -> ExecId {
-    let Prepared {
-        resolved,
-        secret_values,
-        cookies_enabled,
-        post,
-        expect,
-        channel,
-        snapshot_path,
-    } = prepared;
-    let script_app = app.clone();
-    // Historique : la politique vient des paramètres, le masquage des secrets du résolveur.
     let policy = {
         let settings = app.state::<Settings>();
-        let resolved_settings = settings.store.resolve_for(tree.root(), Vec::new());
-        HistoryPolicy::from_resolved(&resolved_settings)
+        HistoryPolicy::from_resolved(&settings.store.resolve_for(tree.root(), Vec::new()))
     };
-    let history_request = resolved.clone();
-    let history_root = tree.root().to_path_buf();
-    let history_store = app.state::<Http>().engine.store().clone();
+    let root = tree.root().to_path_buf();
+    let request = prepared.resolved.clone();
+    let tail = prepared.tail;
+    let store = app.state::<Http>().engine.store().clone();
     let (meta_tx, meta_rx) = std::sync::mpsc::channel();
-    let exec_id = app.state::<Http>().engine.send(resolved, move |event| {
-        if let ExecEvent::Done { meta } = &event {
-            let _ = meta_tx.send(meta.clone());
-        }
-        let _ = on_event.send(event);
-    });
+    let exec_id = app
+        .state::<Http>()
+        .engine
+        .send(prepared.resolved, move |event| {
+            if let ExecEvent::Done { meta } = &event {
+                let _ = meta_tx.send(meta.clone());
+            }
+            let _ = on_event.send(event);
+        });
+    let handle = app.clone();
     std::thread::spawn(move || {
         let Ok(meta) = meta_rx.recv() else { return };
-        let body = history_store
+        let body = store
             .len(exec_id)
-            .and_then(|len| history_store.read(exec_id, 0, len))
+            .and_then(|len| store.read(exec_id, 0, len))
             .and_then(Result::ok)
             .unwrap_or_default();
-        let mut tests = Vec::new();
-        let mut extra_tests = Vec::new();
-        if let Some(expect) = &expect {
-            extra_tests.extend(uf_core::assertion::validate_expect(expect, &meta, &body));
-        }
-        if let Some(path) = &snapshot_path {
-            let actual = uf_core::snapshot::response(&meta, &body);
-            if let Ok(found) = uf_core::snapshot::evaluate_at(&history_root, path, &actual) {
-                extra_tests.extend(found);
-            }
-        }
-        if !extra_tests.is_empty() {
-            if let Some(channel) = &channel {
-                let report = ScriptReport {
-                    phase: Some(Phase::PostResponse),
-                    tests: extra_tests.clone(),
-                    ..ScriptReport::default()
-                };
-                let _ = channel.send(report);
-            }
-            tests.extend(extra_tests);
-        }
-        if let Some(post) = post {
-            tests.extend(run_post_scripts(
-                &script_app,
-                &history_root,
-                post,
-                &meta,
-                &body,
-                channel.as_ref(),
-            ));
-        }
-        let Ok(db) = LocalDb::open(&history_root.join(".ufetch").join("local.db")) else {
-            return;
-        };
-        if cookies_enabled && !meta.set_cookies.is_empty() {
-            let stored = db.cookies_load().ok().flatten();
-            let mut jar = stored
-                .map(|json| CookieJar::from_json(&json))
-                .unwrap_or_default();
-            let values: Vec<String> = meta
-                .set_cookies
-                .iter()
-                .map(|header| header.value.clone())
-                .collect();
-            jar.ingest(&meta.url, &values);
-            if let Ok(json) = jar.to_json() {
-                let _ = db.cookies_save(&json);
-            }
-        }
-        let payload = HistoryRecord {
-            exec_id,
-            collection_id: &collection_id,
-            item_id: &item_id,
-            request: &history_request,
-            meta: &meta,
-            body: &body,
-            secret_values: &secret_values,
-            policy,
-            tests: &tests,
-        };
-        let _ = uf_core::history::record(&db, &payload);
+        uf_core::runner::complete(
+            Completion {
+                root: &root,
+                collections: Some(&handle.state::<CollectionsState>().inner().collections),
+                pool: &handle.state::<Scripting>().inner().pool,
+                policy,
+                collection_id: &collection_id,
+                item_id: &item_id,
+                run_id: None,
+                exec_id,
+                request: &request,
+                meta: &meta,
+                body: &body,
+                tail,
+            },
+            &mut |report| {
+                if let Some(channel) = &channel {
+                    let _ = channel.send(report);
+                }
+            },
+        );
     });
     exec_id
 }
@@ -909,7 +746,7 @@ async fn request_send(
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         let item = item_from_json(&path, &request.0)?;
-        let prepared = prepare_send(&app, &tree, &collection_id, &path, &item, Some(on_scripts))?;
+        let prepared = prepare_send(&app, &tree, &collection_id, &path, &item, Some(&on_scripts))?;
         let item_id = request
             .0
             .get("id")
@@ -922,6 +759,7 @@ async fn request_send(
             collection_id,
             item_id,
             prepared,
+            Some(on_scripts),
             on_event,
         ))
     })
@@ -1330,12 +1168,13 @@ async fn history_replay(
         let prepared = match mode.as_str() {
             "exact" => Prepared {
                 resolved: uf_core::history::replay_exact(&db, id)?,
-                secret_values: Vec::new(),
-                cookies_enabled: false,
-                post: None,
-                expect: None,
-                channel: None,
-                snapshot_path: None,
+                tail: Tail {
+                    cookies_enabled: false,
+                    snapshot_path: None,
+                    ..Tail::default()
+                },
+                skip: false,
+                next_request: None,
             },
             "currentEnvironment" => {
                 let path = tree
@@ -1352,6 +1191,7 @@ async fn history_replay(
             collection_id,
             item_id,
             prepared,
+            None,
             on_event,
         ))
     })

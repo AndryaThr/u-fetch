@@ -190,6 +190,10 @@ pub trait Executor {
     fn sleep(&self, duration: Duration) {
         std::thread::sleep(duration);
     }
+    /// Annulation demandée : la boucle s'arrête avant l'élément suivant.
+    fn cancelled(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -314,6 +318,10 @@ pub fn run(
         let mut index = 0usize;
         let mut previous_done = false;
         while index < plan.items.len() {
+            if executor.cancelled() {
+                summary.stopped = true;
+                break 'outer;
+            }
             let item = &plan.items[index];
             if previous_done && plan.delay_ms > 0 {
                 executor.sleep(Duration::from_millis(plan.delay_ms));
@@ -399,7 +407,7 @@ fn items_index(items: &[PlanItem], target: &str) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
 
     use super::*;
@@ -522,6 +530,27 @@ mod tests {
         assert!(report.summary.stopped);
         assert_eq!(report.summary.failed, 1);
         assert_eq!(report.summary.failed_tests, 1);
+    }
+
+    #[test]
+    fn cancellation_stops_before_the_next_item() {
+        struct Cancelling(Cell<u32>);
+        impl Executor for Cancelling {
+            fn run(&self, _item: &PlanItem, _context: &ItemContext) -> ItemOutcome {
+                self.0.set(self.0.get() + 1);
+                ItemOutcome::ok()
+            }
+            fn cancelled(&self) -> bool {
+                self.0.get() >= 2
+            }
+        }
+        let executor = Cancelling(Cell::new(0));
+        let mut plan = RunPlan::new(items(&["A", "B", "C"]));
+        plan.iterations = 3;
+        let report = run(&plan, &executor, |_| {});
+        assert_eq!(report.results.len(), 2);
+        assert!(report.summary.stopped);
+        assert_eq!(report.summary.iterations, 0);
     }
 
     #[test]

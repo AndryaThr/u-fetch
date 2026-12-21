@@ -1,0 +1,553 @@
+//! Envoi complet et boucle de collection (plans 26, 27, 30).
+//!
+//! Un envoi « complet » = variables, scripts pre-request, requête résolue,
+//! puis après la réponse : `expect:`, snapshots, scripts post-response,
+//! cookies et historique. L'app desktop (envoi en flux) et le Collection
+//! Runner (envoi bloquant) partagent ces deux moitiés : [`Pipeline::prepare`]
+//! et [`complete`]. Le réseau n'est jamais ouvert ici : l'envoi est injecté
+//! (`send`), comme pour `pm.sendRequest`.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use uf_db::{GlobalVariable, LocalDb};
+use uf_exec::cookies::CookieJar;
+use uf_exec::{ResolvedRequest, ResponseMeta};
+use uf_model::CoreError;
+use uf_model::expect::Expect;
+use uf_script::{Phase, ScriptInfo, ScriptPool, TestResult};
+use uf_store::file::Item;
+use uf_vars::{Scope, ScopeKind, Value};
+
+use crate::collections::Collections;
+use crate::history::{HistoryPolicy, HistoryRecord};
+use crate::scripts::{ScriptReport, ScriptRun, SendFn};
+use crate::secrets::SecretStore;
+use crate::settings::SettingsStore;
+use crate::tree::Tree;
+use crate::variables::LoadedVariables;
+
+pub use uf_runner::{
+    DataRow, DataSet, ItemContext, ItemOutcome, ItemResult, IterationSummary, PlanItem, RunEvent,
+    RunPlan, RunReport, RunSummary, RunnerTest, report,
+};
+
+/// Ce qu'un envoi doit savoir de son contexte : itération du runner, données,
+/// environnement imposé, scripts et persistance des variables.
+#[derive(Debug, Clone)]
+pub struct SendContext {
+    pub iteration: u32,
+    pub iteration_count: u32,
+    /// Données de l'itération (`pm.iterationData`, portée `data`).
+    pub data: Vec<(String, String)>,
+    /// Environnement imposé (identifiant ou nom) ; sinon l'environnement actif.
+    pub environment: Option<String>,
+    /// Exécuter les scripts de la collection.
+    pub scripts: bool,
+    /// Écrire les modifications de variables (`.ufetch/`, variables globales).
+    pub persist_variables: bool,
+}
+
+impl Default for SendContext {
+    fn default() -> Self {
+        Self {
+            iteration: 0,
+            iteration_count: 1,
+            data: Vec::new(),
+            environment: None,
+            scripts: true,
+            persist_variables: true,
+        }
+    }
+}
+
+/// Phase post-response d'un envoi : scripts et variables du moment.
+#[derive(Debug)]
+pub struct PostScripts {
+    pub run: ScriptRun,
+    pub loaded: LoadedVariables,
+    pub persist_variables: bool,
+}
+
+/// Ce qu'il reste à faire après la réponse : scripts, validations, cookies,
+/// historique. Produit par [`Pipeline::prepare`], consommé par [`complete`].
+#[derive(Debug)]
+pub struct Tail {
+    pub secret_values: Vec<String>,
+    pub cookies_enabled: bool,
+    pub post: Option<PostScripts>,
+    /// Validation sans script (`expect:`) après la réponse (plan 27).
+    pub expect: Option<Expect>,
+    /// Chemin de la requête source pour ses snapshots (absent au rejeu exact).
+    pub snapshot_path: Option<String>,
+}
+
+impl Default for Tail {
+    fn default() -> Self {
+        Self {
+            secret_values: Vec::new(),
+            cookies_enabled: true,
+            post: None,
+            expect: None,
+            snapshot_path: None,
+        }
+    }
+}
+
+/// Requête prête à partir, avec sa suite.
+#[derive(Debug)]
+pub struct Prepared {
+    pub resolved: ResolvedRequest,
+    pub tail: Tail,
+    /// `pm.execution.skipRequest()` en pre-request : la requête ne part pas.
+    pub skip: bool,
+    /// `setNextRequest` demandé par le script pre-request (runner).
+    pub next_request: Option<Option<String>>,
+}
+
+/// Dépendances d'un envoi complet : collection ouverte, paramètres, scripts et
+/// sortie réseau injectée. Partagé par l'app desktop, le runner et le CLI.
+pub struct Pipeline<'a> {
+    pub tree: &'a Tree,
+    pub settings: &'a SettingsStore,
+    /// Base globale : approbation de la collection et variables globales.
+    pub collections: Option<&'a Collections>,
+    pub pool: &'a ScriptPool,
+    pub secrets: &'a dyn SecretStore,
+    /// Seule sortie réseau : envoi bloquant d'une requête résolue.
+    pub send: Arc<SendFn>,
+    pub collection_id: String,
+}
+
+impl std::fmt::Debug for Pipeline<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pipeline")
+            .field("collection_id", &self.collection_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for Completion<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Completion")
+            .field("collection_id", &self.collection_id)
+            .field("item_id", &self.item_id)
+            .field("run_id", &self.run_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for CollectionExecutor<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CollectionExecutor")
+            .field("run_id", &self.run_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Pipeline<'_> {
+    fn globals(&self) -> Result<Vec<GlobalVariable>, CoreError> {
+        match self.collections {
+            Some(collections) => collections.globals(),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Jar de cookies de la collection, s'il existe.
+    fn jar(&self) -> Option<CookieJar> {
+        LocalDb::open(&self.tree.root().join(".ufetch").join("local.db"))
+            .ok()
+            .and_then(|db| db.cookies_load().ok().flatten())
+            .map(|json| CookieJar::from_json(&json))
+    }
+
+    /// Requête résolue du brouillon `item` (fichier `path`) : variables,
+    /// scripts pre-request, cookies et secrets à masquer. Les bilans de
+    /// scripts partent par `report`.
+    pub fn prepare(
+        &self,
+        path: &str,
+        item: &Item,
+        context: &SendContext,
+        report: &mut dyn FnMut(ScriptReport),
+    ) -> Result<Prepared, CoreError> {
+        let mut effective = self.tree.effective(path, item, self.settings)?;
+        let mut extra: Vec<Scope> = Vec::new();
+        if !context.data.is_empty() {
+            let mut scope = Scope::new(ScopeKind::Data, "data");
+            for (name, value) in &context.data {
+                scope.vars.push((name.clone(), Value::new(value.clone())));
+            }
+            extra.push(scope);
+        }
+        extra.extend(crate::variables::ci_from_env());
+        let mut loaded = crate::variables::load_variables_in(
+            self.tree.storage(),
+            path,
+            &self.globals()?,
+            self.secrets,
+            &self.collection_id,
+            extra,
+            context.environment.as_deref(),
+        )?;
+        let jar = self.jar();
+        let mut post = None;
+        let mut skip = false;
+        let mut next_request = None;
+        if context.scripts {
+            let set = crate::scripts::collect(self.tree.storage(), path, item)?;
+            // Sans base globale, aucune approbation ne peut être lue : pas de script.
+            let trusted = self
+                .collections
+                .is_some_and(|c| c.is_trusted(&self.collection_id).unwrap_or(false));
+            if !set.is_empty() && !trusted {
+                report(ScriptReport::blocked(Phase::PreRequest));
+            } else if !set.is_empty() {
+                let limits = crate::scripts::limits(
+                    &self.settings.resolve_for(self.tree.root(), Vec::new()),
+                );
+                let (id, name) = identity(item);
+                let info = ScriptInfo {
+                    iteration: context.iteration,
+                    iteration_count: context.iteration_count.max(1),
+                    location: crate::scripts::location(path, &name),
+                    request_name: Some(name),
+                    request_id: Some(id),
+                };
+                let host = crate::scripts::Host::new(
+                    self.tree.root(),
+                    effective.settings.clone(),
+                    self.send.clone(),
+                );
+                let mut run = ScriptRun::new(set, limits, info, Arc::new(host));
+                run.environment_name = loaded.active_environment.clone();
+                run.cookies = crate::scripts::cookies_view(
+                    jar.as_ref()
+                        .and_then(|j| j.header_for(&effective.url))
+                        .as_deref(),
+                );
+                if let Some(result) = run.pre(self.pool, &mut effective, &mut loaded) {
+                    if context.persist_variables {
+                        crate::scripts::persist(
+                            self.tree.storage(),
+                            self.collections,
+                            &loaded,
+                            &result.changes,
+                        )?;
+                    }
+                    skip = result.skip;
+                    next_request = result.next_request.clone();
+                    report(ScriptReport::from_result(Phase::PreRequest, &result));
+                }
+                post = Some(PostScripts {
+                    run,
+                    loaded: loaded.clone(),
+                    persist_variables: context.persist_variables,
+                });
+            }
+        }
+        let mut rendered = crate::request::render_variables(&effective, &loaded)?;
+        let cookies_enabled = rendered.settings.cookie_jar.unwrap_or(true);
+        if cookies_enabled
+            && let Some(cookie) = jar.as_ref().and_then(|j| j.header_for(&rendered.url))
+        {
+            crate::request::add_cookie_header(&mut rendered, &cookie);
+        }
+        let resolved = crate::request::resolve(&rendered, self.tree.root())?;
+        Ok(Prepared {
+            resolved,
+            tail: Tail {
+                secret_values: crate::variables::secret_values(&loaded),
+                cookies_enabled,
+                post,
+                expect: crate::request::expectation(item).cloned(),
+                snapshot_path: Some(path.to_owned()),
+            },
+            skip,
+            next_request,
+        })
+    }
+}
+
+/// Identifiant et nom d'un fichier de requête.
+fn identity(item: &Item) -> (String, String) {
+    match item {
+        Item::Request(r) => (r.id.clone(), r.name.clone()),
+        Item::Graphql(g) => (g.id.clone(), g.name.clone()),
+        Item::Soap(s) => (s.id.clone(), s.name.clone()),
+        _ => (String::new(), String::new()),
+    }
+}
+
+/// Fin d'un envoi : réponse reçue et ce qu'il faut pour l'archiver.
+pub struct Completion<'a> {
+    /// Dossier de la collection.
+    pub root: &'a Path,
+    pub collections: Option<&'a Collections>,
+    pub pool: &'a ScriptPool,
+    pub policy: HistoryPolicy,
+    pub collection_id: &'a str,
+    pub item_id: &'a str,
+    /// Exécution du runner (plan 30) ; absent pour un envoi manuel.
+    pub run_id: Option<&'a str>,
+    pub exec_id: u32,
+    pub request: &'a ResolvedRequest,
+    pub meta: &'a ResponseMeta,
+    pub body: &'a [u8],
+    pub tail: Tail,
+}
+
+/// Résultat d'un envoi terminé.
+#[derive(Debug, Default)]
+pub struct Completed {
+    pub tests: Vec<TestResult>,
+    /// `setNextRequest` demandé par le script post-response (runner).
+    pub next_request: Option<Option<String>>,
+}
+
+/// Validations `expect:`, snapshots, scripts post-response, cookies et
+/// historique d'un envoi terminé. Les bilans partent par `report`.
+pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> Completed {
+    let Completion {
+        root,
+        collections,
+        pool,
+        policy,
+        collection_id,
+        item_id,
+        run_id,
+        exec_id,
+        request,
+        meta,
+        body,
+        tail,
+    } = input;
+    let mut out = Completed::default();
+    let mut extra = Vec::new();
+    if let Some(expect) = &tail.expect {
+        extra.extend(crate::assertion::validate_expect(expect, meta, body));
+    }
+    if let Some(path) = &tail.snapshot_path {
+        let actual = crate::snapshot::response(meta, body);
+        if let Ok(found) = crate::snapshot::evaluate_at(root, path, &actual) {
+            extra.extend(found);
+        }
+    }
+    if !extra.is_empty() {
+        report(ScriptReport {
+            phase: Some(Phase::PostResponse),
+            tests: extra.clone(),
+            ..ScriptReport::default()
+        });
+        out.tests.extend(extra);
+    }
+    if let Some(mut post) = tail.post {
+        let response = crate::scripts::response_view(meta, body);
+        if let Some(result) = post.run.post(pool, response, &mut post.loaded) {
+            let mut bilan = ScriptReport::from_result(Phase::PostResponse, &result);
+            if post.persist_variables
+                && let Err(error) =
+                    crate::scripts::persist_at(root, collections, &post.loaded, &result.changes)
+            {
+                bilan.errors.push(uf_script::ScriptFailure {
+                    code: error.code,
+                    message: String::new(),
+                    origin: String::new(),
+                    source: None,
+                    line: None,
+                });
+            }
+            out.tests.extend(bilan.tests.clone());
+            out.next_request = result.next_request.clone();
+            report(bilan);
+        }
+    }
+    let Ok(db) = LocalDb::open(&root.join(".ufetch").join("local.db")) else {
+        return out;
+    };
+    if tail.cookies_enabled && !meta.set_cookies.is_empty() {
+        let mut jar = db
+            .cookies_load()
+            .ok()
+            .flatten()
+            .map(|json| CookieJar::from_json(&json))
+            .unwrap_or_default();
+        let values: Vec<String> = meta
+            .set_cookies
+            .iter()
+            .map(|header| header.value.clone())
+            .collect();
+        jar.ingest(&meta.url, &values);
+        if let Ok(json) = jar.to_json() {
+            let _ = db.cookies_save(&json);
+        }
+    }
+    let _ = crate::history::record(
+        &db,
+        &HistoryRecord {
+            exec_id,
+            collection_id,
+            item_id,
+            request,
+            meta,
+            body,
+            secret_values: &tail.secret_values,
+            policy,
+            tests: &out.tests,
+            run_id,
+        },
+    );
+    out
+}
+
+/// Exécuteur du Collection Runner : un envoi complet par élément du plan.
+pub struct CollectionExecutor<'a> {
+    pipeline: &'a Pipeline<'a>,
+    policy: HistoryPolicy,
+    run_id: String,
+    cancel: Arc<AtomicBool>,
+}
+
+impl<'a> CollectionExecutor<'a> {
+    /// `run_id` relie les envois de cette exécution dans l'historique.
+    pub fn new(pipeline: &'a Pipeline<'a>, run_id: impl Into<String>) -> Self {
+        let policy = HistoryPolicy::from_resolved(
+            &pipeline
+                .settings
+                .resolve_for(pipeline.tree.root(), Vec::new()),
+        );
+        Self {
+            pipeline,
+            policy,
+            run_id: run_id.into(),
+            cancel: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Reprend un drapeau d'annulation déjà partagé avec l'appelant.
+    #[must_use]
+    pub fn with_cancel(mut self, cancel: Arc<AtomicBool>) -> Self {
+        self.cancel = cancel;
+        self
+    }
+
+    /// Drapeau d'annulation, à partager avec l'appelant.
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        self.cancel.clone()
+    }
+
+    pub fn run_id(&self) -> &str {
+        &self.run_id
+    }
+
+    fn execute(&self, item: &PlanItem, context: &ItemContext) -> Result<ItemOutcome, CoreError> {
+        let path = item.id.clone();
+        let file = if item.request.is_null() {
+            self.pipeline.tree.read_request(&path)?
+        } else {
+            crate::request::item_from_json(&path, &item.request)?
+        };
+        let send_context = SendContext {
+            iteration: context.iteration,
+            iteration_count: context.iteration_count,
+            data: context.data.0.clone().into_iter().collect(),
+            environment: context.environment.clone(),
+            scripts: true,
+            persist_variables: context.persist_variables,
+        };
+        let mut tests: Vec<TestResult> = Vec::new();
+        let prepared = {
+            let mut collect = |report: ScriptReport| tests.extend(report.tests);
+            self.pipeline
+                .prepare(&path, &file, &send_context, &mut collect)?
+        };
+        if prepared.skip {
+            return Ok(ItemOutcome {
+                tests: tests.into_iter().map(runner_test).collect(),
+                skip: true,
+                next_request: prepared.next_request,
+                error: None,
+            });
+        }
+        let (item_id, _) = identity(&file);
+        let exchange = (self.pipeline.send)(prepared.resolved.clone())?;
+        let completed = complete(
+            Completion {
+                root: self.pipeline.tree.root(),
+                collections: self.pipeline.collections,
+                pool: self.pipeline.pool,
+                policy: self.policy,
+                collection_id: &self.pipeline.collection_id,
+                item_id: &item_id,
+                run_id: Some(&self.run_id),
+                exec_id: 0,
+                request: &prepared.resolved,
+                meta: &exchange.meta,
+                body: &exchange.body,
+                tail: prepared.tail,
+            },
+            &mut |_| {},
+        );
+        tests.extend(completed.tests);
+        Ok(ItemOutcome {
+            tests: tests.into_iter().map(runner_test).collect(),
+            skip: false,
+            next_request: completed.next_request.or(prepared.next_request),
+            error: None,
+        })
+    }
+}
+
+fn runner_test(test: TestResult) -> RunnerTest {
+    RunnerTest {
+        name: test.name,
+        passed: test.passed,
+        skipped: test.skipped,
+        error: test.error,
+    }
+}
+
+impl uf_runner::Executor for CollectionExecutor<'_> {
+    fn run(&self, item: &PlanItem, context: &ItemContext) -> ItemOutcome {
+        match self.execute(item, context) {
+            Ok(outcome) => outcome,
+            Err(error) => ItemOutcome {
+                error: Some(error.code),
+                ..ItemOutcome::default()
+            },
+        }
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+}
+
+/// Éléments du plan d'après les chemins des fichiers de la collection ouverte.
+pub fn plan_items(tree: &Tree, paths: &[String]) -> Result<Vec<PlanItem>, CoreError> {
+    paths
+        .iter()
+        .map(|path| {
+            let item = tree.read_request(path)?;
+            let (_, name) = identity(&item);
+            Ok(PlanItem {
+                id: path.clone(),
+                name,
+                request: serde_json::Value::Null,
+            })
+        })
+        .collect()
+}
+
+/// Exécute `plan` avec un envoi complet par élément (plan 30).
+pub fn run(
+    pipeline: &Pipeline<'_>,
+    plan: &RunPlan,
+    run_id: &str,
+    cancel: Arc<AtomicBool>,
+    on_event: impl FnMut(&RunEvent),
+) -> RunReport {
+    let executor = CollectionExecutor::new(pipeline, run_id).with_cancel(cancel);
+    uf_runner::run(plan, &executor, on_event)
+}

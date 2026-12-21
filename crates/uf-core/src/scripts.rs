@@ -487,7 +487,7 @@ pub type SendFn = dyn Fn(ResolvedRequest) -> Result<Exchange, CoreError> + Send 
 pub struct Host {
     root: PathBuf,
     defaults: RequestDefaults,
-    send: Box<SendFn>,
+    send: std::sync::Arc<SendFn>,
 }
 
 impl std::fmt::Debug for Host {
@@ -500,7 +500,7 @@ impl std::fmt::Debug for Host {
 
 impl Host {
     /// `root` : dossier de la collection ; `defaults` : réglages de la requête en cours.
-    pub fn new(root: &Path, defaults: RequestDefaults, send: Box<SendFn>) -> Self {
+    pub fn new(root: &Path, defaults: RequestDefaults, send: std::sync::Arc<SendFn>) -> Self {
         Self {
             root: root.to_path_buf(),
             defaults,
@@ -801,7 +801,7 @@ mod tests {
                 let empty = uf_model::node::Node::Map(uf_model::node::Map::new());
                 RequestDefaults::from_node(empty, "").unwrap()
             },
-            Box::new(|_| Err(CoreError::new("offline"))),
+            std::sync::Arc::new(|_| Err(CoreError::new("offline"))),
         );
         assert_eq!(
             host.local_library("lib/x").as_deref(),

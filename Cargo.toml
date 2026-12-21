@@ -21,6 +21,7 @@ uf-vars = { path = "crates/uf-vars" }
 uf-convert = { path = "crates/uf-convert" }
 uf-script = { path = "crates/uf-script" }
 uf-auth = { path = "crates/uf-auth" }
+uf-runner = { path = "crates/uf-runner" }
 uf-testkit = { path = "crates/uf-testkit" }
 
 curl = { version = "0.4", features = ["static-curl", "static-ssl", "http2", "ntlm", "poll_7_68_0"] }
