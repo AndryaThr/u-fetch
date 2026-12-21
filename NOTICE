@@ -1,0 +1,9 @@
+u-fetch
+Copyright (c) 2026 les contributeurs d'u-fetch
+
+Distribué sous double licence MIT (LICENSE-MIT) ou Apache 2.0 (LICENSE-APACHE),
+au choix de l'utilisateur.
+
+Les composants tiers inclus dans les installeurs (bibliothèques Rust et
+JavaScript, icônes Lucide sous licence ISC, polices sous licence SIL OFL 1.1)
+sont listés avec leur licence dans THIRD-PARTY.txt.

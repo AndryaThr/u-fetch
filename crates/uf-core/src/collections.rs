@@ -27,13 +27,10 @@ pub use uf_git::Progress;
 /// Message du commit initial d'une collection créée.
 pub const INITIAL_COMMIT: &str = "chore: create collection";
 
-/// Fichier de la base globale : `%LOCALAPPDATA%\u-fetch\global.db` ou
-/// `~/.local/share/u-fetch/global.db`.
+/// Fichier de la base globale : `%LOCALAPPDATA%\u-fetch\global.db`,
+/// `~/.local/share/u-fetch/global.db`, ou `data/` d'une copie portable.
 pub fn global_db_path() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("u-fetch")
-        .join("global.db")
+    crate::paths::data_dir().join("global.db")
 }
 
 /// Nouvel identifiant ULID.

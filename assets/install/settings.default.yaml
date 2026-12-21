@@ -1,0 +1,9 @@
+# Couche « install » des réglages (plan 09), installée avec l'application :
+# Windows : <dossier d'installation>\config\settings.default.yaml
+# Linux   : /etc/u-fetch/settings.yaml (fichier de configuration du paquet)
+# Un administrateur peut y fixer des valeurs par défaut pour tous les utilisateurs ;
+# les réglages de l'utilisateur restent au-dessus. Exemple :
+#   general:
+#     collections:
+#       defaultFolder: D:\Collections
+{}

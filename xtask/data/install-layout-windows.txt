@@ -1,0 +1,14 @@
+# Structure installée attendue sous Windows (plan 24, § « Structure installée »),
+# relative au dossier d'installation. `?` : entrée facultative (CLI et askpass,
+# plans 34 et 21). `*` : au moins un fichier
+# correspondant. Toute autre entrée fait échouer la vérification.
+u-fetch.exe
+uninstall.exe
+ufetch.exe?
+ufetch-askpass.exe?
+config/settings.default.yaml
+schemas/*.schema.json
+licenses/LICENSE-APACHE
+licenses/LICENSE-MIT
+licenses/NOTICE
+licenses/THIRD-PARTY.txt

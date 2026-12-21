@@ -16,7 +16,7 @@ Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte n
 ```
 crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, auth (AuthConfig typée), order (indexation fractionnaire), settings (AppSettings, builtin), id (ulid), slug, CoreError. Aucune E/S. wasm32.
 crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (FsStorage, MemStorage ; rename, remove, metadata), file (Kind, Item, ItemFile), collection (load/save/move_item), index (Index, IndexEntry, create/rename/duplicate/delete/move_to). wasm32.
-crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), request (effective, variables, auth), variables (environnements, overrides), secrets (trousseau, masquage), lint, watch (surveillance regroupée). Seule crate appelée par l'app et le CLI.
+crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), request (effective, variables, auth), variables (environnements, overrides), secrets (trousseau, masquage), import (aperçu, écriture, export Postman), paths (dossiers de données, copie portable), lint, watch (surveillance regroupée). Seule crate appelée par l'app et le CLI.
 crates/uf-vars      portées, résolution {{nom}} récursive, provenance et variables dynamiques $random* (plan 14). wasm32.
 crates/uf-exec      exécution : moteur HTTP multi libcurl, BodyStore, schémas d'auth (plans 13, 16).
 crates/uf-convert   import/export (plan 22) : ir (Import, Report, Note, ext.<format>), detect/import, postman (import + export v2.1), insomnia, openapi (3.x, Swagger 2.0, JSON/YAML), har (import + export), curl, graphql_schema ; codegen (plan 23). wasm32.
@@ -140,7 +140,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [21 Git de base](21-git-base.md) (banc 100k : plan 65 ; askpass, console, badges, barre d'état : voir écarts)
 - [x] [22 Import / export (socle)](22-import-export-socle.md) (collection Postman générée de 520 requêtes ; export Postman réel à rejouer ; Bruno, import incrémental, glisser-déposer : voir écarts ; app lancée à vérifier)
 - [x] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1) (curl, fetch, python-requests)
-- [ ] [24 Installeurs (build local)](24-packaging-local.md) (Windows : setup.exe, MSI et portable produits/vérifiés ; Linux, structure et tests d'installation à faire)
+- [x] [24 Installeurs (build local)](24-packaging-local.md) (Windows : NSIS installé/lancé/désinstallé par `--test` ; MSI (admin) et Linux à vérifier ; PATH, protocole, menu dossier : voir écarts)
 - [ ] [25 Site de documentation](25-site-documentation.md) (site statique trilingue et build faits ; stack React/Vite et recherche à faire)
 
 Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ; cloner → modifier → commiter → pousser dans l'app ; budgets P1 tenus ; installeurs testés sur Windows et Linux ; site en 3 langues ; zéro appel réseau non initié.

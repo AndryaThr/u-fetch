@@ -1,0 +1,10 @@
+# Archive tar.gz Linux, relative au préfixe choisi (/opt/u-fetch, ~/.local…).
+# `?` : entrée facultative (CLI, plan 34) ; `*` : au moins un fichier correspondant.
+bin/u-fetch
+bin/ufetch?
+etc/u-fetch/settings.yaml
+share/u-fetch/schemas/*.schema.json
+share/doc/u-fetch/LICENSE-APACHE
+share/doc/u-fetch/LICENSE-MIT
+share/doc/u-fetch/NOTICE
+share/doc/u-fetch/THIRD-PARTY.txt

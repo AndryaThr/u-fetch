@@ -1,0 +1,12 @@
+# Copie portable Windows (zip) : la structure installée, sans désinstalleur,
+# avec le marqueur `portable` (données dans `data/`). `?` facultatif, `*` motif.
+u-fetch.exe
+portable
+ufetch.exe?
+ufetch-askpass.exe?
+config/settings.default.yaml
+schemas/*.schema.json
+licenses/LICENSE-APACHE
+licenses/LICENSE-MIT
+licenses/NOTICE
+licenses/THIRD-PARTY.txt

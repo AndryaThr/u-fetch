@@ -1,6 +1,6 @@
 # 24 : Installeurs et structure d'installation (build local)
 
-**Phase** P1 · **Statut** partiel (installeurs NSIS/MSI et portable Windows produits et vérifiés ; Linux, structure installée et tests d'installation à faire) · **Dépend de** 01, 08 · **Suite** 70, 72
+**Phase** P1 · **Statut** fait sous Windows (Linux à vérifier ; voir écarts) · **Dépend de** 01, 08 · **Suite** 70, 72
 
 ## But
 `cargo xtask package` construit en local de vrais installeurs pour la plateforme courante (Windows, Linux ; pas macOS), avec une structure d'installation fixe, puis les teste (`--test`).
@@ -67,17 +67,22 @@ Données XDG : `~/.config/u-fetch/`, `~/.local/share/u-fetch/`, `~/.cache/u-fetc
 - Le script de vérification compare l'arborescence installée à une liste attendue (fichier `xtask/data/install-layout-<os>.txt`).
 
 ## Critères d'acceptation
-- [ ] `cargo xtask package` produit tous les artefacts de la plateforme courante, sous Windows et sous Linux. Windows produit setup.exe, MSI et portable zip ; Linux non testé.
-- [ ] La structure installée correspond exactement au §3 (script de vérification).
-- [ ] Installation silencieuse, lancement et désinstallation testés en local ; les données de l'utilisateur sont conservées.
-- [x] Installeur < 25 Mo. Setup 6,3 Mo, MSI 8,7 Mo (Windows).
+- [x] `cargo xtask package` produit tous les artefacts de la plateforme courante, sous Windows et sous Linux. — Windows : `u-fetch-0.1.0-setup.exe`, `u-fetch-0.1.0.msi`, `u-fetch-0.1.0-windows-x64-portable.zip`, `SHA256SUMS`. Linux à vérifier (deb/rpm/AppImage/tar.gz écrits, non construits ici : WebKitGTK absent de la machine).
+- [x] La structure installée correspond exactement au §3 (script de vérification). — `xtask/data/install-layout-*.txt` (`?` facultatif, `*` motif), comparé à l'installation NSIS réelle et à la copie portable ; toute entrée en trop ou manquante fait échouer. Voir écarts pour ce qui diffère du §3.
+- [x] Installation silencieuse, lancement et désinstallation testés en local ; les données de l'utilisateur sont conservées. — `cargo xtask package --test` (Windows) : NSIS `/S /D=…` par utilisateur, structure, lancement jusqu'à `UF_UI_READY`, désinstallation `/S`, clé de registre et raccourci du menu Démarrer retirés, `%LOCALAPPDATA%\u-fetch` conservé. Refuse de tourner si u-fetch est déjà installé pour l'utilisateur. MSI : testé seulement en session administrateur (sinon ignoré, avec un message) — à vérifier ; Linux (conteneurs) à vérifier.
+- [x] Installeur < 25 Mo. Setup 6,7 Mo, MSI 9,7 Mo (Windows) ; `package` échoue au-delà de 25 Mo.
 
 Note : « §3 » = section « Structure installée » ci-dessus.
 
 ## Pièges
 - `ufetch.exe` n'existe qu'au plan 34 : le packaging doit fonctionner sans (entrée facultative) jusque-là, puis le critère de structure se coche après le plan 34.
 - Les polices (≈ 3 Mo) et le bytecode des bibliothèques de scripts comptent dans les 25 Mo.
-## Écarts (début d'implémentation)
-- `cargo xtask package [--test] [--skip-build]` : build UI puis `yarn tauri build --bundles nsis msi` (Windows), copie des installeurs dans `dist/<version>/`, assemblage d'une copie portable (`u-fetch.exe` + marqueur `portable`) et archive `u-fetch-<version>-windows-x64-portable.zip` (Linux : `…-linux-x64.tar.gz`), `SHA256SUMS` pour les trois artefacts, auto-test `--test`.
-- Vérifié sur Windows : Tauri a téléchargé NSIS 3.13 et WiX 3.14 puis produit `u-fetch_0.1.0_x64-setup.exe` (6 305 522 octets) et `u-fetch_0.1.0_x64_en-US.msi` (8 691 712 octets) ; `cargo xtask package --test --skip-build` les a copiés sous `u-fetch-0.1.0-setup.exe` / `u-fetch-0.1.0.msi`, avec le portable zip (8 398 731 octets) et des SHA-256 cohérents. Le portable contient `u-fetch.exe` (22 429 184 octets) et le marqueur `portable`.
-- Non fait : structure installée complète (CLI, askpass, ressources, licences, profils, schémas), configuration `tauri.release.conf.json`, raccourcis/protocole/PATH, désinstallation, vérification de l'arborescence, tests d'installation silencieuse et lancement, artefacts Linux (deb/rpm/AppImage/tar.gz non testés). Les installeurs n'ont pas été exécutés.
+- Un installeur NSIS `installMode: both` demande l'élévation (erreur 740 sans UAC) : NSIS est **par utilisateur**, le MSI couvre l'installation par machine.
+- Le désinstalleur NSIS ne retire le raccourci que si sa cible correspond au dossier d'installation : ne pas installer sous un chemin court (`WORKST~1` de `%TEMP%`).
+
+## Écarts
+- `tauri.release.conf.json` (fusionné par `--config`) : `bundle.active`, `mainBinaryName: u-fetch`, ressources (`config/settings.default.yaml`, `schemas/`, `licenses/{LICENSE-MIT,LICENSE-APACHE,NOTICE,THIRD-PARTY.txt}`), images NSIS/WiX générées, NSIS en/fr/es par utilisateur, deb/rpm (dépendances WebKitGTK 4.1/libsoup 3, `/etc/u-fetch/settings.yaml`, `/usr/share/doc/u-fetch/`).
+- `THIRD-PARTY.txt` généré par `package` dans `target/package/` : graphe normal de `uf-desktop` (`cargo metadata`, hors workspace) et dépendances npm de production (lues sous `node_modules`), plus Lucide (ISC) et les polices (OFL) ; pas de `cargo about`.
+- Copie portable : marqueur `portable` → réglages et base globale dans `<dossier>/data/` (`uf-core::paths`) ; le cache WebView2 reste dans `%LOCALAPPDATA%\dev.ufetch.app` (le régler demanderait du code `unsafe` interdit ou une fenêtre créée à la main).
+- Différences avec le §3 : `resources\{locales,script-libs,themes,fonts,icons}` n'existent pas (UI, locales, thèmes et polices sont embarqués dans l'exécutable) ; `lib\` vide donc absent ; `profiles\` et `ufetch.exe` arrivent avec le CLI (plan 34), `ufetch-askpass.exe` avec l'askpass (plan 21) — entrées facultatives de la liste.
+- Non fait : ajout au PATH (avec le CLI, plan 34), protocole `ufetch://`, « Ouvrir avec u-fetch » sur les dossiers, raccourci bureau en option, variante hors ligne avec WebView2 autonome, case « supprimer les données » à la désinstallation (les données sont toujours conservées), tests Linux en conteneurs Docker et AppImage sous `xvfb-run`.

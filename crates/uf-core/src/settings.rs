@@ -399,7 +399,7 @@ pub struct SettingsFiles {
 impl SettingsFiles {
     /// Windows : `<dossier de l'exécutable>\config\settings.default.yaml` et
     /// `%APPDATA%\u-fetch\settings.yaml` ; Linux : `/etc/u-fetch/settings.yaml` et
-    /// `~/.config/u-fetch/settings.yaml`.
+    /// `~/.config/u-fetch/settings.yaml` (copie portable : `data/settings.yaml`).
     pub fn system() -> Self {
         let install = if cfg!(windows) {
             std::env::current_exe().ok().and_then(|exe| {
@@ -409,10 +409,7 @@ impl SettingsFiles {
         } else {
             Some(PathBuf::from("/etc/u-fetch/settings.yaml"))
         };
-        let user = dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("u-fetch")
-            .join("settings.yaml");
+        let user = crate::paths::config_dir().join("settings.yaml");
         Self { install, user }
     }
 }
