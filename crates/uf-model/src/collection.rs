@@ -170,6 +170,43 @@ record! {
     }
 }
 
+string_enum! {
+    /// Transport HTTP d'une requête GraphQL (ws/sse/multipart : plan 45).
+    pub enum GraphqlTransport {
+        Post = "post",
+        Get = "get",
+    }
+}
+
+record! {
+    /// Requête et variables GraphQL d'un fichier `*.gql.yaml`.
+    pub struct GraphqlBody {
+        req query: String = "query",
+        opt variables: Option<String> = "variables",
+    }
+}
+
+record! {
+    /// Requête GraphQL `*.gql.yaml` : une requête HTTP enrichie, sans body classique.
+    pub struct GraphqlRequest {
+        req format: u32 = "format",
+        req id: String = "id",
+        req name: String = "name",
+        opt order: Option<String> = "order",
+        req url: String = "url",
+        /// Fichier SDL de la collection (`specs/x.graphql`) ; sinon introspection.
+        opt schema: Option<String> = "schema",
+        def(GraphqlTransport::Post) transport: GraphqlTransport = "transport",
+        opt operation_name: Option<String> = "operationName",
+        req graphql: GraphqlBody = "graphql",
+        #[schemars(default)]
+        list headers: Vec<KeyValue> = "headers",
+        opt auth: Option<Auth> = "auth",
+        opt scripts: Option<Scripts> = "scripts",
+        opt settings: Option<RequestDefaults> = "settings",
+        opt docs: Option<String> = "docs",
+    }
+}
 record! {
     /// Variable d'environnement. Une variable `secret` n'a pas de valeur dans le fichier.
     pub struct Variable {

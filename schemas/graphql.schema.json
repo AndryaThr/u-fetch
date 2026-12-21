@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GraphqlRequest",
+  "description": "Requête GraphQL `*.gql.yaml` : une requête HTTP enrichie, sans body classique.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "order": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    },
+    "schema": {
+      "description": "Fichier SDL de la collection (`specs/x.graphql`) ; sinon introspection.",
+      "type": "string"
+    },
+    "transport": {
+      "$ref": "#/$defs/GraphqlTransport"
+    },
+    "operationName": {
+      "type": "string"
+    },
+    "graphql": {
+      "$ref": "#/$defs/GraphqlBody"
+    },
+    "headers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyValue"
+      }
+    },
+    "auth": {
+      "$ref": "#/$defs/Auth"
+    },
+    "scripts": {
+      "$ref": "#/$defs/Scripts"
+    },
+    "settings": {
+      "$ref": "#/$defs/RequestDefaults"
+    },
+    "docs": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "name",
+    "url",
+    "transport",
+    "graphql"
+  ],
+  "$defs": {
+    "GraphqlTransport": {
+      "description": "Transport HTTP d'une requête GraphQL (ws/sse/multipart : plan 45).",
+      "type": "string",
+      "enum": [
+        "post",
+        "get"
+      ]
+    },
+    "GraphqlBody": {
+      "description": "Requête et variables GraphQL d'un fichier `*.gql.yaml`.",
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "KeyValue": {
+      "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "Auth": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "apikey"
+            },
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            },
+            "in": {
+              "type": "string",
+              "enum": [
+                "header",
+                "query"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "key",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "bearer"
+            },
+            "token": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "token"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "basic"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "password"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "digest"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "password"
+          ]
+        }
+      ]
+    },
+    "Scripts": {
+      "description": "Scripts d'un élément (plan 26).",
+      "type": "object",
+      "properties": {
+        "preRequest": {
+          "type": "string"
+        },
+        "postResponse": {
+          "type": "string"
+        }
+      }
+    },
+    "RequestDefaults": {
+      "description": "Réglages par défaut des requêtes ; aussi la forme de `settings.requestDefaults`\nd'une collection, d'un dossier ou d'une requête.",
+      "type": "object",
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "followRedirects": {
+          "type": "boolean"
+        },
+        "maxRedirects": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "keepMethodOnRedirect": {
+          "type": "boolean"
+        },
+        "authOnRedirect": {
+          "type": "boolean"
+        },
+        "verifyTls": {
+          "type": "boolean"
+        },
+        "tlsMinVersion": {
+          "$ref": "#/$defs/TlsVersion"
+        },
+        "tlsCiphers": {
+          "description": "Liste de chiffrements au format OpenSSL ; absent : ceux de libcurl.",
+          "type": "string"
+        },
+        "httpVersion": {
+          "$ref": "#/$defs/HttpVersion"
+        },
+        "userAgent": {
+          "type": "string"
+        },
+        "defaultHeaders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "encodeUrl": {
+          "type": "boolean"
+        },
+        "cookieJar": {
+          "type": "boolean"
+        },
+        "removeReferer": {
+          "description": "Ne pas ajouter de `Referer` en suivant une redirection.",
+          "type": "boolean"
+        },
+        "decompress": {
+          "type": "boolean"
+        },
+        "proxy": {
+          "description": "`system`, `none` ou URL du proxy.",
+          "type": "string"
+        },
+        "dnsOverrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DnsOverride"
+          }
+        },
+        "ipPreference": {
+          "$ref": "#/$defs/IpPreference"
+        },
+        "maxResponseInMemoryMb": {
+          "description": "Au-delà, le body de réponse est écrit sur disque (Mo).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "TlsVersion": {
+      "type": "string",
+      "enum": [
+        "1.0",
+        "1.1",
+        "1.2",
+        "1.3"
+      ]
+    },
+    "HttpVersion": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "1.1",
+        "2",
+        "3"
+      ]
+    },
+    "DnsOverride": {
+      "description": "Résolution DNS forcée.",
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "address"
+      ]
+    },
+    "IpPreference": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "ipv4",
+        "ipv6"
+      ]
+    }
+  }
+}
