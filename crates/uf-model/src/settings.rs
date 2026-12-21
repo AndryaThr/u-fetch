@@ -167,6 +167,49 @@ record! {
 }
 
 record! {
+    /// CA supplémentaire en plus du magasin système (plan 29).
+    pub struct CaCertificate {
+        req path: String = "path",
+        #[schemars(default)]
+        list hosts: Vec<String> = "hosts",
+    }
+}
+
+record! {
+    /// Certificat client PEM (cert + key) ou PKCS#12 (pfx).
+    pub struct ClientCertificate {
+        #[schemars(default)]
+        list hosts: Vec<String> = "hosts",
+        opt cert: Option<String> = "cert",
+        opt key: Option<String> = "key",
+        opt pfx: Option<String> = "pfx",
+        opt passphrase_secret: Option<String> = "passphraseSecret",
+        /// Valeur directe (tests, import) prioritaire sur le nom de secret.
+        opt passphrase: Option<String> = "passphrase",
+    }
+}
+
+record! {
+    pub struct ProxyAuth {
+        req username: String = "username",
+        req password_secret: String = "passwordSecret",
+        /// Valeur directe (tests, CLI) prioritaire sur le nom de secret.
+        opt password: Option<String> = "password",
+    }
+}
+
+record! {
+    /// `system`, `none` ou `custom` avec URL, auth et exclusions (plan 29).
+    pub struct ProxyConfig {
+        req mode: String = "mode",
+        opt url: Option<String> = "url",
+        opt auth: Option<ProxyAuth> = "auth",
+        #[schemars(default)]
+        list exclude: Vec<String> = "exclude",
+    }
+}
+
+record! {
     pub struct ResponseSettings {
         opt default_view: Option<ResponseView> = "defaultView",
         opt auto_format: Option<bool> = "autoFormat",
@@ -235,6 +278,11 @@ record! {
         opt security: Option<SecuritySettings> = "security",
         opt scripts: Option<ScriptSettings> = "scripts",
         #[schemars(default)]
+        list ca_certificates: Vec<CaCertificate> = "caCertificates",
+        #[schemars(default)]
+        list client_certificates: Vec<ClientCertificate> = "clientCertificates",
+        opt proxy: Option<ProxyConfig> = "proxy",
+        #[schemars(default)]
         list shortcuts: Vec<KeyBinding> = "shortcuts",
     }
 }
@@ -243,11 +291,21 @@ record! {
     /// `ufetch.yaml > settings` : seulement ce qu'une collection partage (jamais l'apparence).
     pub struct CollectionSettings {
         opt request_defaults: Option<RequestDefaults> = "requestDefaults",
+        #[schemars(default)]
+        list ca_certificates: Vec<CaCertificate> = "caCertificates",
+        #[schemars(default)]
+        list client_certificates: Vec<ClientCertificate> = "clientCertificates",
+        opt proxy: Option<ProxyConfig> = "proxy",
     }
 }
 
 /// Clés de premier niveau permises dans les couches de collection, dossier et requête.
-pub const COLLECTION_KEYS: &[&str] = &["requestDefaults"];
+pub const COLLECTION_KEYS: &[&str] = &[
+    "requestDefaults",
+    "caCertificates",
+    "clientCertificates",
+    "proxy",
+];
 
 fn zone(family: &str, size: u32, line_height: f64, ligatures: bool) -> ZoneFont {
     ZoneFont {
@@ -361,6 +419,9 @@ pub fn builtin(version: &str) -> AppSettings {
             memory_mb: Some(64),
             extra: Default::default(),
         }),
+        ca_certificates: Vec::new(),
+        client_certificates: Vec::new(),
+        proxy: None,
         shortcuts: Vec::new(),
         extra: Default::default(),
     }

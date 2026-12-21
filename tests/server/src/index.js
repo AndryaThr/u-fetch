@@ -21,6 +21,20 @@ if (process.env.HTTPS_PORT !== undefined) {
   const secureUrl = await server.listenTls(Number(process.env.HTTPS_PORT), host);
   console.log(`u-fetch test server (https) : ${secureUrl}`);
 }
+for (const [name, method] of [
+  ["MTLS_PORT", "listenMtls"],
+  ["EXPIRED_PORT", "listenExpired"],
+  ["SELFSIGNED_PORT", "listenSelfSigned"],
+]) {
+  if (process.env[name] !== undefined) {
+    const url = await server[method](Number(process.env[name]), host);
+    console.log(`u-fetch test server (${method.slice(6).toLowerCase()}) : ${url}`);
+  }
+}
+if (process.env.PROXY_PORT !== undefined) {
+  const url = await server.listenProxy(Number(process.env.PROXY_PORT), host);
+  console.log(`u-fetch test server (proxy) : ${url}`);
+}
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => server.close().then(() => process.exit(0)));

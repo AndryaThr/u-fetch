@@ -77,5 +77,12 @@ export function adminRoutes(router, state) {
       if (state.faults.length === before)
         throw new HttpError(404, "not-found", `panne ${id} inconnue`);
       sendJson(ctx.res, 200, { removed: id });
+    })
+    .add("GET", "/__admin/proxy-log", "Hôtes traversés par le proxy CONNECT", (ctx) =>
+      sendJson(ctx.res, 200, { entries: state.proxyLog }),
+    )
+    .add("DELETE", "/__admin/proxy-log", "Vide le journal du proxy", (ctx) => {
+      state.proxyLog = [];
+      sendJson(ctx.res, 200, { cleared: true });
     });
 }

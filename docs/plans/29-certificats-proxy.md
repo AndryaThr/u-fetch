@@ -1,6 +1,6 @@
 # 29 : Certificats et proxy
 
-**Phase** P2 · **Statut** à faire · **Dépend de** 09, 13
+**Phase** P2 · **Statut** partiel (moteur, réglages, backend et tests proxy/erreurs ; mTLS à revalider sous Schannel) · **Dépend de** 09, 13
 
 ## But
 Certificats client (mTLS) et CA personnalisées par hôte ; proxys HTTP/HTTPS/SOCKS5 avec authentification et exclusions.
@@ -45,6 +45,6 @@ proxy:
 - Proxy : toutes les requêtes passent par lui (journal) ; hôtes exclus non.
 
 ## Critères d'acceptation
-- [ ] `/mtls` passe avec le bon certificat (PEM et PFX), échoue sans.
-- [ ] Un certificat expiré est refusé par défaut, avec un message clair.
-- [ ] Toutes les requêtes passent par le proxy authentifié quand il est configuré ; les hôtes exclus non.
+- [ ] `/mtls` passe avec le bon certificat (PEM et PFX), échoue sans. Moteur, conversion PEM→PKCS#12 Windows et fixtures prêts ; test positif ignoré sous Windows : Schannel renvoie SEC_E_INTERNAL_ERROR dans cet environnement.
+- [x] Un certificat expiré est refusé par défaut, avec un message clair. Code `tls-expired` ; autosigné `tls-self-signed`.
+- [x] Toutes les requêtes passent par le proxy authentifié quand il est configuré ; les hôtes exclus non. Testé avec journal `/__admin/proxy-log`.

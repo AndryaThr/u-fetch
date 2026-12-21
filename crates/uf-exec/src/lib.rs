@@ -9,6 +9,6 @@ pub mod http;
 
 pub use body::BodyStore;
 pub use http::{
-    ExecEvent, ExecId, FormPart, Header, HttpEngine, PartValue, RequestBody, ResolvedRequest,
-    ResponseMeta, Timings,
+    ClientCert, ExecEvent, ExecId, FormPart, Header, HttpEngine, PartValue, RequestBody,
+    ResolvedRequest, ResponseMeta, Timings,
 };

@@ -47,6 +47,8 @@ fn request(s: &TestServer, method: &str, path: &str) -> ResolvedRequest {
         settings: settings(),
         ca_file: None,
         digest: None,
+        client_cert: None,
+        proxy: None,
     }
 }
 

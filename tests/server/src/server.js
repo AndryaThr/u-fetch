@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import http2 from "node:http2";
+import net from "node:net";
 import { describeBody, readBody } from "./body.js";
 import { HttpError, sendError, sendJson, sleep } from "./http.js";
 import { Router } from "./router.js";
@@ -47,6 +48,7 @@ export function createTestServer(options = {}) {
   // HTTPS : HTTP/2 négocié par ALPN, avec repli HTTP/1.1, certificats de test.
   let secure = null;
   const sessions = new Set();
+  const extraServers = [];
 
   async function handle(req, res) {
     const receivedAt = now();
@@ -157,6 +159,78 @@ export function createTestServer(options = {}) {
         });
       });
     },
+    /** Port TLS dédié qui exige un certificat client signé par la CA de test. */
+    listenMtls(port = 0, host = "127.0.0.1") {
+      const dir = new URL("../certs/", import.meta.url);
+      const tls = http2.createSecureServer(
+        {
+          allowHTTP1: true,
+          key: readFileSync(new URL("server.key", dir)),
+          cert: readFileSync(new URL("server.crt", dir)),
+          ca: readFileSync(new URL("ca.crt", dir)),
+          requestCert: true,
+          rejectUnauthorized: true,
+        },
+        onRequest,
+      );
+      return listenExtra(tls, port, host, "https");
+    },
+    /** Port TLS dont le certificat serveur est expiré. */
+    listenExpired(port = 0, host = "127.0.0.1") {
+      const dir = new URL("../certs/", import.meta.url);
+      const tls = http2.createSecureServer(
+        {
+          allowHTTP1: true,
+          key: readFileSync(new URL("expired.key", dir)),
+          cert: readFileSync(new URL("expired.crt", dir)),
+        },
+        onRequest,
+      );
+      return listenExtra(tls, port, host, "https");
+    },
+    /** Port TLS dont le certificat est auto-signé (hors CA de test). */
+    listenSelfSigned(port = 0, host = "127.0.0.1") {
+      const dir = new URL("../certs/", import.meta.url);
+      const tls = http2.createSecureServer(
+        {
+          allowHTTP1: true,
+          key: readFileSync(new URL("selfsigned.key", dir)),
+          cert: readFileSync(new URL("selfsigned.crt", dir)),
+        },
+        onRequest,
+      );
+      return listenExtra(tls, port, host, "https");
+    },
+    /** Proxy CONNECT authentifié (proxy/proxy) qui journalise les hôtes. */
+    listenProxy(port = 0, host = "127.0.0.1") {
+      const proxy = http.createServer((req, res) => {
+        res.writeHead(405).end();
+      });
+      proxy.on("connect", (req, client, head) => {
+        const expected = `Basic ${Buffer.from("proxy:proxy").toString("base64")}`;
+        if (req.headers["proxy-authorization"] !== expected) {
+          client.write(
+            'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="u-fetch"\r\nContent-Length: 0\r\n\r\n',
+          );
+          client.end();
+          return;
+        }
+        const target = String(req.url ?? "");
+        const at = target.lastIndexOf(":");
+        const targetHost = target.slice(0, at).replace(/^\[|\]$/g, "");
+        const targetPort = Number(target.slice(at + 1));
+        state.proxyLog.push({ host: targetHost, target });
+        const upstream = net.connect(targetPort, targetHost, () => {
+          client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+          if (head.length) upstream.write(head);
+          upstream.pipe(client);
+          client.pipe(upstream);
+        });
+        upstream.on("error", () => client.destroy());
+        client.on("error", () => upstream.destroy());
+      });
+      return listenExtra(proxy, port, host, "http");
+    },
     close() {
       server.closeAllConnections();
       const closing = [new Promise((resolve) => server.close(() => resolve()))];
@@ -164,9 +238,24 @@ export function createTestServer(options = {}) {
         for (const session of sessions) session.destroy();
         closing.push(new Promise((resolve) => secure.close(() => resolve())));
       }
+      for (const server of extraServers) {
+        server.closeAllConnections?.();
+        closing.push(new Promise((resolve) => server.close(() => resolve())));
+      }
       return Promise.all(closing);
     },
   };
+
+  function listenExtra(server, port, host, protocol) {
+    extraServers.push(server);
+    return new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, host, () => {
+        const address = server.address();
+        resolve(`${protocol}://${host}:${address.port}`);
+      });
+    });
+  }
 }
 
 function fail(res, err) {

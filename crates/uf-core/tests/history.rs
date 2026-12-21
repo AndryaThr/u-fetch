@@ -16,6 +16,8 @@ fn request() -> ResolvedRequest {
         settings: RequestDefaults::from_node(Node::Map(Map::new()), "").unwrap(),
         ca_file: None,
         digest: None,
+        client_cert: None,
+        proxy: None,
     }
 }
 

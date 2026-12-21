@@ -77,6 +77,7 @@ export class State {
     this.oauthCodes = new Map();
     this.oauthRefresh = new Map();
     this.oauthDevices = new Map();
+    this.proxyLog = [];
     // Catalogue modifiable des produits (plan 26) : surcharges du catalogue
     // déterministe de secours, suppressions et prochains identifiants.
     this.products = new Map();

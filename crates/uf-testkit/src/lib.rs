@@ -18,6 +18,10 @@ const START_TIMEOUT: Duration = Duration::from_secs(15);
 pub struct TestServer {
     url: String,
     https_url: Option<String>,
+    mtls_url: Option<String>,
+    expired_url: Option<String>,
+    selfsigned_url: Option<String>,
+    proxy_url: Option<String>,
     addr: String,
     child: Child,
 }
@@ -52,7 +56,16 @@ impl TestServer {
             .map_err(|e| io::Error::new(e.kind(), format!("lancement de `node` : {e}")))?;
 
         let stdout = child.stdout.take().expect("stdout capturé");
-        let https = env.iter().any(|(k, _)| *k == "HTTPS_PORT");
+        let wanted = 1 + [
+            "HTTPS_PORT",
+            "MTLS_PORT",
+            "EXPIRED_PORT",
+            "SELFSIGNED_PORT",
+            "PROXY_PORT",
+        ]
+        .iter()
+        .filter(|key| env.iter().any(|(k, _)| k == *key))
+        .count();
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
@@ -60,8 +73,8 @@ impl TestServer {
                 let _ = tx.send(line);
             }
         });
-        let mut urls = Vec::new();
-        while urls.len() < if https { 2 } else { 1 } {
+        let mut lines = Vec::new();
+        while lines.len() < wanted {
             let line = match rx.recv_timeout(START_TIMEOUT) {
                 Ok(Ok(line)) => line,
                 other => {
@@ -72,16 +85,47 @@ impl TestServer {
                     )));
                 }
             };
-            if let Some(url) = line.split_whitespace().find(|w| w.starts_with("http")) {
-                urls.push(url.to_owned());
+            if line.split_whitespace().any(|word| word.starts_with("http")) {
+                lines.push(line);
             }
         }
-        let url = urls.remove(0);
-        let https_url = urls.pop();
+        let url_in = |line: &str| {
+            line.split_whitespace()
+                .find(|word| word.starts_with("http"))
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let mut url = None;
+        let mut https_url = None;
+        let mut mtls_url = None;
+        let mut expired_url = None;
+        let mut selfsigned_url = None;
+        let mut proxy_url = None;
+        for line in lines {
+            let candidate = url_in(&line);
+            if line.contains("(https)") {
+                https_url = Some(candidate);
+            } else if line.contains("(mtls)") {
+                mtls_url = Some(candidate);
+            } else if line.contains("(expired)") {
+                expired_url = Some(candidate);
+            } else if line.contains("(selfsigned)") {
+                selfsigned_url = Some(candidate);
+            } else if line.contains("(proxy)") {
+                proxy_url = Some(candidate);
+            } else {
+                url = Some(candidate);
+            }
+        }
+        let url = url.expect("URL de base du backend");
         let addr = url.trim_start_matches("http://").to_owned();
         let server = Self {
             url,
             https_url,
+            mtls_url,
+            expired_url,
+            selfsigned_url,
+            proxy_url,
             addr,
             child,
         };
@@ -98,6 +142,33 @@ impl TestServer {
     /// URL HTTPS, si l'instance a été démarrée avec [`start_https`](Self::start_https).
     pub fn https_url(&self) -> Option<&str> {
         self.https_url.as_deref()
+    }
+
+    /// Démarre HTTP, HTTPS, mTLS, certificats invalides et proxy sur des ports libres.
+    pub fn start_tls_suite() -> io::Result<Self> {
+        Self::start_with_env(&[
+            ("HTTPS_PORT", "0"),
+            ("MTLS_PORT", "0"),
+            ("EXPIRED_PORT", "0"),
+            ("SELFSIGNED_PORT", "0"),
+            ("PROXY_PORT", "0"),
+        ])
+    }
+
+    pub fn mtls_url(&self) -> Option<&str> {
+        self.mtls_url.as_deref()
+    }
+
+    pub fn expired_url(&self) -> Option<&str> {
+        self.expired_url.as_deref()
+    }
+
+    pub fn selfsigned_url(&self) -> Option<&str> {
+        self.selfsigned_url.as_deref()
+    }
+
+    pub fn proxy_url(&self) -> Option<&str> {
+        self.proxy_url.as_deref()
     }
 
     /// URL de base, par exemple `http://127.0.0.1:53124`.

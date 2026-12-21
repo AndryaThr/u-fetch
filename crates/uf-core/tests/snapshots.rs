@@ -20,6 +20,8 @@ fn get(url: &str) -> ResolvedRequest {
         settings: RequestDefaults::from_node(Node::Map(Default::default()), "").unwrap(),
         ca_file: None,
         digest: None,
+        client_cert: None,
+        proxy: None,
     }
 }
 

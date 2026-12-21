@@ -541,6 +541,8 @@ impl ScriptHost for Host {
             settings: self.defaults.clone(),
             ca_file: None,
             digest: None,
+            client_cert: None,
+            proxy: None,
         };
         (self.send)(resolved)
             .map(|exchange| response_view(&exchange.meta, &exchange.body))

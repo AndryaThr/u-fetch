@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -87,6 +87,19 @@ pub struct ResolvedRequest {
     pub ca_file: Option<PathBuf>,
     /// Identifiants Digest à négocier par libcurl (vide sinon).
     pub digest: Option<crate::auth::DigestAuth>,
+    /// Certificat client choisi par motif d'hôte (plan 29).
+    pub client_cert: Option<ClientCert>,
+    /// Proxy structuré (prioritaire sur `settings.proxy`).
+    pub proxy: Option<uf_model::settings::ProxyConfig>,
+}
+
+/// Certificat client résolu (PEM ou PKCS#12).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ClientCert {
+    pub cert: Option<PathBuf>,
+    pub key: Option<PathBuf>,
+    pub pfx: Option<PathBuf>,
+    pub passphrase: Option<String>,
 }
 
 /// Temps écoulés depuis le début de l'envoi, en millisecondes.
@@ -338,6 +351,44 @@ fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
 
+fn tls_failure_code(e: &curl::Error) -> Option<&'static str> {
+    if !(e.is_ssl_connect_error()
+        || e.is_peer_failed_verification()
+        || e.is_ssl_cacert()
+        || e.is_ssl_certproblem()
+        || e.is_ssl_cacert_badfile()
+        || e.is_ssl_cipher())
+    {
+        return None;
+    }
+    let message = format!(
+        "{} {}",
+        e.description(),
+        e.extra_description().unwrap_or_default()
+    )
+    .to_ascii_lowercase();
+    if message.contains("expired") || message.contains("not time valid") {
+        Some("tls-expired")
+    } else if message.contains("client certificate")
+        || message.contains("certificate required")
+        || message.contains("bad certificate format")
+    {
+        Some("tls-client-cert")
+    } else if message.contains("self-signed")
+        || message.contains("self signed")
+        || message.contains("self-signed certificate in certificate chain")
+        || message.contains("untrusted root")
+    {
+        Some("tls-self-signed")
+    } else if message.contains("subject name") || message.contains("hostname") {
+        Some("tls-hostname")
+    } else if message.contains("local issuer") || message.contains("unknown ca") {
+        Some("tls-unknown-ca")
+    } else {
+        None
+    }
+}
+
 /// Erreur libcurl → code stable.
 fn map_error(e: &curl::Error) -> CoreError {
     let code = if e.is_operation_timedout() {
@@ -353,7 +404,7 @@ fn map_error(e: &curl::Error) -> CoreError {
         || e.is_ssl_cacert_badfile()
         || e.is_ssl_cipher()
     {
-        "http-tls"
+        tls_failure_code(e).unwrap_or("http-tls")
     } else if e.is_too_many_redirects() {
         "http-too-many-redirects"
     } else {
@@ -603,6 +654,33 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
         easy.ssl_options(SslOpt::new().no_revoke(true))
             .map_err(curl_error)?;
     }
+    if let Some(cert) = &req.client_cert {
+        if cfg!(windows) && cert.pfx.is_none() {
+            let (cert_path, key_path) = match (&cert.cert, &cert.key) {
+                (Some(cert_path), Some(key_path)) => (cert_path, key_path),
+                _ => return Err(CoreError::new("tls-client-cert")),
+            };
+            // Schannel ne lit pas les PEM : OpenSSL (présent sur Windows via Git)
+            // convertit l'identité en PKCS#12 temporaire, que libcurl importe.
+            let pfx = windows_pem_to_p12(cert_path, key_path)?;
+            easy.ssl_cert(&pfx).map_err(curl_error)?;
+            easy.ssl_cert_type("P12").map_err(curl_error)?;
+            easy.key_password("ufetch-pem").map_err(curl_error)?;
+        } else if let Some(pfx) = &cert.pfx {
+            easy.ssl_cert(pfx).map_err(curl_error)?;
+            easy.ssl_cert_type("P12").map_err(curl_error)?;
+        } else {
+            if let Some(path) = &cert.cert {
+                easy.ssl_cert(path).map_err(curl_error)?;
+            }
+            if let Some(path) = &cert.key {
+                easy.ssl_key(path).map_err(curl_error)?;
+            }
+        }
+        if let Some(passphrase) = &cert.passphrase {
+            easy.key_password(passphrase).map_err(curl_error)?;
+        }
+    }
     let version = match s.http_version.unwrap_or(HttpVersion::Auto) {
         HttpVersion::Auto => CurlHttp::V2TLS,
         HttpVersion::V1_1 => CurlHttp::V11,
@@ -612,10 +690,31 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
         }
     };
     easy.http_version(version).map_err(curl_error)?;
-    match s.proxy.as_deref() {
-        None | Some("system") => {}
-        Some("none") => easy.noproxy("*").map_err(curl_error)?,
-        Some(url) => easy.proxy(url).map_err(curl_error)?,
+    if let Some(proxy) = &req.proxy {
+        match proxy.mode.as_str() {
+            "system" => {}
+            "none" => easy.noproxy("*").map_err(curl_error)?,
+            _ => {
+                if let Some(url) = proxy.url.as_deref() {
+                    easy.proxy(url).map_err(curl_error)?;
+                }
+                if let Some(auth) = &proxy.auth {
+                    easy.proxy_username(&auth.username).map_err(curl_error)?;
+                    if let Some(password) = auth.password.as_deref() {
+                        easy.proxy_password(password).map_err(curl_error)?;
+                    }
+                }
+                if !proxy.exclude.is_empty() {
+                    easy.noproxy(&proxy.exclude.join(",")).map_err(curl_error)?;
+                }
+            }
+        }
+    } else {
+        match s.proxy.as_deref() {
+            None | Some("system") => {}
+            Some("none") => easy.noproxy("*").map_err(curl_error)?,
+            Some(url) => easy.proxy(url).map_err(curl_error)?,
+        }
     }
     let ip = match s.ip_preference.unwrap_or(IpPreference::Auto) {
         IpPreference::Auto => IpResolve::Any,
@@ -627,6 +726,45 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
         easy.resolve(list).map_err(curl_error)?;
     }
     Ok(())
+}
+
+#[cfg(windows)]
+fn windows_pem_to_p12(cert: &Path, key: &Path) -> Result<PathBuf, CoreError> {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    let pfx =
+        std::env::temp_dir().join(format!("ufetch-client-{}-{unique}.p12", std::process::id()));
+    let status = std::process::Command::new("openssl")
+        .args([
+            "pkcs12",
+            "-export",
+            "-certpbe",
+            "PBE-SHA1-3DES",
+            "-keypbe",
+            "PBE-SHA1-3DES",
+            "-macalg",
+            "sha1",
+            "-passout",
+            "pass:ufetch-pem",
+        ])
+        .arg("-in")
+        .arg(cert)
+        .arg("-inkey")
+        .arg(key)
+        .arg("-out")
+        .arg(&pfx)
+        .status()
+        .map_err(|error| CoreError::new("tls-client-cert").arg("message", error.to_string()))?;
+    if !status.success() {
+        return Err(CoreError::new("tls-client-cert"));
+    }
+    Ok(pfx)
+}
+
+#[cfg(not(windows))]
+fn windows_pem_to_p12(_cert: &Path, _key: &Path) -> Result<PathBuf, CoreError> {
+    Err(CoreError::new("tls-client-cert"))
 }
 
 /// Boucle du thread moteur.

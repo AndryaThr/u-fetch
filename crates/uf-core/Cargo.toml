@@ -22,6 +22,7 @@ uf-script.workspace = true
 uf-auth.workspace = true
 aes-gcm = "0.10"
 base64 = "0.22"
+url = "2"
 keyring = "4.2"
 age = "0.13"
 serde_json_path = "0.7"

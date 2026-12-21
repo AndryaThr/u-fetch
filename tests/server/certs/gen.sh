@@ -11,3 +11,21 @@ printf "subjectAltName=DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nke
 openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 3650 \
   -extfile server.ext -out server.crt
 rm -f server.csr server.ext ca.srl
+
+# Certificat client signé par la CA de test, exporté aussi en PKCS#12 (mot de passe clientpass).
+openssl req -newkey rsa:2048 -nodes -subj "/CN=ufetch-client" -keyout client.key -out client.csr
+printf "basicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=clientAuth\n" > client.ext
+openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 3650 \
+  -extfile client.ext -out client.crt
+openssl pkcs12 -export -out client.p12 -inkey client.key -in client.crt -certfile ca.crt \
+  -passout pass:clientpass -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1
+rm -f client.csr client.ext ca.srl
+
+# Certificats volontairement invalides : expiré (signé par la CA) et auto-signé.
+printf "subjectAltName=DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n" > expired.ext
+openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout expired.key -out expired.csr
+openssl x509 -req -in expired.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+  -not_before 20200101000000Z -not_after 20210101000000Z -extfile expired.ext -out expired.crt
+openssl req -x509 -newkey rsa:2048 -nodes -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" -days 3650 -keyout selfsigned.key -out selfsigned.crt
+rm -f expired.csr expired.ext ca.srl

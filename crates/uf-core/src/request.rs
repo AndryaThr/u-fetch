@@ -7,7 +7,7 @@
 use std::path::{Component, Path};
 
 use serde::Serialize;
-use uf_exec::{FormPart, Header, PartValue, RequestBody, ResolvedRequest};
+use uf_exec::{ClientCert, FormPart, Header, PartValue, RequestBody, ResolvedRequest};
 use uf_model::CoreError;
 use uf_model::collection::{
     Auth, AuthConfig, Body, BodyType, FieldType, GraphqlTransport, KeyValue, SoapVersion,
@@ -15,7 +15,7 @@ use uf_model::collection::{
 pub use uf_model::expect::Expect;
 use uf_model::node::{Map, Node};
 use uf_model::record::ToNode;
-use uf_model::settings::RequestDefaults;
+use uf_model::settings::{CaCertificate, ClientCertificate, ProxyConfig, RequestDefaults};
 use uf_store::collection::read_file;
 use uf_store::file::{Item, Kind};
 use uf_store::index::ROOT_DIR;
@@ -41,6 +41,10 @@ pub struct EffectiveRequest {
     /// Fichier d'où vient cette auth (requête ou dossier).
     pub auth_source: Option<AuthProvenance>,
     pub settings: RequestDefaults,
+    /// CA, certificats client et proxy hérités des couches (plan 29).
+    pub ca_certificates: Vec<CaCertificate>,
+    pub client_certificates: Vec<ClientCertificate>,
+    pub proxy: Option<ProxyConfig>,
 }
 
 /// Provenance de l'authentification effective.
@@ -217,6 +221,9 @@ pub fn effective(
         .request_defaults
         .clone()
         .ok_or_else(|| CoreError::new("settings-invalid"))?;
+    let ca_certificates = resolved.settings.ca_certificates.clone();
+    let client_certificates = resolved.settings.client_certificates.clone();
+    let proxy = resolved.settings.proxy.clone();
 
     let mut headers = Vec::new();
     merge_headers(&mut headers, &defaults.default_headers);
@@ -270,6 +277,9 @@ pub fn effective(
                 auth,
                 auth_source,
                 settings: defaults,
+                ca_certificates: ca_certificates.clone(),
+                client_certificates: client_certificates.clone(),
+                proxy: proxy.clone(),
             }
         }
         Item::Soap(r) => {
@@ -305,6 +315,9 @@ pub fn effective(
                 auth: None,
                 auth_source: None,
                 settings: defaults,
+                ca_certificates: ca_certificates.clone(),
+                client_certificates: client_certificates.clone(),
+                proxy: proxy.clone(),
             }
         }
         Item::Graphql(r) => {
@@ -384,6 +397,9 @@ pub fn effective(
                 auth,
                 auth_source,
                 settings: defaults,
+                ca_certificates,
+                client_certificates,
+                proxy,
             }
         }
         _ => unreachable!("vérifié plus haut"),
@@ -850,14 +866,46 @@ pub fn resolve(request: &EffectiveRequest, root: &Path) -> Result<ResolvedReques
     } else {
         request.url.clone()
     };
+    let host = url::Url::parse(&url)
+        .ok()
+        .and_then(|parsed| parsed.host_str().map(str::to_owned))
+        .unwrap_or_default();
+    let matches = |hosts: &[String]| {
+        hosts.is_empty() || hosts.iter().any(|pattern| host_matches(pattern, &host))
+    };
+    let setting_path = |value: &str| {
+        let path = Path::new(value);
+        if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            root.join(path)
+        }
+    };
+    let ca_file = request
+        .ca_certificates
+        .iter()
+        .find(|ca| matches(&ca.hosts))
+        .map(|ca| setting_path(&ca.path));
+    let client_cert = request
+        .client_certificates
+        .iter()
+        .find(|cert| matches(&cert.hosts))
+        .map(|cert| ClientCert {
+            cert: cert.cert.as_deref().map(setting_path),
+            key: cert.key.as_deref().map(setting_path),
+            pfx: cert.pfx.as_deref().map(setting_path),
+            passphrase: cert.passphrase.clone(),
+        });
     let mut resolved = ResolvedRequest {
         method: request.method.clone(),
         url,
         headers,
         body,
         settings: request.settings.clone(),
-        ca_file: None,
+        ca_file,
         digest: None,
+        client_cert,
+        proxy: request.proxy.clone(),
     };
     if let Some(auth) = &request.auth {
         let context = uf_exec::auth::AuthContext {
@@ -873,6 +921,18 @@ pub fn resolve(request: &EffectiveRequest, root: &Path) -> Result<ResolvedReques
         uf_exec::auth::apply_auth(&mut resolved, auth, &context)?;
     }
     Ok(resolved)
+}
+
+/// `*.domaine` accepte les sous-domaines ; un hôte sans joker doit correspondre.
+fn host_matches(pattern: &str, host: &str) -> bool {
+    let pattern = pattern.trim().to_ascii_lowercase();
+    let host = host.to_ascii_lowercase();
+    if pattern == host {
+        return true;
+    }
+    pattern
+        .strip_prefix("*.")
+        .is_some_and(|suffix| host.ends_with(&format!(".{suffix}")))
 }
 
 /// Convertit une requête résolue pour la génération de code (plan 23).

@@ -96,6 +96,8 @@ impl StoredRequest {
             settings,
             ca_file: self.ca_file.map(PathBuf::from),
             digest: self.digest,
+            client_cert: None,
+            proxy: None,
         })
     }
 }

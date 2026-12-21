@@ -348,6 +348,8 @@ fn login_token_then_products_with_a_secret_variable() {
         settings: defaults,
         ca_file: None,
         digest: None,
+        client_cert: None,
+        proxy: None,
     };
     let engine = HttpEngine::start();
     let (status, body) = send_resolved(&engine, login);

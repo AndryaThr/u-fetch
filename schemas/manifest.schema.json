@@ -56,6 +56,21 @@
       "properties": {
         "requestDefaults": {
           "$ref": "#/$defs/RequestDefaults"
+        },
+        "caCertificates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CaCertificate"
+          }
+        },
+        "clientCertificates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ClientCertificate"
+          }
+        },
+        "proxy": {
+          "$ref": "#/$defs/ProxyConfig"
         }
       }
     },
@@ -206,6 +221,98 @@
         "auto",
         "ipv4",
         "ipv6"
+      ]
+    },
+    "CaCertificate": {
+      "description": "CA supplémentaire en plus du magasin système (plan 29).",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "ClientCertificate": {
+      "description": "Certificat client PEM (cert + key) ou PKCS#12 (pfx).",
+      "type": "object",
+      "properties": {
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "cert": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "pfx": {
+          "type": "string"
+        },
+        "passphraseSecret": {
+          "type": "string"
+        },
+        "passphrase": {
+          "description": "Valeur directe (tests, import) prioritaire sur le nom de secret.",
+          "type": "string"
+        }
+      }
+    },
+    "ProxyConfig": {
+      "description": "`system`, `none` ou `custom` avec URL, auth et exclusions (plan 29).",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "auth": {
+          "$ref": "#/$defs/ProxyAuth"
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "ProxyAuth": {
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string"
+        },
+        "passwordSecret": {
+          "type": "string"
+        },
+        "password": {
+          "description": "Valeur directe (tests, CLI) prioritaire sur le nom de secret.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "passwordSecret"
       ]
     }
   }
