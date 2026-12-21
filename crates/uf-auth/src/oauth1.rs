@@ -3,7 +3,7 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use hmac::{Hmac, Mac};
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey as RsaPrivateKey;
 use rsa::pkcs1::DecodeRsaPrivateKey;
 use rsa::pkcs1v15::Pkcs1v15Sign;
 use rsa::pkcs8::DecodePrivateKey;
@@ -78,8 +78,8 @@ fn hmac_sha256(key: &[u8], data: &[u8]) -> Result<String, CoreError> {
 }
 
 fn rsa_sign_sha1(key: &RsaPrivateKey, data: &[u8]) -> Result<String, CoreError> {
-    // DigestInfo SHA-1 (RFC 3447) : rsa 0.9 n'implémente pas AssociatedOid
-    // pour SHA-1, on fournit donc le préfixe DER nous-mêmes.
+    // DigestInfo SHA-1 (RFC 3447) : l'OID de SHA-1 n'est pas tiré de `rsa`
+    // (option `sha1` non activée), on fournit donc le préfixe DER nous-mêmes.
     const PREFIX: [u8; 15] = [
         0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
     ];
@@ -93,7 +93,10 @@ fn rsa_sign_sha1(key: &RsaPrivateKey, data: &[u8]) -> Result<String, CoreError> 
 
 fn rsa_sign_sha256(key: &RsaPrivateKey, data: &[u8]) -> Result<String, CoreError> {
     let signature = key
-        .sign(Pkcs1v15Sign::new::<Sha256>(), &Sha256::digest(data))
+        .sign(
+            Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
+            &Sha256::digest(data),
+        )
         .map_err(|error| CoreError::new("auth-oauth1-rsa").arg("message", error.to_string()))?;
     Ok(STANDARD.encode(signature))
 }
