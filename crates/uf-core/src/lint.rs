@@ -85,6 +85,7 @@ fn item_id(item: &Item) -> String {
     match item {
         Item::Request(r) => r.id.clone(),
         Item::Soap(r) => r.id.clone(),
+        Item::Graphql(r) => r.id.clone(),
         Item::Folder(f) => f.id.clone(),
         Item::Environment(e) => e.id.clone(),
         Item::Manifest(m) => m.id.clone(),

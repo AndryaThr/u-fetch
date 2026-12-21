@@ -1,0 +1,13 @@
+format: 1
+id: 01JFS0GQL0000000000000000A
+name: Produits (GraphQL)
+url: "{{baseUrl}}/graphql"
+schema: specs/catalogue.graphql
+transport: get
+operationName: Produits
+graphql:
+  query: query Produits { products { id name } }
+  variables: "{\"first\":50}"
+headers:
+  - name: X-Test
+    value: "1"

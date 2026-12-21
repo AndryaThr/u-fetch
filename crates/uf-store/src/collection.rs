@@ -151,6 +151,7 @@ fn order_mut(item: &mut Item) -> Option<&mut Option<String>> {
     match item {
         Item::Request(i) => Some(&mut i.order),
         Item::Soap(i) => Some(&mut i.order),
+        Item::Graphql(i) => Some(&mut i.order),
         Item::Folder(i) => Some(&mut i.order),
         Item::Example(i) => Some(&mut i.order),
         Item::Manifest(_) | Item::Environment(_) => None,

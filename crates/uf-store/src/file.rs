@@ -2,7 +2,9 @@
 //! typée et réécriture canonique.
 
 use uf_model::CoreError;
-use uf_model::collection::{Environment, Example, FORMAT, Folder, Manifest, Request, SoapRequest};
+use uf_model::collection::{
+    Environment, Example, FORMAT, Folder, GraphqlRequest, Manifest, Request, SoapRequest,
+};
 use uf_model::node::Node;
 use uf_model::record::{FromNode, ToNode, invalid, missing};
 
@@ -15,6 +17,7 @@ pub enum Kind {
     Folder,
     Request,
     Soap,
+    Graphql,
     Environment,
     Example,
 }
@@ -32,6 +35,8 @@ impl Kind {
             Some(Kind::Request)
         } else if name.ends_with(".soap.yaml") && dir.starts_with("collection") {
             Some(Kind::Soap)
+        } else if name.ends_with(".gql.yaml") && dir.starts_with("collection") {
+            Some(Kind::Graphql)
         } else if dir == "environments" && name.ends_with(".yaml") {
             Some(Kind::Environment)
         } else if dir.ends_with(".examples") && name.ends_with(".yaml") {
@@ -49,6 +54,7 @@ pub enum Item {
     Folder(Folder),
     Request(Request),
     Soap(SoapRequest),
+    Graphql(GraphqlRequest),
     Environment(Environment),
     Example(Example),
 }
@@ -61,6 +67,7 @@ impl Item {
             Kind::Folder => Item::Folder(Folder::from_node(node, "")?),
             Kind::Request => Item::Request(Request::from_node(node, "")?),
             Kind::Soap => Item::Soap(SoapRequest::from_node(node, "")?),
+            Kind::Graphql => Item::Graphql(GraphqlRequest::from_node(node, "")?),
             Kind::Environment => Item::Environment(Environment::from_node(node, "")?),
             Kind::Example => Item::Example(Example::from_node(node, "")?),
         })
@@ -72,6 +79,7 @@ impl Item {
             Item::Folder(i) => i.to_node(),
             Item::Request(i) => i.to_node(),
             Item::Soap(i) => i.to_node(),
+            Item::Graphql(i) => i.to_node(),
             Item::Environment(i) => i.to_node(),
             Item::Example(i) => i.to_node(),
         }

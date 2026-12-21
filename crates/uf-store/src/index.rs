@@ -8,7 +8,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
-use uf_model::collection::{FORMAT, Folder, Request, SoapRequest, SoapVersion};
+use uf_model::collection::{
+    FORMAT, Folder, GraphqlBody, GraphqlRequest, GraphqlTransport, Request, SoapRequest,
+    SoapVersion,
+};
 use uf_model::node::Map;
 use uf_model::{CoreError, order, slug};
 
@@ -21,10 +24,13 @@ pub const ROOT_DIR: &str = "collection";
 const FOLDER_FILE: &str = "_folder.yaml";
 const REQUEST_EXT: &str = ".req.yaml";
 const SOAP_EXT: &str = ".soap.yaml";
+const GRAPHQL_EXT: &str = ".gql.yaml";
 
-/// Extension d'un fichier de requête (`.req.yaml` ou `.soap.yaml`).
+/// Extension d'un fichier de requête (`.req.yaml`, `.soap.yaml` ou `.gql.yaml`).
 fn request_ext(path: &str) -> &'static str {
-    if path.ends_with(SOAP_EXT) {
+    if path.ends_with(GRAPHQL_EXT) {
+        GRAPHQL_EXT
+    } else if path.ends_with(SOAP_EXT) {
         SOAP_EXT
     } else {
         REQUEST_EXT
@@ -44,6 +50,7 @@ pub enum EntryKind {
     Folder,
     Request,
     Soap,
+    Graphql,
     Example,
 }
 
@@ -93,6 +100,17 @@ pub fn entry_of(path: &str, file: &ItemFile) -> Option<IndexEntry> {
         Item::Soap(r) => Some(IndexEntry {
             url: Some(r.url.clone()),
             ..entry(EntryKind::Soap, &r.id, r.name.clone(), &r.order)
+        }),
+        Item::Graphql(r) => Some(IndexEntry {
+            method: Some(
+                match r.transport {
+                    GraphqlTransport::Get => "GET",
+                    GraphqlTransport::Post => "POST",
+                }
+                .to_owned(),
+            ),
+            url: Some(r.url.clone()),
+            ..entry(EntryKind::Graphql, &r.id, r.name.clone(), &r.order)
         }),
         Item::Example(e) => Some(entry(EntryKind::Example, &e.id, e.name.clone(), &e.order)),
         Item::Manifest(_) | Item::Environment(_) => None,
@@ -212,7 +230,9 @@ impl Index {
         let dir = folder_dir(entry);
         match entry.kind {
             EntryKind::Folder => self.folder_containing(dir_of(dir)),
-            EntryKind::Request | EntryKind::Soap => self.folder_containing(dir),
+            EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => {
+                self.folder_containing(dir)
+            }
             EntryKind::Example => {
                 let request = dir
                     .strip_suffix(".examples")
@@ -404,6 +424,32 @@ pub fn create(
             write(storage, &path, item, String::new())?;
             Ok(path)
         }
+        EntryKind::Graphql => {
+            let path = free_path(storage, &dir, name, GRAPHQL_EXT);
+            let item = Item::Graphql(GraphqlRequest {
+                format: FORMAT,
+                id,
+                name: name.to_owned(),
+                order,
+                url: String::new(),
+                schema: None,
+                transport: GraphqlTransport::Post,
+                operation_name: None,
+                graphql: GraphqlBody {
+                    query: String::new(),
+                    variables: None,
+                    extra: Map::new(),
+                },
+                headers: Vec::new(),
+                auth: None,
+                scripts: None,
+                settings: None,
+                docs: None,
+                extra: Map::new(),
+            });
+            write(storage, &path, item, String::new())?;
+            Ok(path)
+        }
         EntryKind::Example => Err(CoreError::new("item-parent-invalid").arg("path", dir)),
     }
 }
@@ -436,6 +482,7 @@ fn request_fields(item: &mut Item) -> Option<(&mut String, &mut String, &mut Opt
     match item {
         Item::Request(r) => Some((&mut r.id, &mut r.name, &mut r.order)),
         Item::Soap(r) => Some((&mut r.id, &mut r.name, &mut r.order)),
+        Item::Graphql(r) => Some((&mut r.id, &mut r.name, &mut r.order)),
         _ => None,
     }
 }
@@ -523,7 +570,7 @@ pub fn rename(
             relocate_folder(storage, &from, &to, |f| f.name = Some(name.to_owned()))?;
             Ok(join(&to, FOLDER_FILE))
         }
-        EntryKind::Request | EntryKind::Soap => {
+        EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => {
             let dir = folder_dir(e);
             let to = if slug::slugify(name) == last_segment(stem(path)) {
                 path.to_owned()
@@ -550,7 +597,7 @@ pub fn delete(storage: &dyn Storage, index: &Index, path: &str) -> Result<(), Co
     let e = entry(index, path)?;
     match e.kind {
         EntryKind::Folder => storage.remove(folder_dir(e)).map_err(io(path)),
-        EntryKind::Request | EntryKind::Soap => {
+        EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => {
             for p in companions(storage, path)? {
                 storage.remove(&p).map_err(io(&p))?;
             }
@@ -566,6 +613,7 @@ fn reidentify(item: &mut Item, id: String) {
         Item::Folder(i) => i.id = id,
         Item::Request(i) => i.id = id,
         Item::Soap(i) => i.id = id,
+        Item::Graphql(i) => i.id = id,
         Item::Example(i) => i.id = id,
         Item::Environment(i) => i.id = id,
         Item::Manifest(i) => i.id = id,
@@ -615,7 +663,7 @@ pub fn duplicate(
             })?;
             Ok(join(&to, FOLDER_FILE))
         }
-        EntryKind::Request | EntryKind::Soap => {
+        EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => {
             let to = free_path(storage, folder_dir(e), name, request_ext(path));
             let mut file = read(storage, path)?;
             let (id, n, o) = request_fields(&mut file.item).ok_or_else(|| unknown(path))?;

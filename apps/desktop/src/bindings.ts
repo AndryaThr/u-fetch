@@ -461,7 +461,7 @@ export type EffectiveAuth_Serialize = {
 };
 
 /**  Type d'un nœud de l'arbre. */
-export type EntryKind = "folder" | "request" | "soap" | "example";
+export type EntryKind = "folder" | "request" | "soap" | "graphql" | "example";
 
 /**  Environnement et son brouillon JSON (même forme que le fichier). */
 export type EnvironmentView = EnvironmentView_Serialize | EnvironmentView_Deserialize;
