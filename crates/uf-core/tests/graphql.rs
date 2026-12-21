@@ -24,6 +24,7 @@ fn send(engine: &HttpEngine, root: &Path, path: &str, item: Option<Item>) -> (u1
     let loaded = uf_core::variables::LoadedVariables {
         resolver: uf_vars::Resolver::new(Vec::new()),
         active_environment: None,
+        active_environment_id: None,
         missing_secrets: Vec::new(),
     };
     let request = uf_core::request::render_variables(&request, &loaded).unwrap();

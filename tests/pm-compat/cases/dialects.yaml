@@ -1,0 +1,113 @@
+cases:
+  - name: insomnia environment and test
+    dialect: insomnia
+    script: |
+      insomnia.environment.set("id", insomnia.response.json().id);
+      insomnia.test("ok", () => insomnia.expect(insomnia.response.code).to.equal(200));
+    expected:
+      variables:
+        environment.id: "1"
+      tests:
+        ok: pass
+
+  - name: bru env vars and tests
+    dialect: bru
+    script: |
+      bru.setEnvVar("name", res.getBody().name);
+      test("status", () => expect(res.getStatus()).to.equal(200));
+      test("header", () => expect(res.getHeader("x-request-id")).to.equal("abc"));
+    expected:
+      variables:
+        environment.name: Widget
+      tests:
+        status: pass
+        header: pass
+
+  - name: bru request edits
+    dialect: bru
+    phase: prerequest
+    script: |
+      req.setHeader("Authorization", "Bearer " + bru.getEnvVar("token"));
+      req.setMethod("post");
+      req.setBody({ a: 1 });
+    variables:
+      environment:
+        token: t1
+    expected:
+      request:
+        method: POST
+        headers:
+          Accept: application/json
+          Authorization: Bearer t1
+        body: '{"a":1}'
+
+  - name: bru runtime variables and interpolate
+    dialect: bru
+    phase: prerequest
+    variables:
+      environment:
+        host: api.test
+    script: |
+      bru.setVar("path", "/x");
+      console.log(bru.interpolate("https://{{host}}") + bru.getVar("path"));
+    expected:
+      logs:
+        - https://api.test/x
+
+  - name: bru res properties
+    dialect: bru
+    script: |
+      console.log(res.status, res.body.id, res.headers["content-type"]);
+    expected:
+      logs:
+        - 200 1 application/json; charset=utf-8
+
+  - name: bru skip request
+    dialect: bru
+    phase: prerequest
+    script: |
+      bru.runner.skipRequest();
+    expected:
+      skip: true
+
+  - name: jetbrains client global and test
+    dialect: jetbrains
+    script: |
+      client.global.set("auth", response.body.name);
+      client.test("status", function () {
+        client.assert(response.status === 200, "Response status is not 200");
+      });
+    expected:
+      variables:
+        global.auth: Widget
+      tests:
+        status: pass
+
+  - name: jetbrains failing assert
+    dialect: jetbrains
+    script: |
+      client.test("status", () => client.assert(response.status === 201, "not created"));
+    expected:
+      tests:
+        status: fail
+
+  - name: jetbrains headers and content type
+    dialect: jetbrains
+    script: |
+      client.log(response.headers.valueOf("X-Request-Id"), response.contentType.mimeType);
+    expected:
+      logs:
+        - abc application/json
+
+  - name: jetbrains request variables
+    dialect: jetbrains
+    phase: prerequest
+    variables:
+      environment:
+        host: api.test
+    script: |
+      request.variables.set("local", "v");
+      client.log(request.environment.get("host"), request.variables.get("local"));
+    expected:
+      logs:
+        - api.test v

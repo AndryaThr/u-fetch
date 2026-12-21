@@ -224,6 +224,9 @@ pub struct CollectionInfo {
     /// Branche courante (l'aperçu git complet vient du plan 21).
     pub branch: Option<String>,
     pub favorite: bool,
+    /// Scripts approuvés (plan 26) ; une collection ajoutée, clonée ou
+    /// importée ne l'est pas, une collection créée dans l'application l'est.
+    pub trusted: bool,
 }
 
 /// Collection ajoutée, avec ses avertissements.
@@ -312,11 +315,13 @@ impl Collections {
             collection_id: row.id.clone(),
             item_id: String::new(),
         })?;
+        let trusted = db.is_trusted(&row.id, &row.path)?;
         Ok(CollectionInfo {
             branch: if missing { None } else { uf_git::branch(dir) },
             row,
             missing,
             favorite,
+            trusted,
         })
     }
 
@@ -379,7 +384,25 @@ impl Collections {
     /// Crée une collection et l'ajoute à la liste.
     pub fn create(&self, dir: &Path, name: &str) -> Result<Added, CoreError> {
         let found = create(dir, name)?;
-        self.register(dir, found)
+        let id = found.id.clone();
+        let mut added = self.register(dir, found)?;
+        added.collection = self.set_trusted(&id, true)?;
+        Ok(added)
+    }
+
+    /// Approuve (ou non) les scripts d'une collection, pour son dossier actuel.
+    pub fn set_trusted(&self, id: &str, trusted: bool) -> Result<CollectionInfo, CoreError> {
+        let db = self.db();
+        let row = self.get(&db, id)?;
+        db.set_trusted(id, &row.path, trusted)?;
+        self.info(&db, row)
+    }
+
+    /// Vrai si les scripts de la collection peuvent s'exécuter.
+    pub fn is_trusted(&self, id: &str) -> Result<bool, CoreError> {
+        let db = self.db();
+        let row = self.get(&db, id)?;
+        db.is_trusted(id, &row.path)
     }
 
     /// Ajoute une collection existante.
@@ -711,6 +734,40 @@ mod tests {
         m.remove(&id, true).unwrap();
         assert!(!moved.exists());
         assert!(m.list().unwrap().is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn scripts_are_approved_for_a_collection_and_its_current_folder_only() {
+        let root = temp("trust");
+        let m = manager();
+        let created = m.create(&root.join("created"), "Créée").unwrap();
+        assert!(
+            created.collection.trusted,
+            "une collection créée dans l'app est approuvée"
+        );
+
+        // Ajoutée (ou clonée) : jamais approuvée tant que l'utilisateur n'a pas confirmé.
+        let existing = root.join("existing");
+        create(&existing, "Existante").unwrap();
+        let added = m.add(&existing).unwrap();
+        assert!(!added.collection.trusted);
+        let id = added.collection.row.id.clone();
+        assert!(!m.is_trusted(&id).unwrap());
+        let approved = m.set_trusted(&id, true).unwrap();
+        assert!(approved.trusted);
+        assert!(m.is_trusted(&id).unwrap());
+
+        // Déplacée : le chemin fait partie de l'approbation, elle est redemandée.
+        let moved = root.join("moved");
+        std::fs::rename(&existing, &moved).unwrap();
+        assert!(!m.relocate(&id, &moved).unwrap().trusted);
+        assert!(!m.is_trusted(&id).unwrap());
+
+        // Retirer l'approbation la retire réellement.
+        m.set_trusted(&id, true).unwrap();
+        assert!(!m.set_trusted(&id, false).unwrap().trusted);
+        assert!(!m.is_trusted(&id).unwrap());
         std::fs::remove_dir_all(&root).unwrap();
     }
 

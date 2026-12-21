@@ -80,3 +80,4 @@ error-import-invalid = Impossible de lire ce fichier { $format } : { $message }
 error-import-unknown-format = Format non reconnu pour « { $name } » (pris en charge : Postman, Insomnia, OpenAPI, Swagger, HAR, cURL, schéma GraphQL).
 error-import-download-status = Le téléchargement de { $url } a échoué (statut { $status }).
 error-import-nothing-pending = Rien à importer : affichez d’abord un aperçu.
+error-script-skipped = La requête a été ignorée par un script pre-request.

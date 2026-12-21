@@ -56,6 +56,13 @@ const MIGRATIONS: &[&str] = &[
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
     );",
+    // 2 : collections dont les scripts sont approuvés (plan 26). L'approbation
+    // vaut pour un dossier : déplacée, la collection doit être réapprouvée.
+    "CREATE TABLE trusted_collections (
+        collection_id TEXT PRIMARY KEY REFERENCES collections(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        approved_at INTEGER NOT NULL
+    );",
 ];
 
 /// Migrations de la base locale d'une collection.
@@ -538,6 +545,46 @@ impl Db {
     }
 
     // --- État de l'interface ---
+
+    /// Vrai si les scripts de la collection sont approuvés pour ce dossier.
+    pub fn is_trusted(&self, collection_id: &str, path: &str) -> Result<bool, CoreError> {
+        self.conn
+            .query_row(
+                "SELECT 1 FROM trusted_collections WHERE collection_id = ?1 AND path = ?2",
+                params![collection_id, path],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|row| row.is_some())
+            .map_err(db_error)
+    }
+
+    /// Approuve (ou retire l'approbation) des scripts d'une collection.
+    pub fn set_trusted(
+        &self,
+        collection_id: &str,
+        path: &str,
+        trusted: bool,
+    ) -> Result<(), CoreError> {
+        if trusted {
+            self.conn
+                .execute(
+                    "INSERT INTO trusted_collections (collection_id, path, approved_at)
+                     VALUES (?1, ?2, ?3)
+                     ON CONFLICT(collection_id) DO UPDATE SET path = ?2, approved_at = ?3",
+                    params![collection_id, path, now()],
+                )
+                .map_err(db_error)?;
+        } else {
+            self.conn
+                .execute(
+                    "DELETE FROM trusted_collections WHERE collection_id = ?1",
+                    params![collection_id],
+                )
+                .map_err(db_error)?;
+        }
+        Ok(())
+    }
 
     pub fn ui_state(&self, key: &str) -> Result<Option<String>, CoreError> {
         self.conn

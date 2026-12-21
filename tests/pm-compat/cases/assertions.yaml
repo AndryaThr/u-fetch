@@ -1,0 +1,166 @@
+cases:
+  - name: chai equality
+    script: |
+      pm.test("equal", () => pm.expect(1 + 1).to.equal(2));
+      pm.test("eql", () => pm.expect({ a: [1, 2] }).to.eql({ a: [1, 2] }));
+      pm.test("deep include", () => pm.expect([{ a: 1 }, { b: 2 }]).to.deep.include({ b: 2 }));
+    expected:
+      tests:
+        equal: pass
+        eql: pass
+        deep include: pass
+
+  - name: chai types and properties
+    script: |
+      pm.test("string", () => pm.expect("x").to.be.a("string"));
+      pm.test("array", () => pm.expect([1]).to.be.an("array").that.is.not.empty);
+      pm.test("property", () => pm.expect({ a: { b: 1 } }).to.have.nested.property("a.b", 1));
+      pm.test("keys", () => pm.expect({ a: 1, b: 2 }).to.have.all.keys("a", "b"));
+    expected:
+      tests:
+        string: pass
+        array: pass
+        property: pass
+        keys: pass
+
+  - name: chai comparisons
+    script: |
+      pm.test("within", () => pm.expect(5).to.be.within(1, 10));
+      pm.test("oneOf", () => pm.expect("b").to.be.oneOf(["a", "b"]));
+      pm.test("match", () => pm.expect("abc-123").to.match(/^[a-z]+-\d+$/));
+      pm.test("length", () => pm.expect("abc").to.have.lengthOf(3));
+    expected:
+      tests:
+        within: pass
+        oneOf: pass
+        match: pass
+        length: pass
+
+  - name: failing assertion message
+    script: |
+      pm.test("fails", () => pm.expect(1).to.equal(2));
+    expected:
+      tests:
+        fails: fail
+
+  - name: thrown error fails the test
+    script: |
+      pm.test("throws", () => { throw new Error("boom"); });
+      pm.test("after", () => {});
+    expected:
+      tests:
+        throws: fail
+        after: pass
+
+  - name: empty test passes
+    script: |
+      pm.test("empty", function () {});
+    expected:
+      tests:
+        empty: pass
+
+  - name: skipped test
+    script: |
+      pm.test.skip("later", () => pm.expect(1).to.equal(2));
+    expected:
+      tests:
+        later: skip
+
+  - name: async test with done
+    script: |
+      pm.test("done", (done) => {
+        setTimeout(() => { pm.expect(true).to.be.true; done(); }, 10);
+      });
+    expected:
+      tests:
+        done: pass
+
+  - name: async test failing with done
+    script: |
+      pm.test("done", (done) => {
+        setTimeout(() => done(new Error("late failure")), 5);
+      });
+    expected:
+      tests:
+        done: fail
+
+  - name: async function test
+    script: |
+      pm.test("async", async () => {
+        const v = await Promise.resolve(3);
+        pm.expect(v).to.equal(3);
+      });
+    expected:
+      tests:
+        async: pass
+
+  - name: rejected async test
+    script: |
+      pm.test("async", async () => {
+        await Promise.resolve();
+        pm.expect(1).to.equal(0);
+      });
+    expected:
+      tests:
+        async: fail
+
+  - name: chai assert style
+    script: |
+      const { assert } = require("chai");
+      pm.test("assert", () => assert.strictEqual(pm.response.code, 200));
+    expected:
+      tests:
+        assert: pass
+
+  - name: chai should is not required
+    script: |
+      pm.test("expect exists", () => pm.expect(typeof pm.expect).to.eql("function"));
+    expected:
+      tests:
+        expect exists: pass
+
+  - name: nested tests
+    script: |
+      pm.test("outer", () => {
+        pm.test("inner", () => pm.expect(1).to.equal(1));
+      });
+    expected:
+      tests:
+        inner: pass
+        outer: pass
+
+  - name: test names may repeat
+    script: |
+      [1, 2].forEach((n) => pm.test("item " + n, () => pm.expect(n).to.be.above(0)));
+    expected:
+      tests:
+        item 1: pass
+        item 2: pass
+
+  - name: an error outside tests stops the script
+    script: |
+      pm.test("before", () => {});
+      undefinedFunction();
+      pm.test("after", () => {});
+    expected:
+      error: true
+      tests:
+        before: pass
+
+  - name: expect fail helper
+    script: |
+      pm.test("fail", () => pm.expect.fail("nope"));
+    expected:
+      tests:
+        fail: fail
+
+  - name: not and negations
+    script: |
+      pm.test("not null", () => pm.expect(pm.response.json().id).to.not.be.null);
+      pm.test("not undefined", () => pm.expect(pm.response.json().missing).to.be.undefined);
+      pm.test("exist", () => pm.expect(pm.response.json().name).to.exist);
+    expected:
+      tests:
+        not null: pass
+        not undefined: pass
+        exist: pass

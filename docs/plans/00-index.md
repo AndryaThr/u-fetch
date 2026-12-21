@@ -146,7 +146,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ; cloner → modifier → commiter → pousser dans l'app ; budgets P1 tenus ; installeurs testés sur Windows et Linux ; site en 3 langues ; zéro appel réseau non initié.
 
 ### P2 : scripts, runner, automatisations, CLI
-- [ ] [26 Scripts `pm.*`](26-scripts-pm.md)
+- [x] [26 Scripts `pm.*`](26-scripts-pm.md) (Windows ; Linux et app lancée à vérifier ; banc : plan 65)
 - [ ] [27 Tests, assertions, snapshots](27-tests-assertions.md)
 - [ ] [28 Authentification avancée](28-auth-avancee.md)
 - [ ] [29 Certificats et proxy](29-certificats-proxy.md)

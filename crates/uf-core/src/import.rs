@@ -372,7 +372,7 @@ pub fn summary(import: &Import) -> ImportSummary {
 
 /// Télécharge `url` (action explicite de l'utilisateur) par le moteur HTTP.
 pub fn download(engine: &uf_exec::HttpEngine, url: &str) -> Result<Vec<u8>, CoreError> {
-    use uf_exec::{ExecEvent, RequestBody, ResolvedRequest};
+    use uf_exec::{RequestBody, ResolvedRequest};
     let request = ResolvedRequest {
         method: "GET".to_owned(),
         url: url.trim().to_owned(),
@@ -386,31 +386,13 @@ pub fn download(engine: &uf_exec::HttpEngine, url: &str) -> Result<Vec<u8>, Core
         ca_file: None,
         digest: None,
     };
-    let (tx, rx) = std::sync::mpsc::channel();
-    let id = engine.send(request, move |event| {
-        let _ = tx.send(event);
-    });
-    loop {
-        match rx.recv() {
-            Ok(ExecEvent::Done { meta }) => {
-                let body = engine
-                    .store()
-                    .read(id, 0, u64::MAX)
-                    .and_then(Result::ok)
-                    .unwrap_or_default();
-                engine.store().remove(id);
-                if meta.status >= 400 {
-                    return Err(CoreError::new("import-download-status")
-                        .arg("url", url.to_owned())
-                        .arg("status", u32::from(meta.status)));
-                }
-                return Ok(body);
-            }
-            Ok(ExecEvent::Failed { error }) => return Err(error),
-            Ok(_) => {}
-            Err(_) => return Err(CoreError::new("request-cancelled")),
-        }
+    let exchange = crate::send::wait(engine, request)?;
+    if exchange.meta.status >= 400 {
+        return Err(CoreError::new("import-download-status")
+            .arg("url", url.to_owned())
+            .arg("status", u32::from(exchange.meta.status)));
     }
+    Ok(exchange.body)
 }
 
 /// Requête (JSON du brouillon) d'une commande cURL collée dans la barre d'URL.

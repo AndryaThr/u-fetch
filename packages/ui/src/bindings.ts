@@ -46,6 +46,11 @@ export type CollectionInfo = {
 	/**  Branche courante (l'aperçu git complet vient du plan 21). */
 	branch?: string | null,
 	favorite: boolean,
+	/**
+	 *  Scripts approuvés (plan 26) ; une collection ajoutée, clonée ou
+	 *  importée ne l'est pas, une collection créée dans l'application l'est.
+	 */
+	trusted: boolean,
 } & CollectionRow;
 
 /**  Collection connue. Les dates sont en millisecondes Unix. */
@@ -397,6 +402,12 @@ export type LinesInfo = {
 	bytes: number | null,
 };
 
+/**  Ligne de la console d'un script. */
+export type LogEntry = {
+	level: string,
+	message: string,
+};
+
 /**  Un élément retenu par [`fuzzy`]. */
 export type Match = {
 	/**  Position de l'élément dans la liste reçue. */
@@ -405,6 +416,9 @@ export type Match = {
 	/**  Positions (en caractères Unicode, pas en octets) des lettres trouvées, croissantes. */
 	positions: number[],
 };
+
+/**  Phase d'exécution. */
+export type Phase = "preRequest" | "postResponse";
 
 /**  Destinataire affiché dans l'UI. */
 export type RecipientView = {
@@ -445,6 +459,38 @@ export type ResponseMeta = {
 	setCookies: Header[],
 };
 
+/**  Diagnostic de syntaxe d'un éditeur de script (`script_lint`). */
+export type ScriptDiagnostic = {
+	message: string,
+	/**  Ligne à 1 base dans le texte édité. */
+	line?: number | null,
+	/**  Colonne à 1 base, quand QuickJS la fournit. */
+	column?: number | null,
+};
+
+/**  Erreur qui a interrompu un script. */
+export type ScriptFailure = {
+	/**  `script-error`, `script-timeout` ou `script-memory`. */
+	code?: string,
+	message: string,
+	/**  Fichier qui porte le script fautif. */
+	origin?: string,
+	line?: number | null,
+};
+
+/**  Bilan d'une phase de scripts, pour l'UI (onglet Tests, console). */
+export type ScriptReport = {
+	phase?: Phase | null,
+	tests: TestResult[],
+	logs: LogEntry[],
+	errors: ScriptFailure[],
+	sent: SentRequest[],
+	/**  `pm.execution.skipRequest()` : la requête n'est pas partie. */
+	skipped: boolean,
+	/**  Scripts présents mais ignorés : collection non approuvée. */
+	blocked: boolean,
+};
+
 /**  Occurrence trouvée dans un fichier de collection. */
 export type SearchHit = {
 	collectionId: string,
@@ -456,6 +502,14 @@ export type SearchHit = {
 	column: number,
 	/**  Ligne de l'occurrence, raccourcie. */
 	preview: string,
+};
+
+/**  Requête faite par `pm.sendRequest`. */
+export type SentRequest = {
+	method: string,
+	url: string,
+	code?: number | null,
+	error?: string | null,
 };
 
 /**  Page d'un tableau d'objets (racine ou chemin JSONPath). */
@@ -478,6 +532,15 @@ export type TeamState = {
 export type TemplatePreview = {
 	text: string,
 	refs: ResolvedVarView[],
+};
+
+/**  Résultat d'un `pm.test`. */
+export type TestResult = {
+	name: string,
+	passed: boolean,
+	skipped?: boolean,
+	error?: string | null,
+	line?: number | null,
 };
 
 /**  Position d'un diagnostic dans le texte d'un champ (octets). */

@@ -7,7 +7,7 @@ use serde_json::Value;
 use uf_model::CoreError;
 use uf_model::collection::{
     ApiKeyIn, AuthConfig, Body, BodyType, Environment, FieldType, FormField, GraphqlBody,
-    GraphqlRequest, GraphqlTransport, KeyValue, Variable,
+    GraphqlRequest, GraphqlTransport, KeyValue, Scripts, Variable,
 };
 use uf_model::node::{Map, Node};
 
@@ -20,6 +20,19 @@ const FORMAT: &str = "insomnia";
 
 pub fn detect(value: &Value) -> bool {
     value.get("__export_format").is_some() && value.get("resources").is_some_and(Value::is_array)
+}
+
+/// Scripts d'Insomnia 8+ (`preRequestScript`, `afterResponseScript`), dialecte `insomnia`.
+fn scripts(resource: &Value) -> Option<Scripts> {
+    let read = |key| str_of(resource, key).filter(|s| !s.trim().is_empty());
+    let pre_request = read("preRequestScript");
+    let post_response = read("afterResponseScript");
+    (pre_request.is_some() || post_response.is_some()).then(|| Scripts {
+        pre_request,
+        post_response,
+        dialect: Some("insomnia".into()),
+        extra: Map::new(),
+    })
 }
 
 fn str_of(value: &Value, key: &str) -> Option<String> {
@@ -167,6 +180,7 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                 if let Some(a) = resource.get("authentication") {
                     f.auth = auth(a, &location, import);
                 }
+                f.scripts = scripts(resource);
                 if let Some(Value::Object(env)) = resource.get("environment") {
                     f.variables = env
                         .iter()
@@ -236,7 +250,7 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                             .filter(|h| !h.name.eq_ignore_ascii_case("content-type"))
                             .collect(),
                         auth: auth_config,
-                        scripts: None,
+                        scripts: scripts(resource),
                         settings: None,
                         docs,
                         extra,
@@ -248,6 +262,7 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                 req.headers = headers;
                 req.auth = auth_config;
                 req.docs = docs;
+                req.scripts = scripts(resource);
                 req.body = if let Some(Value::Array(params)) = body.get("params") {
                     let form = mime.starts_with("multipart/");
                     Some(Body {

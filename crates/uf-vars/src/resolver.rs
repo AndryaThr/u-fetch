@@ -201,7 +201,7 @@ pub fn token_names(template: &str) -> Vec<String> {
 /// Résolveur ordonné de portées. `new` trie les portées par priorité (tri
 /// stable : pour une même portée, la dernière de la liste gagne) ; la surcharge
 /// CI (`UFETCH_VAR_*`) se place au-dessus via `ScopeKind::Local`.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Resolver {
     scopes: Vec<Scope>,
     rng: Cell<u64>,

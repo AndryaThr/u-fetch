@@ -1,0 +1,249 @@
+cases:
+  - name: status code
+    script: |
+      pm.test("is 200", () => pm.response.to.have.status(200));
+      pm.test("is not 404", () => pm.expect(pm.response.code).to.not.equal(404));
+    expected:
+      tests:
+        is 200: pass
+        is not 404: pass
+
+  - name: status reason
+    script: |
+      pm.test("reason", () => pm.response.to.have.status("OK"));
+      console.log(pm.response.status, pm.response.reason());
+    expected:
+      tests:
+        reason: pass
+      logs:
+        - OK OK
+
+  - name: wrong status fails
+    response:
+      code: "404"
+    script: |
+      pm.test("is 200", () => pm.response.to.have.status(200));
+    expected:
+      tests:
+        is 200: fail
+
+  - name: status classes
+    response:
+      code: "201"
+    script: |
+      pm.test("success", () => pm.response.to.be.success);
+      pm.test("not client error", () => pm.response.to.not.be.clientError);
+      pm.test("2xx", () => pm.response.to.have.statusCodeClass(2));
+    expected:
+      tests:
+        success: pass
+        not client error: pass
+        2xx: pass
+
+  - name: named statuses
+    response:
+      code: "404"
+    script: |
+      pm.test("notFound", () => pm.response.to.be.notFound);
+      pm.test("clientError", () => pm.response.to.be.clientError);
+      pm.test("error", () => pm.response.to.be.error);
+    expected:
+      tests:
+        notFound: pass
+        clientError: pass
+        error: pass
+
+  - name: to be ok
+    script: |
+      pm.test("ok", () => pm.response.to.be.ok);
+      pm.test("not ok on 201", () => pm.expect(pm.response.code === 201).to.be.false);
+    expected:
+      tests:
+        ok: pass
+        not ok on 201: pass
+
+  - name: json body
+    script: |
+      const data = pm.response.json();
+      pm.test("name", () => pm.expect(data.name).to.eql("Widget"));
+      pm.test("price", () => pm.expect(data.price).to.be.a("number").and.above(9));
+      pm.test("tags", () => pm.expect(data.tags).to.include("b"));
+      pm.test("deep", () => pm.expect(data.nested.deep.value).to.be.true);
+    expected:
+      tests:
+        name: pass
+        price: pass
+        tags: pass
+        deep: pass
+
+  - name: text body
+    response:
+      body: hello world
+      headers:
+        Content-Type: text/plain
+    script: |
+      pm.test("text", () => pm.expect(pm.response.text()).to.include("world"));
+      pm.test("body", () => pm.response.to.have.body("hello world"));
+    expected:
+      tests:
+        text: pass
+        body: pass
+
+  - name: invalid json throws in the test
+    response:
+      body: not json
+    script: |
+      pm.test("json", () => pm.response.json());
+    expected:
+      tests:
+        json: fail
+
+  - name: header assertions
+    script: |
+      pm.test("has", () => pm.response.to.have.header("Content-Type"));
+      pm.test("value", () => pm.response.to.have.header("X-Request-Id", "abc"));
+      pm.test("missing", () => pm.response.to.have.header("X-Missing"));
+      console.log(pm.response.headers.get("content-type"));
+    expected:
+      tests:
+        has: pass
+        value: pass
+        missing: fail
+      logs:
+        - application/json; charset=utf-8
+
+  - name: response time and size
+    script: |
+      pm.test("fast", () => pm.expect(pm.response.responseTime).to.be.below(200));
+      pm.test("size", () => pm.expect(pm.response.responseSize).to.be.above(0));
+    expected:
+      tests:
+        fast: pass
+        size: pass
+
+  - name: to be json
+    script: |
+      pm.test("json", () => pm.response.to.be.json);
+      pm.test("with body", () => pm.response.to.be.withBody);
+    expected:
+      tests:
+        json: pass
+        with body: pass
+
+  - name: jsonBody path
+    script: |
+      pm.test("path", () => pm.response.to.have.jsonBody("nested.deep.value"));
+      pm.test("value", () => pm.response.to.have.jsonBody("name", "Widget"));
+      pm.test("absent", () => pm.response.to.not.have.jsonBody("nope"));
+    expected:
+      tests:
+        path: pass
+        value: pass
+        absent: pass
+
+  - name: cookies from the response
+    script: |
+      pm.test("cookie", () => pm.expect(pm.response.cookies.get("session")).to.eql("s1"));
+      pm.test("has cookie", () => pm.response.to.have.cookie("session"));
+      console.log(pm.cookies.get("session"));
+    expected:
+      tests:
+        cookie: pass
+        has cookie: pass
+      logs:
+        - s1
+
+  - name: json schema with ajv
+    script: |
+      const schema = {
+        type: "object",
+        required: ["id", "name"],
+        properties: { id: { type: "integer" }, name: { type: "string" } }
+      };
+      pm.test("schema", () => pm.response.to.have.jsonSchema(schema));
+      pm.test("bad schema", () => pm.response.to.have.jsonSchema({ type: "array" }));
+    expected:
+      tests:
+        schema: pass
+        bad schema: fail
+
+  - name: json schema with tv4
+    script: |
+      const schema = { type: "object", properties: { id: { type: "number" } } };
+      pm.test("tv4", () => pm.expect(tv4.validate(pm.response.json(), schema)).to.be.true);
+    expected:
+      tests:
+        tv4: pass
+
+  - name: response headers toObject
+    script: |
+      console.log(pm.response.headers.toObject()["x-request-id"]);
+    expected:
+      logs:
+        - abc
+
+  - name: media type
+    script: |
+      pm.test("media", () => pm.response.to.have.mediaType("application/json"));
+    expected:
+      tests:
+        media: pass
+
+  - name: find in an array of items
+    script: |
+      const items = pm.response.json().items;
+      const big = items.find((i) => i.qty > 3);
+      pm.test("found", () => pm.expect(big.id).to.equal(2));
+      pm.environment.set("bigId", big.id);
+    expected:
+      tests:
+        found: pass
+      variables:
+        environment.bigId: "2"
+
+  - name: extract a token into the environment
+    response:
+      body: '{"access_token":"tok-123","expires_in":3600}'
+    script: |
+      const { access_token } = pm.response.json();
+      pm.environment.set("accessToken", access_token);
+    expected:
+      variables:
+        environment.accessToken: tok-123
+
+  - name: xml response with xml2Json
+    response:
+      headers:
+        Content-Type: application/xml
+      body: <product><id>7</id><name>Bolt</name></product>
+    script: |
+      const json = xml2Json(pm.response.text());
+      pm.test("xml", () => pm.expect(json.product.name).to.eql("Bolt"));
+    expected:
+      tests:
+        xml: pass
+
+  - name: html response with cheerio
+    response:
+      headers:
+        Content-Type: text/html
+      body: <html><head><title>Shop</title></head><body><h1 class="t">Hi</h1></body></html>
+    script: |
+      const $ = cheerio.load(pm.response.text());
+      pm.test("title", () => pm.expect($("title").text()).to.eql("Shop"));
+      pm.test("h1", () => pm.expect($("h1.t").text()).to.eql("Hi"));
+    expected:
+      tests:
+        title: pass
+        h1: pass
+
+  - name: response code in a 500
+    response:
+      code: "500"
+    script: |
+      pm.test("server error", () => pm.response.to.be.serverError);
+      pm.test("status text", () => pm.expect(pm.response.status).to.eql("Internal Server Error"));
+    expected:
+      tests:
+        server error: pass
+        status text: pass

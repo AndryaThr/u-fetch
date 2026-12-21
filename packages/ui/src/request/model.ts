@@ -58,6 +58,14 @@ export interface RequestSettingsDraft {
   [key: string]: unknown;
 }
 
+/** Scripts pre-request / post-response d'une requête (plan 26). */
+export interface ScriptsDraft {
+  preRequest?: string;
+  postResponse?: string;
+  dialect?: string;
+  [key: string]: unknown;
+}
+
 export interface RequestDraft {
   format: number;
   id: string;
@@ -70,7 +78,7 @@ export interface RequestDraft {
   headers?: KeyValueDraft[];
   body?: BodyDraft;
   auth?: { type: string; [key: string]: unknown };
-  scripts?: { [key: string]: unknown };
+  scripts?: ScriptsDraft;
   settings?: RequestSettingsDraft;
   docs?: string;
   [key: string]: unknown;
@@ -104,7 +112,7 @@ export interface GraphqlDraft {
   graphql: { query: string; variables?: string; [key: string]: unknown };
   headers?: KeyValueDraft[];
   auth?: { type: string; [key: string]: unknown };
-  scripts?: { [key: string]: unknown };
+  scripts?: ScriptsDraft;
   settings?: RequestSettingsDraft;
   docs?: string;
   [key: string]: unknown;

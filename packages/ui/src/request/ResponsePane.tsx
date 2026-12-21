@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import type { CoreError, LinesInfo, TablePage } from "../bindings";
+import type { CoreError, LinesInfo, ScriptReport, TablePage } from "../bindings";
 import { useApp } from "../context";
 import {
   JSONPATH_PLACEHOLDER,
@@ -11,10 +11,12 @@ import {
   type ResponseViewState,
 } from "./response";
 import { VirtualViewer } from "./VirtualViewer";
+import { ScriptConsole, ScriptTests } from "./ScriptReports";
 
 const MAX_PREVIEW = 1_000_000;
 
-type ResponseTab = "pretty" | "raw" | "hex" | "preview" | "headers" | "cookies" | "timings";
+type ResponseTab =
+  "pretty" | "raw" | "hex" | "preview" | "headers" | "cookies" | "timings" | "tests" | "console";
 
 interface BodyView {
   loading: boolean;
@@ -25,7 +27,11 @@ interface BodyView {
 }
 
 /** Visualiseur de réponse : Pretty/Raw/Hex/Preview, JSONPath, tableau, en-têtes, cookies, temps. */
-export function ResponsePane(props: { state: ResponseViewState; execId?: number }) {
+export function ResponsePane(props: {
+  state: ResponseViewState;
+  execId?: number;
+  reports?: readonly ScriptReport[];
+}) {
   const { i18n, transport, settings } = useApp();
   const { t, error } = i18n;
   const [view, setView] = createSignal<ResponseTab>("pretty");
@@ -216,6 +222,8 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
     "headers",
     "cookies",
     "timings",
+    "tests",
+    "console",
   ];
   const label = (tab: ResponseTab) => t(`viewer-tab-${tab}`);
 
@@ -224,6 +232,11 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
       <header class="uf-response-head">
         <h2>{t("request-response")}</h2>
       </header>
+      <Show when={(props.reports ?? []).some((report) => report.blocked)}>
+        <p class="uf-warning" role="alert">
+          {t("scripts-blocked")}
+        </p>
+      </Show>
       <Show when={props.state.phase === "idle"}>
         <p class="uf-muted">{t("request-response-empty")}</p>
       </Show>
@@ -298,7 +311,15 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
                 )}
               </For>
             </div>
-            <Show when={view() !== "headers" && view() !== "cookies" && view() !== "timings"}>
+            <Show
+              when={
+                view() !== "headers" &&
+                view() !== "cookies" &&
+                view() !== "timings" &&
+                view() !== "tests" &&
+                view() !== "console"
+              }
+            >
               <div class="uf-viewer-tools">
                 <label>
                   <span>{t("viewer-jsonpath")}</span>
@@ -495,6 +516,12 @@ export function ResponsePane(props: { state: ResponseViewState; execId?: number 
               <ul class="uf-response-stages">
                 <For each={timingRows()}>{(row) => <li>{row[0]}</li>}</For>
               </ul>
+            </Show>
+            <Show when={view() === "tests"}>
+              <ScriptTests reports={props.reports ?? []} />
+            </Show>
+            <Show when={view() === "console"}>
+              <ScriptConsole reports={props.reports ?? []} />
             </Show>
           </>
         )}

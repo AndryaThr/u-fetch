@@ -189,6 +189,10 @@
         },
         "postResponse": {
           "type": "string"
+        },
+        "dialect": {
+          "description": "API des scripts : `pm` (défaut), `insomnia`, `bru` ou `jetbrains`.",
+          "type": "string"
         }
       }
     },

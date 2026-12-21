@@ -48,6 +48,8 @@ record! {
     pub struct Scripts {
         opt pre_request: Option<String> = "preRequest",
         opt post_response: Option<String> = "postResponse",
+        /// API des scripts : `pm` (défaut), `insomnia`, `bru` ou `jetbrains`.
+        opt dialect: Option<String> = "dialect",
     }
 }
 

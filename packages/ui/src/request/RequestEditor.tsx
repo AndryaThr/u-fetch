@@ -15,6 +15,7 @@ import type {
   ExecEvent,
   ImplicitHeader,
   ResolvedVarView,
+  ScriptReport,
   TemplatePreview,
 } from "../bindings";
 import { useApp } from "../context";
@@ -31,6 +32,7 @@ import { CodeEditor } from "./CodeEditor";
 import { KeyValueTable } from "./KeyValueTable";
 import { SettingsTab } from "./SettingsTab";
 import { ResponsePane } from "./ResponsePane";
+import { ScriptsTab } from "./ScriptsTab";
 import { initialResponse, reduceResponse, type ResponseViewState } from "./response";
 import {
   COMMON_HEADERS,
@@ -48,9 +50,18 @@ import {
 } from "./model";
 import { paramsFromUrl, syncPathParams, urlWithParams } from "./url";
 
-const HTTP_TABS = ["params", "path", "headers", "body", "auth", "settings", "docs"] as const;
+const HTTP_TABS = [
+  "params",
+  "path",
+  "headers",
+  "body",
+  "auth",
+  "scripts",
+  "settings",
+  "docs",
+] as const;
 const SOAP_TABS = ["headers", "body", "settings", "docs"] as const;
-const GRAPHQL_TABS = ["body", "headers", "auth", "settings", "docs"] as const;
+const GRAPHQL_TABS = ["body", "headers", "auth", "scripts", "settings", "docs"] as const;
 /** Code GraphQL (CodeMirror + cm6-graphql) chargé à la première requête GraphQL. */
 const GraphqlPanel = lazy(() => import("../graphql/GraphqlPanel"));
 type TabName = (typeof HTTP_TABS)[number];
@@ -80,6 +91,7 @@ export function RequestEditor(props: {
   const [loadError, setLoadError] = createSignal<CoreError>();
   const [tab, setTab] = createSignal<TabName>("params");
   const [response, setResponse] = createSignal<ResponseViewState>(initialResponse());
+  const [scriptReports, setScriptReports] = createSignal<readonly ScriptReport[]>([]);
   const [execId, setExecId] = createSignal<number>();
   const [implicit, setImplicit] = createSignal<readonly ImplicitHeader[]>([]);
   const [saveState, setSaveState] = createSignal<SaveState>("idle");
@@ -299,12 +311,22 @@ export function RequestEditor(props: {
     const generation = ++sendGeneration;
     cancelPending = false;
     setExecId(undefined);
+    setScriptReports([]);
     setResponse({ phase: "sending", stages: {} });
     transport
-      .requestSend(props.collectionId, target.path, current, (event: ExecEvent) => {
-        if (generation !== sendGeneration) return;
-        setResponse((state) => reduceResponse(state, event));
-      })
+      .requestSend(
+        props.collectionId,
+        target.path,
+        current,
+        (event: ExecEvent) => {
+          if (generation !== sendGeneration) return;
+          setResponse((state) => reduceResponse(state, event));
+        },
+        (report) => {
+          if (generation !== sendGeneration) return;
+          setScriptReports((reports) => [...reports, report]);
+        },
+      )
       .then((id) => {
         if (generation !== sendGeneration) return;
         setExecId(id);
@@ -748,6 +770,15 @@ export function RequestEditor(props: {
                   />
                 )}
               </Show>
+              <Show when={tab() === "scripts" && authDraft()}>
+                {(owner) => (
+                  <ScriptsTab
+                    collectionId={props.collectionId}
+                    scripts={owner().scripts}
+                    onChange={(scripts) => editDraft((current) => ({ ...current, scripts }))}
+                  />
+                )}
+              </Show>
               <Show when={tab() === "settings"}>
                 <SettingsTab settings={draft()?.settings ?? {}} onChange={setSettings} />
               </Show>
@@ -781,7 +812,7 @@ export function RequestEditor(props: {
                 : { width: `${props.splitSize}px` }
             }
           >
-            <ResponsePane state={response()} execId={execId()} />
+            <ResponsePane state={response()} execId={execId()} reports={scriptReports()} />
           </div>
         </div>
       </Show>

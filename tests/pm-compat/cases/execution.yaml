@@ -1,0 +1,128 @@
+cases:
+  - name: setNextRequest by name
+    script: |
+      pm.execution.setNextRequest("Login");
+    expected:
+      next: Login
+
+  - name: setNextRequest null stops the run
+    script: |
+      pm.execution.setNextRequest(null);
+    expected:
+      next: <stop>
+
+  - name: skipRequest in pre-request
+    phase: prerequest
+    script: |
+      pm.execution.skipRequest();
+    expected:
+      skip: true
+
+  - name: execution location
+    script: |
+      console.log(pm.execution.location.join("/"));
+      console.log(pm.execution.location.current);
+    expected:
+      logs:
+        - Shop/Get product
+        - test
+
+  - name: console levels
+    phase: prerequest
+    script: |
+      console.info("i");
+      console.warn("w");
+      console.error("e");
+      console.log("a", 1, true, null, { x: 1 }, [1, 2]);
+    expected:
+      logs:
+        - i
+        - w
+        - e
+        - 'a 1 true null {"x":1} [1,2]'
+
+  - name: setTimeout order
+    phase: prerequest
+    script: |
+      setTimeout(() => console.log("b"), 20);
+      setTimeout(() => console.log("a"), 10);
+      console.log("first");
+    expected:
+      logs:
+        - first
+        - a
+        - b
+
+  - name: setInterval with clearInterval
+    phase: prerequest
+    script: |
+      let n = 0;
+      const id = setInterval(() => { n += 1; if (n === 3) { clearInterval(id); console.log("n", n); } }, 1);
+    expected:
+      logs:
+        - n 3
+
+  - name: promises resolve before the end
+    phase: prerequest
+    script: |
+      Promise.resolve(1).then((v) => pm.environment.set("p", v));
+    expected:
+      variables:
+        environment.p: "1"
+
+  - name: top-level await
+    phase: prerequest
+    script: |
+      const v = await new Promise((resolve) => setTimeout(() => resolve("later"), 5));
+      pm.environment.set("v", v);
+    expected:
+      variables:
+        environment.v: later
+
+  - name: uncaught promise rejection is reported
+    phase: prerequest
+    script: |
+      await Promise.reject(new Error("rejected"));
+    expected:
+      error: true
+
+  - name: syntax error
+    phase: prerequest
+    script: |
+      if (true {
+    expected:
+      error: true
+
+  - name: const declarations are isolated per script
+    phase: prerequest
+    script: |
+      const pm2 = 1;
+      var x = 2;
+      console.log(pm2 + x);
+    expected:
+      logs:
+        - "3"
+
+  - name: JSON and Date globals
+    phase: prerequest
+    script: |
+      console.log(JSON.stringify({ d: new Date(0).toISOString() }));
+    expected:
+      logs:
+        - '{"d":"1970-01-01T00:00:00.000Z"}'
+
+  - name: uf output
+    script: |
+      uf.output("total", 3);
+      console.log(typeof uf.steps);
+    expected:
+      logs:
+        - object
+
+  - name: vault is not supported
+    phase: prerequest
+    script: |
+      try { await pm.vault.get("k"); } catch (e) { console.log("no vault"); }
+    expected:
+      logs:
+        - no vault

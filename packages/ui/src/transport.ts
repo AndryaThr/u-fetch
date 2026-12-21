@@ -32,6 +32,8 @@ import type {
   LinesInfo,
   Layer,
   Match,
+  ScriptReport,
+  ScriptDiagnostic,
   SearchHit,
   TablePage,
   TeamState,
@@ -87,6 +89,8 @@ export interface Transport {
     tags: string[],
     archived: boolean,
   ): Promise<CollectionInfo>;
+  /** Approuve (ou non) l'exécution des scripts d'une collection. */
+  collectionTrust(id: string, trusted: boolean): Promise<CollectionInfo>;
   /** Ajoute ou retire un favori ; renvoie le nouvel état. */
   favoriteToggle(item: ItemRef): Promise<boolean>;
   favoritesList(): Promise<ItemRef[]>;
@@ -160,15 +164,22 @@ export interface Transport {
     path: string,
     request: JsonValue,
   ): Promise<ImplicitHeader[]>;
-  /** Envoie le brouillon ; rend l'identifiant d'envoi aussitôt, les événements arrivent par `onEvent`. */
+  /**
+   * Envoie le brouillon ; rend l'identifiant d'envoi aussitôt, les événements
+   * arrivent par `onEvent`, les bilans des scripts (pre-request, post-response,
+   * scripts bloqués) par `onScripts`.
+   */
   requestSend(
     collectionId: string,
     path: string,
     request: JsonValue,
     onEvent: (event: ExecEvent) => void,
+    onScripts?: (report: ScriptReport) => void,
   ): Promise<number>;
   /** Interrompt un envoi. */
   requestCancel(execId: number): Promise<void>;
+  /** Vérifie la syntaxe d'un script sans l'exécuter (plan 26). */
+  scriptLint(code: string, dialect: string): Promise<ScriptDiagnostic[]>;
   /** Code généré (curl, fetch, python-requests) pour la requête résolue (plan 23). */
   codegen(
     collectionId: string,

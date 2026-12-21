@@ -39,6 +39,7 @@ export const tauriTransport: Transport = {
   collectionRemove: commands.collectionRemove,
   collectionRelocate: commands.collectionRelocate,
   collectionSet: commands.collectionSet,
+  collectionTrust: commands.collectionTrust,
   favoriteToggle: commands.favoriteToggle,
   favoritesList: commands.favoritesList,
   favoritesReorder: commands.favoritesReorder,
@@ -69,9 +70,16 @@ export const tauriTransport: Transport = {
   requestRead: commands.requestRead,
   requestSave: commands.requestSave,
   requestImplicitHeaders: commands.requestImplicitHeaders,
-  requestSend: (collectionId, path, request, onEvent) =>
-    commands.requestSend(collectionId, path, request, channelOf(onEvent)),
+  requestSend: (collectionId, path, request, onEvent, onScripts) =>
+    commands.requestSend(
+      collectionId,
+      path,
+      request,
+      channelOf(onEvent),
+      channelOf(onScripts ?? (() => {})),
+    ),
   requestCancel: commands.requestCancel,
+  scriptLint: commands.scriptLint,
   codegen: commands.codegen,
   responseJsonpath: commands.responseJsonpath,
   responseTable: commands.responseTable,

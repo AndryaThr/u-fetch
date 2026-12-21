@@ -564,10 +564,13 @@ pub struct MissingSecret {
 }
 
 /// Résolveur prêt à l'emploi et informations qui l'accompagnent.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct LoadedVariables {
     pub resolver: Resolver,
+    /// Nom de l'environnement actif.
     pub active_environment: Option<String>,
+    /// Identifiant de l'environnement actif (variables écrites par les scripts).
+    pub active_environment_id: Option<String>,
     pub missing_secrets: Vec<MissingSecret>,
 }
 
@@ -642,6 +645,29 @@ pub fn load_variables(
             scopes.push(scope);
         }
     }
+    // Valeurs courantes sans déclaration (créées par un script, plan 26).
+    let declared = |name: &str, scopes: &[Scope]| {
+        scopes
+            .iter()
+            .any(|s| s.kind == ScopeKind::Collection && s.get(name).is_some())
+    };
+    let runtime: Vec<(String, Value)> = overrides
+        .collection
+        .iter()
+        .filter(|(name, _)| !declared(name, &scopes))
+        .map(|(name, value)| (name.clone(), Value::new(value.clone())))
+        .collect();
+    if !runtime.is_empty() {
+        let mut scope = Scope::new(
+            ScopeKind::Collection,
+            manifest
+                .as_ref()
+                .map(|m| m.name.clone())
+                .unwrap_or_else(|| "collection".to_owned()),
+        );
+        scope.vars = runtime;
+        scopes.push(scope);
+    }
 
     if let Some(env) = entries
         .iter()
@@ -683,6 +709,12 @@ pub fn load_variables(
                 scope.vars.push((variable.name.clone(), Value::new(value)));
             }
         }
+        for (name, value) in env_overrides.into_iter().flatten() {
+            let declared = env.env.variables.iter().any(|v| &v.name == name);
+            if !declared {
+                scope.vars.push((name.clone(), Value::new(value.clone())));
+            }
+        }
         if !scope.vars.is_empty() {
             scopes.push(scope);
         }
@@ -692,6 +724,7 @@ pub fn load_variables(
     Ok(LoadedVariables {
         resolver: Resolver::new(scopes),
         active_environment: named_active(&entries, active.as_deref()),
+        active_environment_id: active,
         missing_secrets: missing,
     })
 }

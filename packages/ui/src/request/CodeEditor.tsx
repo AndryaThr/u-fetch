@@ -2,11 +2,18 @@ import { html } from "@codemirror/lang-html";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { xml } from "@codemirror/lang-xml";
+import {
+  autocompletion,
+  type Completion,
+  type CompletionContext,
+  type CompletionResult,
+} from "@codemirror/autocomplete";
+import { lintGutter, linter, type Diagnostic as CodeDiagnostic } from "@codemirror/lint";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { createEffect, onCleanup, onMount } from "solid-js";
-import type { ResolvedVarView } from "../bindings";
+import type { ResolvedVarView, ScriptDiagnostic } from "../bindings";
 import { setVariableRefs, variablesExtension } from "../editor/variables";
 import { ufEditorTheme } from "../theme/codemirror";
 
@@ -40,6 +47,10 @@ export function CodeEditor(props: {
   variableRefs?: readonly ResolvedVarView[];
   /** Texte de l'infobulle d'une variable (provenance ou « non définie »). */
   variableLabel?: (reference: ResolvedVarView) => string;
+  /** Complétions du langage (API `pm.*` et `uf.*` des scripts). */
+  completions?: readonly Completion[];
+  /** Vérifie la syntaxe et rend des diagnostics (sans exécuter le code). */
+  lint?: (code: string) => Promise<readonly ScriptDiagnostic[]>;
   onChange(value: string): void;
 }) {
   let host: HTMLDivElement | undefined;
@@ -53,6 +64,42 @@ export function CodeEditor(props: {
   ];
 
   onMount(() => {
+    const completion = props.completions?.length
+      ? autocompletion({
+          override: [
+            (context: CompletionContext): CompletionResult | null => {
+              const word = context.matchBefore(/[\w$.]*/);
+              if (!word || (word.from === word.to && !context.explicit)) return null;
+              return {
+                from: word.from,
+                options: props.completions ?? [],
+                validFor: /^[\w$.]*$/,
+              };
+            },
+          ],
+        })
+      : [];
+    const checking = props.lint
+      ? [
+          lintGutter(),
+          linter(
+            async (view): Promise<CodeDiagnostic[]> => {
+              const diagnostics = await props.lint?.(view.state.doc.toString());
+              return (diagnostics ?? []).map((diagnostic) => {
+                const wanted = Math.min(Math.max(diagnostic.line ?? 1, 1), view.state.doc.lines);
+                const line = view.state.doc.line(wanted);
+                return {
+                  from: line.from,
+                  to: line.to,
+                  severity: "error" as const,
+                  message: diagnostic.message,
+                };
+              });
+            },
+            { delay: 450 },
+          ),
+        ]
+      : [];
     view = new EditorView({
       parent: host!,
       state: EditorState.create({
@@ -62,6 +109,8 @@ export function CodeEditor(props: {
           ufEditorTheme,
           variablesExtension((reference) => props.variableLabel?.(reference) ?? reference.name),
           language.of(languageExtension(props.language)),
+          completion,
+          checking,
           editable.of(editableExtension(props.readOnly === true)),
           EditorView.contentAttributes.of({ "aria-label": props.label, spellcheck: "false" }),
           EditorView.updateListener.of((update) => {

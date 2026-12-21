@@ -28,6 +28,9 @@
     "security": {
       "$ref": "#/$defs/SecuritySettings"
     },
+    "scripts": {
+      "$ref": "#/$defs/ScriptSettings"
+    },
     "shortcuts": {
       "type": "array",
       "items": {
@@ -459,6 +462,24 @@
         },
         "maskSecrets": {
           "type": "boolean"
+        }
+      }
+    },
+    "ScriptSettings": {
+      "description": "Scripts pre-request / post-response (plan 26).",
+      "type": "object",
+      "properties": {
+        "timeoutMs": {
+          "description": "Durée maximale d'une exécution, en millisecondes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "memoryMb": {
+          "description": "Mémoire maximale d'une exécution, en mégaoctets.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         }
       }
     },

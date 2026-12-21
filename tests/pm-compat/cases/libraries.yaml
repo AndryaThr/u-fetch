@@ -1,0 +1,179 @@
+cases:
+  - name: lodash global
+    phase: prerequest
+    script: |
+      console.log(_.sum([1, 2, 3]), _.get({ a: { b: 5 } }, "a.b"));
+    expected:
+      logs:
+        - 6 5
+
+  - name: lodash require
+    phase: prerequest
+    script: |
+      const lodash = require("lodash");
+      console.log(lodash.uniq([1, 1, 2]).length);
+    expected:
+      logs:
+        - "2"
+
+  - name: moment formatting
+    phase: prerequest
+    script: |
+      const moment = require("moment");
+      console.log(moment.utc("2024-03-05T10:20:30Z").format("YYYY-MM-DD HH:mm"));
+      console.log(moment.utc("2024-01-31").add(1, "month").format("YYYY-MM-DD"));
+    expected:
+      logs:
+        - 2024-03-05 10:20
+        - 2024-02-29
+
+  - name: crypto-js hmac and base64
+    phase: prerequest
+    script: |
+      const CryptoJS = require("crypto-js");
+      const sig = CryptoJS.HmacSHA256("message", "key").toString(CryptoJS.enc.Hex);
+      console.log(sig);
+      console.log(CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse("hi there")));
+    expected:
+      logs:
+        - 6e9ef29b75fffc5b7abae527d58fdadb2fe42e7219011976917343065f58ed4a
+        - aGkgdGhlcmU=
+
+  - name: crypto-js sha256 and md5
+    phase: prerequest
+    script: |
+      const CryptoJS = require("crypto-js");
+      console.log(CryptoJS.SHA256("abc").toString());
+      console.log(CryptoJS.SHA1("abc").toString());
+    expected:
+      logs:
+        - ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+        - a9993e364706816aba3e25717850c26c9cd0d89d
+
+  - name: crypto-js aes round trip
+    phase: prerequest
+    script: |
+      const CryptoJS = require("crypto-js");
+      const encrypted = CryptoJS.AES.encrypt("secret text", "pass").toString();
+      console.log(CryptoJS.AES.decrypt(encrypted, "pass").toString(CryptoJS.enc.Utf8));
+    expected:
+      logs:
+        - secret text
+
+  - name: atob and btoa
+    phase: prerequest
+    script: |
+      console.log(btoa("user:pass"));
+      console.log(atob("dXNlcjpwYXNz"));
+    expected:
+      logs:
+        - dXNlcjpwYXNz
+        - user:pass
+
+  - name: Buffer base64
+    phase: prerequest
+    script: |
+      console.log(Buffer.from("héllo").toString("base64"));
+      console.log(Buffer.from("aMOpbGxv", "base64").toString("utf8"));
+    expected:
+      logs:
+        - aMOpbGxv
+        - héllo
+
+  - name: uuid v4
+    phase: prerequest
+    script: |
+      const uuid = require("uuid");
+      console.log(uuid.v4().split("-").length);
+    expected:
+      logs:
+        - "5"
+
+  - name: xml2js parseString
+    phase: prerequest
+    script: |
+      const xml2js = require("xml2js");
+      xml2js.parseString("<a><b>1</b><b>2</b></a>", (err, result) => {
+        console.log(err === null, result.a.b.length);
+      });
+    expected:
+      logs:
+        - true 2
+
+  - name: csv-parse sync
+    phase: prerequest
+    script: |
+      const parse = require("csv-parse/lib/sync");
+      const rows = parse("a,b\n1,2\n3,4", { columns: true });
+      console.log(rows.length, rows[1].b);
+    expected:
+      logs:
+        - 2 4
+
+  - name: ajv standalone
+    phase: prerequest
+    script: |
+      const Ajv = require("ajv");
+      const ajv = new Ajv();
+      const validate = ajv.compile({ type: "object", properties: { n: { type: "number" } }, required: ["n"] });
+      console.log(validate({ n: 1 }), validate({}));
+    expected:
+      logs:
+        - true false
+
+  - name: url and querystring modules
+    phase: prerequest
+    script: |
+      const qs = require("querystring");
+      console.log(qs.stringify({ a: 1, b: "x y" }));
+      console.log(JSON.stringify(qs.parse("a=1&b=2")));
+      const url = require("url");
+      console.log(url.parse("https://h.test:81/p?q=1").port);
+    expected:
+      logs:
+        - a=1&b=x%20y
+        - '{"a":"1","b":"2"}'
+        - "81"
+
+  - name: unknown module
+    phase: prerequest
+    script: |
+      require("fs-extra");
+    expected:
+      error: true
+
+  - name: pm.require local library
+    phase: prerequest
+    script: |
+      const math = pm.require("lib/math");
+      console.log(math.add(2, 3));
+    expected:
+      logs:
+        - "5"
+
+  - name: pm.require npm package offline
+    phase: prerequest
+    script: |
+      try { pm.require("npm:lodash@4.17.21"); } catch (e) { console.log("refused"); }
+    expected:
+      logs:
+        - refused
+
+  - name: events module
+    phase: prerequest
+    script: |
+      const EventEmitter = require("events");
+      const e = new EventEmitter();
+      e.on("x", (v) => console.log("got", v));
+      e.emit("x", 1);
+    expected:
+      logs:
+        - got 1
+
+  - name: tv4 global
+    phase: prerequest
+    script: |
+      console.log(tv4.validate(1, { type: "number" }), tv4.validate("a", { type: "number" }));
+    expected:
+      logs:
+        - true false

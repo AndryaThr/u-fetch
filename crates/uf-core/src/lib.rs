@@ -12,8 +12,10 @@ pub mod lint;
 pub mod paths;
 pub mod request;
 pub mod response;
+pub mod scripts;
 pub mod search;
 pub mod secrets;
+pub mod send;
 pub mod settings;
 pub mod team;
 pub mod tree;
@@ -27,6 +29,7 @@ pub use uf_db as db;
 pub use uf_exec as exec;
 pub use uf_git as git;
 pub use uf_model::{CoreError, ErrorArg};
+pub use uf_script as script;
 pub use uf_store::file::Item;
 pub use uf_store::index::{EntryKind, IndexEntry};
 

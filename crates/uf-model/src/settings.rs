@@ -198,6 +198,16 @@ record! {
 }
 
 record! {
+    /// Scripts pre-request / post-response (plan 26).
+    pub struct ScriptSettings {
+        /// Durée maximale d'une exécution, en millisecondes.
+        opt timeout_ms: Option<u64> = "timeoutMs",
+        /// Mémoire maximale d'une exécution, en mégaoctets.
+        opt memory_mb: Option<u32> = "memoryMb",
+    }
+}
+
+record! {
     pub struct SecuritySettings {
         opt check_updates: Option<bool> = "checkUpdates",
         opt mask_secrets: Option<bool> = "maskSecrets",
@@ -223,6 +233,7 @@ record! {
         opt history: Option<HistorySettings> = "history",
         opt git: Option<GitSettings> = "git",
         opt security: Option<SecuritySettings> = "security",
+        opt scripts: Option<ScriptSettings> = "scripts",
         #[schemars(default)]
         list shortcuts: Vec<KeyBinding> = "shortcuts",
     }
@@ -343,6 +354,11 @@ pub fn builtin(version: &str) -> AppSettings {
         security: Some(SecuritySettings {
             check_updates: Some(false),
             mask_secrets: Some(true),
+            extra: Default::default(),
+        }),
+        scripts: Some(ScriptSettings {
+            timeout_ms: Some(10_000),
+            memory_mb: Some(64),
             extra: Default::default(),
         }),
         shortcuts: Vec::new(),

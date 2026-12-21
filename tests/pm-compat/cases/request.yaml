@@ -1,0 +1,221 @@
+cases:
+  - name: add a header
+    phase: prerequest
+    script: |
+      pm.request.headers.add({ key: "X-Api-Key", value: "k1" });
+    expected:
+      request:
+        headers:
+          Accept: application/json
+          X-Api-Key: k1
+
+  - name: upsert replaces a header case-insensitively
+    phase: prerequest
+    script: |
+      pm.request.headers.upsert({ key: "accept", value: "text/plain" });
+    expected:
+      request:
+        headers:
+          accept: text/plain
+
+  - name: remove a header
+    phase: prerequest
+    script: |
+      pm.request.headers.remove("Accept");
+    expected:
+      request:
+        headers: {}
+
+  - name: read a header
+    phase: prerequest
+    script: |
+      console.log(pm.request.headers.get("accept"));
+      console.log(pm.request.headers.has("ACCEPT"));
+      console.log(pm.request.headers.count());
+    expected:
+      logs:
+        - application/json
+        - "true"
+        - "1"
+
+  - name: headers toObject
+    phase: prerequest
+    script: |
+      console.log(JSON.stringify(pm.request.headers.toObject()));
+    expected:
+      logs:
+        - '{"accept":"application/json"}'
+
+  - name: headers each
+    phase: prerequest
+    script: |
+      pm.request.headers.each((h) => console.log(h.key + "=" + h.value));
+    expected:
+      logs:
+        - Accept=application/json
+
+  - name: change the method
+    phase: prerequest
+    script: |
+      pm.request.method = "PUT";
+    expected:
+      request:
+        method: PUT
+
+  - name: url parts
+    phase: prerequest
+    request:
+      url: https://api.test:8443/v1/products/7?sort=asc&limit=10#top
+    script: |
+      const u = pm.request.url;
+      console.log(u.protocol, u.getHost(), u.port, u.getPath());
+      console.log(u.getQueryString());
+      console.log(u.query.get("limit"));
+      console.log(u.hash);
+    expected:
+      logs:
+        - https api.test 8443 /v1/products/7
+        - sort=asc&limit=10
+        - "10"
+        - top
+
+  - name: add a query parameter
+    phase: prerequest
+    script: |
+      pm.request.url.query.add({ key: "page", value: "2" });
+    expected:
+      request:
+        url: https://api.test/products/1?x=1&page=2
+
+  - name: addQueryParams with a string
+    phase: prerequest
+    script: |
+      pm.request.url.addQueryParams("a=1&b=2");
+    expected:
+      request:
+        url: https://api.test/products/1?x=1&a=1&b=2
+
+  - name: remove a query parameter
+    phase: prerequest
+    script: |
+      pm.request.url.query.remove("x");
+    expected:
+      request:
+        url: https://api.test/products/1
+
+  - name: replace the url
+    phase: prerequest
+    script: |
+      pm.request.url = new (require("postman-collection").Url)("https://other.test/a?b=c");
+    expected:
+      request:
+        url: https://other.test/a?b=c
+
+  - name: url update
+    phase: prerequest
+    script: |
+      pm.request.url.update("http://localhost:3000/health");
+      console.log(pm.request.url.getHost(), pm.request.url.port);
+    expected:
+      request:
+        url: http://localhost:3000/health
+      logs:
+        - localhost 3000
+
+  - name: url toString keeps variables
+    phase: prerequest
+    request:
+      url: "{{base}}/items/{{id}}"
+    script: |
+      console.log(pm.request.url.toString());
+    expected:
+      logs:
+        - "{{base}}/items/{{id}}"
+
+  - name: raw body read and rewrite
+    phase: prerequest
+    request:
+      method: POST
+      body: '{"name":"a"}'
+    script: |
+      const body = JSON.parse(pm.request.body.raw);
+      body.name = "b";
+      pm.request.body.raw = JSON.stringify(body);
+      console.log(pm.request.body.mode);
+    expected:
+      request:
+        body: '{"name":"b"}'
+      logs:
+        - raw
+
+  - name: body toString
+    phase: prerequest
+    request:
+      method: POST
+      body: hello
+    script: |
+      console.log(pm.request.body.toString());
+      console.log(pm.request.body.isEmpty());
+    expected:
+      logs:
+        - hello
+        - "false"
+
+  - name: urlencoded body
+    phase: prerequest
+    request:
+      method: POST
+      urlencoded:
+        user: alice
+        pass: secret
+    script: |
+      console.log(pm.request.body.mode);
+      console.log(pm.request.body.urlencoded.get("user"));
+      pm.request.body.urlencoded.add({ key: "extra", value: "1" });
+      console.log(pm.request.body.urlencoded.count());
+    expected:
+      logs:
+        - urlencoded
+        - alice
+        - "3"
+
+  - name: request name and id in info
+    phase: prerequest
+    script: |
+      console.log(pm.info.requestName, pm.info.requestId, pm.info.eventName);
+      console.log(pm.info.iteration, pm.info.iterationCount);
+    expected:
+      logs:
+        - Get product req-1 prerequest
+        - 0 1
+
+  - name: info event name in tests
+    script: |
+      console.log(pm.info.eventName);
+    expected:
+      logs:
+        - test
+
+  - name: request toJSON method
+    phase: prerequest
+    script: |
+      console.log(pm.request.toJSON().method);
+    expected:
+      logs:
+        - GET
+
+  - name: getHeaders
+    phase: prerequest
+    script: |
+      console.log(JSON.stringify(pm.request.getHeaders()));
+    expected:
+      logs:
+        - '{"Accept":"application/json"}'
+
+  - name: header list toString
+    phase: prerequest
+    script: |
+      console.log(JSON.stringify(pm.request.headers.toString()));
+    expected:
+      logs:
+        - '"Accept: application/json\n"'

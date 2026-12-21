@@ -7368,6 +7368,7 @@ dependencies = [
  "uf-exec",
  "uf-git",
  "uf-model",
+ "uf-script",
  "uf-store",
  "uf-testkit",
  "uf-vars",
@@ -7437,6 +7438,18 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
+]
+
+[[package]]
+name = "uf-script"
+version = "0.1.0"
+dependencies = [
+ "rquickjs",
+ "serde",
+ "serde_json",
+ "specta",
+ "uf-model",
+ "uf-store",
 ]
 
 [[package]]

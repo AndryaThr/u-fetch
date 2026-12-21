@@ -201,3 +201,9 @@ setting-response-defaultView-option-preview = Vista previa
 setting-response-defaultView-option-table = Tabla
 setting-git-pullMode-option-merge = Fusión
 setting-git-pullMode-option-rebase = Rebase
+
+settings-category-scripts = Scripts
+setting-scripts-timeoutMs = Tiempo máximo de un script (ms)
+setting-scripts-timeoutMs-help = Un script pre-request o post-response que dura más se detiene.
+setting-scripts-memoryMb = Memoria máxima de un script (MB)
+setting-scripts-memoryMb-help = Un script que reserva más memoria se detiene.

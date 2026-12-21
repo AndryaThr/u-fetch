@@ -4,6 +4,8 @@
 # Node / Yarn
 node_modules/
 dist/
+!crates/uf-script/js/dist/
+!crates/uf-script/js/dist/**
 .yarn/*
 !.yarn/releases
 *.tsbuildinfo

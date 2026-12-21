@@ -1,6 +1,6 @@
 # 26 : Scripts et API `pm.*`
 
-**Phase** P2 · **Statut** à faire · **Dépend de** 02 (spike QuickJS), 13, 14
+**Phase** P2 · **Statut** fait (Windows ; Linux et app lancée à vérifier ; banc : plan 65) · **Dépend de** 02 (spike QuickJS), 13, 14
 
 ## But
 Exécuter les scripts Postman tels quels : QuickJS sandboxé, API `pm.*` complète, bibliothèques du sandbox Postman, dialectes `insomnia`, `bru`, `jetbrains`. Aucun script sans approbation de la collection.
@@ -54,7 +54,7 @@ CRUD `/products/:id` (GET, POST, PUT, PATCH, DELETE ; 422 avec détails si inval
 - Requête sans script : le pool n'est pas sollicité.
 
 ## Critères d'acceptation
-- [ ] `pm-compat` : ≥ 95 % de réussite ; écarts documentés (objectif 99 % en P6).
-- [ ] Script pre-request simple < 2 ms (banc).
-- [ ] Un script en boucle infinie est interrompu au timeout ; un script qui alloue sans fin est arrêté à la limite mémoire.
-- [ ] Une collection clonée n'exécute aucun script avant approbation.
+- [x] `pm-compat` : ≥ 95 % de réussite ; écarts documentés (objectif 99 % en P6). 143/143 cas verts ; voir `tests/pm-compat/KNOWN.md`.
+- [ ] Script pre-request simple < 2 ms (banc). perf : plan 65.
+- [x] Un script en boucle infinie est interrompu au timeout ; un script qui alloue sans fin est arrêté à la limite mémoire.
+- [x] Une collection clonée n'exécute aucun script avant approbation. Test de l'approbation par collection et par dossier ; ajout, clonage et déplacement restent non approuvés.

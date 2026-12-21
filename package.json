@@ -9,7 +9,8 @@
   "workspaces": [
     "packages/*",
     "apps/desktop",
-    "apps/docs"
+    "apps/docs",
+    "crates/uf-script/js"
   ],
   "scripts": {
     "tauri": "yarn workspace @u-fetch/desktop tauri",

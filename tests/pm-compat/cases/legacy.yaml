@@ -1,0 +1,97 @@
+cases:
+  - name: tests object
+    script: |
+      tests["Status is 200"] = responseCode.code === 200;
+      tests["Has name"] = responseBody.has ? true : responseBody.indexOf("Widget") >= 0;
+      tests["Fails"] = false;
+    expected:
+      tests:
+        Status is 200: pass
+        Has name: pass
+        Fails: fail
+
+  - name: postman setEnvironmentVariable
+    script: |
+      const data = JSON.parse(responseBody);
+      postman.setEnvironmentVariable("productId", data.id);
+      postman.setGlobalVariable("seen", "yes");
+    expected:
+      variables:
+        environment.productId: "1"
+        global.seen: "yes"
+
+  - name: postman getEnvironmentVariable and clear
+    variables:
+      environment:
+        a: "1"
+    script: |
+      console.log(postman.getEnvironmentVariable("a"));
+      postman.clearEnvironmentVariable("a");
+    expected:
+      logs:
+        - "1"
+      variables:
+        environment.a: <unset>
+
+  - name: legacy environment and globals objects
+    variables:
+      environment:
+        host: api.test
+      global:
+        g: "1"
+    script: |
+      console.log(environment.host, globals.g);
+    expected:
+      logs:
+        - api.test 1
+
+  - name: responseHeaders and responseTime
+    script: |
+      tests["header"] = responseHeaders["Content-Type"].indexOf("json") > 0;
+      tests["time"] = responseTime > 0;
+    expected:
+      tests:
+        header: pass
+        time: pass
+
+  - name: postman setNextRequest
+    script: |
+      postman.setNextRequest("Checkout");
+    expected:
+      next: Checkout
+
+  - name: legacy request object
+    phase: prerequest
+    script: |
+      console.log(request.method, request.url);
+      console.log(request.headers["Accept"]);
+    expected:
+      logs:
+        - GET https://api.test/products/1?x=1
+        - application/json
+
+  - name: data object in iterations
+    phase: prerequest
+    variables:
+      data:
+        email: a@b.test
+    script: |
+      console.log(data.email);
+    expected:
+      logs:
+        - a@b.test
+
+  - name: postman getResponseHeader
+    script: |
+      console.log(postman.getResponseHeader("x-request-id"));
+    expected:
+      logs:
+        - abc
+
+  - name: legacy CryptoJS global
+    phase: prerequest
+    script: |
+      console.log(CryptoJS.MD5("hello").toString());
+    expected:
+      logs:
+        - 5d41402abc4b2a76b9719d911017c592

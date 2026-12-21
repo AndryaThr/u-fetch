@@ -1,0 +1,99 @@
+cases:
+  - name: sendRequest with a url string
+    phase: prerequest
+    script: |
+      pm.sendRequest("https://api.test/ping", (err, res) => {
+        console.log(err, res.code, res.json().method);
+      });
+    expected:
+      logs:
+        - null 200 GET
+
+  - name: sendRequest with options and json body
+    phase: prerequest
+    variables:
+      environment:
+        host: api.test
+    script: |
+      pm.sendRequest({
+        url: "https://{{host}}/auth/login",
+        method: "POST",
+        header: { "Content-Type": "application/json" },
+        body: { mode: "raw", raw: JSON.stringify({ user: "u" }) }
+      }, (err, res) => {
+        const echo = res.json();
+        console.log(echo.url, echo.method, echo.headers["content-type"], echo.body);
+      });
+    expected:
+      logs:
+        - 'https://api.test/auth/login POST application/json {"user":"u"}'
+
+  - name: sendRequest header array
+    phase: prerequest
+    script: |
+      pm.sendRequest({ url: "https://api.test/x", header: [{ key: "X-A", value: "1" }] }, (err, res) => {
+        console.log(res.json().headers["x-a"]);
+      });
+    expected:
+      logs:
+        - "1"
+
+  - name: sendRequest urlencoded body
+    phase: prerequest
+    script: |
+      pm.sendRequest({
+        url: "https://api.test/token",
+        method: "POST",
+        body: { mode: "urlencoded", urlencoded: [{ key: "grant_type", value: "client_credentials" }, { key: "scope", value: "a b" }] }
+      }, (err, res) => console.log(res.json().body));
+    expected:
+      logs:
+        - grant_type=client_credentials&scope=a%20b
+
+  - name: sendRequest stores a token
+    phase: prerequest
+    script: |
+      pm.sendRequest({ url: "https://api.test/login", method: "POST" }, (err, res) => {
+        pm.environment.set("loginMethod", res.json().method);
+      });
+    expected:
+      variables:
+        environment.loginMethod: POST
+
+  - name: sendRequest error
+    phase: prerequest
+    script: |
+      pm.sendRequest("https://unreachable.test/", (err, res) => {
+        console.log(err !== null, res === undefined);
+      });
+    expected:
+      logs:
+        - true true
+
+  - name: sendRequest as a promise
+    phase: prerequest
+    script: |
+      const res = await pm.sendRequest({ url: "https://api.test/p", method: "DELETE" });
+      console.log(res.code, res.json().method);
+    expected:
+      logs:
+        - 200 DELETE
+
+  - name: sendRequest in tests with assertion
+    script: |
+      pm.sendRequest("https://api.test/check", (err, res) => {
+        pm.test("follow-up", () => pm.expect(res).to.have.status(200));
+      });
+    expected:
+      tests:
+        follow-up: pass
+
+  - name: sendRequest with a Request object
+    phase: prerequest
+    script: |
+      const { Request } = require("postman-collection");
+      const req = new Request({ url: "https://api.test/obj", method: "PATCH" });
+      pm.sendRequest(req, (err, res) => console.log(res.json().method));
+    expected:
+      logs:
+        - PATCH

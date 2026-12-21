@@ -128,6 +128,7 @@ export function collectionInfo(id: string, name: string, extra: Partial<Collecti
     missing: false,
     branch: "main",
     favorite: false,
+    trusted: true,
     ...extra,
   } satisfies CollectionInfo;
 }
@@ -202,6 +203,12 @@ export function fakeCollections(initial: CollectionInfo[] = []) {
       ) => {
         const c = find(id);
         Object.assign(c, { color, tags, archived });
+        return view(c);
+      },
+      collectionTrust: async (id: string, trusted: boolean) => {
+        calls.push(["trust", id, trusted]);
+        const c = find(id);
+        Object.assign(c, { trusted });
         return view(c);
       },
       favoriteToggle: async (item: ItemRef) => {
@@ -435,6 +442,10 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
       },
       requestCancel: async (execId: number) => {
         calls.push(["cancel", execId]);
+      },
+      scriptLint: async (code: string) => {
+        calls.push(["lint", code]);
+        return [];
       },
       responseJsonpath: async (_execId: number, expression: string) => {
         calls.push(["jsonpath", expression]);

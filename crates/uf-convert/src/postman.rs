@@ -6,7 +6,7 @@ use serde_json::{Map as JsonMap, Value, json};
 use uf_model::CoreError;
 use uf_model::collection::{
     ApiKeyIn, AuthConfig, Body, BodyType, Environment, Example, ExampleResponse, FieldType,
-    FormField, GraphqlBody, GraphqlRequest, GraphqlTransport, KeyValue, RequestOverride,
+    FormField, GraphqlBody, GraphqlRequest, GraphqlTransport, KeyValue, RequestOverride, Scripts,
     SoapRequest, SoapVersion, Variable,
 };
 use uf_model::node::{Map, Node};
@@ -491,6 +491,141 @@ fn example(value: &Value, ids: Ids<'_>) -> Example {
     }
 }
 
+/// Scripts Postman d'un objet (`event`) : `prerequest` → `preRequest`, `test` →
+/// `postResponse`. L'entrée reprise reste dans `ext` sans `exec` (ses autres
+/// champs reviennent à l'export) ; une entrée illisible reste entière.
+fn take_scripts(ext: &mut JsonMap<String, Value>) -> Option<Scripts> {
+    let Some(Value::Array(events)) = ext.get_mut("event") else {
+        return None;
+    };
+    let mut pre = None;
+    let mut post = None;
+    for event in events.iter_mut() {
+        let slot = match event.get("listen").and_then(Value::as_str) {
+            Some("prerequest") => &mut pre,
+            Some("test") => &mut post,
+            _ => continue,
+        };
+        if slot.is_some() {
+            continue;
+        }
+        let Some(script) = event.get_mut("script").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        if script.contains_key(SCRIPT_TEXT) {
+            continue;
+        }
+        let code = match script.get("exec") {
+            Some(Value::Array(lines))
+                if !lines.is_empty()
+                    && lines
+                        .iter()
+                        .all(|l| l.as_str().is_some_and(|s| !s.contains('\n'))) =>
+            {
+                lines
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+            Some(Value::String(text)) => {
+                let text = text.clone();
+                script.insert(SCRIPT_TEXT.into(), json!(true));
+                text
+            }
+            _ => continue,
+        };
+        script.remove("exec");
+        *slot = Some(code);
+    }
+    (pre.is_some() || post.is_some()).then(|| Scripts {
+        pre_request: pre,
+        post_response: post,
+        dialect: None,
+        extra: Map::new(),
+    })
+}
+
+/// Marque un `exec` d'origine écrit en une seule chaîne (et non en lignes).
+const SCRIPT_TEXT: &str = "$text";
+
+/// Inverse de [`take_scripts`] : remet le code dans les entrées `event` (ou en crée).
+fn put_scripts(ext: &mut JsonMap<String, Value>, scripts: Option<&Scripts>) {
+    let had = ext.contains_key("event");
+    let mut events = match ext.remove("event") {
+        Some(Value::Array(events)) => events,
+        Some(other) => {
+            ext.insert("event".into(), other);
+            return;
+        }
+        None => Vec::new(),
+    };
+    let mut pending = [
+        ("prerequest", scripts.and_then(|s| s.pre_request.clone())),
+        ("test", scripts.and_then(|s| s.post_response.clone())),
+    ];
+    let mut placed = [false, false];
+    events.retain_mut(|event| {
+        let Some(index) = (match event.get("listen").and_then(Value::as_str) {
+            Some("prerequest") => Some(0),
+            Some("test") => Some(1),
+            _ => None,
+        }) else {
+            return true;
+        };
+        let Some(script) = event.get_mut("script").and_then(Value::as_object_mut) else {
+            return true;
+        };
+        if script.contains_key("exec") || placed[index] {
+            return true;
+        }
+        placed[index] = true;
+        match pending[index].1.take() {
+            Some(code) => {
+                let exec = if script.remove(SCRIPT_TEXT).is_some() {
+                    json!(code)
+                } else {
+                    json!(code.split('\n').collect::<Vec<_>>())
+                };
+                script.insert("exec".into(), exec);
+                true
+            }
+            // Script retiré dans u-fetch : l'entrée disparaît.
+            None => false,
+        }
+    });
+    for (listen, code) in pending {
+        if let Some(code) = code {
+            events.push(json!({
+                "listen": listen,
+                "script": { "type": "text/javascript", "exec": code.split('\n').collect::<Vec<_>>() },
+            }));
+        }
+    }
+    if had || !events.is_empty() {
+        ext.insert("event".into(), Value::Array(events));
+    }
+}
+
+/// Note `scripts-kept` s'il reste dans `event` un script non repris (autre
+/// phase, format inconnu, requête SOAP) : gardé pour l'export, jamais exécuté.
+fn note_scripts(ext: &JsonMap<String, Value>, location: &str, import: &mut Import) {
+    let left = ext
+        .get("event")
+        .and_then(Value::as_array)
+        .is_some_and(|events| {
+            events
+                .iter()
+                .any(|e| e.get("script").and_then(|s| s.get("exec")).is_some())
+        });
+    if left {
+        import
+            .report
+            .approximations
+            .push(Note::new(location, "scripts-kept"));
+    }
+}
+
 fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportItem {
     let name = str_of(value, "name").unwrap_or_else(|| "Untitled".to_owned());
     let location = format!("{path}/{name}");
@@ -505,12 +640,8 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
                 ext.insert("$auth".into(), original);
             }
         }
-        if ext.contains_key("event") {
-            import
-                .report
-                .approximations
-                .push(Note::new(&location, "scripts-kept"));
-        }
+        folder.scripts = take_scripts(&mut ext);
+        note_scripts(&ext, &location, import);
         put_ext(&mut folder.extra, FORMAT, Value::Object(ext));
         let children = children
             .iter()
@@ -563,13 +694,6 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
     {
         ext.insert("$body".into(), Value::Object(body_rest));
     }
-    if ext.contains_key("event") {
-        import
-            .report
-            .approximations
-            .push(Note::new(&location, "scripts-kept"));
-    }
-
     if body_value
         .and_then(|b| b.get("mode"))
         .and_then(Value::as_str)
@@ -579,6 +703,8 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
             .and_then(|b| b.get("graphql"))
             .cloned()
             .unwrap_or_default();
+        let scripts = take_scripts(&mut ext);
+        note_scripts(&ext, &location, import);
         let mut extra = Map::new();
         put_ext(&mut extra, FORMAT, Value::Object(ext));
         return ImportItem::Graphql(GraphqlRequest {
@@ -601,7 +727,7 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
             },
             headers,
             auth: auth_config,
-            scripts: None,
+            scripts,
             settings: None,
             docs,
             extra,
@@ -632,6 +758,8 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
                     && !h.name.eq_ignore_ascii_case("content-type")
             })
             .collect();
+        // Une requête SOAP n'a pas de scripts dans le modèle : ils restent dans `ext`.
+        note_scripts(&ext, &location, import);
         let mut extra = Map::new();
         put_ext(&mut extra, FORMAT, Value::Object(ext));
         return ImportItem::Soap(SoapRequest {
@@ -657,6 +785,8 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
     out.body = body;
     out.auth = auth_config;
     out.docs = docs;
+    out.scripts = take_scripts(&mut ext);
+    note_scripts(&ext, &location, import);
     put_ext(&mut out.extra, FORMAT, Value::Object(ext));
     let examples = value
         .get("response")
@@ -738,11 +868,8 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
     if !info_rest.is_empty() {
         root_ext.insert("info".into(), Value::Object(info_rest));
     }
-    if root_ext.contains_key("event") {
-        out.report
-            .approximations
-            .push(Note::new("", "scripts-kept"));
-    }
+    out.root.scripts = take_scripts(&mut root_ext);
+    note_scripts(&root_ext, "", &mut out);
     put_ext(&mut out.root.extra, FORMAT, Value::Object(root_ext));
     let items = value
         .get("item")
@@ -836,6 +963,7 @@ fn export_item(item: &ImportItem) -> Value {
     match item {
         ImportItem::Folder { folder, children } => {
             let mut ext = ext_object(&folder.extra);
+            put_scripts(&mut ext, folder.scripts.as_ref());
             insert_some(
                 &mut out,
                 "description",
@@ -857,6 +985,7 @@ fn export_item(item: &ImportItem) -> Value {
         }
         ImportItem::Request { request, examples } => {
             let mut ext = ext_object(&request.extra);
+            put_scripts(&mut ext, request.scripts.as_ref());
             let body = merge_body(
                 request.body.as_ref().and_then(body_to_json),
                 ext.remove("$body"),
@@ -889,6 +1018,7 @@ fn export_item(item: &ImportItem) -> Value {
         }
         ImportItem::Graphql(gql) => {
             let mut ext = ext_object(&gql.extra);
+            put_scripts(&mut ext, gql.scripts.as_ref());
             let body = json!({"mode": "graphql", "graphql": {
                 "query": gql.graphql.query,
                 "variables": gql.graphql.variables.clone().unwrap_or_default(),
@@ -996,6 +1126,7 @@ fn export_example(example: &Example) -> Value {
 /// Collection Postman v2.1 (JSON indenté).
 pub fn export(import: &Import) -> String {
     let mut root_ext = ext_object(&import.root.extra);
+    put_scripts(&mut root_ext, import.root.scripts.as_ref());
     let mut info = JsonMap::new();
     if let Some(Value::Object(rest)) = root_ext.remove("info") {
         info.extend(rest);
@@ -1149,7 +1280,17 @@ mod tests {
             .map(|n| n.code.as_str())
             .collect();
         assert!(codes.contains(&"auth-unsupported"));
-        assert!(codes.contains(&"scripts-kept"));
+        // Les scripts `test` deviennent des scripts post-response exécutables.
+        assert!(!codes.contains(&"scripts-kept"));
+        let ImportItem::Folder { children, .. } = &out.items[0] else {
+            panic!()
+        };
+        let ImportItem::Request { request, .. } = &children[1] else {
+            panic!()
+        };
+        let scripts = request.scripts.as_ref().unwrap();
+        assert_eq!(scripts.post_response.as_deref(), Some("pm.test()"));
+        assert_eq!(scripts.pre_request, None);
         assert!(import(&Input::new("x.json", "{\"pas\":\"postman\"}"), &mut ids).is_err());
     }
 

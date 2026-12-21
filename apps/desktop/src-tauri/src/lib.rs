@@ -30,6 +30,8 @@ use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
 };
 use uf_core::response::TablePage;
+use uf_core::script::{Phase, ScriptInfo, ScriptPool};
+use uf_core::scripts::{ScriptReport, ScriptRun};
 use uf_core::search::{Match, SearchHit};
 use uf_core::secrets::{KeyringStore, SecretStore};
 use uf_core::settings::{
@@ -322,6 +324,21 @@ async fn collection_set(
 }
 
 /// Ajoute ou retire un favori ; renvoie le nouvel état.
+/// Approuve (ou non) l'exécution des scripts d'une collection (plan 26).
+#[tauri::command]
+async fn collection_trust(
+    app: tauri::AppHandle,
+    id: String,
+    trusted: bool,
+) -> Result<CollectionInfo, CoreError> {
+    blocking(move || {
+        app.state::<CollectionsState>()
+            .collections
+            .set_trusted(&id, trusted)
+    })
+    .await
+}
+
 #[tauri::command]
 fn favorite_toggle(manager: State<'_, CollectionsState>, item: ItemRef) -> Result<bool, CoreError> {
     manager.collections.toggle_favorite(&item)
@@ -610,32 +627,112 @@ struct Prepared {
     resolved: uf_core::exec::ResolvedRequest,
     secret_values: Vec<String>,
     cookies_enabled: bool,
+    /// Scripts post-response à lancer à la fin de l'envoi.
+    post: Option<PostScripts>,
+}
+
+/// Phase post-response d'un envoi : scripts, variables et canal de l'UI.
+struct PostScripts {
+    run: ScriptRun,
+    loaded: variables::LoadedVariables,
+    channel: Channel<ScriptReport>,
+}
+
+/// Pool des scripts (plan 26) : un runtime QuickJS par thread, créé au premier script.
+struct Scripting {
+    pool: ScriptPool,
+}
+
+/// Identifiant et nom d'un fichier de requête.
+fn item_identity(item: &uf_core::Item) -> (String, String) {
+    match item {
+        uf_core::Item::Request(r) => (r.id.clone(), r.name.clone()),
+        uf_core::Item::Graphql(g) => (g.id.clone(), g.name.clone()),
+        uf_core::Item::Soap(s) => (s.id.clone(), s.name.clone()),
+        _ => (String::new(), String::new()),
+    }
 }
 
 /// Requête résolue d'un brouillon (`item`) du fichier `path`, avec les cookies du
-/// bocal de la collection et les valeurs secrètes à masquer.
+/// bocal de la collection et les valeurs secrètes à masquer. Avec `scripts`,
+/// exécute les scripts pre-request (collection approuvée) et prépare les
+/// post-response ; leurs bilans partent sur ce canal.
 fn prepare_send(
     app: &tauri::AppHandle,
     tree: &Tree,
     collection_id: &str,
     path: &str,
     item: &uf_core::Item,
+    scripts: Option<Channel<ScriptReport>>,
 ) -> Result<Prepared, CoreError> {
-    let effective = {
+    let mut effective = {
         let settings = &app.state::<Settings>().store;
         tree.effective(path, item, settings)?
     };
-    let loaded = load_variables(app, tree, collection_id, path)?;
+    let mut loaded = load_variables(app, tree, collection_id, path)?;
+    let jar = local_history_db(tree)
+        .ok()
+        .and_then(|db| db.cookies_load().ok().flatten())
+        .map(|json| CookieJar::from_json(&json));
+    let mut post = None;
+    if let Some(channel) = scripts {
+        let set = uf_core::scripts::collect(tree.storage(), path, item)?;
+        let collections = &app.state::<CollectionsState>().collections;
+        if !set.is_empty() && !collections.is_trusted(collection_id).unwrap_or(false) {
+            let _ = channel.send(ScriptReport::blocked(Phase::PreRequest));
+        } else if !set.is_empty() {
+            let limits = {
+                let settings = app.state::<Settings>();
+                uf_core::scripts::limits(&settings.store.resolve_for(tree.root(), Vec::new()))
+            };
+            let (id, name) = item_identity(item);
+            let info = ScriptInfo {
+                iteration: 0,
+                iteration_count: 1,
+                location: uf_core::scripts::location(path, &name),
+                request_name: Some(name),
+                request_id: Some(id),
+            };
+            let handle = app.clone();
+            let host = uf_core::scripts::Host::new(
+                tree.root(),
+                effective.settings.clone(),
+                Box::new(move |request| {
+                    uf_core::send::wait(&handle.state::<Http>().engine, request)
+                }),
+            );
+            let mut run = ScriptRun::new(set, limits, info, Arc::new(host));
+            run.environment_name = loaded.active_environment.clone();
+            run.cookies = uf_core::scripts::cookies_view(
+                jar.as_ref()
+                    .and_then(|j| j.header_for(&effective.url))
+                    .as_deref(),
+            );
+            let pool = &app.state::<Scripting>().pool;
+            if let Some(result) = run.pre(pool, &mut effective, &mut loaded) {
+                uf_core::scripts::persist(
+                    tree.storage(),
+                    Some(collections),
+                    &loaded,
+                    &result.changes,
+                )?;
+                let _ = channel.send(ScriptReport::from_result(Phase::PreRequest, &result));
+                if result.skip {
+                    return Err(CoreError::new("script-skipped"));
+                }
+            }
+            post = Some(PostScripts {
+                run,
+                loaded: loaded.clone(),
+                channel,
+            });
+        }
+    }
     let mut rendered = uf_core::request::render_variables(&effective, &loaded)?;
     let cookies_enabled = rendered.settings.cookie_jar.unwrap_or(true);
-    if cookies_enabled
-        && let Ok(db) = local_history_db(tree)
-        && let Ok(Some(json)) = db.cookies_load()
+    if cookies_enabled && let Some(cookie) = jar.as_ref().and_then(|j| j.header_for(&rendered.url))
     {
-        let jar = CookieJar::from_json(&json);
-        if let Some(cookie) = jar.header_for(&rendered.url) {
-            uf_core::request::add_cookie_header(&mut rendered, &cookie);
-        }
+        uf_core::request::add_cookie_header(&mut rendered, &cookie);
     }
     let resolved = uf_core::request::resolve(&rendered, tree.root())?;
     let secret_values = uf_core::variables::secret_values(&loaded);
@@ -643,7 +740,37 @@ fn prepare_send(
         resolved,
         secret_values,
         cookies_enabled,
+        post,
     })
+}
+
+/// Scripts post-response d'un envoi terminé ; le bilan part vers l'UI.
+fn run_post_scripts(
+    app: &tauri::AppHandle,
+    root: &Path,
+    mut post: PostScripts,
+    meta: &uf_core::exec::ResponseMeta,
+    body: &[u8],
+) {
+    let pool = &app.state::<Scripting>().pool;
+    let response = uf_core::scripts::response_view(meta, body);
+    let Some(result) = post.run.post(pool, response, &mut post.loaded) else {
+        return;
+    };
+    let collections = &app.state::<CollectionsState>().collections;
+    let mut report = ScriptReport::from_result(Phase::PostResponse, &result);
+    if let Err(error) =
+        uf_core::scripts::persist_at(root, Some(collections), &post.loaded, &result.changes)
+    {
+        report.errors.push(uf_core::script::ScriptFailure {
+            code: error.code,
+            message: String::new(),
+            origin: String::new(),
+            source: None,
+            line: None,
+        });
+    }
+    let _ = post.channel.send(report);
 }
 
 /// Envoie `resolved` ; à la fin, met à jour les cookies et l'historique hors du
@@ -660,7 +787,9 @@ fn dispatch(
         resolved,
         secret_values,
         cookies_enabled,
+        post,
     } = prepared;
+    let script_app = app.clone();
     // Historique : la politique vient des paramètres, le masquage des secrets du résolveur.
     let policy = {
         let settings = app.state::<Settings>();
@@ -679,6 +808,14 @@ fn dispatch(
     });
     std::thread::spawn(move || {
         let Ok(meta) = meta_rx.recv() else { return };
+        if let Some(post) = post {
+            let body = history_store
+                .len(exec_id)
+                .and_then(|len| history_store.read(exec_id, 0, len))
+                .and_then(Result::ok)
+                .unwrap_or_default();
+            run_post_scripts(&script_app, &history_root, post, &meta, &body);
+        }
         let Ok(db) = LocalDb::open(&history_root.join(".ufetch").join("local.db")) else {
             return;
         };
@@ -727,11 +864,12 @@ async fn request_send(
     path: String,
     request: JsonValue,
     on_event: Channel<ExecEvent>,
+    on_scripts: Channel<ScriptReport>,
 ) -> Result<ExecId, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         let item = item_from_json(&path, &request.0)?;
-        let prepared = prepare_send(&app, &tree, &collection_id, &path, &item)?;
+        let prepared = prepare_send(&app, &tree, &collection_id, &path, &item, Some(on_scripts))?;
         let item_id = request
             .0
             .get("id")
@@ -748,6 +886,12 @@ async fn request_send(
         ))
     })
     .await
+}
+
+/// Vérifie la syntaxe d'un script sans l'exécuter (éditeur, plan 26).
+#[tauri::command]
+fn script_lint(code: String, dialect: String) -> Vec<uf_core::script::ScriptDiagnostic> {
+    uf_core::script::lint(&code, uf_core::script::Dialect::parse(Some(&dialect)))
 }
 
 /// SDL du schéma d'une requête GraphQL : son fichier `schema:` s'il est donné,
@@ -769,7 +913,7 @@ async fn graphql_schema(
             return uf_core::graphql::read_schema(tree.storage(), schema);
         }
         let introspect = uf_core::graphql::introspection_item(&item)?;
-        let prepared = prepare_send(&app, &tree, &collection_id, &path, &introspect)?;
+        let prepared = prepare_send(&app, &tree, &collection_id, &path, &introspect, None)?;
         let engine = &app.state::<Http>().engine;
         let (tx, rx) = std::sync::mpsc::channel();
         let exec_id = engine.send(prepared.resolved, move |event| {
@@ -1092,13 +1236,14 @@ async fn history_replay(
                 resolved: uf_core::history::replay_exact(&db, id)?,
                 secret_values: Vec::new(),
                 cookies_enabled: false,
+                post: None,
             },
             "currentEnvironment" => {
                 let path = tree
                     .path_of_id(&uf_core::history::source_item(&db, id)?)
                     .ok_or_else(|| CoreError::new("history-no-source").arg("id", id.to_string()))?;
                 let item = tree.read_request(&path)?;
-                prepare_send(&app, &tree, &collection_id, &path, &item)?
+                prepare_send(&app, &tree, &collection_id, &path, &item, None)?
             }
             _ => return Err(CoreError::new("history-replay-mode").arg("mode", mode)),
         };
@@ -2254,6 +2399,7 @@ fn builder() -> Builder<tauri::Wry> {
                 collection_remove,
                 collection_relocate,
                 collection_set,
+                collection_trust,
                 favorite_toggle,
                 favorites_list,
                 favorites_reorder,
@@ -2277,6 +2423,7 @@ fn builder() -> Builder<tauri::Wry> {
                 request_save,
                 request_implicit_headers,
                 request_send,
+                script_lint,
                 request_cancel,
                 request_auth,
                 codegen,
@@ -2409,7 +2556,14 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()
         .register::<Diagnostic>()
-        .register::<TeamState>();
+        .register::<TeamState>()
+        .register::<uf_core::scripts::ScriptReport>()
+        .register::<uf_core::script::ScriptDiagnostic>()
+        .register::<uf_core::script::ScriptFailure>()
+        .register::<uf_core::script::TestResult>()
+        .register::<uf_core::script::LogEntry>()
+        .register::<uf_core::script::SentRequest>()
+        .register::<uf_core::script::Phase>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;
@@ -2436,6 +2590,9 @@ pub fn run() {
         })
         .manage(Trees::default())
         .manage(PendingImport::default())
+        .manage(Scripting {
+            pool: ScriptPool::new(None),
+        })
         .manage(AppSecrets {
             store: Arc::new(KeyringStore::new()),
         })

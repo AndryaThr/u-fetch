@@ -78,7 +78,11 @@ export const commands = {
 	collectionRelocate: (id: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize>("collection_relocate", { id, path }, options),
 	/** Couleur, étiquettes et archivage d'une collection. */
 	collectionSet: (id: string, color: string | null, tags: string[], archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize>("collection_set", { id, color, tags, archived }, options),
-	/** Ajoute ou retire un favori ; renvoie le nouvel état. */
+	/**
+	 * Ajoute ou retire un favori ; renvoie le nouvel état.
+	 * Approuve (ou non) l'exécution des scripts d'une collection (plan 26).
+	 */
+	collectionTrust: (id: string, trusted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize>("collection_trust", { id, trusted }, options),
 	favoriteToggle: (item: ItemRef_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("favorite_toggle", { item }, options),
 	/** Favoris, dans l'ordre de l'utilisateur. */
 	favoritesList: (options?: InvokeOptions) => __TAURI_INVOKE<ItemRef_Serialize[]>("favorites_list", undefined, options),
@@ -131,7 +135,9 @@ export const commands = {
 	 * Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
 	 * les événements arrivent par `on_event` et le body se lit par `uf://body/{id}`.
 	 */
-	requestSend: (collectionId: string, path: string, request: JsonValue, onEvent: Channel<ExecEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("request_send", { collectionId, path, request, onEvent }, options),
+	requestSend: (collectionId: string, path: string, request: JsonValue, onEvent: Channel<ExecEvent_Serialize>, onScripts: Channel<ScriptReport_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("request_send", { collectionId, path, request, onEvent, onScripts }, options),
+	/** Vérifie la syntaxe d'un script sans l'exécuter (éditeur, plan 26). */
+	scriptLint: (code: string, dialect: string, options?: InvokeOptions) => __TAURI_INVOKE<ScriptDiagnostic_Serialize[]>("script_lint", { code, dialect }, options),
 	/** Interrompt un envoi. */
 	requestCancel: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("request_cancel", { execId }, options),
 	/** Auth effective (héritage résolu) et sa provenance pour l'onglet Auth. */
@@ -359,6 +365,11 @@ export type CollectionInfo_Deserialize = {
 	/**  Branche courante (l'aperçu git complet vient du plan 21). */
 	branch?: string | null,
 	favorite: boolean,
+	/**
+	 *  Scripts approuvés (plan 26) ; une collection ajoutée, clonée ou
+	 *  importée ne l'est pas, une collection créée dans l'application l'est.
+	 */
+	trusted: boolean,
 } & CollectionRow_Deserialize;
 
 /**  Collection de la liste, telle que l'affiche l'écran d'accueil. */
@@ -368,6 +379,11 @@ export type CollectionInfo_Serialize = {
 	/**  Branche courante (l'aperçu git complet vient du plan 21). */
 	branch: string | null,
 	favorite: boolean,
+	/**
+	 *  Scripts approuvés (plan 26) ; une collection ajoutée, clonée ou
+	 *  importée ne l'est pas, une collection créée dans l'application l'est.
+	 */
+	trusted: boolean,
 } & CollectionRow_Serialize;
 
 /**  Collection connue. Les dates sont en millisecondes Unix. */
@@ -973,6 +989,12 @@ export type LinesInfo = {
 	bytes: number | null,
 };
 
+/**  Ligne de la console d'un script. */
+export type LogEntry = {
+	level: string,
+	message: string,
+};
+
 /**  Un élément retenu par [`fuzzy`]. */
 export type Match = {
 	/**  Position de l'élément dans la liste reçue. */
@@ -981,6 +1003,9 @@ export type Match = {
 	/**  Positions (en caractères Unicode, pas en octets) des lettres trouvées, croissantes. */
 	positions: number[],
 };
+
+/**  Phase d'exécution. */
+export type Phase = "preRequest" | "postResponse";
 
 /**  Destinataire affiché dans l'UI. */
 export type RecipientView = {
@@ -1060,6 +1085,79 @@ export type ResponseMeta_Serialize = {
 	setCookies: Header[],
 };
 
+/**  Diagnostic de syntaxe d'un éditeur de script (`script_lint`). */
+export type ScriptDiagnostic = ScriptDiagnostic_Serialize | ScriptDiagnostic_Deserialize;
+
+/**  Diagnostic de syntaxe d'un éditeur de script (`script_lint`). */
+export type ScriptDiagnostic_Deserialize = {
+	message: string,
+	/**  Ligne à 1 base dans le texte édité. */
+	line?: number | null,
+	/**  Colonne à 1 base, quand QuickJS la fournit. */
+	column?: number | null,
+};
+
+/**  Diagnostic de syntaxe d'un éditeur de script (`script_lint`). */
+export type ScriptDiagnostic_Serialize = {
+	message: string,
+	/**  Ligne à 1 base dans le texte édité. */
+	line?: number,
+	/**  Colonne à 1 base, quand QuickJS la fournit. */
+	column?: number,
+};
+
+/**  Erreur qui a interrompu un script. */
+export type ScriptFailure = ScriptFailure_Serialize | ScriptFailure_Deserialize;
+
+/**  Erreur qui a interrompu un script. */
+export type ScriptFailure_Deserialize = {
+	/**  `script-error`, `script-timeout` ou `script-memory`. */
+	code?: string,
+	message: string,
+	/**  Fichier qui porte le script fautif. */
+	origin?: string,
+	line?: number | null,
+};
+
+/**  Erreur qui a interrompu un script. */
+export type ScriptFailure_Serialize = {
+	/**  `script-error`, `script-timeout` ou `script-memory`. */
+	code: string,
+	message: string,
+	/**  Fichier qui porte le script fautif. */
+	origin: string,
+	line?: number,
+};
+
+/**  Bilan d'une phase de scripts, pour l'UI (onglet Tests, console). */
+export type ScriptReport = ScriptReport_Serialize | ScriptReport_Deserialize;
+
+/**  Bilan d'une phase de scripts, pour l'UI (onglet Tests, console). */
+export type ScriptReport_Deserialize = {
+	phase?: Phase | null,
+	tests: TestResult_Deserialize[],
+	logs: LogEntry[],
+	errors: ScriptFailure_Deserialize[],
+	sent: SentRequest_Deserialize[],
+	/**  `pm.execution.skipRequest()` : la requête n'est pas partie. */
+	skipped: boolean,
+	/**  Scripts présents mais ignorés : collection non approuvée. */
+	blocked: boolean,
+};
+
+/**  Bilan d'une phase de scripts, pour l'UI (onglet Tests, console). */
+export type ScriptReport_Serialize = {
+	phase: Phase | null,
+	tests: TestResult_Serialize[],
+	logs: LogEntry[],
+	errors: ScriptFailure_Serialize[],
+	sent: SentRequest_Serialize[],
+	/**  `pm.execution.skipRequest()` : la requête n'est pas partie. */
+	skipped: boolean,
+	/**  Scripts présents mais ignorés : collection non approuvée. */
+	blocked: boolean,
+};
+
 /**  Occurrence trouvée dans un fichier de collection. */
 export type SearchHit = SearchHit_Serialize | SearchHit_Deserialize;
 
@@ -1087,6 +1185,25 @@ export type SearchHit_Serialize = {
 	column: number,
 	/**  Ligne de l'occurrence, raccourcie. */
 	preview: string,
+};
+
+/**  Requête faite par `pm.sendRequest`. */
+export type SentRequest = SentRequest_Serialize | SentRequest_Deserialize;
+
+/**  Requête faite par `pm.sendRequest`. */
+export type SentRequest_Deserialize = {
+	method: string,
+	url: string,
+	code?: number | null,
+	error?: string | null,
+};
+
+/**  Requête faite par `pm.sendRequest`. */
+export type SentRequest_Serialize = {
+	method: string,
+	url: string,
+	code?: number,
+	error?: string,
 };
 
 /**  Page d'un tableau d'objets (racine ou chemin JSONPath). */
@@ -1118,6 +1235,27 @@ export type TemplatePreview_Deserialize = {
 export type TemplatePreview_Serialize = {
 	text: string,
 	refs: ResolvedVarView_Serialize[],
+};
+
+/**  Résultat d'un `pm.test`. */
+export type TestResult = TestResult_Serialize | TestResult_Deserialize;
+
+/**  Résultat d'un `pm.test`. */
+export type TestResult_Deserialize = {
+	name: string,
+	passed: boolean,
+	skipped?: boolean,
+	error?: string | null,
+	line?: number | null,
+};
+
+/**  Résultat d'un `pm.test`. */
+export type TestResult_Serialize = {
+	name: string,
+	passed: boolean,
+	skipped: boolean,
+	error?: string,
+	line?: number,
 };
 
 /**  Position d'un diagnostic dans le texte d'un champ (octets). */

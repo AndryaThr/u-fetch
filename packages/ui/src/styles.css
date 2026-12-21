@@ -1581,3 +1581,102 @@ button:disabled {
   color: var(--uf-color-fg-muted);
   user-select: none;
 }
+
+/* Scripts, tests et console (plan 26, puis 27). */
+.uf-scripts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uf-space-3);
+}
+.uf-scripts-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uf-space-2);
+  padding: var(--uf-space-3);
+  border: 1px solid var(--uf-color-warning);
+  border-radius: var(--uf-radius-sm);
+}
+.uf-scripts-warning p {
+  margin: 0;
+}
+.uf-scripts-dialect {
+  display: flex;
+  align-items: center;
+  gap: var(--uf-space-2);
+}
+.uf-script-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--uf-space-1);
+}
+.uf-script-section h3 {
+  margin: 0;
+  font-size: 0.95em;
+}
+.uf-script-test-list,
+.uf-console-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+.uf-script-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--uf-space-2);
+  padding: var(--uf-space-1) 0;
+  border-bottom: 1px solid var(--uf-color-border);
+}
+.uf-script-test-status {
+  min-width: 5em;
+  font-weight: 600;
+  font-size: 0.8em;
+}
+.uf-script-test-pass .uf-script-test-status {
+  color: var(--uf-color-success);
+}
+.uf-script-test-fail .uf-script-test-status {
+  color: var(--uf-color-danger);
+}
+.uf-script-test-skip .uf-script-test-status {
+  color: var(--uf-color-fg-muted);
+}
+.uf-script-test-name {
+  font-weight: 600;
+}
+.uf-script-test-error {
+  color: var(--uf-color-danger);
+  overflow-wrap: anywhere;
+}
+.uf-console-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--uf-space-2);
+  padding: var(--uf-space-1) var(--uf-space-2);
+  border-bottom: 1px solid var(--uf-color-border);
+  font-family: var(--uf-font-output-family);
+  font-size: var(--uf-font-output-size);
+  line-height: var(--uf-font-output-line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.uf-console-level {
+  min-width: 4em;
+  color: var(--uf-color-fg-muted);
+  text-transform: uppercase;
+  font-size: 0.75em;
+}
+.uf-console-error .uf-console-level,
+.uf-console-error .uf-console-text {
+  color: var(--uf-color-danger);
+}
+.uf-console-warn .uf-console-level,
+.uf-console-warn .uf-console-text {
+  color: var(--uf-color-warning);
+}
+.uf-console-network .uf-console-text {
+  color: var(--uf-color-accent);
+}

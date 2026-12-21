@@ -1,0 +1,214 @@
+cases:
+  - name: environment set then get
+    phase: prerequest
+    script: |
+      pm.environment.set("token", "abc");
+      console.log(pm.environment.get("token"));
+    expected:
+      variables:
+        environment.token: abc
+      logs:
+        - abc
+
+  - name: environment unset removes the variable
+    phase: prerequest
+    variables:
+      environment:
+        old: "1"
+    script: |
+      pm.environment.unset("old");
+      console.log(pm.environment.has("old"));
+    expected:
+      variables:
+        environment.old: <unset>
+      logs:
+        - "false"
+
+  - name: environment name
+    phase: prerequest
+    script: |
+      console.log(pm.environment.name);
+    expected:
+      logs:
+        - Test env
+
+  - name: environment toObject
+    phase: prerequest
+    variables:
+      environment:
+        a: "1"
+        b: "2"
+    script: |
+      console.log(JSON.stringify(pm.environment.toObject()));
+    expected:
+      logs:
+        - '{"a":"1","b":"2"}'
+
+  - name: environment clear
+    phase: prerequest
+    variables:
+      environment:
+        a: "1"
+        b: "2"
+    script: |
+      pm.environment.clear();
+    expected:
+      variables:
+        environment.a: <unset>
+        environment.b: <unset>
+
+  - name: globals set and get
+    phase: prerequest
+    script: |
+      pm.globals.set("g", "global value");
+      console.log(pm.globals.get("g"));
+    expected:
+      variables:
+        global.g: global value
+      logs:
+        - global value
+
+  - name: collection variables set
+    phase: prerequest
+    variables:
+      collection:
+        base: https://api.test
+    script: |
+      pm.collectionVariables.set("version", "v2");
+      console.log(pm.collectionVariables.get("base"));
+    expected:
+      variables:
+        collection.version: v2
+      logs:
+        - https://api.test
+
+  - name: variables resolution order
+    phase: prerequest
+    variables:
+      global:
+        x: global
+        onlyGlobal: g
+      collection:
+        x: collection
+      environment:
+        x: environment
+      data:
+        x: data
+    script: |
+      console.log(pm.variables.get("x"));
+      console.log(pm.variables.get("onlyGlobal"));
+      pm.variables.set("x", "local");
+      console.log(pm.variables.get("x"));
+    expected:
+      logs:
+        - data
+        - g
+        - local
+
+  - name: local variables are not persisted
+    phase: prerequest
+    script: |
+      pm.variables.set("tmp", "1");
+      console.log(pm.variables.has("tmp"));
+    expected:
+      logs:
+        - "true"
+
+  - name: replaceIn resolves nested variables
+    phase: prerequest
+    variables:
+      environment:
+        host: api.test
+        base: https://{{host}}
+    script: |
+      console.log(pm.variables.replaceIn("{{base}}/items"));
+    expected:
+      logs:
+        - https://api.test/items
+
+  - name: replaceIn keeps unknown variables
+    phase: prerequest
+    script: |
+      console.log(pm.variables.replaceIn("{{missing}}/x"));
+    expected:
+      logs:
+        - "{{missing}}/x"
+
+  - name: replaceIn dynamic guid
+    phase: prerequest
+    script: |
+      const id = pm.variables.replaceIn("{{$guid}}");
+      console.log(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id));
+    expected:
+      logs:
+        - "true"
+
+  - name: replaceIn dynamic timestamp
+    phase: prerequest
+    script: |
+      const ts = Number(pm.variables.replaceIn("{{$timestamp}}"));
+      console.log(Math.abs(ts - Date.now() / 1000) < 5);
+    expected:
+      logs:
+        - "true"
+
+  - name: numbers are stored as text
+    phase: prerequest
+    script: |
+      pm.environment.set("n", 42);
+      pm.environment.set("b", true);
+    expected:
+      variables:
+        environment.n: "42"
+        environment.b: "true"
+
+  - name: objects are stored as JSON
+    phase: prerequest
+    script: |
+      pm.environment.set("obj", { a: 1 });
+      console.log(pm.environment.get("obj").a);
+    expected:
+      variables:
+        environment.obj: '{"a":1}'
+      logs:
+        - "1"
+
+  - name: iteration data is read only
+    phase: prerequest
+    variables:
+      data:
+        user: alice
+    script: |
+      console.log(pm.iterationData.get("user"));
+      console.log(JSON.stringify(pm.iterationData.toObject()));
+    expected:
+      logs:
+        - alice
+        - '{"user":"alice"}'
+
+  - name: variables toObject merges scopes
+    phase: prerequest
+    variables:
+      global:
+        a: g
+      environment:
+        a: e
+        b: e
+    script: |
+      console.log(JSON.stringify(pm.variables.toObject()));
+    expected:
+      logs:
+        - '{"a":"e","b":"e"}'
+
+  - name: environment replaceIn uses only its scope
+    phase: prerequest
+    variables:
+      environment:
+        a: env
+      global:
+        b: glob
+    script: |
+      console.log(pm.environment.replaceIn("{{a}}-{{b}}"));
+    expected:
+      logs:
+        - "env-{{b}}"

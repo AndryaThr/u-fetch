@@ -374,8 +374,16 @@ fn generate() -> Result {
     if !status.success() {
         return Err("la génération a échoué".into());
     }
+    // Bibliothèques du sandbox des scripts (plan 26) : un fichier autonome par
+    // bibliothèque, commité dans crates/uf-script/js/dist et inclus par include_str!.
+    let bundled = command("node", &["crates/uf-script/js/bundle.mjs".into()])
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !bundled.success() {
+        return Err("le regroupement des bibliothèques de scripts a échoué".into());
+    }
     println!(
-        "régénérés : bindings TypeScript (apps/desktop, packages/ui) et schemas/*.schema.json"
+        "régénérés : bindings TypeScript (apps/desktop, packages/ui), schemas/*.schema.json et bibliothèques de scripts (crates/uf-script/js/dist)"
     );
     Ok(())
 }
