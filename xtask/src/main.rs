@@ -212,8 +212,13 @@ fn check() -> Result {
     let contrast = check_contrast();
     // Le build de l'UI n'est à jour que si la file TypeScript a réussi.
     let offline = if ts.is_ok() { check_offline() } else { Ok(()) };
+    let lazy = if ts.is_ok() {
+        check_lazy_graphql()
+    } else {
+        Ok(())
+    };
 
-    let failures: Vec<_> = [rust, ts, i18n, contrast, offline]
+    let failures: Vec<_> = [rust, ts, i18n, contrast, offline, lazy]
         .into_iter()
         .filter_map(|r| r.err())
         .collect();
@@ -271,6 +276,66 @@ fn check_offline() -> std::result::Result<(), (String, String)> {
     } else {
         println!("  ÉCHEC {label:<44}");
         Err((label.to_owned(), found.join("\n")))
+    }
+}
+
+/// Le code GraphQL de l'UI (graphql-js, cm6-graphql) est dans un chunk à part,
+/// chargé à la première requête GraphQL (plan 20) : absent du chunk d'entrée et
+/// des chunks préchargés par `index.html`.
+fn check_lazy_graphql() -> std::result::Result<(), (String, String)> {
+    let label = "GraphQL chargé à la demande (bundle)";
+    let dist = root().join("apps/desktop/dist");
+    let result = (|| -> std::result::Result<(), String> {
+        let html = std::fs::read_to_string(dist.join("index.html")).map_err(|e| e.to_string())?;
+        // Scripts et modulepreload référencés par la page : chargés au démarrage.
+        let eager: Vec<String> = html
+            .split(['"', '\''])
+            .filter(|part| part.starts_with("/assets/") && part.ends_with(".js"))
+            .map(|part| part.trim_start_matches('/').to_owned())
+            .collect();
+        if eager.is_empty() {
+            return Err("aucun script dans index.html".into());
+        }
+        // Chaînes propres à graphql-js (gardées par la minification).
+        const MARKERS: [&str; 2] = ["GraphQLNonNull", "Unexpected character: "];
+        let has_marker = |text: &str| MARKERS.iter().any(|marker| text.contains(marker));
+        let mut lazy_found = false;
+        for entry in std::fs::read_dir(dist.join("assets")).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("js") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            let name = format!(
+                "assets/{}",
+                path.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default()
+            );
+            if has_marker(&text) {
+                if eager.contains(&name) {
+                    return Err(format!(
+                        "{name} est chargé au démarrage et contient le code GraphQL"
+                    ));
+                }
+                lazy_found = true;
+            }
+        }
+        if lazy_found {
+            Ok(())
+        } else {
+            Err("chunk GraphQL introuvable dans dist/assets".into())
+        }
+    })();
+    match result {
+        Ok(()) => {
+            println!("  ok    {label:<44}");
+            Ok(())
+        }
+        Err(message) => {
+            println!("  ÉCHEC {label:<44}");
+            Err((label.to_owned(), message))
+        }
     }
 }
 

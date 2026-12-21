@@ -129,6 +129,21 @@ export const commands = {
 	 * les lignes se lisent ensuite par `uf://localhost/lines/{id}?start=&count=&pretty=`.
 	 */
 	responseLines: (execId: number, pretty: boolean, options?: InvokeOptions) => __TAURI_INVOKE<LinesInfo>("response_lines", { execId, pretty }, options),
+	/** `data` et `errors` d'une réponse GraphQL (positions et chemins des erreurs). */
+	responseGraphql: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<GraphqlParts | null>("response_graphql", { execId }, options),
+	/**
+	 * SDL du schéma d'une requête GraphQL : son fichier `schema:` s'il est donné,
+	 * sinon introspection envoyée avec l'URL, les headers et l'auth de la requête
+	 * (action explicite de l'utilisateur).
+	 */
+	graphqlSchema: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<string>("graphql_schema", { collectionId, path, request }, options),
+	/**
+	 * Diagnostics GraphQL avant l'envoi : variables `{{…}}` rendues, puis requête et
+	 * variables vérifiées contre `schema` (SDL) s'il est donné.
+	 */
+	graphqlValidate: (collectionId: string, path: string, request: JsonValue, schema: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GraphqlDiagnostic[]>("graphql_validate", { collectionId, path, request, schema }, options),
+	/** Enregistre un SDL dans `specs/` de la collection ; renvoie son chemin. */
+	graphqlSaveSchema: (collectionId: string, name: string, sdl: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("graphql_save_schema", { collectionId, name, sdl }, options),
 	/** Enregistre le body d'une réponse dans un fichier choisi par l'utilisateur. */
 	responseSave: (execId: number, name: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("response_save", { execId, name }, options),
 	/** Recherche dans l'historique de la collection (FTS5 + filtres). */
@@ -640,6 +655,33 @@ export type GlobalVariable = {
 export type GraphPage = {
 	commits: CommitRow[],
 	lanes: LaneRow[],
+};
+
+/**  Problème trouvé avant l'envoi, positionné (lignes et colonnes à partir de 1). */
+export type GraphqlDiagnostic = {
+	/**  `query`, `variables` ou `schema`. */
+	source: string,
+	line: number,
+	column: number,
+	endLine: number,
+	endColumn: number,
+	/**  Message du compilateur GraphQL (anglais, affiché tel quel avec sa position). */
+	message: string,
+};
+
+/**  Erreur d'une réponse GraphQL, avec ses positions dans la requête et son chemin. */
+export type GraphqlError = {
+	message: string,
+	/**  `(ligne, colonne)` à partir de 1. */
+	locations: ([number, number])[],
+	path: string[],
+};
+
+/**  Données et erreurs d'une réponse GraphQL ; `partial` : des données ET des erreurs. */
+export type GraphqlParts = {
+	hasData: boolean,
+	errors: GraphqlError[],
+	partial: boolean,
 };
 
 /**  Header HTTP envoyé ou reçu. */

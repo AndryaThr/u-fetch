@@ -1,4 +1,13 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  lazy,
+  onCleanup,
+  Show,
+  Suspense,
+} from "solid-js";
 import type {
   CoreError,
   EffectiveAuth,
@@ -26,8 +35,10 @@ import { initialResponse, reduceResponse, type ResponseViewState } from "./respo
 import {
   COMMON_HEADERS,
   COMMON_METHODS,
+  isGraphql,
   isSoap,
   type AnyRequestDraft,
+  type GraphqlDraft,
   type BodyDraft,
   type KeyValueDraft,
   type RequestDraft,
@@ -38,6 +49,9 @@ import { paramsFromUrl, syncPathParams, urlWithParams } from "./url";
 
 const HTTP_TABS = ["params", "path", "headers", "body", "auth", "settings", "docs"] as const;
 const SOAP_TABS = ["headers", "body", "settings", "docs"] as const;
+const GRAPHQL_TABS = ["body", "headers", "auth", "settings", "docs"] as const;
+/** Code GraphQL (CodeMirror + cm6-graphql) chargé à la première requête GraphQL. */
+const GraphqlPanel = lazy(() => import("../graphql/GraphqlPanel"));
 type TabName = (typeof HTTP_TABS)[number];
 const SOAP_METHOD = "POST";
 const SOAP_VERSIONS = ["1.1", "1.2"] as const;
@@ -83,13 +97,22 @@ export function RequestEditor(props: {
 
   const httpDraft = () => {
     const value = draft();
-    return value && !isSoap(value) ? value : undefined;
+    return value && !isSoap(value) && !isGraphql(value) ? value : undefined;
   };
+  const gqlDraft = () => {
+    const value = draft();
+    return value && isGraphql(value) ? value : undefined;
+  };
+  /** Brouillon qui porte une auth (HTTP ou GraphQL). */
+  const authDraft = () => httpDraft() ?? gqlDraft();
   const soapDraft = () => {
     const value = draft();
     return value && isSoap(value) ? value : undefined;
   };
-  const tabs = (): readonly TabName[] => (soapDraft() ? SOAP_TABS : HTTP_TABS);
+  const tabs = (): readonly TabName[] =>
+    soapDraft() ? SOAP_TABS : gqlDraft() ? GRAPHQL_TABS : HTTP_TABS;
+  const tabLabel = (name: TabName) =>
+    name === "body" && gqlDraft() ? t("graphql-tab-query") : t(`request-tab-${name}`);
   const isSending = () => response().phase === "sending";
   const activeEnv = () => envState()?.environments.find((env) => env.active);
 
@@ -168,7 +191,7 @@ export function RequestEditor(props: {
         const loaded = value as AnyRequestDraft;
         setDraft(loaded);
         setSaveState("saved");
-        setTab(isSoap(loaded) ? "body" : "params");
+        setTab(isSoap(loaded) || isGraphql(loaded) ? "body" : "params");
       })
       .catch((error: CoreError) => setLoadError(error));
   });
@@ -232,7 +255,9 @@ export function RequestEditor(props: {
     replaceDraft(fn(current));
   };
   const editHttp = (fn: (d: RequestDraft) => RequestDraft) =>
-    editDraft((d) => (isSoap(d) ? d : fn(d)));
+    editDraft((d) => (isSoap(d) || isGraphql(d) ? d : fn(d)));
+  const editAuth = (auth: RequestDraft["auth"]) =>
+    editDraft((d) => (isSoap(d) ? d : { ...d, auth }));
   const editSoap = (fn: (d: SoapDraft) => SoapDraft) => editDraft((d) => (isSoap(d) ? fn(d) : d));
 
   onCleanup(() => {
@@ -331,7 +356,7 @@ export function RequestEditor(props: {
 
   const setUrl = (url: string) =>
     editDraft((d) =>
-      isSoap(d)
+      isSoap(d) || isGraphql(d)
         ? { ...d, url }
         : {
             ...d,
@@ -417,7 +442,7 @@ export function RequestEditor(props: {
         <header class="uf-request-head">
           <div class="uf-request-line">
             <Show
-              when={soapDraft()}
+              when={soapDraft() || gqlDraft()}
               fallback={
                 <input
                   class="uf-request-method"
@@ -431,7 +456,9 @@ export function RequestEditor(props: {
                 />
               }
             >
-              <span class="uf-request-method uf-request-method-fixed">{SOAP_METHOD}</span>
+              <span class="uf-request-method uf-request-method-fixed">
+                {gqlDraft() ? (gqlDraft()!.transport === "get" ? "GET" : "POST") : SOAP_METHOD}
+              </span>
             </Show>
             <datalist id={methodListId}>
               <For each={COMMON_METHODS}>{(method) => <option value={method} />}</For>
@@ -536,12 +563,12 @@ export function RequestEditor(props: {
                     aria-selected={tab() === name}
                     onClick={() => setTab(name)}
                   >
-                    {t(`request-tab-${name}`)}
+                    {tabLabel(name)}
                   </button>
                 )}
               </For>
             </div>
-            <div class="uf-request-tabpanel" role="tabpanel" aria-label={t(`request-tab-${tab()}`)}>
+            <div class="uf-request-tabpanel" role="tabpanel" aria-label={tabLabel(tab())}>
               <Show when={tab() === "params" && httpDraft()}>
                 {(http) => (
                   <KeyValueTable
@@ -604,7 +631,21 @@ export function RequestEditor(props: {
                   </Show>
                 </div>
               </Show>
-              <Show when={tab() === "body"}>
+              <Show when={tab() === "body" && gqlDraft()}>
+                {(gql) => (
+                  <Suspense fallback={<p class="uf-muted">{t("request-loading")}</p>}>
+                    <GraphqlPanel
+                      collectionId={props.collectionId}
+                      path={path()}
+                      draft={gql()}
+                      execId={execId()}
+                      done={response().phase === "done"}
+                      onChange={(next: GraphqlDraft) => replaceDraft(next)}
+                    />
+                  </Suspense>
+                )}
+              </Show>
+              <Show when={tab() === "body" && !gqlDraft()}>
                 <Show
                   when={soapDraft()}
                   fallback={
@@ -664,13 +705,13 @@ export function RequestEditor(props: {
                   )}
                 </Show>
               </Show>
-              <Show when={tab() === "auth" && httpDraft()}>
-                {(http) => (
+              <Show when={tab() === "auth" && authDraft()}>
+                {(owner) => (
                   <AuthTab
-                    auth={http().auth}
+                    auth={owner().auth}
                     effective={authInfo()}
                     path={path()}
-                    onChange={(auth) => editHttp((d) => ({ ...d, auth }))}
+                    onChange={editAuth}
                   />
                 )}
               </Show>

@@ -28,15 +28,110 @@ function connection(variables) {
   };
 }
 
+/** SDL du catalogue : la référence des tests d'autocomplétion et de validation. */
+export const SCHEMA_SDL = `enum Category { BOOKS TOOLS CLOTHING }
+type Product { id: ID! name: String! price: Float! category: Category! oldPrice: Float @deprecated(reason: "Utiliser price") }
+type ProductEdge { node: Product! cursor: String }
+type PageInfo { hasNextPage: Boolean! endCursor: String }
+type ProductConnection { edges: [ProductEdge!]! pageInfo: PageInfo! }
+type Item { id: ID! }
+input ProductInput { name: String! price: Float! category: Category! }
+type Query { products(first: Int = 3, after: String): ProductConnection! categories: [Category!]! flaky: [Item] }
+type Mutation { createProduct(input: ProductInput!): Product! }
+`;
+
+// Référence de type `[Product!]!` → forme d'introspection.
+function typeRef(text) {
+  if (text.endsWith("!"))
+    return { kind: "NON_NULL", name: null, ofType: typeRef(text.slice(0, -1)) };
+  if (text.startsWith("[")) return { kind: "LIST", name: null, ofType: typeRef(text.slice(1, -1)) };
+  const kinds = {
+    ID: "SCALAR",
+    String: "SCALAR",
+    Int: "SCALAR",
+    Float: "SCALAR",
+    Boolean: "SCALAR",
+  };
+  const kind =
+    kinds[text] ??
+    (/^enum /m.test(SCHEMA_SDL) && new RegExp(`^enum ${text} `, "m").test(SCHEMA_SDL)
+      ? "ENUM"
+      : new RegExp(`^input ${text} `, "m").test(SCHEMA_SDL)
+        ? "INPUT_OBJECT"
+        : "OBJECT");
+  return { kind, name: text, ofType: null };
+}
+
+function inputValue(text) {
+  const [, name, type, def] = /^(\w+):\s*([^=]+?)\s*(?:=\s*(.+))?$/.exec(text.trim());
+  return { name, description: null, type: typeRef(type), defaultValue: def ?? null };
+}
+
+// Champs d'un bloc `{ … }` : `nom(args): Type @deprecated(reason: "…")`.
+function fields(body) {
+  const re = /(\w+)(?:\(([^)]*)\))?:\s*([\w[\]!]+)(\s*@deprecated\(reason: "([^"]*)"\))?/g;
+  return [...body.matchAll(re)].map(([, name, args, type, deprecated, reason]) => ({
+    name,
+    description: null,
+    args: args ? args.split(",").map(inputValue) : [],
+    type: typeRef(type),
+    isDeprecated: Boolean(deprecated),
+    deprecationReason: reason ?? null,
+  }));
+}
+
 function introspection() {
+  const types = [];
+  for (const [, keyword, name, body] of SCHEMA_SDL.matchAll(
+    /^(enum|type|input) (\w+) \{(.*)\}$/gm,
+  )) {
+    const base = {
+      kind: "OBJECT",
+      name,
+      description: null,
+      fields: null,
+      inputFields: null,
+      interfaces: null,
+      enumValues: null,
+      possibleTypes: null,
+    };
+    if (keyword === "enum") {
+      types.push({
+        ...base,
+        kind: "ENUM",
+        enumValues: body
+          .trim()
+          .split(/\s+/)
+          .map((value) => ({
+            name: value,
+            description: null,
+            isDeprecated: false,
+            deprecationReason: null,
+          })),
+      });
+    } else if (keyword === "input") {
+      types.push({
+        ...base,
+        kind: "INPUT_OBJECT",
+        inputFields: body
+          .split(/\s(?=\w+:)/)
+          .filter((p) => p.trim())
+          .map(inputValue),
+      });
+    } else {
+      types.push({ ...base, fields: fields(body), interfaces: [] });
+    }
+  }
+  for (const name of ["ID", "String", "Int", "Float", "Boolean"]) {
+    types.push({ kind: "SCALAR", name, description: null });
+  }
   return {
     __schema: {
       queryType: { name: "Query" },
-      types: [
-        { name: "Query", kind: "OBJECT" },
-        { name: "Product", kind: "OBJECT" },
-        { name: "Category", kind: "ENUM", enumValues: CATEGORIES.map((name) => ({ name })) },
-      ],
+      mutationType: { name: "Mutation" },
+      subscriptionType: null,
+      types,
+      directives: [],
     },
   };
 }

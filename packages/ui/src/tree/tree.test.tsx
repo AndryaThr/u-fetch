@@ -156,6 +156,8 @@ describe("Arbre de la collection", () => {
     const menu = await screen.findByRole("menu", { name: "Health" });
     const first = within(menu).getAllByRole("menuitem")[0]!;
     expect(document.activeElement).toBe(first);
+    // Nouvelle requête GraphQL, Nouveau dossier, Renommer, puis Dupliquer.
+    key(menu, "ArrowDown");
     key(menu, "ArrowDown");
     key(menu, "ArrowDown");
     key(menu, "ArrowDown");

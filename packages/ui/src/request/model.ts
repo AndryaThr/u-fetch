@@ -91,7 +91,31 @@ export interface SoapDraft {
   [key: string]: unknown;
 }
 
-export type AnyRequestDraft = RequestDraft | SoapDraft;
+/** Requête `.gql.yaml` (plan 20) : requête HTTP enrichie, sans body classique. */
+export interface GraphqlDraft {
+  format: number;
+  id: string;
+  name: string;
+  order?: string;
+  url: string;
+  schema?: string;
+  transport?: "post" | "get";
+  operationName?: string;
+  graphql: { query: string; variables?: string; [key: string]: unknown };
+  headers?: KeyValueDraft[];
+  auth?: { type: string; [key: string]: unknown };
+  scripts?: { [key: string]: unknown };
+  settings?: RequestSettingsDraft;
+  docs?: string;
+  [key: string]: unknown;
+}
+
+export type AnyRequestDraft = RequestDraft | SoapDraft | GraphqlDraft;
+
+export function isGraphql(draft: AnyRequestDraft): draft is GraphqlDraft {
+  const graphql = (draft as GraphqlDraft).graphql;
+  return typeof graphql === "object" && graphql !== null;
+}
 
 export function isSoap(draft: AnyRequestDraft): draft is SoapDraft {
   return (

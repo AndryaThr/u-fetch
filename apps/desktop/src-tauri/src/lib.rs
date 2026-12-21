@@ -22,6 +22,7 @@ use uf_core::db::{HistoryRow, LocalDb};
 use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
 use uf_core::git::{BranchRow, CommitRow, FileDiff, FileStatus, GitOverview, GraphPage};
+use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery, HistoryRecord};
 use uf_core::lint::Diagnostic;
 use uf_core::request::{
@@ -744,6 +745,108 @@ async fn request_send(
             prepared,
             on_event,
         ))
+    })
+    .await
+}
+
+/// SDL du schéma d'une requête GraphQL : son fichier `schema:` s'il est donné,
+/// sinon introspection envoyée avec l'URL, les headers et l'auth de la requête
+/// (action explicite de l'utilisateur).
+#[tauri::command]
+async fn graphql_schema(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let item = item_from_json(&path, &request.0)?;
+        if let uf_core::Item::Graphql(gql) = &item
+            && let Some(schema) = gql.schema.as_deref().filter(|s| !s.trim().is_empty())
+        {
+            return uf_core::graphql::read_schema(tree.storage(), schema);
+        }
+        let introspect = uf_core::graphql::introspection_item(&item)?;
+        let prepared = prepare_send(&app, &tree, &collection_id, &path, &introspect)?;
+        let engine = &app.state::<Http>().engine;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let exec_id = engine.send(prepared.resolved, move |event| {
+            let _ = tx.send(event);
+        });
+        let outcome = loop {
+            match rx.recv_timeout(std::time::Duration::from_secs(300)) {
+                Ok(ExecEvent::Done { .. }) => break Ok(()),
+                Ok(ExecEvent::Failed { error }) => break Err(error),
+                Ok(ExecEvent::Cancelled) | Err(_) => {
+                    break Err(
+                        CoreError::new("graphql-introspection-failed").arg("message", "cancelled")
+                    );
+                }
+                Ok(_) => {}
+            }
+        };
+        let body = outcome.and_then(|()| response_bytes(&app.state::<Http>(), exec_id));
+        engine.store().remove(exec_id);
+        uf_core::graphql::schema_from_introspection(&body?)
+    })
+    .await
+}
+
+/// Diagnostics GraphQL avant l'envoi : variables `{{…}}` rendues, puis requête et
+/// variables vérifiées contre `schema` (SDL) s'il est donné.
+#[tauri::command]
+async fn graphql_validate(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+    schema: Option<String>,
+) -> Result<Vec<GraphqlDiagnostic>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let uf_core::Item::Graphql(gql) = item_from_json(&path, &request.0)? else {
+            return Err(CoreError::new("graphql-not-graphql"));
+        };
+        let loaded = load_variables(&app, &tree, &collection_id, &path)?;
+        let variables = gql.graphql.variables.unwrap_or_default();
+        // Une variable inconnue reste `{{nom}}` : le JSON invalide le signalera.
+        let variables = variables::preview_template(&loaded, &variables)
+            .map(|preview| preview.text)
+            .unwrap_or(variables);
+        Ok(uf_core::graphql::validate(
+            schema.as_deref(),
+            &gql.graphql.query,
+            gql.operation_name.as_deref(),
+            &variables,
+        ))
+    })
+    .await
+}
+
+/// Enregistre un SDL dans `specs/` de la collection ; renvoie son chemin.
+#[tauri::command]
+async fn graphql_save_schema(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+    sdl: String,
+) -> Result<String, CoreError> {
+    tree_edit(app, collection_id, move |tree| {
+        uf_core::graphql::save_schema(tree.storage(), &name, &sdl)
+    })
+    .await
+}
+
+/// `data` et `errors` d'une réponse GraphQL (positions et chemins des erreurs).
+#[tauri::command]
+async fn response_graphql(
+    app: tauri::AppHandle,
+    exec_id: ExecId,
+) -> Result<Option<GraphqlParts>, CoreError> {
+    blocking(move || {
+        let bytes = response_bytes(&app.state::<Http>(), exec_id)?;
+        Ok(uf_core::graphql::response_parts(&bytes))
     })
     .await
 }
@@ -1979,6 +2082,10 @@ fn builder() -> Builder<tauri::Wry> {
                 response_jsonpath,
                 response_table,
             response_lines,
+            response_graphql,
+            graphql_schema,
+            graphql_validate,
+            graphql_save_schema,
             response_save,
                 history_query,
                 history_get,
@@ -2093,6 +2200,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<GraphPage>()
         .register::<FileDiff>()
         .register::<LinesInfo>()
+        .register::<GraphqlDiagnostic>()
+        .register::<GraphqlParts>()
         .register::<GlobalVariable>()
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()

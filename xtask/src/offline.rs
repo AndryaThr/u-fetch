@@ -4,9 +4,16 @@
 use std::fs;
 use std::path::Path;
 
-/// Identifiants qui ressemblent à des URL mais ne sont jamais chargés
-/// (espaces de noms XML de SVG, MathML, XLink).
-const ALLOWED: &[&str] = &["http://www.w3.org/"];
+/// Identifiants qui ressemblent à des URL mais ne sont jamais chargés : espaces de
+/// noms XML (SVG, MathML, XLink) ; liens dans les descriptions des scalaires et
+/// directives intégrés de graphql-js et dans un message d'erreur (texte affiché,
+/// jamais suivi ; la CSP bloquerait de toute façon).
+const ALLOWED: &[&str] = &[
+    "http://www.w3.org/",
+    "https://en.wikipedia.org/wiki/IEEE_floating_point",
+    "https://commonmark.org/",
+    "https://yarnpkg.com/en/docs/selective-version-resolutions",
+];
 
 /// URL externes trouvées dans les fichiers de `dist`, sous la forme `fichier : url`.
 pub fn external_urls(dist: &Path) -> Vec<String> {

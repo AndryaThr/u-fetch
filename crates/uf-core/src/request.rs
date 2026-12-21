@@ -9,7 +9,9 @@ use std::path::{Component, Path};
 use serde::Serialize;
 use uf_exec::{FormPart, Header, PartValue, RequestBody, ResolvedRequest};
 use uf_model::CoreError;
-use uf_model::collection::{Auth, AuthConfig, Body, BodyType, FieldType, KeyValue, SoapVersion};
+use uf_model::collection::{
+    Auth, AuthConfig, Body, BodyType, FieldType, GraphqlTransport, KeyValue, SoapVersion,
+};
 use uf_model::node::{Map, Node};
 use uf_model::record::ToNode;
 use uf_model::settings::RequestDefaults;
@@ -88,7 +90,7 @@ pub struct ImplicitHeader {
 /// Contenu d'un fichier de requête d'après un brouillon JSON de l'UI.
 pub fn item_from_json(path: &str, value: &serde_json::Value) -> Result<Item, CoreError> {
     let kind = Kind::of(path)
-        .filter(|k| matches!(k, Kind::Request | Kind::Soap))
+        .filter(|k| matches!(k, Kind::Request | Kind::Soap | Kind::Graphql))
         .ok_or_else(|| CoreError::new("item-unknown").arg("path", path))?;
     Item::from_node(kind, settings::from_json(value))
 }
@@ -194,6 +196,7 @@ pub fn effective(
     let own = match item {
         Item::Request(r) => r.settings.as_ref(),
         Item::Soap(r) => r.settings.as_ref(),
+        Item::Graphql(r) => r.settings.as_ref(),
         _ => return Err(CoreError::new("item-unknown").arg("path", path)),
     };
     layers.extend(own.map(|s| (Layer::Request, wrap(s))));
@@ -227,22 +230,25 @@ pub fn effective(
         })
     };
 
+    // Auth propre à l'élément, sinon héritée du dossier le plus proche.
+    let own_auth = |auth: &Option<Auth>, id: &str| match auth {
+        Some(auth) if !auth.is_inherit() => (
+            Some(auth.clone()),
+            Some(AuthProvenance {
+                item_id: id.to_owned(),
+                path: path.to_owned(),
+            }),
+        ),
+        _ => match inherited() {
+            Some((auth, source)) => (Some(auth), Some(source)),
+            None => (None, None),
+        },
+    };
+
     Ok(match item {
         Item::Request(r) => {
             merge_headers(&mut headers, &r.headers);
-            let (auth, auth_source) = match &r.auth {
-                Some(auth) if !auth.is_inherit() => (
-                    Some(auth.clone()),
-                    Some(AuthProvenance {
-                        item_id: r.id.clone(),
-                        path: path.to_owned(),
-                    }),
-                ),
-                _ => match inherited() {
-                    Some((auth, source)) => (Some(auth), Some(source)),
-                    None => (None, None),
-                },
-            };
+            let (auth, auth_source) = own_auth(&r.auth, &r.id);
             EffectiveRequest {
                 method: r.method.trim().to_owned(),
                 url: apply_path_params(r.url.trim(), &r.path_params),
@@ -287,6 +293,85 @@ pub fn effective(
                 path_params: Vec::new(),
                 auth: None,
                 auth_source: None,
+                settings: defaults,
+            }
+        }
+        Item::Graphql(r) => {
+            merge_headers(&mut headers, &r.headers);
+            let (auth, auth_source) = own_auth(&r.auth, &r.id);
+            let query = &r.graphql.query;
+            // Variables insérées telles quelles : leurs `{{…}}` sont rendues ensuite,
+            // le JSON n'est valide qu'après rendu (vérifié par `graphql_validate`).
+            let variables = r
+                .graphql
+                .variables
+                .as_deref()
+                .map(str::trim)
+                .filter(|text| !text.is_empty());
+            let operation = r
+                .operation_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|name| !name.is_empty());
+            let param = |name: &str, value: &str| KeyValue {
+                name: name.to_owned(),
+                value: Some(value.to_owned()),
+                enabled: true,
+                description: None,
+                extra: Map::new(),
+            };
+            let (method, body, params) = match r.transport {
+                GraphqlTransport::Post => {
+                    if !has_header(&headers, "content-type") {
+                        headers.push(header("Content-Type", "application/json".to_owned()));
+                    }
+                    let mut content = format!(
+                        "{{\"query\":{},\"variables\":{}",
+                        serde_json::Value::String(query.clone()),
+                        variables.unwrap_or("{}")
+                    );
+                    if let Some(name) = operation {
+                        content.push_str(&format!(
+                            ",\"operationName\":{}",
+                            serde_json::Value::String(name.to_owned())
+                        ));
+                    }
+                    content.push('}');
+                    let body = Body {
+                        kind: BodyType::Json,
+                        content: Some(content),
+                        src: None,
+                        fields: Vec::new(),
+                        extra: Map::new(),
+                    };
+                    ("POST", Some(body), Vec::new())
+                }
+                GraphqlTransport::Get => {
+                    let mut params = vec![param("query", query)];
+                    if let Some(variables) = variables {
+                        params.push(param("variables", variables));
+                    }
+                    if let Some(name) = operation {
+                        params.push(param("operationName", name));
+                    }
+                    ("GET", None, params)
+                }
+            };
+            if !has_header(&headers, "accept") {
+                headers.push(header(
+                    "Accept",
+                    "application/graphql-response+json, application/json".to_owned(),
+                ));
+            }
+            EffectiveRequest {
+                method: method.to_owned(),
+                url: r.url.trim().to_owned(),
+                headers,
+                body,
+                params,
+                path_params: Vec::new(),
+                auth,
+                auth_source,
                 settings: defaults,
             }
         }

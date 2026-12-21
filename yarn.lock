@@ -214,7 +214,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@codemirror/autocomplete@npm:^6.0.0":
+"@codemirror/autocomplete@npm:^6.0.0, @codemirror/autocomplete@npm:^6.20.4":
   version: 6.20.4
   resolution: "@codemirror/autocomplete@npm:6.20.4"
   dependencies:
@@ -322,7 +322,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@codemirror/lint@npm:^6.0.0":
+"@codemirror/lint@npm:^6.0.0, @codemirror/lint@npm:^6.9.8":
   version: 6.9.8
   resolution: "@codemirror/lint@npm:6.9.8"
   dependencies:
@@ -1210,12 +1210,14 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@u-fetch/ui@workspace:packages/ui"
   dependencies:
+    "@codemirror/autocomplete": "npm:^6.20.4"
     "@codemirror/commands": "npm:^6.11.2"
     "@codemirror/lang-html": "npm:^6.4.12"
     "@codemirror/lang-javascript": "npm:^6.2.5"
     "@codemirror/lang-json": "npm:^6.0.2"
     "@codemirror/lang-xml": "npm:^6.1.0"
     "@codemirror/language": "npm:^6.13.1"
+    "@codemirror/lint": "npm:^6.9.8"
     "@codemirror/state": "npm:^6.7.6"
     "@codemirror/view": "npm:^6.44.3"
     "@fluent/bundle": "npm:^0.19.1"
@@ -1224,7 +1226,9 @@ __metadata:
     "@solidjs/testing-library": "npm:^0.8.10"
     "@tanstack/solid-virtual": "npm:^3.14.4"
     axe-core: "npm:^4.14.1"
+    cm6-graphql: "npm:^1.0.0"
     codemirror: "npm:^6.0.2"
+    graphql: "npm:^16.11.0"
     jsdom: "npm:^31.3.0"
     lucide-solid: "npm:^1.94.0"
     solid-js: "npm:^1.9.21"
@@ -1430,6 +1434,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"cm6-graphql@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "cm6-graphql@npm:1.0.0"
+  dependencies:
+    graphql-language-service: "npm:^6.0.0"
+  peerDependencies:
+    "@codemirror/autocomplete": ^6.0.0
+    "@codemirror/language": ^6.0.0
+    "@codemirror/lint": ^6.9.7
+    "@codemirror/state": ^6.0.0
+    "@codemirror/view": ^6.0.0
+    "@lezer/highlight": ^1.0.0
+    graphql: ^16.11.0 || ^17.0.0
+  checksum: 10c0/35e056a063b1d092d935aa93afaaf0f0cc044be367e69f4887620c25e9381f7121a699468722a45e68fff1f5e9370127a57d3cae2ff6af47842f5e034ca9e496
+  languageName: node
+  linkType: hard
+
 "codemirror@npm:^6.0.2":
   version: 6.0.2
   resolution: "codemirror@npm:6.0.2"
@@ -1473,6 +1494,13 @@ __metadata:
     whatwg-mimetype: "npm:^5.0.0"
     whatwg-url: "npm:^17.1.2"
   checksum: 10c0/4dfe7b2099406182059333f3b3700c4021cd99374619568d4c95570e07c8fb1248d8bfa3a0b4ab1f538bf28efb1e29745e7dbe0a25815bc18501b32c7b54b4cf
+  languageName: node
+  linkType: hard
+
+"debounce-promise@npm:^3.1.2":
+  version: 3.1.2
+  resolution: "debounce-promise@npm:3.1.2"
+  checksum: 10c0/68d22b2ed5e8c890643c1b02dadffc9a6a31ec6db225530f34dfeef14112977bedf735d5141e29264ce608ec59375665d582f0013362fa61c7a92d3c0f2f410d
   languageName: node
   linkType: hard
 
@@ -1639,6 +1667,25 @@ __metadata:
   version: 4.2.12
   resolution: "graceful-fs@npm:4.2.12"
   checksum: 10c0/a4e2ccd9fe7ed384ed0d466363028978c1b1537f0719db826dfa6a850abd8fc418596f14d9a9609f830ba8137df3da1acc1132a6afd635d8633fbe53530c3e6d
+  languageName: node
+  linkType: hard
+
+"graphql-language-service@npm:^6.0.0":
+  version: 6.0.2
+  resolution: "graphql-language-service@npm:6.0.2"
+  dependencies:
+    debounce-promise: "npm:^3.1.2"
+    vscode-languageserver-types: "npm:^3.18.6"
+  peerDependencies:
+    graphql: ^16.11.0 || ^17.0.0
+  checksum: 10c0/2cae8ae224217f6e79e17ad25faf7e0c8532d6a26ca846873bf0d9c17ec57533d015a118d5d86388457aefb6533112cabab46544cc45042dcb91df27db6ea346
+  languageName: node
+  linkType: hard
+
+"graphql@npm:^16.11.0":
+  version: 16.15.0
+  resolution: "graphql@npm:16.15.0"
+  checksum: 10c0/b97c78a02dab6392cdc492e78290bca479b5881dbeeefaed79cc88128b0e9a810feea043da61c5cd086f1af645dc9c46d61ed5297995031d8542a11c94f7cd0f
   languageName: node
   linkType: hard
 
@@ -2747,6 +2794,13 @@ __metadata:
   bin:
     vitest: ./vitest.mjs
   checksum: 10c0/4f29cea4aa8e056ab1200708b423ad7cb2dfeaad0b80b3b49bdcb9f4064180f1cd09c2916035c7619135d0cd4d087c55fb6e7db5e4077a58fcb297fb44ffd77c
+  languageName: node
+  linkType: hard
+
+"vscode-languageserver-types@npm:^3.18.6":
+  version: 3.18.6
+  resolution: "vscode-languageserver-types@npm:3.18.6"
+  checksum: 10c0/854854dc0bdeaedb640a18ec8d022058f5b70108c6a6a109c8295632c7bbd31d411f758c49141480d7bd8427e05ab25b0d194f00597d1fac55932d38ed605721
   languageName: node
   linkType: hard
 

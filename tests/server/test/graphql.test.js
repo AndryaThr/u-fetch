@@ -61,4 +61,36 @@ describe("backend GraphQL (plan 20)", () => {
     assert.equal(ok.status, 200);
     assert.equal(ok.body.data.__schema.queryType.name, "Query");
   });
+
+  it("introspection complète : champs, arguments, énumérations, dépréciation", async () => {
+    const ok = await post(
+      { query: "query IntrospectionQuery { __schema { types { name } } }" },
+      { headers: { authorization: "Bearer test-graphql-admin" } },
+    );
+    const types = ok.body.data.__schema.types;
+    const query = types.find((type) => type.name === "Query");
+    const products = query.fields.find((field) => field.name === "products");
+    assert.deepEqual(
+      products.args.map((arg) => [arg.name, arg.defaultValue]),
+      [
+        ["first", "3"],
+        ["after", null],
+      ],
+    );
+    assert.equal(products.type.kind, "NON_NULL");
+    assert.equal(products.type.ofType.name, "ProductConnection");
+    const category = types.find((type) => type.name === "Category");
+    assert.equal(category.kind, "ENUM");
+    assert.deepEqual(
+      category.enumValues.map((value) => value.name),
+      ["BOOKS", "TOOLS", "CLOTHING"],
+    );
+    const product = types.find((type) => type.name === "Product");
+    const old = product.fields.find((field) => field.name === "oldPrice");
+    assert.equal(old.isDeprecated, true);
+    const input = types.find((type) => type.name === "ProductInput");
+    assert.equal(input.kind, "INPUT_OBJECT");
+    assert.equal(input.inputFields.length, 3);
+    assert.equal(ok.body.data.__schema.mutationType.name, "Mutation");
+  });
 });

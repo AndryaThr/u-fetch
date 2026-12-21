@@ -17,6 +17,10 @@ interface Menu {
   y: number;
 }
 
+/** Éléments qui s'ouvrent dans l'éditeur de requête. */
+const isRequestKind = (kind: EntryKind) =>
+  kind === "request" || kind === "soap" || kind === "graphql";
+
 const iconOf = (row: Row, open: boolean): IconName => {
   switch (row.entry.kind) {
     case "folder":
@@ -25,6 +29,8 @@ const iconOf = (row: Row, open: boolean): IconName => {
       return "tree.example";
     case "soap":
       return "protocol.soap";
+    case "graphql":
+      return "protocol.graphql";
     default:
       return "protocol.http";
   }
@@ -99,7 +105,13 @@ export function Tree(props: {
   };
   const create = (kind: EntryKind, parent: string | null) =>
     run(async () => {
-      const name = t(kind === "folder" ? "tree-new-folder-name" : "tree-new-request-name");
+      const name = t(
+        kind === "folder"
+          ? "tree-new-folder-name"
+          : kind === "graphql"
+            ? "tree-new-graphql-name"
+            : "tree-new-request-name",
+      );
       const path = await transport.itemCreate(props.collectionId, kind, parent, name);
       if (parent) setOpen(parent, true);
       setActive(path);
@@ -174,7 +186,7 @@ export function Tree(props: {
       else select(rows().findIndex((r) => r.entry.path === entry.parent));
     } else if (e.key === "Enter") {
       if (row.hasChildren) setOpen(entry.path, !open);
-      else if (entry.kind === "request" || entry.kind === "soap") props.onOpenRequest(entry);
+      else if (isRequestKind(entry.kind)) props.onOpenRequest(entry);
     } else if (e.key === "F2") setRenaming(entry.path);
     else if (e.key === "Delete") remove(entry);
     else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
@@ -281,7 +293,7 @@ export function Tree(props: {
                     }}
                     onDblClick={() => {
                       const entry = row().entry;
-                      if (entry.kind === "request" || entry.kind === "soap") {
+                      if (isRequestKind(entry.kind)) {
                         props.onOpenRequest(entry);
                       }
                     }}
@@ -429,6 +441,11 @@ function ContextMenu(props: {
   const entry = props.menu.entry;
   const items: { label: string; icon: IconName; run(): void }[] = [
     { label: t("tree-new-request"), icon: "action.new", run: () => props.onNew("request") },
+    {
+      label: t("tree-new-graphql"),
+      icon: "protocol.graphql",
+      run: () => props.onNew("graphql"),
+    },
     { label: t("tree-new-folder"), icon: "tree.new-folder", run: () => props.onNew("folder") },
     ...(entry
       ? [

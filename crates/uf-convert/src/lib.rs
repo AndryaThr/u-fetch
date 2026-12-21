@@ -4,4 +4,5 @@
 
 pub mod codegen;
 pub mod curl;
+pub mod graphql_schema;
 pub mod postman;

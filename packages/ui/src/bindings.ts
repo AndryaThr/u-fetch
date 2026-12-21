@@ -231,6 +231,33 @@ export type GraphPage = {
 	lanes: LaneRow[],
 };
 
+/**  Problème trouvé avant l'envoi, positionné (lignes et colonnes à partir de 1). */
+export type GraphqlDiagnostic = {
+	/**  `query`, `variables` ou `schema`. */
+	source: string,
+	line: number,
+	column: number,
+	endLine: number,
+	endColumn: number,
+	/**  Message du compilateur GraphQL (anglais, affiché tel quel avec sa position). */
+	message: string,
+};
+
+/**  Erreur d'une réponse GraphQL, avec ses positions dans la requête et son chemin. */
+export type GraphqlError = {
+	message: string,
+	/**  `(ligne, colonne)` à partir de 1. */
+	locations: ([number, number])[],
+	path: string[],
+};
+
+/**  Données et erreurs d'une réponse GraphQL ; `partial` : des données ET des erreurs. */
+export type GraphqlParts = {
+	hasData: boolean,
+	errors: GraphqlError[],
+	partial: boolean,
+};
+
 /**  Header HTTP envoyé ou reçu. */
 export type Header = {
 	name: string,

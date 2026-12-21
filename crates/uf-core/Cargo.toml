@@ -23,6 +23,7 @@ age = "0.13"
 serde_json_path = "0.7"
 zstd = "0.13"
 similar = "2"
+apollo-compiler = "1.34"
 dirs.workspace = true
 fluent-bundle.workspace = true
 fontdb.workspace = true

@@ -15,6 +15,8 @@ import type {
   FileStatus,
   GitOverview,
   GraphPage,
+  GraphqlDiagnostic,
+  GraphqlParts,
   ExecEvent,
   EnvironmentsState,
   GlobalVariable,
@@ -164,6 +166,19 @@ export interface Transport {
   responseLines(execId: number, pretty: boolean): Promise<LinesInfo>;
   /** Enregistre le body dans un fichier choisi par l'utilisateur ; faux si annulé. */
   responseSave(execId: number, name: string): Promise<boolean>;
+  /** SDL du schéma d'une requête GraphQL : fichier `schema:` ou introspection (plan 20). */
+  graphqlSchema(collectionId: string, path: string, request: JsonValue): Promise<string>;
+  /** Diagnostics de la requête et des variables (rendues), contre `schema` s'il est donné. */
+  graphqlValidate(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+    schema: string | null,
+  ): Promise<GraphqlDiagnostic[]>;
+  /** Enregistre un SDL dans `specs/` ; renvoie son chemin. */
+  graphqlSaveSchema(collectionId: string, name: string, sdl: string): Promise<string>;
+  /** `data`/`errors` d'une réponse GraphQL, ou `null`. */
+  responseGraphql(execId: number): Promise<GraphqlParts | null>;
   /** Page du tableau JSON d'une réponse ; `path` nul = racine. */
   responseTable(
     execId: number,

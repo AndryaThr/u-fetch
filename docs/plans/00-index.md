@@ -136,7 +136,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [17 Visualiseur de réponse](17-visualiseur-reponse.md) (mesures 500 Mo et JSONPath en flux : plan 65 ; jq et exemples : voir écarts)
 - [x] [18 Historique et rejeu](18-historique.md) (banc 100k : plan 65 ; app lancée à vérifier)
 - [x] [19 Cookies](19-cookies.md) (Windows ; Linux et app lancée à vérifier)
-- [ ] [20 GraphQL de base](20-graphql-base.md) (backend de test, modèle .gql.yaml et corps/query faits ; validation, introspection et UI à faire)
+- [x] [20 GraphQL de base](20-graphql-base.md) (app lancée à vérifier)
 - [x] [21 Git de base](21-git-base.md) (banc 100k : plan 65 ; askpass, console, badges, barre d'état : voir écarts)
 - [ ] [22 Import / export (socle)](22-import-export-socle.md) (début : parseurs cURL et Postman ; reste à faire)
 - [x] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1) (curl, fetch, python-requests)

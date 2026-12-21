@@ -94,3 +94,5 @@ search-names = Noms
 search-content = Contenu
 search-location = { $collection } · { $path }:{ $line }:{ $column }
 search-empty = Aucun résultat.
+tree-new-graphql = Nouvelle requête GraphQL
+tree-new-graphql-name = Nouvelle requête GraphQL
