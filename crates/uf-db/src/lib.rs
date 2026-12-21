@@ -106,6 +106,16 @@ const LOCAL_MIGRATIONS: &[&str] = &[
     );",
     // 4 : résultats des tests de scripts enregistrés avec l'historique (plan 27).
     "ALTER TABLE history ADD COLUMN tests TEXT;",
+    // 5 : jetons OAuth 2 chiffrés (plan 28) ; jamais de jeton en clair.
+    "CREATE TABLE oauth_tokens (
+        collection_id TEXT NOT NULL,
+        auth_key TEXT NOT NULL,
+        access_token BLOB NOT NULL,
+        refresh_token BLOB,
+        expires_at INTEGER,
+        scope TEXT,
+        PRIMARY KEY (collection_id, auth_key)
+    );",
 ];
 
 /// Récents conservés par type d'élément.
@@ -883,6 +893,99 @@ impl LocalDb {
         tx.commit().map_err(db_error)?;
         Ok(removed > 0)
     }
+}
+
+/// Jetons OAuth 2 stockés pour une collection (blobs chiffrés AES-GCM).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OAuthTokenRow {
+    pub collection_id: String,
+    pub auth_key: String,
+    pub access_token: Vec<u8>,
+    pub refresh_token: Option<Vec<u8>>,
+    pub expires_at: Option<i64>,
+    pub scope: Option<String>,
+}
+
+impl LocalDb {
+    pub fn oauth_token_get(
+        &self,
+        collection_id: &str,
+        auth_key: &str,
+    ) -> Result<Option<OAuthTokenRow>, CoreError> {
+        self.conn
+            .query_row(
+                "SELECT collection_id, auth_key, access_token, refresh_token, expires_at, scope
+                 FROM oauth_tokens WHERE collection_id = ?1 AND auth_key = ?2",
+                params![collection_id, auth_key],
+                oauth_row,
+            )
+            .optional()
+            .map_err(db_error)
+    }
+
+    pub fn oauth_tokens_list(&self, collection_id: &str) -> Result<Vec<OAuthTokenRow>, CoreError> {
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT collection_id, auth_key, access_token, refresh_token, expires_at, scope
+                 FROM oauth_tokens WHERE collection_id = ?1 ORDER BY auth_key",
+            )
+            .map_err(db_error)?;
+        let rows = statement
+            .query_map(params![collection_id], oauth_row)
+            .map_err(db_error)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db_error)
+    }
+
+    pub fn oauth_token_set(&self, token: &OAuthTokenRow) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO oauth_tokens
+                 (collection_id, auth_key, access_token, refresh_token, expires_at, scope)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(collection_id, auth_key) DO UPDATE SET
+                   access_token = excluded.access_token,
+                   refresh_token = excluded.refresh_token,
+                   expires_at = excluded.expires_at,
+                   scope = excluded.scope",
+                params![
+                    token.collection_id,
+                    token.auth_key,
+                    token.access_token,
+                    token.refresh_token,
+                    token.expires_at,
+                    token.scope,
+                ],
+            )
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    pub fn oauth_token_delete(
+        &self,
+        collection_id: &str,
+        auth_key: &str,
+    ) -> Result<bool, CoreError> {
+        let changed = self
+            .conn
+            .execute(
+                "DELETE FROM oauth_tokens WHERE collection_id = ?1 AND auth_key = ?2",
+                params![collection_id, auth_key],
+            )
+            .map_err(db_error)?;
+        Ok(changed > 0)
+    }
+}
+
+fn oauth_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<OAuthTokenRow> {
+    Ok(OAuthTokenRow {
+        collection_id: row.get(0)?,
+        auth_key: row.get(1)?,
+        access_token: row.get(2)?,
+        refresh_token: row.get(3)?,
+        expires_at: row.get(4)?,
+        scope: row.get(5)?,
+    })
 }
 
 impl LocalDb {

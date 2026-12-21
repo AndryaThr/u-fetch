@@ -13,6 +13,8 @@ import { graphqlRoutes } from "./routes/graphql.js";
 import { httpRoutes } from "./routes/http.js";
 import { openapiRoutes } from "./routes/openapi.js";
 import { productsRoutes } from "./routes/products.js";
+import { oauthRoutes } from "./routes/oauth.js";
+import { signatureRoutes } from "./routes/signatures.js";
 import { takeFault } from "./routes/faults.js";
 import { DEFAULT_CONFIG, LOG_BODY_BYTES, State } from "./state.js";
 
@@ -37,6 +39,8 @@ export function createTestServer(options = {}) {
   graphqlRoutes(router);
   openapiRoutes(router);
   productsRoutes(router);
+  oauthRoutes(router);
+  signatureRoutes(router);
 
   const onRequest = (req, res) => handle(req, res).catch((err) => fail(res, err));
   const server = http.createServer(onRequest);

@@ -73,6 +73,10 @@ export class State {
     this.rateWindow = { start: 0, count: 0 };
     this.tokens = new Map();
     this.tokenSeq = 0;
+    this.oauthSeq = 0;
+    this.oauthCodes = new Map();
+    this.oauthRefresh = new Map();
+    this.oauthDevices = new Map();
     // Catalogue modifiable des produits (plan 26) : surcharges du catalogue
     // déterministe de secours, suppressions et prochains identifiants.
     this.products = new Map();

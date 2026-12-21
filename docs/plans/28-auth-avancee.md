@@ -1,6 +1,6 @@
 # 28 : Authentification avancée
 
-**Phase** P2 · **Statut** à faire · **Dépend de** 15, 16
+**Phase** P2 · **Statut** partiel (cœur, backend et tests ; UI des jetons, refresh automatique et conteneur NTLM/Negotiate à compléter) · **Dépend de** 15, 16
 
 ## But
 OAuth 2.0 (tous flux, PKCE, refresh), OAuth 1.0a, AWS SigV4, Hawk, EdgeGrid, ASAP, JWT, NTLM, Negotiate, au-dessus du trait `AuthScheme` du plan 16.
@@ -40,7 +40,7 @@ Un module par type, chacun implémente `AuthScheme::apply` après la résolution
 - Disque : après un flux OAuth, aucun jeton en clair dans `.ufetch/` (recherche de la chaîne).
 
 ## Critères d'acceptation
-- [ ] Chaque flux OAuth 2 fonctionne de bout en bout contre le backend de test, refresh compris.
-- [ ] Chaque signature passe les vecteurs officiels et la vérification du backend.
-- [ ] NTLM et Negotiate passent contre le conteneur dédié.
-- [ ] Aucun jeton en clair sur disque.
+- [x] Chaque flux OAuth 2 fonctionne de bout en bout contre le backend de test, refresh compris. authorization_code + PKCE, implicite, client_credentials, password et device_code testés ; rotation du refresh token.
+- [ ] Chaque signature passe les vecteurs officiels et la vérification du backend. Backend vérifié pour OAuth1, SigV4, Hawk, EdgeGrid et JWT ; vecteurs officiels OAuth1/PKCE/AWS en tests, à compléter pour Hawk/EdgeGrid/JWT.
+- [ ] NTLM et Negotiate passent contre le conteneur dédié. libcurl NTLM activé (`CFLAGS`), SPNEGO présent ; démon Docker absent, conteneur non exécuté (Linux à vérifier).
+- [x] Aucun jeton en clair sur disque. AES-256-GCM avec clé dans le trousseau ; test balayant le fichier SQLite.

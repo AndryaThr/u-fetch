@@ -49,6 +49,17 @@ pub enum AuthConfig {
         username: String,
         password: String,
     },
+    /// Authentifications avancées (plan 28). Leurs champs sont typés et
+    /// interprétés par `uf-auth` ; le nœud est conservé tel quel pour le disque.
+    OAuth2(Map),
+    OAuth1(Map),
+    AwsV4(Map),
+    Ntlm(Map),
+    Negotiate(Map),
+    Hawk(Map),
+    EdgeGrid(Map),
+    Asap(Map),
+    Jwt(Map),
     /// Type inconnu, conservé tel quel (clés et ordre d'origine).
     Other(Map),
 }
@@ -88,6 +99,15 @@ impl AuthConfig {
             AuthConfig::Bearer { .. } => "bearer",
             AuthConfig::Basic { .. } => "basic",
             AuthConfig::Digest { .. } => "digest",
+            AuthConfig::OAuth2(_) => "oauth2",
+            AuthConfig::OAuth1(_) => "oauth1",
+            AuthConfig::AwsV4(_) => "awsv4",
+            AuthConfig::Ntlm(_) => "ntlm",
+            AuthConfig::Negotiate(_) => "negotiate",
+            AuthConfig::Hawk(_) => "hawk",
+            AuthConfig::EdgeGrid(_) => "edgegrid",
+            AuthConfig::Asap(_) => "asap",
+            AuthConfig::Jwt(_) => "jwt",
             AuthConfig::Other(map) => match map.get("type") {
                 Some(Node::Scalar(scalar)) => scalar.text.as_str(),
                 _ => "other",
@@ -133,6 +153,15 @@ impl FromNode for AuthConfig {
                 username: string_field(&map, "username", field, true)?.unwrap_or_default(),
                 password: string_field(&map, "password", field, true)?.unwrap_or_default(),
             },
+            "oauth2" => AuthConfig::OAuth2(map),
+            "oauth1" => AuthConfig::OAuth1(map),
+            "awsv4" => AuthConfig::AwsV4(map),
+            "ntlm" => AuthConfig::Ntlm(map),
+            "negotiate" => AuthConfig::Negotiate(map),
+            "hawk" => AuthConfig::Hawk(map),
+            "edgegrid" => AuthConfig::EdgeGrid(map),
+            "asap" => AuthConfig::Asap(map),
+            "jwt" => AuthConfig::Jwt(map),
             _ => AuthConfig::Other(map),
         })
     }
@@ -175,6 +204,15 @@ impl ToNode for AuthConfig {
                 string(&mut map, "password", password);
             }
             AuthConfig::Other(original) => return Node::Map(original.clone()),
+            AuthConfig::OAuth2(map)
+            | AuthConfig::OAuth1(map)
+            | AuthConfig::AwsV4(map)
+            | AuthConfig::Ntlm(map)
+            | AuthConfig::Negotiate(map)
+            | AuthConfig::Hawk(map)
+            | AuthConfig::EdgeGrid(map)
+            | AuthConfig::Asap(map)
+            | AuthConfig::Jwt(map) => return Node::Map(map.clone()),
         }
         Node::Map(map)
     }
@@ -234,6 +272,60 @@ impl JsonSchema for AuthConfig {
                         "password": { "type": "string" }
                     },
                     "required": ["type", "username", "password"]
+                },
+                {
+                    "type": "object",
+                    "properties": { "type": { "const": "oauth2" } },
+                    "required": ["type"],
+                    "additionalProperties": true
+                },
+                {
+                    "type": "object",
+                    "properties": { "type": { "const": "oauth1" } },
+                    "required": ["type"],
+                    "additionalProperties": true
+                },
+                {
+                    "type": "object",
+                    "properties": { "type": { "const": "awsv4" } },
+                    "required": ["type"],
+                    "additionalProperties": true
+                },
+                {
+                    "type": "object",
+                    "properties": { "type": { "const": "ntlm" } },
+                    "required": ["type"],
+                    "additionalProperties": true
+                },
+                {
+                    "type": "object",
+                    "properties": { "type": { "const": "negotiate" } },
+                    "required": ["type"],
+                    "additionalProperties": true
+                },
+                {
+                    "type": "object",
+                    "properties": { "type": { "const": "hawk" } },
+                    "required": ["type"],
+                    "additionalProperties": true
+                },
+                {
+                    "type": "object",
+                    "properties": { "type": { "const": "edgegrid" } },
+                    "required": ["type"],
+                    "additionalProperties": true
+                },
+                {
+                    "type": "object",
+                    "properties": { "type": { "const": "asap" } },
+                    "required": ["type"],
+                    "additionalProperties": true
+                },
+                {
+                    "type": "object",
+                    "properties": { "type": { "const": "jwt" } },
+                    "required": ["type"],
+                    "additionalProperties": true
                 }
             ]
         })

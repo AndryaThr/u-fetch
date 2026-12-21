@@ -489,3 +489,17 @@ fn set_cookie_from_redirect_is_collected_and_sent_back() {
     let value: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(value["cookies"]["session"], "abc");
 }
+
+#[test]
+fn libcurl_build_has_ntlm_and_spnego() {
+    let version = curl::Version::get();
+    println!(
+        "libcurl {} NTLM={} SPNEGO={} GSSNEGOTIATE={} SSPI={}",
+        version.version(),
+        version.feature_ntlm(),
+        version.feature_spnego(),
+        version.feature_gss_negotiate(),
+        version.feature_sspi()
+    );
+    assert!(version.feature_ntlm(), "NTLM absent de libcurl");
+}

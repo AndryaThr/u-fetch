@@ -10,11 +10,23 @@ pub mod basic;
 pub mod bearer;
 pub mod digest;
 
-/// Identifiants Digest à faire négocier par libcurl.
+/// Authentification à négocier par libcurl (Digest, NTLM ou Negotiate).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DigestAuth {
     pub username: String,
     pub password: String,
+    #[serde(default)]
+    pub kind: CurlAuthKind,
+}
+
+/// Schéma négocié par libcurl.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CurlAuthKind {
+    #[default]
+    Digest,
+    Ntlm,
+    Negotiate,
 }
 
 /// Provenance de l'authentification (pour les diagnostics et l'UI).
@@ -58,8 +70,26 @@ pub fn apply_auth(
             password: password.clone(),
         }
         .apply(req, ctx),
+        AuthConfig::OAuth2(map) => advanced::oauth2(req, map),
+        AuthConfig::OAuth1(map) => advanced::oauth1(req, map),
+        AuthConfig::AwsV4(map) => advanced::awsv4(req, map),
+        AuthConfig::Ntlm(map) => advanced::ntlm(req, map),
+        AuthConfig::Negotiate(_) => {
+            req.digest = Some(DigestAuth {
+                username: String::new(),
+                password: String::new(),
+                kind: CurlAuthKind::Negotiate,
+            });
+            Ok(())
+        }
+        AuthConfig::Hawk(map) => advanced::hawk(req, map),
+        AuthConfig::EdgeGrid(map) => advanced::edgegrid(req, map),
+        AuthConfig::Asap(map) => advanced::asap(req, map),
+        AuthConfig::Jwt(map) => advanced::jwt(req, map),
     }
 }
+
+mod advanced;
 
 /// Remplace un en-tête (casse ignorée) ou l'ajoute.
 pub(crate) fn set_header(req: &mut ResolvedRequest, name: &str, value: String) {

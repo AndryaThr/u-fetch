@@ -1,0 +1,16 @@
+format: 1
+id: 01JFQ40A1B2C3D4E5F6G7H8J9Z
+name: OAuth product
+order: a9
+method: GET
+url: https://api.example.test/products
+auth:
+  type: oauth2
+  grant: authorization_code
+  authUrl: https://auth.example.test/authorize
+  tokenUrl: https://auth.example.test/token
+  clientId: public-client
+  scope: read
+  pkce: true
+  audience: products
+  addTo: header

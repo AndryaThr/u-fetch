@@ -559,6 +559,41 @@ fn render_text(
     Ok(rendered.text)
 }
 
+fn render_auth_node(
+    node: &Node,
+    loaded: &crate::variables::LoadedVariables,
+) -> Result<Node, CoreError> {
+    match node {
+        Node::Scalar(scalar) => {
+            let mut rendered = scalar.clone();
+            rendered.text = render_text(loaded, &scalar.text)?;
+            Ok(Node::Scalar(rendered))
+        }
+        Node::Seq(items) => items
+            .iter()
+            .map(|item| render_auth_node(item, loaded))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Node::Seq),
+        Node::Map(map) => map
+            .0
+            .iter()
+            .map(|(key, value)| Ok((key.clone(), render_auth_node(value, loaded)?)))
+            .collect::<Result<Vec<_>, CoreError>>()
+            .map(|entries| Node::Map(Map(entries))),
+    }
+}
+
+fn render_auth_map(
+    map: &Map,
+    loaded: &crate::variables::LoadedVariables,
+) -> Result<Map, CoreError> {
+    let mut rendered = Vec::with_capacity(map.0.len());
+    for (key, value) in &map.0 {
+        rendered.push((key.clone(), render_auth_node(value, loaded)?));
+    }
+    Ok(Map(rendered))
+}
+
 fn render_auth(
     auth: &AuthConfig,
     loaded: &crate::variables::LoadedVariables,
@@ -587,6 +622,15 @@ fn render_auth(
             password: render_text(loaded, password)?,
         },
         AuthConfig::Other(map) => AuthConfig::Other(map.clone()),
+        AuthConfig::OAuth2(map) => AuthConfig::OAuth2(render_auth_map(map, loaded)?),
+        AuthConfig::OAuth1(map) => AuthConfig::OAuth1(render_auth_map(map, loaded)?),
+        AuthConfig::AwsV4(map) => AuthConfig::AwsV4(render_auth_map(map, loaded)?),
+        AuthConfig::Ntlm(map) => AuthConfig::Ntlm(render_auth_map(map, loaded)?),
+        AuthConfig::Negotiate(map) => AuthConfig::Negotiate(render_auth_map(map, loaded)?),
+        AuthConfig::Hawk(map) => AuthConfig::Hawk(render_auth_map(map, loaded)?),
+        AuthConfig::EdgeGrid(map) => AuthConfig::EdgeGrid(render_auth_map(map, loaded)?),
+        AuthConfig::Asap(map) => AuthConfig::Asap(render_auth_map(map, loaded)?),
+        AuthConfig::Jwt(map) => AuthConfig::Jwt(render_auth_map(map, loaded)?),
     })
 }
 

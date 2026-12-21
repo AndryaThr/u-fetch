@@ -12,6 +12,7 @@ specta = ["dep:specta", "uf-model/specta"]
 
 [dependencies]
 uf-model.workspace = true
+uf-auth.workspace = true
 curl.workspace = true
 flate2 = "1"
 brotli = "8"

@@ -163,7 +163,16 @@ fn auth_to_json(auth: &AuthConfig, original: Option<Value>) -> Option<Value> {
         }
         AuthConfig::ApiKey { key, value, place } => json!({"type": "apikey", "apikey": [
             param("key", key), param("value", value), param("in", place.code())]}),
-        AuthConfig::Other(map) => original.unwrap_or_else(|| {
+        AuthConfig::OAuth2(map)
+        | AuthConfig::OAuth1(map)
+        | AuthConfig::AwsV4(map)
+        | AuthConfig::Ntlm(map)
+        | AuthConfig::Negotiate(map)
+        | AuthConfig::Hawk(map)
+        | AuthConfig::EdgeGrid(map)
+        | AuthConfig::Asap(map)
+        | AuthConfig::Jwt(map)
+        | AuthConfig::Other(map) => original.unwrap_or_else(|| {
             let kind = match map.get("type") {
                 Some(Node::Scalar(s)) => s.text.clone(),
                 _ => "noauth".to_owned(),

@@ -19,6 +19,9 @@ uf-exec.workspace = true
 uf-vars.workspace = true
 uf-convert.workspace = true
 uf-script.workspace = true
+uf-auth.workspace = true
+aes-gcm = "0.10"
+base64 = "0.22"
 keyring = "4.2"
 age = "0.13"
 serde_json_path = "0.7"
@@ -43,6 +46,7 @@ unic-langid.workspace = true
 [dev-dependencies]
 uf-testkit.workspace = true
 sha2 = "0.10"
+url = "2"
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 use uf_model::CoreError;
 
-use super::{AuthContext, AuthScheme, DigestAuth};
+use super::{AuthContext, AuthScheme, CurlAuthKind, DigestAuth};
 use crate::http::ResolvedRequest;
 
 /// Digest : libcurl négocie le challenge (`CURLOPT_HTTPAUTH` digest).
@@ -15,6 +15,7 @@ impl AuthScheme for DigestScheme {
         req.digest = Some(DigestAuth {
             username: self.username.clone(),
             password: self.password.clone(),
+            kind: CurlAuthKind::Digest,
         });
         Ok(())
     }

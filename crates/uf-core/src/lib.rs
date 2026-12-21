@@ -10,6 +10,7 @@ pub mod history;
 pub mod i18n;
 pub mod import;
 pub mod lint;
+pub mod oauth_tokens;
 pub mod paths;
 pub mod request;
 pub mod response;

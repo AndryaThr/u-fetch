@@ -464,10 +464,23 @@ fn configure(
 fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreError> {
     let s = &req.settings;
     if let Some(digest) = &req.digest {
-        easy.username(&digest.username).map_err(curl_error)?;
-        easy.password(&digest.password).map_err(curl_error)?;
-        easy.http_auth(CurlAuth::new().digest(true))
-            .map_err(curl_error)?;
+        if !digest.username.is_empty() || digest.kind != crate::auth::CurlAuthKind::Negotiate {
+            easy.username(&digest.username).map_err(curl_error)?;
+            easy.password(&digest.password).map_err(curl_error)?;
+        }
+        let mut auth = CurlAuth::new();
+        match digest.kind {
+            crate::auth::CurlAuthKind::Digest => {
+                auth.digest(true);
+            }
+            crate::auth::CurlAuthKind::Ntlm => {
+                auth.ntlm(true);
+            }
+            crate::auth::CurlAuthKind::Negotiate => {
+                auth.gssnegotiate(true);
+            }
+        }
+        easy.http_auth(&auth).map_err(curl_error)?;
     }
     easy.signal(false).map_err(curl_error)?;
     easy.url(&req.url).map_err(curl_error)?;

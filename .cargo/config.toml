@@ -1,2 +1,8 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# curl-sys 0.4.91 active la compilation des sources NTLM avec sa feature `ntlm`
+# mais n'émet pas encore le define `CURL_ENABLE_NTLM` attendu par libcurl 8.22.
+# On le fournit au compilateur C avec le support DES d'OpenSSL (static-ssl).
+[env]
+CFLAGS = { value = "-DCURL_ENABLE_NTLM -DHAVE_DES_ECB_ENCRYPT=1", force = true }
