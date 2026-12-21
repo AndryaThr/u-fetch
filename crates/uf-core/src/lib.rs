@@ -1,6 +1,7 @@
 //! Façade publique d'u-fetch : réunit les autres crates. L'app desktop et le CLI
 //! n'utilisent que cette API, ce qui garantit un comportement identique.
 
+pub mod assertion;
 pub mod body;
 pub mod collections;
 pub mod fonts;
@@ -17,6 +18,7 @@ pub mod search;
 pub mod secrets;
 pub mod send;
 pub mod settings;
+pub mod snapshot;
 pub mod team;
 pub mod tree;
 pub mod variables;

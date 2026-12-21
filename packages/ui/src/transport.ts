@@ -180,6 +180,17 @@ export interface Transport {
   requestCancel(execId: number): Promise<void>;
   /** Vérifie la syntaxe d'un script sans l'exécuter (plan 26). */
   scriptLint(code: string, dialect: string): Promise<ScriptDiagnostic[]>;
+  /** Code JavaScript d'une assertion générée sur une valeur JSON (plan 27). */
+  assertionGenerate(path: string, kind: string, value: JsonValue): Promise<string>;
+  /** Fige la réponse `execId` en snapshot commité de la requête `path` (plan 27). */
+  snapshotSave(
+    collectionId: string,
+    path: string,
+    name: string,
+    execId: number,
+    meta: JsonValue,
+    ignore: string[],
+  ): Promise<string>;
   /** Code généré (curl, fetch, python-requests) pour la requête résolue (plan 23). */
   codegen(
     collectionId: string,

@@ -138,6 +138,10 @@ export const commands = {
 	requestSend: (collectionId: string, path: string, request: JsonValue, onEvent: Channel<ExecEvent_Serialize>, onScripts: Channel<ScriptReport_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("request_send", { collectionId, path, request, onEvent, onScripts }, options),
 	/** Vérifie la syntaxe d'un script sans l'exécuter (éditeur, plan 26). */
 	scriptLint: (code: string, dialect: string, options?: InvokeOptions) => __TAURI_INVOKE<ScriptDiagnostic_Serialize[]>("script_lint", { code, dialect }, options),
+	/** Code JavaScript d'une assertion sur une valeur de réponse (plan 27). */
+	assertionGenerate: (path: string, kind: string, value: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<string>("assertion_generate", { path, kind, value }, options),
+	/** Fige la réponse `exec_id` en snapshot commité pour la requête `path`. */
+	snapshotSave: (collectionId: string, path: string, name: string, execId: number, meta: JsonValue, ignore: string[], options?: InvokeOptions) => __TAURI_INVOKE<string>("snapshot_save", { collectionId, path, name, execId, meta, ignore }, options),
 	/** Interrompt un envoi. */
 	requestCancel: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("request_cancel", { execId }, options),
 	/** Auth effective (héritage résolu) et sa provenance pour l'onglet Auth. */
@@ -733,6 +737,8 @@ export type HistoryDetail_Deserialize = {
 	request: JsonValue,
 	responseMeta?: JsonValue | null,
 	responseBody?: string | null,
+	/**  Résultats `pm.test` / `expect` enregistrés avec cet envoi (plan 27). */
+	tests: TestResult_Deserialize[],
 };
 
 /**  Détail décodé pour l'UI. */
@@ -741,6 +747,8 @@ export type HistoryDetail_Serialize = {
 	request: JsonValue,
 	responseMeta: JsonValue | null,
 	responseBody: string | null,
+	/**  Résultats `pm.test` / `expect` enregistrés avec cet envoi (plan 27). */
+	tests: TestResult_Serialize[],
 };
 
 /**  Filtre de recherche côté UI. */

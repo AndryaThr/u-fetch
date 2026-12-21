@@ -3,6 +3,7 @@
 //! L'ordre des champs de chaque `record!` est l'ordre canonique des clés.
 //! Les autres types de fichiers (`.gql.yaml`, `.ws.yaml`…) arrivent avec leur plan.
 
+use crate::expect::Expect;
 use crate::settings::{CollectionSettings, RequestDefaults};
 use crate::{record, string_enum};
 
@@ -122,6 +123,8 @@ record! {
         opt scripts: Option<Scripts> = "scripts",
         /// Réglages propres à la requête, au-dessus de ceux des dossiers et de la collection.
         opt settings: Option<RequestDefaults> = "settings",
+        /// Attentes vérifiées sans script après la réponse (plan 27).
+        opt expect: Option<Expect> = "expect",
         opt docs: Option<String> = "docs",
     }
 }
@@ -168,6 +171,7 @@ record! {
         list headers: Vec<KeyValue> = "headers",
         req envelope: String = "envelope",
         opt settings: Option<RequestDefaults> = "settings",
+        opt expect: Option<Expect> = "expect",
         opt docs: Option<String> = "docs",
     }
 }
@@ -206,6 +210,7 @@ record! {
         opt auth: Option<Auth> = "auth",
         opt scripts: Option<Scripts> = "scripts",
         opt settings: Option<RequestDefaults> = "settings",
+        opt expect: Option<Expect> = "expect",
         opt docs: Option<String> = "docs",
     }
 }

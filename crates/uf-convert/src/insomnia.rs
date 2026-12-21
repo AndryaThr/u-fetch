@@ -252,6 +252,7 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                         auth: auth_config,
                         scripts: scripts(resource),
                         settings: None,
+                        expect: None,
                         docs,
                         extra,
                     }));

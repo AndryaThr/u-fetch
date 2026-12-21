@@ -1,6 +1,6 @@
 # 27 : Tests, assertions en un clic et snapshots
 
-**Phase** P2 · **Statut** à faire · **Dépend de** 17, 26
+**Phase** P2 · **Statut** fait (Windows ; Linux et app lancée à vérifier ; `ufetch run` : plan 34) · **Dépend de** 17, 26
 
 ## But
 Résultats des `pm.test` lisibles ; assertions `pm.expect` générées par un clic sur la réponse ; tests par snapshot (golden commité) ; validation rapide `expect:` sans script.
@@ -28,6 +28,6 @@ Résultats des `pm.test` lisibles ; assertions `pm.expect` générées par un cl
 - `ufetch run` : code 1 si un snapshot diffère (à vérifier au plan 34).
 
 ## Critères d'acceptation
-- [ ] Une assertion générée en un clic passe sur la réponse d'origine et échoue si la valeur change.
-- [ ] Un snapshot avec chemins ignorés est stable entre deux exécutions du backend de test.
-- [ ] `ufetch run` échoue (code 1) quand un snapshot diffère.
+- [x] Une assertion générée en un clic passe sur la réponse d'origine et échoue si la valeur change. Menu contextuel de l'arbre JSON + test de bout en bout.
+- [x] Un snapshot avec chemins ignorés est stable entre deux exécutions du backend de test. Route `/volatile`, comparaison `snapshot::compare`, tolérances et `evaluate` en tests.
+- [ ] `ufetch run` échoue (code 1) quand un snapshot diffère. à vérifier au plan 34 (CLI absente).

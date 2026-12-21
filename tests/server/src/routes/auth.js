@@ -62,7 +62,7 @@ function tokenUser(ctx, token) {
 }
 
 /** Utilisateur authentifié par Bearer (ou cookie `session`), sinon undefined. */
-function userOf(ctx) {
+export function userOf(ctx) {
   const bearer = tokenUser(ctx, bearerOf(ctx));
   if (bearer) return bearer;
   return tokenUser(ctx, cookieOf(ctx.req.headers.cookie, "session"));

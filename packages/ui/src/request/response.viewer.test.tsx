@@ -89,12 +89,12 @@ async function openWithResponse(
   fireEvent.click(screen.getByRole("button", { name: /Send/ }));
   const response = await screen.findByRole("region", { name: "Response" });
   await within(response).findByText((content) => content.includes('"name": "a"'));
-  return response;
+  return { response, requests };
 }
 
 describe("visualiseur de réponse (plan 17)", () => {
   it("propose Pretty, Raw, Hex, Preview sandboxée, cookies et temps", async () => {
-    const response = await openWithResponse();
+    const { response } = await openWithResponse();
     expect(within(response).getByRole("tab", { name: "Pretty" })).toBeTruthy();
     fireEvent.click(within(response).getByRole("tab", { name: "Raw" }));
     expect(response.querySelector(".uf-response-body")?.textContent).toContain('"items"');
@@ -111,7 +111,7 @@ describe("visualiseur de réponse (plan 17)", () => {
   });
 
   it("lance JSONPath et la vue tableau par le transport", async () => {
-    const response = await openWithResponse({
+    const { response } = await openWithResponse({
       jsonpath: [{ label: "resultat-jsonpath" }],
       table: { columns: ["id", "name"], rows: [[1, "a"]], total: 2, offset: 0 },
     });
@@ -127,5 +127,23 @@ describe("visualiseur de réponse (plan 17)", () => {
     fireEvent.click(within(response).getByRole("button", { name: "Table" }));
     expect(await within(response).findByRole("columnheader", { name: "name" })).toBeTruthy();
     expect(within(response).getByText("a")).toBeTruthy();
+  });
+
+  it("génère une assertion post-response au clic droit sur une valeur JSON", async () => {
+    const { response, requests } = await openWithResponse();
+    const line = within(response).getByText((content) => content.includes('"name": "a"'));
+    fireEvent.contextMenu(line);
+    expect(within(response).getByRole("menu", { name: "Generate an assertion" })).toBeTruthy();
+    fireEvent.click(within(response).getByRole("menuitem", { name: "Equals" }));
+    await waitFor(
+      () => {
+        const saved = requests.files.get(PATH) as {
+          scripts?: { postResponse?: string };
+        };
+        expect(saved.scripts?.postResponse).toContain("pm.test(");
+      },
+      { timeout: 2500 },
+    );
+    expect(requests.calls.some((call) => call[0] === "assertion")).toBe(true);
   });
 });

@@ -104,6 +104,8 @@ const LOCAL_MIGRATIONS: &[&str] = &[
         id INTEGER PRIMARY KEY CHECK (id = 1),
         data TEXT NOT NULL
     );",
+    // 4 : résultats des tests de scripts enregistrés avec l'historique (plan 27).
+    "ALTER TABLE history ADD COLUMN tests TEXT;",
 ];
 
 /// Récents conservés par type d'élément.
@@ -645,6 +647,8 @@ pub struct NewHistory {
     pub body_truncated: bool,
     pub request_text: String,
     pub response_text: String,
+    /// Tests de scripts, JSON (`[{ name, passed, error, line, skipped }]`).
+    pub tests: Option<String>,
 }
 
 /// Filtres de recherche de l'historique.
@@ -666,6 +670,7 @@ pub struct HistoryEntry {
     pub request: Vec<u8>,
     pub response_meta: Option<Vec<u8>>,
     pub response_body: Option<Vec<u8>>,
+    pub tests: Option<String>,
 }
 
 fn history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryRow> {
@@ -700,8 +705,8 @@ impl LocalDb {
     pub fn history_insert(&self, entry: &NewHistory) -> Result<f64, CoreError> {
         self.conn
             .execute(
-                "INSERT INTO history (exec_id, collection_id, item_id, sent_at, method, url, host, status, duration_ms, size, request, response_meta, response_body, body_truncated)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                "INSERT INTO history (exec_id, collection_id, item_id, sent_at, method, url, host, status, duration_ms, size, request, response_meta, response_body, body_truncated, tests)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     entry.exec_id,
                     entry.collection_id,
@@ -717,6 +722,7 @@ impl LocalDb {
                     entry.response_meta,
                     entry.response_body,
                     i64::from(entry.body_truncated),
+                    entry.tests,
                 ],
             )
             .map_err(db_error)?;
@@ -793,7 +799,7 @@ impl LocalDb {
     /// Entrée complète par identifiant.
     pub fn history_get(&self, id: f64) -> Result<Option<HistoryEntry>, CoreError> {
         let sql = format!(
-            "SELECT {HISTORY_COLUMNS}, h.request, h.response_meta, h.response_body FROM history h WHERE h.id = ?1"
+            "SELECT {HISTORY_COLUMNS}, h.request, h.response_meta, h.response_body, h.tests FROM history h WHERE h.id = ?1"
         );
         let mut stmt = self.conn.prepare(&sql).map_err(db_error)?;
         let mut rows = stmt
@@ -803,6 +809,7 @@ impl LocalDb {
                     request: row.get(12)?,
                     response_meta: row.get(13)?,
                     response_body: row.get(14)?,
+                    tests: row.get(15)?,
                 })
             })
             .map_err(db_error)?;

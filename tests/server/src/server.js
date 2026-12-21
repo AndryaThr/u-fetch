@@ -12,6 +12,7 @@ import { cookiesRoutes } from "./routes/cookies.js";
 import { graphqlRoutes } from "./routes/graphql.js";
 import { httpRoutes } from "./routes/http.js";
 import { openapiRoutes } from "./routes/openapi.js";
+import { productsRoutes } from "./routes/products.js";
 import { takeFault } from "./routes/faults.js";
 import { DEFAULT_CONFIG, LOG_BODY_BYTES, State } from "./state.js";
 
@@ -35,6 +36,7 @@ export function createTestServer(options = {}) {
   cookiesRoutes(router);
   graphqlRoutes(router);
   openapiRoutes(router);
+  productsRoutes(router);
 
   const onRequest = (req, res) => handle(req, res).catch((err) => fail(res, err));
   const server = http.createServer(onRequest);

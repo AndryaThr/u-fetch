@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Snapshot",
+  "description": "Référence de réponse d'une requête (plan 27).",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "response": {
+      "$ref": "#/$defs/SnapshotResponse"
+    },
+    "ignore": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "tolerance": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Tolerance"
+      }
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "name",
+    "response"
+  ],
+  "$defs": {
+    "SnapshotResponse": {
+      "description": "Réponse gelée dans un snapshot.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "KeyValue": {
+      "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "Tolerance": {
+      "description": "Tolérance numérique sur une valeur JSONPath (`abs` et/ou `rel`).",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "abs": {
+          "type": "number",
+          "format": "double"
+        },
+        "rel": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  }
+}

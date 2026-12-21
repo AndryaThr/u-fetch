@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import type { CoreError, LinesInfo, ScriptReport, TablePage } from "../bindings";
+import type { CoreError, JsonValue, LinesInfo, ScriptReport, TablePage } from "../bindings";
 import { useApp } from "../context";
 import {
   JSONPATH_PLACEHOLDER,
@@ -12,6 +12,7 @@ import {
 } from "./response";
 import { VirtualViewer } from "./VirtualViewer";
 import { ScriptConsole, ScriptTests } from "./ScriptReports";
+import { JsonTree, type AssertionChoice } from "./JsonTree";
 
 const MAX_PREVIEW = 1_000_000;
 
@@ -31,6 +32,10 @@ export function ResponsePane(props: {
   state: ResponseViewState;
   execId?: number;
   reports?: readonly ScriptReport[];
+  /** Génère et ajoute une assertion depuis le menu contextuel d'une valeur JSON. */
+  onAssertion?: (kind: AssertionChoice, path: string, value: JsonValue) => void;
+  /** Fige la réponse courante en snapshot (`<requête>.snapshots/<nom>.yaml`). */
+  onSnapshot?: (name: string, ignore: string[]) => Promise<string>;
 }) {
   const { i18n, transport, settings } = useApp();
   const { t, error } = i18n;
@@ -43,6 +48,11 @@ export function ResponsePane(props: {
   const [busy, setBusy] = createSignal(false);
   const [lines, setLines] = createSignal<LinesInfo & { pretty: boolean; execId: number }>();
   const [saved, setSaved] = createSignal(false);
+  const [snapshotOpen, setSnapshotOpen] = createSignal(false);
+  const [snapshotName, setSnapshotName] = createSignal("reference");
+  const [snapshotIgnore, setSnapshotIgnore] = createSignal("");
+  const [snapshotPath, setSnapshotPath] = createSignal<string>();
+  const [snapshotBusy, setSnapshotBusy] = createSignal(false);
   /** Au-delà de ce seuil (paramètre `response.virtualThresholdMb`), visualiseur virtuel. */
   const threshold = () => (settings.get<number>("response.virtualThresholdMb") ?? 5) * 1024 * 1024;
   const large = () => (props.state.meta?.size ?? 0) > threshold();
@@ -213,6 +223,21 @@ export function ResponsePane(props: {
       setTable(page);
       setFiltered(undefined);
     });
+  const saveSnapshot = () =>
+    runAction(async () => {
+      if (!props.onSnapshot) return;
+      setSnapshotPath(undefined);
+      setSnapshotBusy(true);
+      try {
+        const ignore = snapshotIgnore()
+          .split(/[\n,]/)
+          .map((item) => item.trim())
+          .filter((item) => item !== "");
+        setSnapshotPath(await props.onSnapshot(snapshotName().trim(), ignore));
+      } finally {
+        setSnapshotBusy(false);
+      }
+    });
 
   const tabs: readonly ResponseTab[] = [
     "pretty",
@@ -340,10 +365,51 @@ export function ResponsePane(props: {
                 <button type="button" disabled={busy()} onClick={saveBody}>
                   {t("viewer-save")}
                 </button>
+                <Show when={props.onSnapshot && props.execId !== undefined}>
+                  <button type="button" onClick={() => setSnapshotOpen((open) => !open)}>
+                    {t("snapshot-open")}
+                  </button>
+                </Show>
                 <Show when={saved()}>
                   <span class="uf-muted" role="status">
                     {t("viewer-saved")}
                   </span>
+                </Show>
+              </div>
+            </Show>
+            <Show when={snapshotOpen()}>
+              <div class="uf-snapshot-panel">
+                <label>
+                  <span>{t("snapshot-name")}</span>
+                  <input
+                    type="text"
+                    value={snapshotName()}
+                    onInput={(event) => setSnapshotName(event.currentTarget.value)}
+                  />
+                </label>
+                <label>
+                  <span>{t("snapshot-ignore")}</span>
+                  <input
+                    type="text"
+                    value={snapshotIgnore()}
+                    placeholder={t("snapshot-ignore-placeholder")}
+                    onInput={(event) => setSnapshotIgnore(event.currentTarget.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="uf-primary"
+                  disabled={snapshotBusy() || snapshotName().trim() === ""}
+                  onClick={saveSnapshot}
+                >
+                  {t("snapshot-save")}
+                </button>
+                <Show when={snapshotPath()}>
+                  {(savedPath) => (
+                    <p class="uf-muted" role="status">
+                      {t("snapshot-saved", { path: savedPath() })}
+                    </p>
+                  )}
                 </Show>
               </div>
             </Show>
@@ -445,9 +511,18 @@ export function ResponsePane(props: {
               >
                 <Show when={bodyText() !== ""}>
                   <Show when={view() === "pretty"}>
-                    <pre class="uf-response-body" data-zone="output" tabIndex={0}>
-                      <code>{prettyText()}</code>
-                    </pre>
+                    <Show
+                      when={isJson() && props.onAssertion !== undefined}
+                      fallback={
+                        <pre class="uf-response-body" data-zone="output" tabIndex={0}>
+                          <code>{prettyText()}</code>
+                        </pre>
+                      }
+                    >
+                      <div class="uf-response-body uf-json-tree-wrap" data-zone="output">
+                        <JsonTree value={JSON.parse(bodyText())} onAssertion={props.onAssertion} />
+                      </div>
+                    </Show>
                   </Show>
                   <Show when={view() === "raw"}>
                     <pre class="uf-response-body" data-zone="output" tabIndex={0}>

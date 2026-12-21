@@ -1680,3 +1680,64 @@ button:disabled {
 .uf-console-network .uf-console-text {
   color: var(--uf-color-accent);
 }
+
+/* Arbre JSON et assertions en un clic (plan 27). */
+.uf-json-tree-wrap {
+  padding: var(--uf-space-2) var(--uf-space-3);
+}
+.uf-json-tree {
+  font-family: var(--uf-font-output-family);
+  font-size: var(--uf-font-output-size);
+  line-height: var(--uf-font-output-line);
+}
+.uf-json-line {
+  white-space: pre;
+}
+.uf-json-line > span {
+  border-radius: var(--uf-radius-sm);
+}
+.uf-json-line > span:hover {
+  background: var(--uf-color-bg-subtle);
+}
+.uf-assertion-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+}
+.uf-assertion-menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 12em;
+  padding: var(--uf-space-1);
+  border: 1px solid var(--uf-color-border);
+  border-radius: var(--uf-radius-sm);
+  background: var(--uf-color-bg);
+  box-shadow: var(--uf-shadow-lg, 0 4px 18px rgb(0 0 0 / 0.25));
+}
+.uf-assertion-menu button {
+  justify-content: flex-start;
+  text-align: start;
+  border: none;
+  background: none;
+  padding: var(--uf-space-1) var(--uf-space-3);
+}
+.uf-assertion-menu button:hover,
+.uf-assertion-menu button:focus-visible {
+  background: var(--uf-color-bg-subtle);
+}
+.uf-snapshot-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--uf-space-2);
+  padding: var(--uf-space-2);
+  border: 1px solid var(--uf-color-border);
+  border-radius: var(--uf-radius-sm);
+}
+.uf-snapshot-panel label {
+  display: flex;
+  align-items: center;
+  gap: var(--uf-space-1);
+}

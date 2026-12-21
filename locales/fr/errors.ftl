@@ -81,3 +81,5 @@ error-import-unknown-format = Format non reconnu pour « { $name } » (pris en c
 error-import-download-status = Le téléchargement de { $url } a échoué (statut { $status }).
 error-import-nothing-pending = Rien à importer : affichez d’abord un aperçu.
 error-script-skipped = La requête a été ignorée par un script pre-request.
+error-assertion-kind-unknown = Type d’assertion inconnu : { $kind }.
+error-snapshot-invalid = Fichier de snapshot invalide : { $path }.

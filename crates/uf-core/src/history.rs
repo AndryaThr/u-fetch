@@ -111,6 +111,8 @@ pub struct HistoryRecord<'a> {
     pub body: &'a [u8],
     pub secret_values: &'a [String],
     pub policy: HistoryPolicy,
+    /// Tests de scripts et validations `expect:` de cet envoi.
+    pub tests: &'a [uf_script::TestResult],
 }
 
 /// Détail décodé pour l'UI.
@@ -122,6 +124,8 @@ pub struct HistoryDetail {
     pub request: JsonValue,
     pub response_meta: Option<JsonValue>,
     pub response_body: Option<String>,
+    /// Résultats `pm.test` / `expect` enregistrés avec cet envoi (plan 27).
+    pub tests: Vec<uf_script::TestResult>,
 }
 
 /// Filtre de recherche côté UI.
@@ -255,6 +259,16 @@ pub fn record(db: &LocalDb, input: &HistoryRecord<'_>) -> Result<f64, CoreError>
     } else {
         mask(&input.request.url, input.secret_values)
     };
+    let tests = if input.tests.is_empty() {
+        None
+    } else {
+        let mut text =
+            serde_json::to_string(input.tests).map_err(|error| history_error("tests", error))?;
+        if !input.policy.save_secrets {
+            text = mask(&text, input.secret_values);
+        }
+        Some(text)
+    };
     let id = db.history_insert(&NewHistory {
         exec_id: i64::from(input.exec_id),
         collection_id: input.collection_id.to_owned(),
@@ -280,6 +294,7 @@ pub fn record(db: &LocalDb, input: &HistoryRecord<'_>) -> Result<f64, CoreError>
             input.secret_values,
             input.policy.save_secrets,
         ),
+        tests,
     })?;
     let cutoff = input
         .policy
@@ -325,11 +340,18 @@ pub fn get(db: &LocalDb, id: f64) -> Result<Option<HistoryDetail>, CoreError> {
         Some(bytes) => Some(String::from_utf8_lossy(&decode_blob(bytes)?).into_owned()),
         None => None,
     };
+    let tests = match entry.tests.as_deref() {
+        Some(text) => {
+            serde_json::from_str(text).map_err(|error| history_error("tests-json", error))?
+        }
+        None => Vec::new(),
+    };
     Ok(Some(HistoryDetail {
         row: entry.row,
         request: JsonValue(request),
         response_meta,
         response_body,
+        tests,
     }))
 }
 

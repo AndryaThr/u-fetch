@@ -6,11 +6,13 @@
 pub mod auth;
 pub mod collection;
 pub mod error;
+pub mod expect;
 pub mod id;
 pub mod node;
 pub mod order;
 pub mod record;
 pub mod settings;
 pub mod slug;
+pub mod snapshot;
 
 pub use error::{CoreError, ErrorArg};

@@ -54,6 +54,7 @@ fn record(db: &LocalDb, id: u32, status: u16, secret: bool) -> f64 {
             meta: &meta(status),
             body: b"response super-secret and example".as_slice(),
             secret_values: &["super-secret".to_owned()],
+            tests: &[],
             policy: HistoryPolicy {
                 save_secrets: secret,
                 ..HistoryPolicy::default()
@@ -143,6 +144,7 @@ fn no_bodies_and_pruning_by_age_or_count() {
             meta: &meta(204),
             body: b"x",
             secret_values: &[],
+            tests: &[],
             policy: HistoryPolicy {
                 save_bodies: false,
                 ..HistoryPolicy::default()
@@ -236,6 +238,7 @@ fn history_filter_direct_queries_and_fts_escapes() {
             body_truncated: false,
             request_text: String::new(),
             response_text: String::new(),
+            tests: None,
         })
         .unwrap();
     assert!(inserted > 0.0);
@@ -307,6 +310,7 @@ fn exact_replay_emits_the_same_request_on_the_wire() {
             meta: &meta,
             body: &body,
             secret_values: &[],
+            tests: &[],
             policy: HistoryPolicy::default(),
         },
     )
@@ -344,6 +348,7 @@ fn fill_request_rebuilds_a_collection_request() {
             meta: &meta(200),
             body: b"",
             secret_values: &[],
+            tests: &[],
             policy: HistoryPolicy::default(),
         },
     )
@@ -363,6 +368,7 @@ fn fill_request_rebuilds_a_collection_request() {
         auth: None,
         scripts: None,
         settings: None,
+        expect: None,
         docs: None,
         extra: Map::new(),
     };
@@ -374,4 +380,48 @@ fn fill_request_rebuilds_a_collection_request() {
     assert_eq!(body.kind, uf_model::collection::BodyType::Json);
     assert_eq!(body.content.as_deref(), Some("{\"a\":1}"));
     assert_eq!(target.name, "Copie");
+}
+
+#[test]
+fn script_test_results_are_stored_with_the_history_entry_and_masked() {
+    let db = LocalDb::open_in_memory().unwrap();
+    let tests = [
+        uf_core::script::TestResult {
+            name: "status".into(),
+            passed: true,
+            skipped: false,
+            error: None,
+            line: None,
+        },
+        uf_core::script::TestResult {
+            name: "message".into(),
+            passed: false,
+            skipped: false,
+            error: Some("got super-secret".into()),
+            line: Some(4),
+        },
+    ];
+    let id = history::record(
+        &db,
+        &HistoryRecord {
+            exec_id: 1,
+            collection_id: "C1",
+            item_id: "R1",
+            request: &request(),
+            meta: &meta(200),
+            body: b"response super-secret",
+            secret_values: &["super-secret".to_owned()],
+            tests: &tests,
+            policy: HistoryPolicy::default(),
+        },
+    )
+    .unwrap();
+    let detail = history::get(&db, id).unwrap().unwrap();
+    assert_eq!(detail.tests.len(), 2);
+    assert!(detail.tests[0].passed);
+    assert!(!detail.tests[1].passed);
+    assert_eq!(detail.tests[1].line, Some(4));
+    let error = detail.tests[1].error.as_deref().unwrap();
+    assert!(!error.contains("super-secret"), "{error}");
+    assert!(error.contains("••••"), "{error}");
 }

@@ -629,13 +629,18 @@ struct Prepared {
     cookies_enabled: bool,
     /// Scripts post-response à lancer à la fin de l'envoi.
     post: Option<PostScripts>,
+    /// Validation sans script (`expect:`) après la réponse (plan 27).
+    expect: Option<uf_core::request::Expect>,
+    /// Canal des bilans de scripts et de la validation `expect`.
+    channel: Option<Channel<ScriptReport>>,
+    /// Chemin de la requête source pour évaluer ses snapshots (absent au rejeu exact).
+    snapshot_path: Option<String>,
 }
 
 /// Phase post-response d'un envoi : scripts, variables et canal de l'UI.
 struct PostScripts {
     run: ScriptRun,
     loaded: variables::LoadedVariables,
-    channel: Channel<ScriptReport>,
 }
 
 /// Pool des scripts (plan 26) : un runtime QuickJS par thread, créé au premier script.
@@ -675,7 +680,7 @@ fn prepare_send(
         .and_then(|db| db.cookies_load().ok().flatten())
         .map(|json| CookieJar::from_json(&json));
     let mut post = None;
-    if let Some(channel) = scripts {
+    if let Some(channel) = scripts.as_ref() {
         let set = uf_core::scripts::collect(tree.storage(), path, item)?;
         let collections = &app.state::<CollectionsState>().collections;
         if !set.is_empty() && !collections.is_trusted(collection_id).unwrap_or(false) {
@@ -724,7 +729,6 @@ fn prepare_send(
             post = Some(PostScripts {
                 run,
                 loaded: loaded.clone(),
-                channel,
             });
         }
     }
@@ -736,11 +740,15 @@ fn prepare_send(
     }
     let resolved = uf_core::request::resolve(&rendered, tree.root())?;
     let secret_values = uf_core::variables::secret_values(&loaded);
+    let expect = uf_core::request::expectation(item).cloned();
     Ok(Prepared {
         resolved,
         secret_values,
         cookies_enabled,
         post,
+        expect,
+        channel: scripts,
+        snapshot_path: Some(path.to_owned()),
     })
 }
 
@@ -751,11 +759,12 @@ fn run_post_scripts(
     mut post: PostScripts,
     meta: &uf_core::exec::ResponseMeta,
     body: &[u8],
-) {
+    channel: Option<&Channel<ScriptReport>>,
+) -> Vec<uf_core::script::TestResult> {
     let pool = &app.state::<Scripting>().pool;
     let response = uf_core::scripts::response_view(meta, body);
     let Some(result) = post.run.post(pool, response, &mut post.loaded) else {
-        return;
+        return Vec::new();
     };
     let collections = &app.state::<CollectionsState>().collections;
     let mut report = ScriptReport::from_result(Phase::PostResponse, &result);
@@ -770,7 +779,11 @@ fn run_post_scripts(
             line: None,
         });
     }
-    let _ = post.channel.send(report);
+    let tests = report.tests.clone();
+    if let Some(channel) = channel {
+        let _ = channel.send(report);
+    }
+    tests
 }
 
 /// Envoie `resolved` ; à la fin, met à jour les cookies et l'historique hors du
@@ -788,6 +801,9 @@ fn dispatch(
         secret_values,
         cookies_enabled,
         post,
+        expect,
+        channel,
+        snapshot_path,
     } = prepared;
     let script_app = app.clone();
     // Historique : la politique vient des paramètres, le masquage des secrets du résolveur.
@@ -808,13 +824,42 @@ fn dispatch(
     });
     std::thread::spawn(move || {
         let Ok(meta) = meta_rx.recv() else { return };
+        let body = history_store
+            .len(exec_id)
+            .and_then(|len| history_store.read(exec_id, 0, len))
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        let mut tests = Vec::new();
+        let mut extra_tests = Vec::new();
+        if let Some(expect) = &expect {
+            extra_tests.extend(uf_core::assertion::validate_expect(expect, &meta, &body));
+        }
+        if let Some(path) = &snapshot_path {
+            let actual = uf_core::snapshot::response(&meta, &body);
+            if let Ok(found) = uf_core::snapshot::evaluate_at(&history_root, path, &actual) {
+                extra_tests.extend(found);
+            }
+        }
+        if !extra_tests.is_empty() {
+            if let Some(channel) = &channel {
+                let report = ScriptReport {
+                    phase: Some(Phase::PostResponse),
+                    tests: extra_tests.clone(),
+                    ..ScriptReport::default()
+                };
+                let _ = channel.send(report);
+            }
+            tests.extend(extra_tests);
+        }
         if let Some(post) = post {
-            let body = history_store
-                .len(exec_id)
-                .and_then(|len| history_store.read(exec_id, 0, len))
-                .and_then(Result::ok)
-                .unwrap_or_default();
-            run_post_scripts(&script_app, &history_root, post, &meta, &body);
+            tests.extend(run_post_scripts(
+                &script_app,
+                &history_root,
+                post,
+                &meta,
+                &body,
+                channel.as_ref(),
+            ));
         }
         let Ok(db) = LocalDb::open(&history_root.join(".ufetch").join("local.db")) else {
             return;
@@ -834,12 +879,6 @@ fn dispatch(
                 let _ = db.cookies_save(&json);
             }
         }
-        let Some(len) = history_store.len(exec_id) else {
-            return;
-        };
-        let Some(Ok(body)) = history_store.read(exec_id, 0, len) else {
-            return;
-        };
         let payload = HistoryRecord {
             exec_id,
             collection_id: &collection_id,
@@ -849,6 +888,7 @@ fn dispatch(
             body: &body,
             secret_values: &secret_values,
             policy,
+            tests: &tests,
         };
         let _ = uf_core::history::record(&db, &payload);
     });
@@ -892,6 +932,62 @@ async fn request_send(
 #[tauri::command]
 fn script_lint(code: String, dialect: String) -> Vec<uf_core::script::ScriptDiagnostic> {
     uf_core::script::lint(&code, uf_core::script::Dialect::parse(Some(&dialect)))
+}
+
+/// Code JavaScript d'une assertion sur une valeur de réponse (plan 27).
+#[tauri::command]
+fn assertion_generate(path: String, kind: String, value: JsonValue) -> Result<String, CoreError> {
+    let kind = uf_core::assertion::AssertionKind::parse(&kind)?;
+    Ok(uf_core::assertion::generate(&path, kind, Some(&value.0)))
+}
+
+/// Fige la réponse `exec_id` en snapshot commité pour la requête `path`.
+#[tauri::command]
+async fn snapshot_save(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    name: String,
+    exec_id: u32,
+    meta: JsonValue,
+    ignore: Vec<String>,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let store = app.state::<Http>().engine.store().clone();
+        let Some(len) = store.len(exec_id) else {
+            return Err(CoreError::new("response-expired"));
+        };
+        let body = store
+            .read(exec_id, 0, len)
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        let status = meta
+            .0
+            .get("status")
+            .and_then(|value| value.as_u64())
+            .unwrap_or(0) as u16;
+        let headers = meta
+            .0
+            .get("headers")
+            .and_then(|value| value.as_array())
+            .map(|headers| {
+                headers
+                    .iter()
+                    .filter_map(|header| {
+                        Some((
+                            header.get("name")?.as_str()?.to_owned(),
+                            header.get("value")?.as_str()?.to_owned(),
+                        ))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let mut snapshot = uf_core::snapshot::capture_parts(&name, status, headers, &body);
+        snapshot.ignore = ignore;
+        uf_core::snapshot::save(tree.storage(), &path, &snapshot)
+    })
+    .await
 }
 
 /// SDL du schéma d'une requête GraphQL : son fichier `schema:` s'il est donné,
@@ -1237,6 +1333,9 @@ async fn history_replay(
                 secret_values: Vec::new(),
                 cookies_enabled: false,
                 post: None,
+                expect: None,
+                channel: None,
+                snapshot_path: None,
             },
             "currentEnvironment" => {
                 let path = tree
@@ -2424,6 +2523,8 @@ fn builder() -> Builder<tauri::Wry> {
                 request_implicit_headers,
                 request_send,
                 script_lint,
+                assertion_generate,
+                snapshot_save,
                 request_cancel,
                 request_auth,
                 codegen,

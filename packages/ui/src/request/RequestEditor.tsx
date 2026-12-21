@@ -14,6 +14,7 @@ import type {
   EnvironmentsState,
   ExecEvent,
   ImplicitHeader,
+  JsonValue,
   ResolvedVarView,
   ScriptReport,
   TemplatePreview,
@@ -33,6 +34,7 @@ import { KeyValueTable } from "./KeyValueTable";
 import { SettingsTab } from "./SettingsTab";
 import { ResponsePane } from "./ResponsePane";
 import { ScriptsTab } from "./ScriptsTab";
+import type { AssertionChoice } from "./JsonTree";
 import { initialResponse, reduceResponse, type ResponseViewState } from "./response";
 import {
   COMMON_HEADERS,
@@ -363,6 +365,35 @@ export function RequestEditor(props: {
     cancelPending = true;
     const id = execId();
     if (id !== undefined) transport.requestCancel(id).catch(() => {});
+  };
+  const addAssertion = (kind: AssertionChoice, expression: string, value: JsonValue) => {
+    transport
+      .assertionGenerate(expression, kind, value)
+      .then((code) => {
+        editDraft((current) => {
+          if (isSoap(current)) return current;
+          const scripts = { ...current.scripts };
+          const existing = scripts.postResponse ?? "";
+          scripts.postResponse = existing.trim() === "" ? code : `${existing.trimEnd()}\n${code}`;
+          return { ...current, scripts };
+        });
+      })
+      .catch(() => {});
+  };
+  const saveSnapshot = (name: string, ignore: string[]) => {
+    const id = execId();
+    const meta = response().meta;
+    if (id === undefined || !meta) {
+      return Promise.reject({ code: "response-expired", args: {} } satisfies CoreError);
+    }
+    return transport.snapshotSave(
+      props.collectionId,
+      path(),
+      name,
+      id,
+      meta as unknown as JsonValue,
+      ignore,
+    );
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -812,7 +843,13 @@ export function RequestEditor(props: {
                 : { width: `${props.splitSize}px` }
             }
           >
-            <ResponsePane state={response()} execId={execId()} reports={scriptReports()} />
+            <ResponsePane
+              state={response()}
+              execId={execId()}
+              reports={scriptReports()}
+              onAssertion={addAssertion}
+              onSnapshot={saveSnapshot}
+            />
           </div>
         </div>
       </Show>

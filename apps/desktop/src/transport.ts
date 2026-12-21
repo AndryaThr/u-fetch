@@ -80,6 +80,8 @@ export const tauriTransport: Transport = {
     ),
   requestCancel: commands.requestCancel,
   scriptLint: commands.scriptLint,
+  assertionGenerate: commands.assertionGenerate,
+  snapshotSave: commands.snapshotSave,
   codegen: commands.codegen,
   responseJsonpath: commands.responseJsonpath,
   responseTable: commands.responseTable,

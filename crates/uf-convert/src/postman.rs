@@ -729,6 +729,7 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
             auth: auth_config,
             scripts,
             settings: None,
+            expect: None,
             docs,
             extra,
         });
@@ -773,6 +774,7 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
             headers,
             envelope: body.and_then(|b| b.content).unwrap_or_default(),
             settings: None,
+            expect: None,
             docs,
             extra,
         });

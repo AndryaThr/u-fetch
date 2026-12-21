@@ -1,0 +1,15 @@
+format: 1
+id: snap-reference
+name: Référence
+response:
+  status: 200
+  headers:
+    - name: Content-Type
+      value: application/json
+  body: "{\"id\":1,\"name\":\"Ada\"}"
+ignore:
+  - $..id
+tolerance:
+  - path: $.price
+    abs: 0.5
+    rel: 0.01

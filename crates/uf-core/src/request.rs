@@ -12,6 +12,7 @@ use uf_model::CoreError;
 use uf_model::collection::{
     Auth, AuthConfig, Body, BodyType, FieldType, GraphqlTransport, KeyValue, SoapVersion,
 };
+pub use uf_model::expect::Expect;
 use uf_model::node::{Map, Node};
 use uf_model::record::ToNode;
 use uf_model::settings::RequestDefaults;
@@ -98,6 +99,16 @@ pub fn item_from_json(path: &str, value: &serde_json::Value) -> Result<Item, Cor
 /// Brouillon JSON d'un fichier de requête.
 pub fn item_to_json(item: &Item) -> serde_json::Value {
     settings::to_json(&item.to_node())
+}
+
+/// Attentes `expect:` portées par une requête (HTTP, GraphQL ou SOAP).
+pub fn expectation(item: &Item) -> Option<&Expect> {
+    match item {
+        Item::Request(request) => request.expect.as_ref(),
+        Item::Graphql(request) => request.expect.as_ref(),
+        Item::Soap(request) => request.expect.as_ref(),
+        _ => None,
+    }
 }
 
 /// Dossiers `_folder.yaml` de la racine jusqu'au dossier de `path`, avec leur chemin.

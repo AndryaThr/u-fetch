@@ -447,6 +447,21 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
         calls.push(["lint", code]);
         return [];
       },
+      assertionGenerate: async (path: string, kind: string, value: JsonValue) => {
+        calls.push(["assertion", path, kind, value]);
+        return `pm.test(${JSON.stringify(`${path} ${kind}`)}, () => {});`;
+      },
+      snapshotSave: async (
+        collectionId: string,
+        path: string,
+        name: string,
+        execId: number,
+        _meta: JsonValue,
+        ignore: string[],
+      ) => {
+        calls.push(["snapshot", collectionId, path, name, execId, ignore]);
+        return `${path}.snapshots/${name}.yaml`;
+      },
       responseJsonpath: async (_execId: number, expression: string) => {
         calls.push(["jsonpath", expression]);
         return [];

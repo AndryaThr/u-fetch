@@ -113,7 +113,7 @@ pub fn entry_of(path: &str, file: &ItemFile) -> Option<IndexEntry> {
             ..entry(EntryKind::Graphql, &r.id, r.name.clone(), &r.order)
         }),
         Item::Example(e) => Some(entry(EntryKind::Example, &e.id, e.name.clone(), &e.order)),
-        Item::Manifest(_) | Item::Environment(_) => None,
+        Item::Manifest(_) | Item::Environment(_) | Item::Snapshot(_) => None,
     }
 }
 
@@ -404,6 +404,7 @@ pub fn create(
                 auth: None,
                 scripts: None,
                 settings: None,
+                expect: None,
                 docs: None,
                 extra: Map::new(),
             });
@@ -423,6 +424,7 @@ pub fn create(
                 headers: Vec::new(),
                 envelope: SOAP_SKELETON.to_owned(),
                 settings: None,
+                expect: None,
                 docs: None,
                 extra: Map::new(),
             });
@@ -449,6 +451,7 @@ pub fn create(
                 auth: None,
                 scripts: None,
                 settings: None,
+                expect: None,
                 docs: None,
                 extra: Map::new(),
             });
@@ -622,6 +625,7 @@ fn reidentify(item: &mut Item, id: String) {
         Item::Example(i) => i.id = id,
         Item::Environment(i) => i.id = id,
         Item::Manifest(i) => i.id = id,
+        Item::Snapshot(i) => i.id = id,
     }
 }
 

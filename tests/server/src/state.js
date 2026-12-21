@@ -73,6 +73,11 @@ export class State {
     this.rateWindow = { start: 0, count: 0 };
     this.tokens = new Map();
     this.tokenSeq = 0;
+    // Catalogue modifiable des produits (plan 26) : surcharges du catalogue
+    // déterministe de secours, suppressions et prochains identifiants.
+    this.products = new Map();
+    this.deletedProducts = new Set();
+    this.nextProductId = (this.config.productCount ?? 1234) + 1;
   }
 
   patchConfig(patch) {

@@ -275,6 +275,8 @@ export type HistoryDetail = {
 	request: JsonValue,
 	responseMeta?: JsonValue | null,
 	responseBody?: string | null,
+	/**  Résultats `pm.test` / `expect` enregistrés avec cet envoi (plan 27). */
+	tests: TestResult[],
 };
 
 /**  Filtre de recherche côté UI. */

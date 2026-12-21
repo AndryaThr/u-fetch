@@ -147,7 +147,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 
 ### P2 : scripts, runner, automatisations, CLI
 - [x] [26 Scripts `pm.*`](26-scripts-pm.md) (Windows ; Linux et app lancée à vérifier ; banc : plan 65)
-- [ ] [27 Tests, assertions, snapshots](27-tests-assertions.md)
+- [x] [27 Tests, assertions, snapshots](27-tests-assertions.md) (Windows ; Linux et app lancée à vérifier ; `ufetch run` : plan 34)
 - [ ] [28 Authentification avancée](28-auth-avancee.md)
 - [ ] [29 Certificats et proxy](29-certificats-proxy.md)
 - [ ] [30 Collection Runner](30-runner.md)

@@ -271,6 +271,7 @@ pub fn request(
         auth: None,
         scripts: None,
         settings: None,
+        expect: None,
         docs: None,
         extra: Map::new(),
     }

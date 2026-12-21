@@ -90,6 +90,7 @@ fn item_id(item: &Item) -> String {
         Item::Environment(e) => e.id.clone(),
         Item::Manifest(m) => m.id.clone(),
         Item::Example(e) => e.id.clone(),
+        Item::Snapshot(s) => s.id.clone(),
     }
 }
 

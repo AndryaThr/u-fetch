@@ -122,3 +122,18 @@ viewer-console-search = Filtrar mensajes
 viewer-console-empty = No hay mensajes.
 viewer-console-network-ok = { $method } { $url } → HTTP { $code }
 viewer-console-network-error = { $method } { $url } — { $error }
+
+## Aserciones y snapshots (plan 27)
+viewer-json-tree = JSON de la respuesta
+assertion-menu-label = Generar una aserción
+assertion-menu-equal = Igual a
+assertion-menu-type = Tipo
+assertion-menu-exists = Existe
+assertion-menu-regex = Coincide con una regex
+assertion-menu-length = Longitud
+snapshot-open = Fijar como referencia
+snapshot-name = Nombre del snapshot
+snapshot-ignore = JSONPaths ignorados (separados por comas)
+snapshot-ignore-placeholder = $.timestamp, $..id
+snapshot-save = Guardar el snapshot
+snapshot-saved = Snapshot guardado en { $path }.

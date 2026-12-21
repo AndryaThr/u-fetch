@@ -26,6 +26,7 @@ const detail: HistoryDetail = {
   request: { method: "GET", url: row.url, headers: [] },
   responseMeta: { status: 200 },
   responseBody: '{"ok":true}',
+  tests: [],
 };
 
 describe("historique (plan 18)", () => {

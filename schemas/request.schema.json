@@ -55,6 +55,10 @@
       "description": "Réglages propres à la requête, au-dessus de ceux des dossiers et de la collection.",
       "$ref": "#/$defs/RequestDefaults"
     },
+    "expect": {
+      "description": "Attentes vérifiées sans script après la réponse (plan 27).",
+      "$ref": "#/$defs/Expect"
+    },
     "docs": {
       "type": "string"
     }
@@ -416,6 +420,35 @@
         "ipv4",
         "ipv6"
       ]
+    },
+    "Expect": {
+      "description": "Attentes vérifiées après la réponse, sans script (plan 27).\n\n```yaml\nexpect:\n  status: [200, 201]\n  headers: { Content-Type: application/json }\n  maxTimeMs: 500\n```",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "default": []
+        },
+        "headers": {
+          "$ref": "#/$defs/ExpectHeaders"
+        },
+        "maxTimeMs": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "ExpectHeaders": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
     }
   }
 }

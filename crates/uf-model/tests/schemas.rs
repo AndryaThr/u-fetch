@@ -10,6 +10,7 @@ use uf_model::collection::{
     Environment, Example, Folder, GraphqlRequest, Manifest, Request, SoapRequest,
 };
 use uf_model::settings::AppSettings;
+use uf_model::snapshot::Snapshot;
 
 fn render<T: JsonSchema>() -> String {
     let generator = SchemaSettings::draft2020_12().into_generator();
@@ -64,6 +65,7 @@ fn json_schemas_are_up_to_date() {
         ("environment", render::<Environment>()),
         ("example", render::<Example>()),
         ("settings", render::<AppSettings>()),
+        ("snapshot", render::<Snapshot>()),
     ];
     let update = std::env::var_os("UF_UPDATE_GENERATED").is_some();
     for (name, content) in files {

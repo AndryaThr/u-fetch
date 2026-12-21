@@ -7,6 +7,7 @@ use uf_model::collection::{
 };
 use uf_model::node::Node;
 use uf_model::record::{FromNode, ToNode, invalid, missing};
+use uf_model::snapshot::Snapshot;
 
 use crate::yaml::{self, Document};
 
@@ -20,6 +21,7 @@ pub enum Kind {
     Graphql,
     Environment,
     Example,
+    Snapshot,
 }
 
 impl Kind {
@@ -41,6 +43,11 @@ impl Kind {
             Some(Kind::Environment)
         } else if dir.ends_with(".examples") && name.ends_with(".yaml") {
             Some(Kind::Example)
+        } else if dir.starts_with("collection")
+            && dir.ends_with(".snapshots")
+            && name.ends_with(".yaml")
+        {
+            Some(Kind::Snapshot)
         } else {
             None
         }
@@ -57,6 +64,7 @@ pub enum Item {
     Graphql(GraphqlRequest),
     Environment(Environment),
     Example(Example),
+    Snapshot(Snapshot),
 }
 
 impl Item {
@@ -70,6 +78,7 @@ impl Item {
             Kind::Graphql => Item::Graphql(GraphqlRequest::from_node(node, "")?),
             Kind::Environment => Item::Environment(Environment::from_node(node, "")?),
             Kind::Example => Item::Example(Example::from_node(node, "")?),
+            Kind::Snapshot => Item::Snapshot(Snapshot::from_node(node, "")?),
         })
     }
 
@@ -82,6 +91,7 @@ impl Item {
             Item::Graphql(i) => i.to_node(),
             Item::Environment(i) => i.to_node(),
             Item::Example(i) => i.to_node(),
+            Item::Snapshot(i) => i.to_node(),
         }
     }
 }

@@ -109,5 +109,17 @@ export function basicRoutes(router) {
         }
         ctx.res.end(buffer + (items ? "\n]\n" : "]\n"));
       },
+    )
+    .add(
+      "GET",
+      "/volatile",
+      "Réponse avec identifiant et horodatage changeants (snapshots)",
+      (ctx) =>
+        sendJson(ctx.res, 200, {
+          id: `volatile-${ctx.state.seq}`,
+          timestamp: Date.now(),
+          nested: { id: ctx.state.seq + 1, name: "stable" },
+          name: "Snapshot stable",
+        }),
     );
 }
