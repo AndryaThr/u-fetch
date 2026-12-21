@@ -171,9 +171,16 @@ export interface Transport {
   historyReplay(
     collectionId: string,
     id: number,
-    mode: "exact" | "current",
+    mode: "exact" | "currentEnvironment",
     onEvent: (event: ExecEvent) => void,
   ): Promise<number>;
+  /** Enregistre une entrée comme requête de la collection ; renvoie son chemin. */
+  historySave(
+    collectionId: string,
+    id: number,
+    parent: string | null,
+    name: string,
+  ): Promise<string>;
   historyDiff(collectionId: string, a: number, b: number): Promise<string>;
   cookiesList(collectionId: string, domain: string | null): Promise<CookieView[]>;
   cookieSet(collectionId: string, cookie: CookieDraft): Promise<CookieView[]>;

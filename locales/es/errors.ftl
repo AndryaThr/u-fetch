@@ -69,3 +69,4 @@ error-history-replay-mode = Modo de reproducción no admitido: { $mode }
 error-cookie-invalid = Cookie no válida: { $message }
 error-cookie-store-failed = No se pudieron guardar las cookies: { $message }
 error-codegen-unknown = Generador de código desconocido: { $generator }
+error-history-no-source = La solicitud de origen de esta entrada ya no está en la colección.

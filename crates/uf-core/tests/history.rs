@@ -265,3 +265,113 @@ fn default_masks_leave_no_secret_in_database_files() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn run(engine: &uf_core::exec::HttpEngine, request: ResolvedRequest) -> (ResponseMeta, Vec<u8>) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let id = engine.send(request, move |event| {
+        let _ = tx.send(event);
+    });
+    loop {
+        match rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap() {
+            uf_core::exec::ExecEvent::Done { meta } => {
+                let body = engine.store().read(id, 0, u64::MAX).unwrap().unwrap();
+                return (meta, body);
+            }
+            uf_core::exec::ExecEvent::Failed { error } => panic!("{error}"),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn exact_replay_emits_the_same_request_on_the_wire() {
+    let server = uf_testkit::TestServer::start().unwrap();
+    let engine = uf_core::exec::HttpEngine::start();
+    let db = LocalDb::open_in_memory().unwrap();
+    let mut sent = request();
+    sent.method = "POST".into();
+    sent.url = format!("{}/post?page=2&q=caf%C3%A9", server.url());
+    sent.headers = vec![
+        Header::new("Content-Type", "application/json"),
+        Header::new("X-Trace", "abc"),
+    ];
+    sent.body = RequestBody::Bytes(r#"{"name":"Zoé","n":1}"#.as_bytes().to_vec());
+    let (meta, body) = run(&engine, sent.clone());
+    let id = history::record(
+        &db,
+        &HistoryRecord {
+            exec_id: 1,
+            collection_id: "C1",
+            item_id: "R1",
+            request: &sent,
+            meta: &meta,
+            body: &body,
+            secret_values: &[],
+            policy: HistoryPolicy::default(),
+        },
+    )
+    .unwrap();
+    let replayed = history::replay_exact(&db, id).unwrap();
+    run(&engine, replayed);
+
+    let log = server.admin("GET", "/log?path=/post", None).unwrap();
+    let log: serde_json::Value = serde_json::from_str(&log.body).unwrap();
+    let entries = log["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 2, "{log}");
+    for key in ["method", "path", "query", "headers", "body", "bodyEncoding"] {
+        assert_eq!(entries[0][key], entries[1][key], "champ {key}");
+    }
+    assert_eq!(entries[0]["method"], "POST");
+    assert_eq!(entries[0]["headers"]["x-trace"], "abc");
+}
+
+#[test]
+fn fill_request_rebuilds_a_collection_request() {
+    let db = LocalDb::open_in_memory().unwrap();
+    let mut sent = request();
+    sent.headers = vec![Header::new(
+        "Content-Type",
+        "application/json; charset=utf-8",
+    )];
+    sent.body = RequestBody::Bytes(b"{\"a\":1}".to_vec());
+    let id = history::record(
+        &db,
+        &HistoryRecord {
+            exec_id: 1,
+            collection_id: "C1",
+            item_id: "R1",
+            request: &sent,
+            meta: &meta(200),
+            body: b"",
+            secret_values: &[],
+            policy: HistoryPolicy::default(),
+        },
+    )
+    .unwrap();
+    assert_eq!(history::source_item(&db, id).unwrap(), "R1");
+    let mut target = uf_model::collection::Request {
+        format: 1,
+        id: "N".into(),
+        name: "Copie".into(),
+        order: None,
+        method: "GET".into(),
+        url: String::new(),
+        path_params: Vec::new(),
+        params: Vec::new(),
+        headers: Vec::new(),
+        body: None,
+        auth: None,
+        scripts: None,
+        settings: None,
+        docs: None,
+        extra: Map::new(),
+    };
+    history::fill_request(&db, id, &mut target).unwrap();
+    assert_eq!(target.method, "GET");
+    assert_eq!(target.url, "https://example.test/users?q=super-secret");
+    assert_eq!(target.headers[0].name, "Content-Type");
+    let body = target.body.unwrap();
+    assert_eq!(body.kind, uf_model::collection::BodyType::Json);
+    assert_eq!(body.content.as_deref(), Some("{\"a\":1}"));
+    assert_eq!(target.name, "Copie");
+}

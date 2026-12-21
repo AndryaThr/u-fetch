@@ -1,6 +1,6 @@
 # 18 : Historique et rejeu
 
-**Phase** P1 · **Statut** partiel (stockage, masquage, FTS, rejeu exact, purge, UI ; banc 100k, mode CurrentEnvironment et comparaison de flux à faire) · **Dépend de** 13, 17
+**Phase** P1 · **Statut** fait (banc 100k : perf, plan 65) · **Dépend de** 13, 17
 
 ## But
 Enregistrer chaque envoi tel qu'émis (après résolution) avec sa réponse ; rechercher, filtrer, rejouer, comparer ; secrets masqués par défaut.
@@ -35,8 +35,8 @@ Enregistrer chaque envoi tel qu'émis (après résolution) avec sa réponse ; re
 - Purge par taille et par âge.
 
 ## Critères d'acceptation
-- [ ] 100 000 entrées : recherche < 100 ms, liste fluide. FTS5 en place, banc non ajouté.
-- [ ] Le rejeu à l'identique émet exactement la même requête (vérifié par le journal du backend de test). `replay_exact` restitue la requête stockée (test unitaire) ; comparaison au journal backend et bouton UI à faire.
+- [ ] 100 000 entrées : recherche < 100 ms, liste fluide. FTS5 en place ; perf : plan 65.
+- [x] Le rejeu à l'identique émet exactement la même requête (vérifié par le journal du backend de test). Test `exact_replay_emits_the_same_request_on_the_wire` (méthode, chemin, query, headers, body identiques dans `/__admin/log`) ; boutons Rejouer dans l'UI.
 - [x] Aucune valeur secrète en clair dans la base avec les réglages par défaut. Test sur les fichiers SQLite (WAL compris) : `default_masks_leave_no_secret_in_database_files`.
 ## Écarts (implémentation)
 - Migration locale 2 : table `history`, index (`sent_at`, `status`, `method`, `host`) et FTS5 `history_fts(url, request_text, response_text)` ; requêtes FTS5 échappées en termes entre guillemets (pas d'erreur de syntaxe utilisateur).
@@ -44,4 +44,6 @@ Enregistrer chaque envoi tel qu'émis (après résolution) avec sa réponse ; re
 - Masquage par défaut : le JSON de requête, la réponse, les métadonnées et l'URL stockée sont masqués avec `uf_core::secrets::mask` ; test sur les octets de la base. `saveSecrets: true` désactive le masque. Body limité à 1 Mio (`bodyTruncated`).
 - Écriture asynchrone : `request_send` envoie la requête puis un thread ouvre `.ufetch/local.db` et récupère le body dans le `BodyStore` (jamais sur le chemin d'envoi). Purge par âge et nombre à chaque insertion.
 - IPC : `history_query`, `history_get`, `history_clear`, `history_replay` (mode `exact` seulement), `history_diff`. UI : dialogue Historique depuis la vue collection (recherche, statut, méthode, liste, détail, vidage).
-- Non fait : `CurrentEnvironment`, `save_to_collection`, diff sémantique, comparaison au journal, bouton Rejouer dans l'UI, banc `history/search_100k`. La liste n'est pas virtualisée (50 lignes par page).
+- Rejeu `currentEnvironment` : la requête source (`item_id`, retrouvée par `Tree::path_of_id`) est relue et réévaluée par le même chemin que `request_send` (`prepare_send` + `dispatch` dans `lib.rs`) ; un rejeu est lui-même historisé. Erreur `history-no-source` si la requête a disparu.
+- `history::save_to_collection` (IPC `history_save`) : nouvelle `.req.yaml` remplie par `fill_request` (méthode, URL, headers, body texte/JSON/XML/HTML, binaire ou formulaire ; valeurs résolues, secrets masqués s'ils l'étaient). UI : boutons Rejouer à l'identique / avec l'environnement courant, Enregistrer dans la collection.
+- Reste (plan 65 ou suites) : banc `history/search_100k`, liste virtualisée (50 lignes par page aujourd'hui), diff sémantique (plan 39).

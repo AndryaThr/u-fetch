@@ -69,3 +69,4 @@ error-history-replay-mode = Unsupported replay mode: { $mode }
 error-cookie-invalid = Invalid cookie: { $message }
 error-cookie-store-failed = Could not save the cookies: { $message }
 error-codegen-unknown = Unknown code generator: { $generator }
+error-history-no-source = The source request of this history entry is no longer in the collection.

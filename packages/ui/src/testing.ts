@@ -624,6 +624,7 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     historyGet: async () => null,
     historyClear: async () => 0,
     historyReplay: async () => 0,
+    historySave: async (_collectionId, _id, _parent, name) => `collection/${name}.req.yaml`,
     historyDiff: async () => "",
     cookiesList: async () => [],
     cookieSet: async () => [],

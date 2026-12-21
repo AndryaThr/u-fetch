@@ -279,6 +279,11 @@ impl Tree {
         self.edit(|s, i| index::move_to(s, i, path, parent, position))
     }
 
+    /// Chemin du nœud d'identifiant `id`, s'il est dans l'arbre.
+    pub fn path_of_id(&self, id: &str) -> Option<String> {
+        self.state().index.by_id(id).map(|entry| entry.path.clone())
+    }
+
     /// Contenu d'un fichier de requête (`.req.yaml`, `.soap.yaml`).
     pub fn read_request(&self, path: &str) -> Result<file::Item, CoreError> {
         let item = read_file(&self.storage, path)?.item;

@@ -200,6 +200,11 @@ impl Index {
         self.entries.get(path)
     }
 
+    /// Nœud portant l'identifiant `id` (parcours linéaire).
+    pub fn by_id(&self, id: &str) -> Option<&IndexEntry> {
+        self.entries.values().find(|entry| entry.id == id)
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }

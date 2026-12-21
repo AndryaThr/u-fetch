@@ -1,5 +1,5 @@
 import { createSignal, For, onMount, Show } from "solid-js";
-import type { CoreError, HistoryDetail, HistoryQuery, HistoryRow } from "../bindings";
+import type { CoreError, ExecEvent, HistoryDetail, HistoryQuery, HistoryRow } from "../bindings";
 import { useApp } from "../context";
 import { formatMs, formatSize } from "../request/response";
 import { Dialog } from "../shell/Dialog";
@@ -56,6 +56,47 @@ export function HistoryDialog(props: { collectionId: string; onClose(): void }) 
         setDetail(undefined);
         setNotice(t("history-clear-done", { count: count ?? 0 }));
       })
+      .catch((reason: CoreError) => setFailure(reason))
+      .finally(() => setBusy(false));
+  };
+  const replay = (id: number | null, mode: "exact" | "currentEnvironment") => {
+    if (id === null) return;
+    setBusy(true);
+    setFailure(undefined);
+    setNotice(undefined);
+    const finish = (event: ExecEvent) => {
+      if (event.event === "done") {
+        setNotice(
+          t("history-replay-done", {
+            status: event.meta.status,
+            duration: formatMs(event.meta.timings.total ?? 0),
+          }),
+        );
+        setBusy(false);
+        // Le rejeu est écrit dans l'historique hors du chemin d'envoi : relire un peu après.
+        setTimeout(() => load(), 200);
+      } else if (event.event === "failed") {
+        setFailure(event.error);
+        setBusy(false);
+      } else if (event.event === "cancelled") {
+        setBusy(false);
+      }
+    };
+    transport.historyReplay(props.collectionId, id, mode, finish).catch((reason: CoreError) => {
+      setFailure(reason);
+      setBusy(false);
+    });
+  };
+  const [saveName, setSaveName] = createSignal("");
+  const save = (id: number | null) => {
+    if (id === null) return;
+    const name = saveName().trim();
+    if (!name) return;
+    setBusy(true);
+    setFailure(undefined);
+    transport
+      .historySave(props.collectionId, id, null, name)
+      .then((path) => setNotice(t("history-save-done", { path })))
       .catch((reason: CoreError) => setFailure(reason))
       .finally(() => setBusy(false));
   };
@@ -168,6 +209,40 @@ export function HistoryDialog(props: { collectionId: string; onClose(): void }) 
               <p class="uf-muted">
                 {entry().row.method} {entry().row.url}
               </p>
+              <div class="uf-dialog-actions">
+                <button
+                  type="button"
+                  disabled={busy()}
+                  onClick={() => replay(entry().row.id, "exact")}
+                >
+                  {t("history-replay-exact")}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy() || !entry().row.itemId}
+                  onClick={() => replay(entry().row.id, "currentEnvironment")}
+                >
+                  {t("history-replay-current")}
+                </button>
+              </div>
+              <form
+                class="uf-history-filters"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  save(entry().row.id);
+                }}
+              >
+                <label class="uf-request-field">
+                  <span>{t("history-save-name")}</span>
+                  <input
+                    value={saveName()}
+                    onInput={(event) => setSaveName(event.currentTarget.value)}
+                  />
+                </label>
+                <button type="submit" disabled={busy() || !saveName().trim()}>
+                  {t("history-save")}
+                </button>
+              </form>
               <h4>{t("history-request")}</h4>
               <pre class="uf-response-body" data-zone="output" tabIndex={0}>
                 <code>{JSON.stringify(entry().request, null, 2)}</code>

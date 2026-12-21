@@ -130,8 +130,17 @@ export const commands = {
 	historyGet: (collectionId: string, id: number | null, options?: InvokeOptions) => __TAURI_INVOKE<HistoryDetail_Serialize | null>("history_get", { collectionId, id }, options),
 	/** Vide l'historique de la collection. */
 	historyClear: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("history_clear", { collectionId }, options),
-	/** Rejoue une entrée (`exact` seulement pour l'instant) dans le moteur HTTP. */
+	/**
+	 * Rejoue une entrée : `exact` renvoie la requête résolue enregistrée ;
+	 * `currentEnvironment` réévalue la requête source avec l'environnement courant.
+	 * Le rejeu est lui-même ajouté à l'historique.
+	 */
 	historyReplay: (collectionId: string, id: number | null, mode: string, onEvent: Channel<ExecEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("history_replay", { collectionId, id, mode, onEvent }, options),
+	/**
+	 * Enregistre une entrée comme nouvelle requête `.req.yaml` sous `parent`
+	 * (valeurs résolues) ; renvoie son chemin.
+	 */
+	historySave: (collectionId: string, id: number | null, parent: string | null, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("history_save", { collectionId, id, parent, name }, options),
 	/** Diff texte entre deux entrées (réponses), pour la comparaison. */
 	historyDiff: (collectionId: string, a: number | null, b: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("history_diff", { collectionId, a, b }, options),
 	/** Cookies de la collection, filtrés par domaine si demandé. */

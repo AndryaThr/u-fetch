@@ -8,8 +8,10 @@ use serde_json::Value;
 use similar::TextDiff;
 use uf_db::{HistoryEntry, HistoryFilter, HistoryRow, LocalDb, NewHistory};
 use uf_exec::auth::DigestAuth;
-use uf_exec::http::{Header, RequestBody, ResolvedRequest, ResponseMeta};
+use uf_exec::http::{Header, PartValue, RequestBody, ResolvedRequest, ResponseMeta};
 use uf_model::CoreError;
+use uf_model::collection::{Body, BodyType, FieldType, FormField, KeyValue, Request};
+use uf_model::node::Map;
 use uf_model::record::{FromNode, ToNode};
 use uf_model::settings::RequestDefaults;
 
@@ -331,16 +333,131 @@ pub fn get(db: &LocalDb, id: f64) -> Result<Option<HistoryDetail>, CoreError> {
     }))
 }
 
+fn entry(db: &LocalDb, id: f64) -> Result<HistoryEntry, CoreError> {
+    db.history_get(id)
+        .map_err(|error| history_error("get", error))?
+        .ok_or_else(|| CoreError::new("history-unknown").arg("id", id.to_string()))
+}
+
+fn stored(entry: &HistoryEntry) -> Result<StoredRequest, CoreError> {
+    let request_bytes = decode_blob(&entry.request)?;
+    serde_json::from_slice(&request_bytes).map_err(|error| history_error("request-json", error))
+}
+
 /// Rejoue la requête résolue exactement telle qu'elle a été enregistrée.
 pub fn replay_exact(db: &LocalDb, id: f64) -> Result<ResolvedRequest, CoreError> {
-    let entry: HistoryEntry = db
-        .history_get(id)
-        .map_err(|error| history_error("get", error))?
-        .ok_or_else(|| CoreError::new("history-unknown").arg("id", id.to_string()))?;
-    let request_bytes = decode_blob(&entry.request)?;
-    let stored: StoredRequest = serde_json::from_slice(&request_bytes)
-        .map_err(|error| history_error("request-json", error))?;
-    stored.into_request()
+    stored(&entry(db, id)?)?.into_request()
+}
+
+/// Identifiant de la requête source d'une entrée (rejeu avec l'environnement courant).
+pub fn source_item(db: &LocalDb, id: f64) -> Result<String, CoreError> {
+    let entry = entry(db, id)?;
+    if entry.row.item_id.is_empty() {
+        return Err(CoreError::new("history-no-source").arg("id", id.to_string()));
+    }
+    Ok(entry.row.item_id)
+}
+
+/// Remplit `target` (méthode, URL, headers, body) avec la requête enregistrée :
+/// valeurs résolues, variables non reconstituées, secrets masqués s'ils l'étaient.
+pub fn fill_request(db: &LocalDb, id: f64, target: &mut Request) -> Result<(), CoreError> {
+    let stored = stored(&entry(db, id)?)?;
+    let content_type = stored
+        .headers
+        .iter()
+        .find(|header| header.name.eq_ignore_ascii_case("content-type"))
+        .map(|header| header.value.to_ascii_lowercase())
+        .unwrap_or_default();
+    target.method = stored.method;
+    target.url = stored.url;
+    target.params.clear();
+    target.path_params.clear();
+    target.headers = stored
+        .headers
+        .into_iter()
+        .map(|header| KeyValue {
+            name: header.name,
+            value: Some(header.value),
+            enabled: true,
+            description: None,
+            extra: Map::new(),
+        })
+        .collect();
+    let body = |kind, content, src, fields| Body {
+        kind,
+        content,
+        src,
+        fields,
+        extra: Map::new(),
+    };
+    target.body = match stored.body {
+        RequestBody::None => None,
+        RequestBody::Bytes(bytes) => {
+            let kind = if content_type.contains("json") {
+                BodyType::Json
+            } else if content_type.contains("xml") {
+                BodyType::Xml
+            } else if content_type.contains("html") {
+                BodyType::Html
+            } else {
+                BodyType::Text
+            };
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            Some(body(kind, Some(text), None, Vec::new()))
+        }
+        RequestBody::File(path) => Some(body(
+            BodyType::Binary,
+            None,
+            Some(path.to_string_lossy().into_owned()),
+            Vec::new(),
+        )),
+        RequestBody::Form(parts) => {
+            let fields = parts
+                .into_iter()
+                .map(|part| {
+                    let (kind, value, src) = match part.value {
+                        PartValue::Text(text) => (FieldType::Text, Some(text), None),
+                        PartValue::File(path) => (
+                            FieldType::File,
+                            None,
+                            Some(path.to_string_lossy().into_owned()),
+                        ),
+                    };
+                    FormField {
+                        name: part.name,
+                        kind: Some(kind),
+                        value,
+                        src,
+                        content_type: part.content_type,
+                        enabled: true,
+                        extra: Map::new(),
+                    }
+                })
+                .collect();
+            Some(body(BodyType::Form, None, None, fields))
+        }
+    };
+    Ok(())
+}
+
+/// Enregistre l'entrée `id` comme nouvelle requête `.req.yaml` nommée `name` sous
+/// `parent` (valeurs résolues) ; renvoie son chemin.
+pub fn save_to_collection(
+    db: &LocalDb,
+    tree: &crate::tree::Tree,
+    id: f64,
+    parent: Option<&str>,
+    name: &str,
+) -> Result<String, CoreError> {
+    // Lire l'entrée avant de créer le fichier : une entrée purgée ne laisse rien.
+    entry(db, id)?;
+    let path = tree.create(uf_store::index::EntryKind::Request, parent, name)?;
+    let uf_store::file::Item::Request(mut request) = tree.read_request(&path)? else {
+        return Err(CoreError::new("item-unknown").arg("path", path));
+    };
+    fill_request(db, id, &mut request)?;
+    tree.save_request(&path, uf_store::file::Item::Request(request))?;
+    Ok(path)
 }
 
 /// Diff texte ligne à ligne (préfixes `+`, `-`, ` `).

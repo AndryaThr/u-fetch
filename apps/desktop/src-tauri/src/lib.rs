@@ -603,6 +603,119 @@ async fn request_implicit_headers(
     .await
 }
 
+/// Requête prête à envoyer, avec ce qu'il faut pour l'historique et les cookies.
+struct Prepared {
+    resolved: uf_core::exec::ResolvedRequest,
+    secret_values: Vec<String>,
+    cookies_enabled: bool,
+}
+
+/// Requête résolue d'un brouillon (`item`) du fichier `path`, avec les cookies du
+/// bocal de la collection et les valeurs secrètes à masquer.
+fn prepare_send(
+    app: &tauri::AppHandle,
+    tree: &Tree,
+    collection_id: &str,
+    path: &str,
+    item: &uf_core::Item,
+) -> Result<Prepared, CoreError> {
+    let effective = {
+        let settings = &app.state::<Settings>().store;
+        tree.effective(path, item, settings)?
+    };
+    let loaded = load_variables(app, tree, collection_id, path)?;
+    let mut rendered = uf_core::request::render_variables(&effective, &loaded)?;
+    let cookies_enabled = rendered.settings.cookie_jar.unwrap_or(true);
+    if cookies_enabled
+        && let Ok(db) = local_history_db(tree)
+        && let Ok(Some(json)) = db.cookies_load()
+    {
+        let jar = CookieJar::from_json(&json);
+        if let Some(cookie) = jar.header_for(&rendered.url) {
+            uf_core::request::add_cookie_header(&mut rendered, &cookie);
+        }
+    }
+    let resolved = uf_core::request::resolve(&rendered, tree.root())?;
+    let secret_values = uf_core::variables::secret_values(&loaded);
+    Ok(Prepared {
+        resolved,
+        secret_values,
+        cookies_enabled,
+    })
+}
+
+/// Envoie `resolved` ; à la fin, met à jour les cookies et l'historique hors du
+/// chemin d'envoi. Les événements arrivent par `on_event`.
+fn dispatch(
+    app: &tauri::AppHandle,
+    tree: &Tree,
+    collection_id: String,
+    item_id: String,
+    prepared: Prepared,
+    on_event: Channel<ExecEvent>,
+) -> ExecId {
+    let Prepared {
+        resolved,
+        secret_values,
+        cookies_enabled,
+    } = prepared;
+    // Historique : la politique vient des paramètres, le masquage des secrets du résolveur.
+    let policy = {
+        let settings = app.state::<Settings>();
+        let resolved_settings = settings.store.resolve_for(tree.root(), Vec::new());
+        HistoryPolicy::from_resolved(&resolved_settings)
+    };
+    let history_request = resolved.clone();
+    let history_root = tree.root().to_path_buf();
+    let history_store = app.state::<Http>().engine.store().clone();
+    let (meta_tx, meta_rx) = std::sync::mpsc::channel();
+    let exec_id = app.state::<Http>().engine.send(resolved, move |event| {
+        if let ExecEvent::Done { meta } = &event {
+            let _ = meta_tx.send(meta.clone());
+        }
+        let _ = on_event.send(event);
+    });
+    std::thread::spawn(move || {
+        let Ok(meta) = meta_rx.recv() else { return };
+        let Ok(db) = LocalDb::open(&history_root.join(".ufetch").join("local.db")) else {
+            return;
+        };
+        if cookies_enabled && !meta.set_cookies.is_empty() {
+            let stored = db.cookies_load().ok().flatten();
+            let mut jar = stored
+                .map(|json| CookieJar::from_json(&json))
+                .unwrap_or_default();
+            let values: Vec<String> = meta
+                .set_cookies
+                .iter()
+                .map(|header| header.value.clone())
+                .collect();
+            jar.ingest(&meta.url, &values);
+            if let Ok(json) = jar.to_json() {
+                let _ = db.cookies_save(&json);
+            }
+        }
+        let Some(len) = history_store.len(exec_id) else {
+            return;
+        };
+        let Some(Ok(body)) = history_store.read(exec_id, 0, len) else {
+            return;
+        };
+        let payload = HistoryRecord {
+            exec_id,
+            collection_id: &collection_id,
+            item_id: &item_id,
+            request: &history_request,
+            meta: &meta,
+            body: &body,
+            secret_values: &secret_values,
+            policy,
+        };
+        let _ = uf_core::history::record(&db, &payload);
+    });
+    exec_id
+}
+
 /// Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
 /// les événements arrivent par `on_event` et le body se lit par `uf://body/{id}`.
 #[tauri::command]
@@ -616,87 +729,21 @@ async fn request_send(
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         let item = item_from_json(&path, &request.0)?;
-        let effective = {
-            let settings = &app.state::<Settings>().store;
-            tree.effective(&path, &item, settings)?
-        };
-        let loaded = load_variables(&app, &tree, &collection_id, &path)?;
-        let mut rendered = uf_core::request::render_variables(&effective, &loaded)?;
-        let cookies_enabled = rendered.settings.cookie_jar.unwrap_or(true);
-        if cookies_enabled
-            && let Ok(db) = local_history_db(&tree)
-            && let Ok(Some(json)) = db.cookies_load()
-        {
-            let jar = CookieJar::from_json(&json);
-            if let Some(cookie) = jar.header_for(&rendered.url) {
-                uf_core::request::add_cookie_header(&mut rendered, &cookie);
-            }
-        }
-        let resolved = uf_core::request::resolve(&rendered, tree.root())?;
-        // Historique : la politique vient des paramètres, le masquage des secrets du résolveur.
-        let policy = {
-            let settings = app.state::<Settings>();
-            let resolved_settings = settings.store.resolve_for(tree.root(), Vec::new());
-            HistoryPolicy::from_resolved(&resolved_settings)
-        };
-        let secret_values = uf_core::variables::secret_values(&loaded);
-        let history_request = resolved.clone();
-        let history_root = tree.root().to_path_buf();
-        let history_store = app.state::<Http>().engine.store().clone();
+        let prepared = prepare_send(&app, &tree, &collection_id, &path, &item)?;
         let item_id = request
             .0
             .get("id")
             .and_then(|value| value.as_str())
             .unwrap_or("")
             .to_owned();
-        let (meta_tx, meta_rx) = std::sync::mpsc::channel();
-        let exec_id = app.state::<Http>().engine.send(resolved, move |event| {
-            if let ExecEvent::Done { meta } = &event {
-                let _ = meta_tx.send(meta.clone());
-            }
-            let _ = on_event.send(event);
-        });
-        // L'écriture de l'historique et des cookies est hors du chemin d'envoi.
-        let collection_for_history = collection_id.clone();
-        std::thread::spawn(move || {
-            let Ok(meta) = meta_rx.recv() else { return };
-            let Ok(db) = LocalDb::open(&history_root.join(".ufetch").join("local.db")) else {
-                return;
-            };
-            if cookies_enabled && !meta.set_cookies.is_empty() {
-                let stored = db.cookies_load().ok().flatten();
-                let mut jar = stored
-                    .map(|json| CookieJar::from_json(&json))
-                    .unwrap_or_default();
-                let values: Vec<String> = meta
-                    .set_cookies
-                    .iter()
-                    .map(|header| header.value.clone())
-                    .collect();
-                jar.ingest(&meta.url, &values);
-                if let Ok(json) = jar.to_json() {
-                    let _ = db.cookies_save(&json);
-                }
-            }
-            let Some(len) = history_store.len(exec_id) else {
-                return;
-            };
-            let Some(Ok(body)) = history_store.read(exec_id, 0, len) else {
-                return;
-            };
-            let payload = HistoryRecord {
-                exec_id,
-                collection_id: &collection_for_history,
-                item_id: &item_id,
-                request: &history_request,
-                meta: &meta,
-                body: &body,
-                secret_values: &secret_values,
-                policy,
-            };
-            let _ = uf_core::history::record(&db, &payload);
-        });
-        Ok(exec_id)
+        Ok(dispatch(
+            &app,
+            &tree,
+            collection_id,
+            item_id,
+            prepared,
+            on_event,
+        ))
     })
     .await
 }
@@ -835,7 +882,9 @@ async fn history_clear(app: tauri::AppHandle, collection_id: String) -> Result<f
     .await
 }
 
-/// Rejoue une entrée (`exact` seulement pour l'instant) dans le moteur HTTP.
+/// Rejoue une entrée : `exact` renvoie la requête résolue enregistrée ;
+/// `currentEnvironment` réévalue la requête source avec l'environnement courant.
+/// Le rejeu est lui-même ajouté à l'historique.
 #[tauri::command]
 async fn history_replay(
     app: tauri::AppHandle,
@@ -845,15 +894,49 @@ async fn history_replay(
     on_event: Channel<ExecEvent>,
 ) -> Result<ExecId, CoreError> {
     blocking(move || {
-        if mode != "exact" {
-            return Err(CoreError::new("history-replay-mode").arg("mode", mode));
-        }
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         let db = local_history_db(&tree)?;
-        let request = uf_core::history::replay_exact(&db, id)?;
-        Ok(app.state::<Http>().engine.send(request, move |event| {
-            let _ = on_event.send(event);
-        }))
+        let item_id = uf_core::history::source_item(&db, id).unwrap_or_default();
+        let prepared = match mode.as_str() {
+            "exact" => Prepared {
+                resolved: uf_core::history::replay_exact(&db, id)?,
+                secret_values: Vec::new(),
+                cookies_enabled: false,
+            },
+            "currentEnvironment" => {
+                let path = tree
+                    .path_of_id(&uf_core::history::source_item(&db, id)?)
+                    .ok_or_else(|| CoreError::new("history-no-source").arg("id", id.to_string()))?;
+                let item = tree.read_request(&path)?;
+                prepare_send(&app, &tree, &collection_id, &path, &item)?
+            }
+            _ => return Err(CoreError::new("history-replay-mode").arg("mode", mode)),
+        };
+        Ok(dispatch(
+            &app,
+            &tree,
+            collection_id,
+            item_id,
+            prepared,
+            on_event,
+        ))
+    })
+    .await
+}
+
+/// Enregistre une entrée comme nouvelle requête `.req.yaml` sous `parent`
+/// (valeurs résolues) ; renvoie son chemin.
+#[tauri::command]
+async fn history_save(
+    app: tauri::AppHandle,
+    collection_id: String,
+    id: f64,
+    parent: Option<String>,
+    name: String,
+) -> Result<String, CoreError> {
+    tree_edit(app, collection_id, move |tree| {
+        let db = local_history_db(tree)?;
+        uf_core::history::save_to_collection(&db, tree, id, parent.as_deref(), &name)
     })
     .await
 }
@@ -1751,6 +1834,7 @@ fn builder() -> Builder<tauri::Wry> {
                 history_get,
                 history_clear,
                 history_replay,
+            history_save,
                 history_diff,
                 cookies_list,
                 cookie_set,
