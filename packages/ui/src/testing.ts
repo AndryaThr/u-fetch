@@ -643,6 +643,8 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     }),
     gitStatus: async () => [],
     gitLog: async () => [],
+    gitGraph: async () => ({ commits: [], lanes: [] }),
+    gitCommitDiff: async () => [],
     gitBranches: async () => [],
     gitStage: async () => ({}) as GitOverview,
     gitUnstage: async () => ({}) as GitOverview,

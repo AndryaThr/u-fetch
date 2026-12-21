@@ -116,6 +116,19 @@ export type Diagnostic = {
 	args: { [key in string]: string },
 };
 
+/**
+ *  Segment d'une ligne du graphe. `from` et `to` sont des colonnes ; un segment
+ *  `top` va du bord haut de la ligne au centre, un segment du bas du centre au bord bas.
+ */
+export type Edge = {
+	from: number,
+	to: number,
+	/**  Indice de couleur (la palette est celle du schéma de l'UI). */
+	color: number,
+	/**  Vrai : moitié haute de la ligne ; faux : moitié basse. */
+	top: boolean,
+};
+
 /**  Paramètres effectifs, prêts pour l'UI. */
 export type Effective = {
 	/**  Tous les paramètres, en JSON (même forme que `settings.yaml`). */
@@ -164,6 +177,20 @@ export type ErrorArg = string | number | null;
 /**  Événement d'un envoi, dans l'ordre où il survient. */
 export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
+/**  Fichier modifié par un commit, avec son patch texte. */
+export type FileDiff = {
+	path: string,
+	/**  Ancien chemin d'un renommage ou d'une copie. */
+	oldPath?: string | null,
+	/**  Lettre de `--name-status` (`A`, `M`, `D`, `R`, `C`, `T`). */
+	status: string,
+	additions: number,
+	deletions: number,
+	binary: boolean,
+	/**  Patch unifié (en-têtes compris) ; vide pour un binaire. */
+	patch: string,
+};
+
 /**  Fichier de collection illisible, avec son erreur. */
 export type FileIssue = {
 	path: string,
@@ -196,6 +223,12 @@ export type GlobalVariable = {
 	name: string,
 	value: string,
 	secret: boolean,
+};
+
+/**  Page de l'historique avec son graphe. */
+export type GraphPage = {
+	commits: CommitRow[],
+	lanes: LaneRow[],
 };
 
 /**  Header HTTP envoyé ou reçu. */
@@ -283,6 +316,15 @@ export type ItemRef = {
 
 /**  Valeur JSON libre échangée avec l'UI (`unknown` côté TypeScript). */
 export type JsonValue = unknown;
+
+/**  Une ligne du graphe : la colonne du commit et les segments à tracer. */
+export type LaneRow = {
+	column: number,
+	color: number,
+	edges: Edge[],
+	/**  Nombre de colonnes occupées sur la ligne (largeur à dessiner). */
+	width: number,
+};
 
 /**  Niveaux, du plus faible au plus fort. */
 export type Layer = "builtin" | "install" | "user" | "collection" | "folder" | "request" | "cli";

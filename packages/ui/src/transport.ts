@@ -11,8 +11,10 @@ import type {
   CommitRow,
   EffectiveAuth,
   EntryKind,
+  FileDiff,
   FileStatus,
   GitOverview,
+  GraphPage,
   ExecEvent,
   EnvironmentsState,
   GlobalVariable,
@@ -196,6 +198,9 @@ export interface Transport {
   gitOverview(collectionId: string): Promise<GitOverview>;
   gitStatus(collectionId: string): Promise<FileStatus[]>;
   gitLog(collectionId: string, limit: number | null): Promise<CommitRow[]>;
+  /** Page de l'historique avec son graphe (plan 21). */
+  gitGraph(collectionId: string, skip: number, limit: number): Promise<GraphPage>;
+  gitCommitDiff(collectionId: string, id: string): Promise<FileDiff[]>;
   gitBranches(collectionId: string): Promise<BranchRow[]>;
   gitStage(collectionId: string, paths: string[]): Promise<GitOverview>;
   gitUnstage(collectionId: string, paths: string[]): Promise<GitOverview>;

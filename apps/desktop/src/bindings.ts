@@ -161,6 +161,10 @@ export const commands = {
 	gitStatus: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<FileStatus[]>("git_status", { collectionId }, options),
 	/** Derniers commits (limite par défaut 50). */
 	gitLog: (collectionId: string, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<CommitRow[]>("git_log", { collectionId, limit }, options),
+	/** Page de l'historique avec son graphe (lanes calculées dans le cœur). */
+	gitGraph: (collectionId: string, skip: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<GraphPage>("git_graph", { collectionId, skip, limit }, options),
+	/** Fichiers et patchs d'un commit. */
+	gitCommitDiff: (collectionId: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<FileDiff_Serialize[]>("git_commit_diff", { collectionId, id }, options),
 	/** Branches locales et leur suivi. */
 	gitBranches: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<BranchRow_Serialize[]>("git_branches", { collectionId }, options),
 	/** Stage des chemins puis renvoie l'aperçu git. */
@@ -442,6 +446,19 @@ export type Diagnostic = {
 	args: { [key in string]: string },
 };
 
+/**
+ *  Segment d'une ligne du graphe. `from` et `to` sont des colonnes ; un segment
+ *  `top` va du bord haut de la ligne au centre, un segment du bas du centre au bord bas.
+ */
+export type Edge = {
+	from: number,
+	to: number,
+	/**  Indice de couleur (la palette est celle du schéma de l'UI). */
+	color: number,
+	/**  Vrai : moitié haute de la ligne ; faux : moitié basse. */
+	top: boolean,
+};
+
 /**  Paramètres effectifs, prêts pour l'UI. */
 export type Effective = {
 	/**  Tous les paramètres, en JSON (même forme que `settings.yaml`). */
@@ -534,6 +551,37 @@ export type ExecEvent_Deserialize = { event: "dns"; ms: number | null } | { even
 /**  Événement d'un envoi, dans l'ordre où il survient. */
 export type ExecEvent_Serialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Serialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
+/**  Fichier modifié par un commit, avec son patch texte. */
+export type FileDiff = FileDiff_Serialize | FileDiff_Deserialize;
+
+/**  Fichier modifié par un commit, avec son patch texte. */
+export type FileDiff_Deserialize = {
+	path: string,
+	/**  Ancien chemin d'un renommage ou d'une copie. */
+	oldPath?: string | null,
+	/**  Lettre de `--name-status` (`A`, `M`, `D`, `R`, `C`, `T`). */
+	status: string,
+	additions: number,
+	deletions: number,
+	binary: boolean,
+	/**  Patch unifié (en-têtes compris) ; vide pour un binaire. */
+	patch: string,
+};
+
+/**  Fichier modifié par un commit, avec son patch texte. */
+export type FileDiff_Serialize = {
+	path: string,
+	/**  Ancien chemin d'un renommage ou d'une copie. */
+	oldPath: string | null,
+	/**  Lettre de `--name-status` (`A`, `M`, `D`, `R`, `C`, `T`). */
+	status: string,
+	additions: number,
+	deletions: number,
+	binary: boolean,
+	/**  Patch unifié (en-têtes compris) ; vide pour un binaire. */
+	patch: string,
+};
+
 /**  Fichier de collection illisible, avec son erreur. */
 export type FileIssue = {
 	path: string,
@@ -579,6 +627,12 @@ export type GlobalVariable = {
 	name: string,
 	value: string,
 	secret: boolean,
+};
+
+/**  Page de l'historique avec son graphe. */
+export type GraphPage = {
+	commits: CommitRow[],
+	lanes: LaneRow[],
 };
 
 /**  Header HTTP envoyé ou reçu. */
@@ -761,6 +815,15 @@ export type ItemRef_Serialize = {
 
 /**  Valeur JSON libre échangée avec l'UI (`unknown` côté TypeScript). */
 export type JsonValue = unknown;
+
+/**  Une ligne du graphe : la colonne du commit et les segments à tracer. */
+export type LaneRow = {
+	column: number,
+	color: number,
+	edges: Edge[],
+	/**  Nombre de colonnes occupées sur la ligne (largeur à dessiner). */
+	width: number,
+};
 
 /**  Niveaux, du plus faible au plus fort. */
 export type Layer = "builtin" | "install" | "user" | "collection" | "folder" | "request" | "cli";

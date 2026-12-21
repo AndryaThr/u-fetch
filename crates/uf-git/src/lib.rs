@@ -10,6 +10,10 @@ use std::time::Duration;
 
 use uf_model::CoreError;
 
+pub mod graph;
+
+pub use graph::{Edge, LaneRow, Lanes, graph_lanes};
+
 /// Identité utilisée seulement si git n'en a aucune de configurée.
 const FALLBACK_NAME: &str = "u-fetch";
 const FALLBACK_EMAIL: &str = "u-fetch@localhost";
@@ -300,10 +304,32 @@ pub fn status(dir: &Path) -> Result<Vec<FileStatus>, CoreError> {
 
 /// Derniers commits avec parents, auteur, date, message et décorations.
 pub fn log(dir: &Path, limit: u32) -> Result<Vec<CommitRow>, CoreError> {
-    let count = limit.clamp(1, 10_000).to_string();
+    log_page(dir, 0, limit.clamp(1, 10_000))
+}
+
+/// Page de l'historique de HEAD en ordre topologique (enfants avant parents).
+pub fn log_page(dir: &Path, skip: u32, limit: u32) -> Result<Vec<CommitRow>, CoreError> {
+    let count = limit.max(1).to_string();
+    let skip = skip.to_string();
     // Séparateurs littéraux : `%x1f` n'est pas interprété par toutes les versions de git.
     let format = "--format=%H\u{1f}%h\u{1f}%P\u{1f}%an\u{1f}%at\u{1f}%s\u{1f}%D\u{1e}".to_owned();
-    let text = run(dir, &["log", &format, "-n", &count])?;
+    let text = match run(
+        dir,
+        &[
+            "log",
+            "--topo-order",
+            &format,
+            "--skip",
+            &skip,
+            "-n",
+            &count,
+        ],
+    ) {
+        Ok(text) => text,
+        // Dépôt sans commit : historique vide.
+        Err(_) if run(dir, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() => String::new(),
+        Err(error) => return Err(error),
+    };
     let mut rows = Vec::new();
     for chunk in text.split('\u{1e}') {
         let record = chunk.trim();
@@ -379,6 +405,126 @@ fn operation(dir: &Path) -> Option<String> {
         return Some("rebase".to_owned());
     }
     None
+}
+
+/// Page de l'historique avec son graphe.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct GraphPage {
+    pub commits: Vec<CommitRow>,
+    pub lanes: Vec<LaneRow>,
+}
+
+/// Commits `skip..skip+limit` et leurs lanes. Le placement est recalculé depuis le
+/// premier commit pour que les pages se raccordent sans état côté appelant.
+pub fn graph_page(dir: &Path, skip: u32, limit: u32) -> Result<GraphPage, CoreError> {
+    let rows = log_page(dir, 0, skip.saturating_add(limit))?;
+    let mut lanes = Lanes::new();
+    let all = graph_lanes(
+        &mut lanes,
+        rows.iter()
+            .map(|row| (row.id.as_str(), row.parents.as_slice())),
+    );
+    let start = (skip as usize).min(rows.len());
+    Ok(GraphPage {
+        commits: rows[start..].to_vec(),
+        lanes: all[start..].to_vec(),
+    })
+}
+
+/// Fichier modifié par un commit, avec son patch texte.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FileDiff {
+    pub path: String,
+    /// Ancien chemin d'un renommage ou d'une copie.
+    pub old_path: Option<String>,
+    /// Lettre de `--name-status` (`A`, `M`, `D`, `R`, `C`, `T`).
+    pub status: String,
+    pub additions: u32,
+    pub deletions: u32,
+    pub binary: bool,
+    /// Patch unifié (en-têtes compris) ; vide pour un binaire.
+    pub patch: String,
+}
+
+/// Diff d'un commit avec son premier parent (avec l'arbre vide pour un commit racine).
+pub fn commit_diff(dir: &Path, id: &str) -> Result<Vec<FileDiff>, CoreError> {
+    if id.starts_with('-') {
+        return Err(failed(&["show", id], "invalid revision"));
+    }
+    let commit = run(dir, &["rev-parse", "--verify", &format!("{id}^{{commit}}")])?;
+    let base = match run(
+        dir,
+        &["rev-parse", "--verify", "-q", &format!("{commit}^1")],
+    ) {
+        Ok(parent) => parent,
+        Err(_) => run(dir, &["hash-object", "-t", "tree", "--stdin"])?,
+    };
+    let common = [
+        "-c",
+        "core.quotepath=false",
+        "diff",
+        "-M",
+        "--no-color",
+        "--no-ext-diff",
+    ];
+    let mut args: Vec<&str> = common.to_vec();
+    args.extend(["--name-status", "-z", &base, &commit]);
+    let names = run(dir, &args)?;
+    let mut files = Vec::new();
+    let mut fields = names.split('\0').filter(|field| !field.is_empty());
+    while let Some(status) = fields.next() {
+        let letter = status[..1].to_owned();
+        let (old_path, path) = if matches!(letter.as_str(), "R" | "C") {
+            let old = fields.next().unwrap_or_default().to_owned();
+            (Some(old), fields.next().unwrap_or_default().to_owned())
+        } else {
+            (None, fields.next().unwrap_or_default().to_owned())
+        };
+        files.push(FileDiff {
+            path,
+            old_path,
+            status: letter,
+            additions: 0,
+            deletions: 0,
+            binary: false,
+            patch: String::new(),
+        });
+    }
+    let mut args: Vec<&str> = common.to_vec();
+    args.extend([&base as &str, &commit]);
+    let patch = run(dir, &args)?;
+    // Les patchs sortent dans le même ordre que `--name-status`.
+    let mut chunks: Vec<String> = Vec::new();
+    for line in patch.lines() {
+        if line.starts_with("diff --git ") || chunks.is_empty() {
+            chunks.push(String::new());
+        }
+        let chunk = chunks.last_mut().expect("au moins un morceau");
+        chunk.push_str(line);
+        chunk.push('\n');
+    }
+    for (file, chunk) in files.iter_mut().zip(chunks) {
+        let mut in_hunk = false;
+        for line in chunk.lines() {
+            if line.starts_with("@@") {
+                in_hunk = true;
+            } else if line.starts_with("Binary files ") || line == "GIT binary patch" {
+                file.binary = true;
+            } else if in_hunk && line.starts_with('+') {
+                file.additions += 1;
+            } else if in_hunk && line.starts_with('-') {
+                file.deletions += 1;
+            }
+        }
+        if !file.binary {
+            file.patch = chunk;
+        }
+    }
+    Ok(files)
 }
 
 /// Aperçu local : branche, suivi, compteurs et dernier commit (aucun appel réseau).
@@ -733,5 +879,108 @@ mod tests {
         let top = run(&bare, &["log", "-1", "--format=%s"]).unwrap();
         assert_eq!(top, "cycle: b");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn git_ok(dir: &Path, args: &[&str]) {
+        run(dir, args).unwrap();
+    }
+
+    #[test]
+    fn graph_page_places_a_merge_and_pages_join() {
+        let dir = temp("graph");
+        repo_with_commit(&dir);
+        let main = branch(&dir).unwrap();
+        git_ok(&dir, &["switch", "-c", "feature"]);
+        std::fs::write(dir.join("f.txt"), "f").unwrap();
+        commit_all(&dir, "feat: f").unwrap();
+        git_ok(&dir, &["switch", &main]);
+        std::fs::write(dir.join("b.txt"), "b").unwrap();
+        commit_all(&dir, "feat: b").unwrap();
+        merge(&dir, "feature", true).unwrap();
+        let page = graph_page(&dir, 0, 50).unwrap();
+        assert_eq!(page.commits.len(), 4);
+        assert_eq!(page.lanes.len(), 4);
+        assert_eq!(page.commits[0].parents.len(), 2, "commit de fusion en tête");
+        assert_eq!(page.lanes[0].column, 0);
+        assert_eq!(page.lanes[0].width, 2);
+        // Une page plus loin se raccorde au même placement.
+        let second = graph_page(&dir, 2, 2).unwrap();
+        assert_eq!(second.lanes, page.lanes[2..]);
+        assert_eq!(second.commits, page.commits[2..]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn commit_diff_lists_files_and_patches() {
+        let dir = temp("diff");
+        repo_with_commit(&dir);
+        let root = log(&dir, 1).unwrap().remove(0);
+        let first = commit_diff(&dir, &root.id).unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!(
+            (first[0].path.as_str(), first[0].status.as_str()),
+            ("a.txt", "A")
+        );
+        assert_eq!(first[0].additions, 1);
+
+        std::fs::write(dir.join("a.txt"), "a\nb\n").unwrap();
+        std::fs::write(dir.join("é.bin"), [0u8, 1, 2, 255]).unwrap();
+        std::fs::write(dir.join("long.txt"), "line\n".repeat(20)).unwrap();
+        commit_all(&dir, "feat: more").unwrap();
+        git_ok(&dir, &["mv", "long.txt", "renamed.txt"]);
+        std::fs::write(dir.join("a.txt"), "b\n").unwrap();
+        commit_all(&dir, "refactor: rename").unwrap();
+
+        let head = log(&dir, 1).unwrap().remove(0);
+        let files = commit_diff(&dir, &head.id).unwrap();
+        let renamed = files.iter().find(|f| f.status == "R").unwrap();
+        assert_eq!(renamed.path, "renamed.txt");
+        assert_eq!(renamed.old_path.as_deref(), Some("long.txt"));
+        let modified = files.iter().find(|f| f.path == "a.txt").unwrap();
+        assert_eq!((modified.additions, modified.deletions), (0, 1));
+        assert!(modified.patch.contains("-a"));
+
+        let previous = log_page(&dir, 1, 1).unwrap().remove(0);
+        let files = commit_diff(&dir, &previous.id).unwrap();
+        let binary = files.iter().find(|f| f.path == "é.bin").unwrap();
+        assert!(binary.binary);
+        assert!(binary.patch.is_empty());
+        assert!(commit_diff(&dir, "--output=x").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn overview_works_offline_with_an_unreachable_remote() {
+        let dir = temp("offline");
+        repo_with_commit(&dir);
+        let main = branch(&dir).unwrap();
+        // Distant injoignable (port fermé) et suivi configuré à la main.
+        git_ok(
+            &dir,
+            &["remote", "add", "origin", "http://127.0.0.1:9/none.git"],
+        );
+        let head = run(&dir, &["rev-parse", "HEAD"]).unwrap();
+        git_ok(
+            &dir,
+            &["update-ref", &format!("refs/remotes/origin/{main}"), &head],
+        );
+        git_ok(
+            &dir,
+            &["branch", "--set-upstream-to", &format!("origin/{main}")],
+        );
+        std::fs::write(dir.join("b.txt"), "b").unwrap();
+        commit_all(&dir, "feat: b").unwrap();
+        let started = std::time::Instant::now();
+        let view = overview(&dir).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(view.upstream, Some(format!("origin/{main}")));
+        assert_eq!((view.ahead, view.behind), (1, 0));
+        // Aucun fetch : pas de FETCH_HEAD, la ref distante n'a pas bougé.
+        assert!(!dir.join(".git").join("FETCH_HEAD").exists());
+        assert_eq!(
+            run(&dir, &["rev-parse", &format!("origin/{main}")]).unwrap(),
+            head
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

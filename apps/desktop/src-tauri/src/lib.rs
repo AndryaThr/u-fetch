@@ -21,7 +21,7 @@ use uf_core::collections::{
 use uf_core::db::{HistoryRow, LocalDb};
 use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
-use uf_core::git::{BranchRow, CommitRow, FileStatus, GitOverview};
+use uf_core::git::{BranchRow, CommitRow, FileDiff, FileStatus, GitOverview, GraphPage};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery, HistoryRecord};
 use uf_core::lint::Diagnostic;
 use uf_core::request::{
@@ -1124,6 +1124,35 @@ async fn git_log(
     .await
 }
 
+/// Page de l'historique avec son graphe (lanes calculées dans le cœur).
+#[tauri::command]
+async fn git_graph(
+    app: tauri::AppHandle,
+    collection_id: String,
+    skip: u32,
+    limit: u32,
+) -> Result<GraphPage, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::graph_page(tree.root(), skip, limit)
+    })
+    .await
+}
+
+/// Fichiers et patchs d'un commit.
+#[tauri::command]
+async fn git_commit_diff(
+    app: tauri::AppHandle,
+    collection_id: String,
+    id: String,
+) -> Result<Vec<FileDiff>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::commit_diff(tree.root(), &id)
+    })
+    .await
+}
+
 /// Branches locales et leur suivi.
 #[tauri::command]
 async fn git_branches(
@@ -1845,6 +1874,8 @@ fn builder() -> Builder<tauri::Wry> {
                 git_overview,
                 git_status,
                 git_log,
+            git_graph,
+            git_commit_diff,
                 git_branches,
                 git_stage,
                 git_unstage,
@@ -1938,6 +1969,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<FileStatus>()
         .register::<CommitRow>()
         .register::<BranchRow>()
+        .register::<GraphPage>()
+        .register::<FileDiff>()
         .register::<GlobalVariable>()
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()

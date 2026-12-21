@@ -85,6 +85,8 @@ export const tauriTransport: Transport = {
   gitOverview: commands.gitOverview,
   gitStatus: commands.gitStatus,
   gitLog: commands.gitLog,
+  gitGraph: commands.gitGraph,
+  gitCommitDiff: commands.gitCommitDiff,
   gitBranches: commands.gitBranches,
   gitStage: commands.gitStage,
   gitUnstage: commands.gitUnstage,

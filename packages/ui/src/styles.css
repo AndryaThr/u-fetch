@@ -1522,3 +1522,34 @@ button:disabled {
   align-items: flex-start;
   flex: 1 0 100%;
 }
+
+/* Historique git avec graphe (plan 21). */
+.uf-git-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow: auto;
+}
+.uf-git-history li {
+  display: flex;
+  align-items: center;
+  gap: var(--uf-space-2);
+  height: 24px;
+  white-space: nowrap;
+}
+.uf-git-graph {
+  flex: none;
+}
+.uf-git-ref {
+  border: 1px solid var(--uf-color-border);
+  border-radius: var(--uf-radius-sm);
+  padding: 0 var(--uf-space-2);
+  font-size: 0.9em;
+}
+.uf-diff-add {
+  color: var(--uf-syntax-string);
+}
+.uf-diff-del {
+  color: var(--uf-syntax-keyword);
+}

@@ -1,6 +1,6 @@
 # 21 : Git de base (aperçu, graphe, opérations courantes)
 
-**Phase** P1 · **Statut** partiel (lectures + opérations courantes et panneau Git ; graphe/diff et askpass à faire) · **Dépend de** 02 (spike git), 11, 12 · **Suite** 37
+**Phase** P1 · **Statut** fait pour ses critères (banc 100k : plan 65 ; askpass, console, badges et barre d'état à faire, voir Écarts) · **Dépend de** 02 (spike git), 11, 12 · **Suite** 37
 
 ## But
 Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : changements, commit, historique avec graphe, branches, fetch/pull/push, stash. Lectures en process (gix), réseau par le CLI `git`.
@@ -48,12 +48,14 @@ Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : ch
 
 ## Critères d'acceptation
 - [x] Cycle complet sans quitter l'app : cloner → modifier → commiter → pousser. Test `clone_modify_commit_push_cycle` (dépôt nu local) et actions du dialogue Git.
-- [ ] Historique avec graphe sur un dépôt de 100 000 commits : premier écran < 300 ms, défilement à 60 fps (banc).
-- [ ] L'aperçu git du gestionnaire ne déclenche aucun appel réseau (test hors ligne).
+- [ ] Historique avec graphe sur un dépôt de 100 000 commits : premier écran < 300 ms, défilement à 60 fps (banc). Graphe livré ; perf : plan 65.
+- [x] L'aperçu git du gestionnaire ne déclenche aucun appel réseau (test hors ligne). Test `overview_works_offline_with_an_unreachable_remote` : distant injoignable, ahead/behind lus depuis les refs locales, pas de `FETCH_HEAD`, ref distante inchangée.
 ## Écarts (implémentation partielle)
 - Cœur `uf-git` : `status`, `overview`, `log`, `branches` via la CLI git (pas gix), séparateurs littéraux pour log/branches, `operation` lit MERGE_HEAD/CHERRY_PICK_HEAD/REBASE_HEAD/rebase-*.
 - Opérations ajoutées : `stage`, `unstage`, `discard`, `commit` (avec `--amend`), `switch`, `branch_create`, `branch_delete(force)`, `merge(no_ff)`, `fetch`, `pull(rebase)`, `push(set_upstream)`, `stash_push/pop/drop`. Cycles testés sur dépôts temporaires, y compris clone → modification → commit → push vers un dépôt nu local.
 - IPC : `git_overview`, `git_status`, `git_log`, `git_branches`, `git_stage`, `git_unstage`, `git_discard`, `git_commit`, `git_switch`, `git_branch_create`, `git_branch_delete`, `git_merge`, `git_fetch`, `git_pull`, `git_push`, `git_stash_push`, `git_stash_pop`, `git_stash_drop`.
 - UI : dialogue Git avec aperçu, changements, historique, branches ; boutons Indexer tout, Committer (message, amend), Fetch, Pull, Push, Stash et Pop stash. Pas de sélection ligne à ligne, pas de confirmation de perte, pas de clavier.
-- Non fait : `commit_diff`, `blob`, `graph_lanes`, graphe, badge dans l'arbre, console Git, barre d'état, askpass, progression/annulation, identité, gestion fine des opérations concurrentes, `git.autoFetch`. Le critère 100 000 commits et le test hors ligne avec remote injoignable restent à faire.
+- Graphe : `uf_git::graph` (logique pure, sans E/S) place les commits en colonnes (`Lanes::push` → `LaneRow { column, color, edges, width }`), tests branche/merge/octopus/linéaire/pages. `log_page` (ordre topologique, `--skip`), `graph_page(skip, limit)` recalcule depuis le début pour raccorder les pages sans état ; IPC `git_graph`. UI : graphe SVG par ligne (couleurs de la coloration syntaxique du schéma), décorations, « Charger la suite ».
+- `commit_diff` (IPC `git_commit_diff`) : diff avec le premier parent (arbre vide pour la racine), renommages, binaires, compteurs +/− ; affiché sous l'historique au clic sur un commit.
+- Non fait : `blob`, badge dans l'arbre, console Git, barre d'état, askpass, progression/annulation, identité, gestion fine des opérations concurrentes, `git.autoFetch`. Le critère 100 000 commits et le test hors ligne avec remote injoignable restent à faire.
 - `overview` n'appelle que des commandes locales (rev-parse, rev-list, status, log) ; aucun fetch n'est déclenché par l'aperçu.
