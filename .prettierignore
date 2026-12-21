@@ -6,4 +6,6 @@ yarn.lock
 apps/desktop/src-tauri/gen/
 docs/plans/
 crates/*/tests/canonical/
+# Corpus d'import (plan 22) : fichiers tels que les exportent les autres outils.
+crates/*/tests/corpus/
 schemas/

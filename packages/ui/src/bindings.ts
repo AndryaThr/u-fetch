@@ -309,12 +309,47 @@ export type ImplicitHeader = {
 	value?: string | null,
 };
 
+/**  Résultat d'un import appliqué : nouvelle collection, ou dossier créé. */
+export type ImportApplied = {
+	collection?: Added | null,
+	folder?: string | null,
+};
+
+/**  Nœud de l'aperçu, à plat (profondeur). */
+export type ImportNode = {
+	depth: number,
+	kind: EntryKind,
+	name: string,
+	method?: string | null,
+};
+
+/**  Remarque du rapport, telle que l'affiche l'UI (`convert-<code>`). */
+export type ImportNote = {
+	location: string,
+	code: string,
+	args: { [key in string]: string },
+};
+
 /**  Bilan d'un import de liste. */
 export type ImportReport = {
 	/**  Collections ajoutées (déjà présentes sur disque ou reclonées). */
 	added: CollectionInfo[],
 	/**  Entrées ignorées, avec la raison. */
 	errors: CoreError[],
+};
+
+/**  Aperçu d'un import : format, arbre, environnements, fichiers et rapport. */
+export type ImportSummary = {
+	format: string,
+	name: string,
+	requests: number,
+	nodes: ImportNode[],
+	environments: string[],
+	files: string[],
+	/**  Nombre de valeurs secrètes rangées au trousseau. */
+	secrets: number,
+	approximations: ImportNote[],
+	ignored: ImportNote[],
 };
 
 /**  Nœud de l'arbre, sans body ni script. */

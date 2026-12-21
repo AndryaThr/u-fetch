@@ -1,0 +1,42 @@
+swagger: '2.0'
+info:
+  title: Pets
+  version: '1'
+host: pets.test
+basePath: /api
+schemes:
+  - http
+securityDefinitions:
+  key:
+    type: apiKey
+    in: header
+    name: X-Key
+security:
+  - key: []
+paths:
+  /pets/{id}:
+    get:
+      tags:
+        - pets
+      parameters:
+        - name: id
+          in: path
+          type: integer
+          required: true
+      responses:
+        '200':
+          description: ok
+  /pets:
+    post:
+      parameters:
+        - name: body
+          in: body
+          schema:
+            type: object
+            properties:
+              name:
+                type: string
+                example: Rex
+      responses:
+        '201':
+          description: created

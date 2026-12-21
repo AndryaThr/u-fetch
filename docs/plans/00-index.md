@@ -19,7 +19,7 @@ crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (
 crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), request (effective, variables, auth), variables (environnements, overrides), secrets (trousseau, masquage), lint, watch (surveillance regroupée). Seule crate appelée par l'app et le CLI.
 crates/uf-vars      portées, résolution {{nom}} récursive, provenance et variables dynamiques $random* (plan 14). wasm32.
 crates/uf-exec      exécution : moteur HTTP multi libcurl, BodyStore, schémas d'auth (plans 13, 16).
-crates/uf-convert   vide (plan 22). wasm32.
+crates/uf-convert   import/export (plan 22) : ir (Import, Report, Note, ext.<format>), detect/import, postman (import + export v2.1), insomnia, openapi (3.x, Swagger 2.0, JSON/YAML), har (import + export), curl, graphql_schema ; codegen (plan 23). wasm32.
 crates/uf-db        SQLite (rusqlite bundled), migrations user_version. Db : base globale (collections, favoris, récents, globals, ui_state). LocalDb : .ufetch/local.db (index_cache).
 crates/uf-git       git par la CLI : init, commit_all, clone (progression, annulation), toplevel, branch, remote_url, has_unpushed.
 crates/uf-testkit   TestServer : lance tests/server pour les tests Rust.
@@ -138,7 +138,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [19 Cookies](19-cookies.md) (Windows ; Linux et app lancée à vérifier)
 - [x] [20 GraphQL de base](20-graphql-base.md) (app lancée à vérifier)
 - [x] [21 Git de base](21-git-base.md) (banc 100k : plan 65 ; askpass, console, badges, barre d'état : voir écarts)
-- [ ] [22 Import / export (socle)](22-import-export-socle.md) (début : parseurs cURL et Postman ; reste à faire)
+- [x] [22 Import / export (socle)](22-import-export-socle.md) (collection Postman générée de 520 requêtes ; export Postman réel à rejouer ; Bruno, import incrémental, glisser-déposer : voir écarts ; app lancée à vérifier)
 - [x] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1) (curl, fetch, python-requests)
 - [ ] [24 Installeurs (build local)](24-packaging-local.md) (Windows : setup.exe, MSI et portable produits/vérifiés ; Linux, structure et tests d'installation à faire)
 - [ ] [25 Site de documentation](25-site-documentation.md) (site statique trilingue et build faits ; stack React/Vite et recherche à faire)

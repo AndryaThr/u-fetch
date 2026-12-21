@@ -76,3 +76,7 @@ error-graphql-introspection-invalid = La respuesta de introspección no es un es
 error-graphql-introspection-failed = Falló la introspección: { $message }
 error-graphql-schema-path = El archivo de esquema «{ $path }» debe estar dentro de la colección.
 error-graphql-schema-read = No se puede leer el esquema «{ $path }»: { $message }
+error-import-invalid = No se puede leer este archivo { $format }: { $message }
+error-import-unknown-format = Formato no reconocido para «{ $name }» (compatibles: Postman, Insomnia, OpenAPI, Swagger, HAR, cURL, esquema GraphQL).
+error-import-download-status = La descarga de { $url } falló (estado { $status }).
+error-import-nothing-pending = Nada que importar: primero muestre una vista previa.

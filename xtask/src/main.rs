@@ -489,29 +489,33 @@ fn fuzz(seconds: Option<&str>) -> Result {
     if seconds.parse::<u64>().is_err() {
         return Err(format!("durée invalide : {seconds}"));
     }
-    let args: Vec<String> = [
-        "test",
-        "--release",
-        "-p",
-        "uf-store",
-        "--test",
-        "fuzz",
-        "--",
-        "--ignored",
-        "--nocapture",
-    ]
-    .iter()
-    .map(|a| a.to_string())
-    .collect();
-    let status = command("cargo", &args)
-        .env("UF_FUZZ_SECONDS", seconds)
-        .status()
-        .map_err(|e| e.to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err("le fuzzing a trouvé une entrée fautive".into())
+    // Parseur YAML (uf-store), puis parseurs d'import (uf-convert, plan 22).
+    for package in ["uf-store", "uf-convert"] {
+        let args: Vec<String> = [
+            "test",
+            "--release",
+            "-p",
+            package,
+            "--test",
+            "fuzz",
+            "--",
+            "--ignored",
+            "--nocapture",
+        ]
+        .iter()
+        .map(|a| a.to_string())
+        .collect();
+        let status = command("cargo", &args)
+            .env("UF_FUZZ_SECONDS", seconds)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !status.success() {
+            return Err(format!(
+                "le fuzzing de {package} a trouvé une entrée fautive"
+            ));
+        }
     }
+    Ok(())
 }
 
 const PRE_COMMIT: &str =

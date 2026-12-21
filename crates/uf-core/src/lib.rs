@@ -7,6 +7,7 @@ pub mod fonts;
 pub mod graphql;
 pub mod history;
 pub mod i18n;
+pub mod import;
 pub mod lint;
 pub mod request;
 pub mod response;

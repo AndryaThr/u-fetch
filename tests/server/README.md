@@ -37,6 +37,7 @@ Une clé inconnue ou une valeur invalide donne un 400.
 | `ANY /delay/:ms`                   | Attend `ms` (≤ 60 000) puis renvoie l'echo                                             |
 | `GET /bytes/:n?seed=`              | `n` octets déterministes (≤ 100 Mo)                                                    |
 | `GET /json/large?items=`           | Tableau JSON produit en flux (≤ 10 000 000 éléments, défaut 1 000)                     |
+| `GET /openapi.json`                | Spécification OpenAPI 3.1 des routes publiques (serveur = origine de la requête)       |
 
 ### Administration
 

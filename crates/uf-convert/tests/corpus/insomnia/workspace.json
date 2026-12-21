@@ -1,0 +1,103 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "resources": [
+    {
+      "_id": "wrk_1",
+      "_type": "workspace",
+      "name": "Shop",
+      "description": "d"
+    },
+    {
+      "_id": "env_1",
+      "_type": "environment",
+      "parentId": "wrk_1",
+      "name": "Base",
+      "data": {
+        "base": "http://x.test",
+        "n": 3
+      }
+    },
+    {
+      "_id": "env_2",
+      "_type": "environment",
+      "parentId": "env_1",
+      "name": "Dev",
+      "data": {
+        "base": "http://dev.test"
+      },
+      "color": "#7d69cb"
+    },
+    {
+      "_id": "fld_1",
+      "_type": "request_group",
+      "parentId": "wrk_1",
+      "name": "Orders",
+      "environment": {
+        "x": "1"
+      },
+      "metaSortKey": -1
+    },
+    {
+      "_id": "req_1",
+      "_type": "request",
+      "parentId": "fld_1",
+      "name": "List",
+      "method": "GET",
+      "url": "{{ _.base }}/orders",
+      "parameters": [
+        {
+          "name": "q",
+          "value": "{{_['n']}}"
+        }
+      ],
+      "headers": [
+        {
+          "name": "X-A",
+          "value": "1",
+          "disabled": true
+        }
+      ],
+      "authentication": {
+        "type": "apikey",
+        "key": "X-Key",
+        "value": "k",
+        "addTo": "header"
+      },
+      "metaSortKey": 1
+    },
+    {
+      "_id": "req_2",
+      "_type": "request",
+      "parentId": "wrk_1",
+      "name": "Form",
+      "method": "POST",
+      "url": "{{ _.base }}/f",
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          {
+            "name": "a",
+            "value": "1"
+          },
+          {
+            "name": "f",
+            "type": "file",
+            "fileName": "/tmp/f.txt"
+          }
+        ]
+      },
+      "authentication": {
+        "type": "oauth2",
+        "grantType": "client_credentials"
+      },
+      "metaSortKey": 2
+    },
+    {
+      "_id": "jar_1",
+      "_type": "cookie_jar",
+      "parentId": "wrk_1",
+      "cookies": []
+    }
+  ]
+}

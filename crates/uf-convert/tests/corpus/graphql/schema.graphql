@@ -1,0 +1,8 @@
+type Query {
+  products(first: Int = 3): [Product!]!
+}
+
+type Product {
+  id: ID!
+  name: String!
+}

@@ -1,6 +1,10 @@
 //! Import d'une commande cURL (plan 22, premier format).
 
 use uf_model::CoreError;
+use uf_model::collection::{Body, BodyType, FieldType, FormField, Request};
+use uf_model::node::Map;
+
+use crate::ir::{Format, Ids, Import, ImportItem, Input, body_type_for, kv, request, text_body};
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CurlImport {
@@ -24,7 +28,7 @@ pub struct CurlForm {
 }
 
 fn invalid(message: impl Into<String>) -> CoreError {
-    CoreError::new("import-curl-invalid").arg("message", message.into())
+    crate::ir::invalid("cURL", message)
 }
 
 /// Détection grossière : la commande commence par `curl`.
@@ -174,6 +178,97 @@ pub fn parse(text: &str) -> Result<CurlImport, CoreError> {
     Ok(import)
 }
 
+/// Requête du modèle (sans nom ni ordre) d'après une commande analysée.
+pub fn to_request(parsed: &CurlImport, id: String) -> Request {
+    let name = parsed
+        .url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .rsplit('/')
+        .find(|s| !s.is_empty() && !s.contains(':'))
+        .unwrap_or("request")
+        .to_owned();
+    let mut out = request(id, name, &parsed.method.to_uppercase(), parsed.url.clone());
+    out.headers = parsed
+        .headers
+        .iter()
+        .map(|(name, value)| kv(name.clone(), value.clone()))
+        .collect();
+    let content_type = parsed
+        .headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+        .map(|(_, value)| value.as_str());
+    out.body = parsed.body.as_ref().map(|body| match body {
+        CurlBody::Text(text) => match content_type {
+            Some(ct) if ct.contains("x-www-form-urlencoded") => Body {
+                kind: BodyType::Urlencoded,
+                content: None,
+                src: None,
+                fields: text
+                    .split('&')
+                    .filter(|p| !p.is_empty())
+                    .map(|pair| {
+                        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+                        FormField {
+                            name: name.to_owned(),
+                            kind: None,
+                            value: Some(value.to_owned()),
+                            src: None,
+                            content_type: None,
+                            enabled: true,
+                            extra: Map::new(),
+                        }
+                    })
+                    .collect(),
+                extra: Map::new(),
+            },
+            Some(ct) => text_body(body_type_for(ct), text.clone()),
+            None if text.trim_start().starts_with(['{', '[']) => {
+                text_body(BodyType::Json, text.clone())
+            }
+            None => text_body(BodyType::Text, text.clone()),
+        },
+        CurlBody::Form(fields) => Body {
+            kind: BodyType::Form,
+            content: None,
+            src: None,
+            fields: fields
+                .iter()
+                .map(|f| FormField {
+                    name: f.name.clone(),
+                    kind: Some(if f.file {
+                        FieldType::File
+                    } else {
+                        FieldType::Text
+                    }),
+                    value: (!f.file).then(|| f.value.clone()),
+                    src: f.file.then(|| f.value.clone()),
+                    content_type: None,
+                    enabled: true,
+                    extra: Map::new(),
+                })
+                .collect(),
+            extra: Map::new(),
+        },
+    });
+    out
+}
+
+/// Import d'une commande : une requête à la racine.
+pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
+    let parsed = parse(&input.text())?;
+    let request = to_request(&parsed, ids());
+    let mut out = Import::new(Format::Curl, request.name.clone(), ids());
+    out.report.imported = 1;
+    out.items.push(ImportItem::Request {
+        request,
+        examples: Vec::new(),
+    });
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +303,12 @@ mod tests {
             }]))
         );
         assert!(detect("curl --version"));
+        let request = to_request(&parsed, "x".into());
+        assert_eq!(request.name, "upload");
+        assert_eq!(
+            request.body.unwrap().fields[0].src.as_deref(),
+            Some("a.txt")
+        );
         assert!(parse("wget http://example.test").is_err());
     }
 }

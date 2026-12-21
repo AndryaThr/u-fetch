@@ -5,11 +5,30 @@ import { Illustration } from "../illustrations";
 import { HistoryDialog } from "../history/HistoryDialog";
 import { CookieDialog } from "../cookies/CookieDialog";
 import { GitDialog } from "../git/GitDialog";
+import type { ImportApplied } from "../bindings";
+import { ImportDialog } from "./ImportDialog";
 
 /** Onglet d'une collection ouverte. L'arbre des requêtes arrive au plan 12. */
 export function CollectionView(props: { id: string }) {
-  const { i18n, collections } = useApp();
+  const { i18n, collections, transport } = useApp();
   const { t } = i18n;
+  const [importOpen, setImportOpen] = createSignal(false);
+  const [status, setStatus] = createSignal("");
+  const imported = async (applied: ImportApplied) => {
+    setImportOpen(false);
+    if (applied.collection) await collections.refresh();
+    setStatus(
+      t("import-done", { name: applied.collection?.collection.name ?? collection()?.name ?? "" }),
+    );
+  };
+  const exportPostman = async () => {
+    setStatus("");
+    try {
+      if (await transport.exportPostman(props.id, null)) setStatus(t("export-done"));
+    } catch (error) {
+      setStatus(i18n.error(error as Parameters<typeof i18n.error>[0]));
+    }
+  };
   const collection = () => collections.byId(props.id);
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [cookiesOpen, setCookiesOpen] = createSignal(false);
@@ -59,7 +78,23 @@ export function CollectionView(props: { id: string }) {
                 <button type="button" onClick={() => setGitOpen(true)}>
                   {t("git-open")}
                 </button>
+                <button type="button" onClick={() => setImportOpen(true)}>
+                  {t("import-open")}
+                </button>
+                <button type="button" onClick={() => void exportPostman()}>
+                  {t("export-postman")}
+                </button>
               </p>
+              <p class="uf-muted" role="status">
+                {status()}
+              </p>
+              <Show when={importOpen()}>
+                <ImportDialog
+                  collectionId={props.id}
+                  onDone={(applied) => void imported(applied)}
+                  onClose={() => setImportOpen(false)}
+                />
+              </Show>
               <Show when={historyOpen()}>
                 <HistoryDialog collectionId={props.id} onClose={() => setHistoryOpen(false)} />
               </Show>

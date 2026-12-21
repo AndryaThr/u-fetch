@@ -24,7 +24,9 @@ import type {
   HistoryQuery,
   HistoryRow,
   ImplicitHeader,
+  ImportApplied,
   ImportReport,
+  ImportSummary,
   ItemRef,
   JsonValue,
   LinesInfo,
@@ -104,6 +106,20 @@ export interface Transport {
   pickFolder(): Promise<string | null>;
   /** Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé. */
   saveText(name: string, text: string): Promise<boolean>;
+
+  // Import / export (plan 22). L'aperçu est gardé par le cœur jusqu'à `importApply`.
+  /** Choisit un fichier à importer ; aperçu, ou `null` si annulé. */
+  importPickFile(): Promise<ImportSummary | null>;
+  /** Aperçu d'un texte collé (cURL, JSON, YAML, SDL). */
+  importText(name: string, text: string): Promise<ImportSummary>;
+  /** Télécharge `url` (action de l'utilisateur) puis en donne l'aperçu. */
+  importUrl(url: string): Promise<ImportSummary>;
+  /** Écrit l'aperçu : dans `collectionId` (dossier sous `parent`), sinon nouvelle collection. */
+  importApply(collectionId: string | null, parent: string | null): Promise<ImportApplied>;
+  /** Exporte la collection (ou un dossier) en Postman v2.1 ; `false` si annulé. */
+  exportPostman(collectionId: string, folder: string | null): Promise<boolean>;
+  /** Brouillon de requête d'une commande cURL collée dans la barre d'URL. */
+  curlToRequest(text: string): Promise<unknown>;
 
   // Arbre d'une collection (plan 12). Les éléments sont désignés par leur chemin.
   /** Ouvre une collection : `onTree` reçoit l'arbre (cache, disque) puis chaque changement. */

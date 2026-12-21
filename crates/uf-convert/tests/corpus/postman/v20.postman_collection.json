@@ -1,0 +1,26 @@
+{
+  "info": {
+    "name": "Old",
+    "schema": "https://schema.getpostman.com/json/collection/v2.0.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Basic",
+      "request": {
+        "url": "https://h.test/a",
+        "method": "GET",
+        "auth": {
+          "type": "basic",
+          "basic": {
+            "username": "a",
+            "password": "b"
+          }
+        }
+      }
+    },
+    {
+      "name": "String request",
+      "request": "https://h.test/b"
+    }
+  ]
+}

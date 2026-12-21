@@ -24,6 +24,7 @@ use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
 use uf_core::git::{BranchRow, CommitRow, FileDiff, FileStatus, GitOverview, GraphPage};
 use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery, HistoryRecord};
+use uf_core::import::ImportSummary;
 use uf_core::lint::Diagnostic;
 use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
@@ -1989,6 +1990,200 @@ fn search_cancel(trees: State<'_, Trees>) {
     trees.search_cancel.store(true, Ordering::Relaxed);
 }
 
+/// Import en attente : aperçu affiché, pas encore écrit (plan 22).
+#[derive(Default)]
+struct PendingImport(Mutex<Option<uf_core::convert::Import>>);
+
+/// Résultat d'un import appliqué : nouvelle collection, ou dossier créé.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct ImportApplied {
+    collection: Option<Added>,
+    folder: Option<String>,
+}
+
+fn import_preview(
+    app: &tauri::AppHandle,
+    input: &uf_core::convert::Input,
+) -> Result<ImportSummary, CoreError> {
+    let import = uf_core::import::preview(input)?;
+    let summary = uf_core::import::summary(&import);
+    *app.state::<PendingImport>().0.lock().expect("verrou") = Some(import);
+    Ok(summary)
+}
+
+/// Fichiers voisins (`$ref` externes d'OpenAPI) : JSON/YAML de moins de 5 Mo.
+fn neighbour_files(path: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    const MAX_FILE: u64 = 5 * 1024 * 1024;
+    let mut out = std::collections::BTreeMap::new();
+    let Some(dir) = path.parent() else {
+        return out;
+    };
+    for entry in std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(256)
+    {
+        let file = entry.path();
+        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let small = entry
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE);
+        if file != path
+            && small
+            && matches!(ext, "json" | "yaml" | "yml")
+            && let (Some(name), Ok(bytes)) = (file.file_name(), std::fs::read(&file))
+        {
+            out.insert(name.to_string_lossy().into_owned(), bytes);
+        }
+    }
+    out
+}
+
+/// Choisit un fichier à importer et en renvoie l'aperçu ; `None` si annulé.
+#[tauri::command]
+async fn import_pick_file(app: tauri::AppHandle) -> Result<Option<ImportSummary>, CoreError> {
+    blocking(move || {
+        let Some(path) = app
+            .dialog()
+            .file()
+            .blocking_pick_file()
+            .and_then(|p| p.into_path().ok())
+        else {
+            return Ok(None);
+        };
+        let bytes = std::fs::read(&path).map_err(|e| {
+            CoreError::new("io")
+                .arg("path", path.display().to_string())
+                .arg("message", e.to_string())
+        })?;
+        let mut input = uf_core::convert::Input::new(
+            path.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            bytes,
+        );
+        input.files = neighbour_files(&path);
+        import_preview(&app, &input).map(Some)
+    })
+    .await
+}
+
+/// Aperçu d'un texte collé (commande cURL, JSON, YAML, SDL).
+#[tauri::command]
+async fn import_text(
+    app: tauri::AppHandle,
+    name: String,
+    text: String,
+) -> Result<ImportSummary, CoreError> {
+    blocking(move || import_preview(&app, &uf_core::convert::Input::new(name, text))).await
+}
+
+/// Télécharge `url` (saisie par l'utilisateur) puis en renvoie l'aperçu.
+#[tauri::command]
+async fn import_url(app: tauri::AppHandle, url: String) -> Result<ImportSummary, CoreError> {
+    blocking(move || {
+        let bytes = uf_core::import::download(&app.state::<Http>().engine, &url)?;
+        let name = url
+            .split(['?', '#'])
+            .next()
+            .and_then(|u| u.rsplit('/').find(|s| !s.is_empty()))
+            .unwrap_or("import")
+            .to_owned();
+        import_preview(&app, &uf_core::convert::Input::new(name, bytes))
+    })
+    .await
+}
+
+/// Écrit l'import en attente : dans la collection `collection_id` (nouveau dossier
+/// sous `parent`), ou dans une nouvelle collection du dossier par défaut.
+#[tauri::command]
+async fn import_apply(
+    app: tauri::AppHandle,
+    collection_id: Option<String>,
+    parent: Option<String>,
+) -> Result<ImportApplied, CoreError> {
+    blocking(move || {
+        let Some(import) = app
+            .state::<PendingImport>()
+            .0
+            .lock()
+            .expect("verrou")
+            .take()
+        else {
+            return Err(CoreError::new("import-nothing-pending"));
+        };
+        let secrets = app.state::<AppSecrets>().store.clone();
+        match collection_id {
+            Some(id) => {
+                let (tree, subscribers) = open_tree(&app, &id, None)?;
+                let folder = uf_core::import::apply_into(&tree, &import, parent.as_deref());
+                broadcast(&subscribers, &tree.snapshot());
+                uf_core::import::store_secrets(secrets.as_ref(), &id, &import)?;
+                Ok(ImportApplied {
+                    collection: None,
+                    folder: folder?,
+                })
+            }
+            None => {
+                let dir =
+                    uf_core::collections::free_dir(&parent_dir(&app.state(), None), &import.name);
+                uf_core::import::apply_new(&import, &dir)?;
+                let added = app.state::<CollectionsState>().collections.add(&dir)?;
+                uf_core::import::store_secrets(
+                    secrets.as_ref(),
+                    &added.collection.row.id,
+                    &import,
+                )?;
+                Ok(ImportApplied {
+                    collection: Some(added),
+                    folder: None,
+                })
+            }
+        }
+    })
+    .await
+}
+
+/// Exporte la collection (ou le dossier `folder`) en collection Postman v2.1 ;
+/// `false` si l'utilisateur annule.
+#[tauri::command]
+async fn export_postman(
+    app: tauri::AppHandle,
+    collection_id: String,
+    folder: Option<String>,
+) -> Result<bool, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let import = uf_core::import::read_collection(&tree, folder.as_deref())?;
+        let text = uf_core::convert::postman::export(&import);
+        let name = uf_core::import::postman_file_name(&import.name);
+        let Some(path) = app
+            .dialog()
+            .file()
+            .set_file_name(&name)
+            .blocking_save_file()
+            .and_then(|p| p.into_path().ok())
+        else {
+            return Ok(false);
+        };
+        std::fs::write(&path, text).map_err(|e| {
+            CoreError::new("io")
+                .arg("path", path.display().to_string())
+                .arg("message", e.to_string())
+        })?;
+        Ok(true)
+    })
+    .await
+}
+
+/// Requête (brouillon JSON) d'une commande cURL collée dans la barre d'URL.
+#[tauri::command]
+fn curl_to_request(text: String) -> Result<JsonValue, CoreError> {
+    uf_core::import::curl_request(&text).map(JsonValue)
+}
+
 /// Dialogue natif de choix de dossier.
 #[tauri::command]
 async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
@@ -2046,6 +2241,12 @@ fn builder() -> Builder<tauri::Wry> {
                 settings_watch,
                 collections_list,
                 collection_create,
+                import_pick_file,
+                import_text,
+                import_url,
+                import_apply,
+                export_postman,
+                curl_to_request,
                 collection_clone,
                 collection_clone_cancel,
                 collection_add,
@@ -2180,6 +2381,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<CollectionInfo>()
         .register::<Added>()
         .register::<ImportReport>()
+        .register::<ImportSummary>()
+        .register::<ImportApplied>()
         .register::<ItemRef>()
         .register::<CloneProgress>()
         .register::<TreeSnapshot>()
@@ -2232,6 +2435,7 @@ pub fn run() {
             cancel: AtomicBool::new(false),
         })
         .manage(Trees::default())
+        .manage(PendingImport::default())
         .manage(AppSecrets {
             store: Arc::new(KeyringStore::new()),
         })

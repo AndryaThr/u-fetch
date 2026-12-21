@@ -265,6 +265,61 @@ pub fn introspection_to_sdl(json: &Value) -> Result<String, CoreError> {
     Ok(out.trim_end().to_owned() + "\n")
 }
 
+/// Résultat d'introspection : `{"data": {"__schema": …}}` ou `{"__schema": …}`.
+pub fn detect_introspection(value: &Value) -> bool {
+    value.get("data").unwrap_or(value).get("__schema").is_some()
+}
+
+/// Texte qui ressemble à un schéma SDL (définitions de types en tête de ligne).
+pub fn looks_like_sdl(text: &str) -> bool {
+    text.lines().map(str::trim_start).any(|line| {
+        [
+            "type ",
+            "schema ",
+            "schema{",
+            "interface ",
+            "enum ",
+            "input ",
+            "scalar ",
+            "union ",
+            "extend type ",
+        ]
+        .iter()
+        .any(|p| line.starts_with(p))
+    }) && !text.trim_start().starts_with('{')
+}
+
+/// Import d'un schéma (SDL ou introspection) : un fichier `specs/<nom>.graphql`.
+pub fn import(
+    input: &crate::ir::Input,
+    ids: crate::ir::Ids<'_>,
+) -> Result<crate::ir::Import, CoreError> {
+    let text = input.text();
+    let sdl = if text.trim_start().starts_with('{') {
+        let value: Value = serde_json::from_str(&text)
+            .map_err(|e| crate::ir::invalid("graphql-schema", e.to_string()))?;
+        introspection_to_sdl(&value)?
+    } else {
+        text
+    };
+    let stem = input
+        .name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("schema")
+        .split('.')
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("schema")
+        .to_owned();
+    let mut out = crate::ir::Import::new(crate::ir::Format::GraphqlSchema, stem.clone(), ids());
+    out.files.push((
+        format!("specs/{}.graphql", uf_model::slug::slugify(&stem)),
+        sdl.into_bytes(),
+    ));
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

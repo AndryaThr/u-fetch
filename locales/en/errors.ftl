@@ -76,3 +76,7 @@ error-graphql-introspection-invalid = The introspection response is not a GraphQ
 error-graphql-introspection-failed = Introspection failed: { $message }
 error-graphql-schema-path = The schema file “{ $path }” must be inside the collection.
 error-graphql-schema-read = Cannot read the schema “{ $path }”: { $message }
+error-import-invalid = Cannot read this { $format } file: { $message }
+error-import-unknown-format = Unrecognized format for “{ $name }” (supported: Postman, Insomnia, OpenAPI, Swagger, HAR, cURL, GraphQL schema).
+error-import-download-status = Download of { $url } failed with status { $status }.
+error-import-nothing-pending = Nothing to import: preview a file first.

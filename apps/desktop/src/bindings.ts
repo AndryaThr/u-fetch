@@ -46,6 +46,24 @@ export const commands = {
 	collectionsList: (options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize[]>("collections_list", undefined, options),
 	/** Crée une collection `name` dans `parent` (défaut : `general.collections.defaultFolder`). */
 	collectionCreate: (parent: string | null, name: string, options?: InvokeOptions) => __TAURI_INVOKE<Added_Serialize>("collection_create", { parent, name }, options),
+	/** Choisit un fichier à importer et en renvoie l'aperçu ; `None` si annulé. */
+	importPickFile: (options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary_Serialize | null>("import_pick_file", undefined, options),
+	/** Aperçu d'un texte collé (commande cURL, JSON, YAML, SDL). */
+	importText: (name: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary_Serialize>("import_text", { name, text }, options),
+	/** Télécharge `url` (saisie par l'utilisateur) puis en renvoie l'aperçu. */
+	importUrl: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary_Serialize>("import_url", { url }, options),
+	/**
+	 * Écrit l'import en attente : dans la collection `collection_id` (nouveau dossier
+	 * sous `parent`), ou dans une nouvelle collection du dossier par défaut.
+	 */
+	importApply: (collectionId: string | null, parent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ImportApplied_Serialize>("import_apply", { collectionId, parent }, options),
+	/**
+	 * Exporte la collection (ou le dossier `folder`) en collection Postman v2.1 ;
+	 * `false` si l'utilisateur annule.
+	 */
+	exportPostman: (collectionId: string, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_postman", { collectionId, folder }, options),
+	/** Requête (brouillon JSON) d'une commande cURL collée dans la barre d'URL. */
+	curlToRequest: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue>("curl_to_request", { text }, options),
 	/** Clone `url` dans `parent` ; progression par `on_progress`, annulable. */
 	collectionClone: (url: string, parent: string | null, onProgress: Channel<CloneProgress>, options?: InvokeOptions) => __TAURI_INVOKE<Added_Serialize>("collection_clone", { url, parent, onProgress }, options),
 	/** Annule le clone (ou l'import) en cours. */
@@ -792,6 +810,47 @@ export type ImplicitHeader_Serialize = {
 	value: string | null,
 };
 
+/**  Résultat d'un import appliqué : nouvelle collection, ou dossier créé. */
+export type ImportApplied = ImportApplied_Serialize | ImportApplied_Deserialize;
+
+/**  Résultat d'un import appliqué : nouvelle collection, ou dossier créé. */
+export type ImportApplied_Deserialize = {
+	collection?: Added_Deserialize | null,
+	folder?: string | null,
+};
+
+/**  Résultat d'un import appliqué : nouvelle collection, ou dossier créé. */
+export type ImportApplied_Serialize = {
+	collection: Added_Serialize | null,
+	folder: string | null,
+};
+
+/**  Nœud de l'aperçu, à plat (profondeur). */
+export type ImportNode = ImportNode_Serialize | ImportNode_Deserialize;
+
+/**  Nœud de l'aperçu, à plat (profondeur). */
+export type ImportNode_Deserialize = {
+	depth: number,
+	kind: EntryKind,
+	name: string,
+	method?: string | null,
+};
+
+/**  Nœud de l'aperçu, à plat (profondeur). */
+export type ImportNode_Serialize = {
+	depth: number,
+	kind: EntryKind,
+	name: string,
+	method: string | null,
+};
+
+/**  Remarque du rapport, telle que l'affiche l'UI (`convert-<code>`). */
+export type ImportNote = {
+	location: string,
+	code: string,
+	args: { [key in string]: string },
+};
+
 /**  Bilan d'un import de liste. */
 export type ImportReport = ImportReport_Serialize | ImportReport_Deserialize;
 
@@ -809,6 +868,37 @@ export type ImportReport_Serialize = {
 	added: CollectionInfo_Serialize[],
 	/**  Entrées ignorées, avec la raison. */
 	errors: CoreError[],
+};
+
+/**  Aperçu d'un import : format, arbre, environnements, fichiers et rapport. */
+export type ImportSummary = ImportSummary_Serialize | ImportSummary_Deserialize;
+
+/**  Aperçu d'un import : format, arbre, environnements, fichiers et rapport. */
+export type ImportSummary_Deserialize = {
+	format: string,
+	name: string,
+	requests: number,
+	nodes: ImportNode_Deserialize[],
+	environments: string[],
+	files: string[],
+	/**  Nombre de valeurs secrètes rangées au trousseau. */
+	secrets: number,
+	approximations: ImportNote[],
+	ignored: ImportNote[],
+};
+
+/**  Aperçu d'un import : format, arbre, environnements, fichiers et rapport. */
+export type ImportSummary_Serialize = {
+	format: string,
+	name: string,
+	requests: number,
+	nodes: ImportNode_Serialize[],
+	environments: string[],
+	files: string[],
+	/**  Nombre de valeurs secrètes rangées au trousseau. */
+	secrets: number,
+	approximations: ImportNote[],
+	ignored: ImportNote[],
 };
 
 /**  Nœud de l'arbre, sans body ni script. */

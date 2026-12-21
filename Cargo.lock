@@ -7336,6 +7336,7 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "uf-model",
+ "uf-store",
  "uf-testkit",
 ]
 

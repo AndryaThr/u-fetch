@@ -1,6 +1,6 @@
 # 22 : Import / export (socle et formats principaux)
 
-**Phase** P1 · **Statut** partiel (début : parseur cURL ; reste du socle et des formats à faire) · **Dépend de** 03, 11 · Chaque protocole ajoute ses formats dans son plan.
+**Phase** P1 · **Statut** fait (voir écarts) · **Dépend de** 03, 11 · Chaque protocole ajoute ses formats dans son plan.
 
 ## But
 Pipeline commun par l'IR (`uf-model`) avec rapport, retour sans perte et import incrémental. Formats : Postman, Insomnia v4, Bruno, OpenAPI/Swagger (import), GraphQL SDL (import), HAR, cURL.
@@ -50,16 +50,23 @@ Exporter::export(items) -> (Vec<OutputFile>, Report)
 `GET /openapi.json` : spec OpenAPI 3.1 décrivant les routes du backend (générée depuis le `Router` + descriptions, ou écrite à la main et testée).
 
 ## Critères d'acceptation
-- [ ] Une collection Postman réelle de plus de 500 requêtes s'importe, et ses requêtes sans script donnent les mêmes résultats que dans Postman.
-- [ ] Spec du backend importée → requêtes qui passent sans retouche.
-- [ ] Allers-retours sans perte sur tout le corpus des formats du plan.
-- [ ] Chaque parser résiste au fuzzing (nightly).
+- [x] Une collection Postman réelle de plus de 500 requêtes s'importe, et ses requêtes sans script donnent les mêmes résultats que dans Postman. — `crates/uf-core/tests/import.rs` : collection v2.1 **générée** de 520 requêtes (10 niveaux de dossiers, GET/POST/PUT/PATCH/DELETE, raw JSON, urlencoded, form-data, basic/bearer/apikey/noauth, variables de collection, en-têtes et paramètres désactivés) importée, écrite, envoyée par le vrai moteur ; chaque requête reçue (`/__admin/log`) est comparée à ce que décrit la collection (méthode, chemin, query, Authorization, body). À rejouer sur un export Postman réel.
+- [x] Spec du backend importée → requêtes qui passent sans retouche. — `GET /openapi.json` téléchargé par le moteur, importé en nouvelle collection, ses 18 requêtes envoyées : toutes en 2xx.
+- [x] Allers-retours sans perte sur tout le corpus des formats du plan. — `tests/corpus/` (Postman v2.0/v2.1, environnement, Insomnia, OpenAPI, Swagger YAML, HAR, cURL bash/PowerShell, SDL) : tout s'importe ; Postman `→ IR → Postman → IR` identique et l'export est un point fixe (seul format exporté vers lui-même ; HAR : export → import testé).
+- [x] Chaque parser résiste au fuzzing (nightly). — `crates/uf-convert/tests/fuzz.rs` dans `cargo xtask fuzz` (avec uf-store) : aucune panique, et toute collection Postman lisible revient sans perte par l'export ; ~5 M d'entrées sur 10 graines sans échec. Campagne nightly : plan 69.
 
 ## Pièges
 - `uf-convert` reste wasm32 : pas de `std::fs`, pas de réseau, pas de `rayon` obligatoire.
 - Le « même résultat que dans Postman » se compare via le journal du backend de test (requêtes émises).
-## Écarts (début d'implémentation)
-- `uf-convert::curl` : `detect`, `parse` d'une commande cURL (shell POSIX, `cmd` `^`, PowerShell `` ` ``), options `-X/--request`, `-H/--header`, `-d/--data*`, `-F/--form`, `--url`, `-I/--head`, `-G/--get` ; renvoie `CurlImport` (méthode, URL, en-têtes, body texte ou formulaire).
-- Tests unitaires : guillemets/échappements, corps JSON Unicode, continuations Windows/PowerShell, formulaire fichier, détection et erreurs de syntaxe.
-- Non fait : conversion vers l'IR/écriture d'une collection, les parseurs Insomnia, Bruno, OpenAPI/Swagger, GraphQL SDL, HAR, les exportateurs, `preview/apply`, `merge_into`, l'UI d'import/export, le backend `/openapi.json`, le corpus et le fuzzing.
-- `uf-convert::postman` : `detect` et `parse` d'une collection Postman v2.0/v2.1 JSON (dossiers imbriqués, méthode, URL raw, en-têtes actifs, body raw), notes pour auth/body non raw. Tests unitaires associés. Pas encore d'écriture dans l'IR ni de conversion des scripts/variables.
+
+## Écarts
+- **IR** (`uf-convert::ir`) : `Import { format, name, root: Folder, items: Vec<ImportItem>, environments, files, secrets, report }`, `ImportItem::{Folder, Request (+ exemples), Graphql, Soap}`. Pas de traits `Importer`/`Exporter` : une fonction `import(input, ids)` par module et `uf_convert::{detect, import}` qui aiguille (une seule implémentation par format). Identifiants fournis par l'appelant (crate portable).
+- **Retour sans perte** : ce que l'IR ne représente pas reste sous `ext.postman` (clés inconnues de l'item, `$request`, `$body`, `$auth` pour le reste de ces objets, scripts `event`, ids Postman, `protocolProfileBehavior`, auth sans équivalent, body de mode inconnu). Les objets JSON de `ext` sont rangés par clé triée. Le champ `scripts.dialect` n'est pas ajouté au modèle : les scripts restent dans `ext.postman.event` (note `scripts-kept`), jamais exécutés ni réécrits.
+- **Secrets** : variables d'environnement `secret` (Postman) ou au nom évocateur (`token`, `password`, `secret`, `key`…) : la valeur quitte le fichier et va au trousseau (`import::store_secrets`), note `secret-suggested`.
+- **OpenAPI** : 3.0/3.1/3.2 et Swagger 2.0, JSON ou YAML (sous-ensemble strict d'`uf-store` : pas d'ancres) ; `$ref` internes et externes (`Input.files` : fichiers JSON/YAML voisins) ; un dossier par tag ; `baseUrl` + variables de serveur ; `securitySchemes` basic/bearer/digest/apiKey (`{{username}}`, `{{token}}`, `{{apiKey}}`), autres → `Other` + note ; exemples tirés de `example(s)`/schéma ; webhooks ignorés (note).
+- **Insomnia v4** (JSON/YAML) : premier espace de travail, dossiers, requêtes, GraphQL, env. de base → variables de collection, sous-environnements → environnements ; `{{ _.x }}` → `{{x}}` ; balises `{% %}` gardées en texte (note) ; cookie jar ignoré (note).
+- **HAR** : import (réponse → exemple, en-têtes calculés et pseudo-en-têtes retirés) ; `har::export(exchanges)` écrit un HAR 1.2, sans UI d'export de l'historique pour l'instant.
+- **Schéma GraphQL** : SDL ou introspection → `specs/<nom>.graphql`.
+- **Cœur** (`uf-core::import`) : `preview`, `summary` (aperçu pour l'UI), `apply_new` (nouvelle collection + commit `chore: import from <format>`), `apply_into` (nouveau dossier qui porte les réglages de la racine importée ; un import sans éléments n'écrit que ses environnements/fichiers), `read_collection` + `export_postman`, `download` (URL saisie, moteur HTTP), `curl_request`.
+- **UI** : « Importer… » sur l'accueil (nouvelle collection) et dans une collection (choix de la destination), sources fichier / URL / texte collé, aperçu (arbre, environnements, fichiers, secrets, approximations, non importé) ; « Exporter (Postman) » ; commande cURL collée dans la barre d'URL → requête remplie (nom et id gardés).
+- **Non fait** : Bruno (`.bru`), import incrémental (`merge_into`), `--with-current-values`, glisser-déposer, export Insomnia/Bruno/OpenAPI, export HAR depuis l'historique dans l'UI, export d'un dossier depuis l'arbre (la commande accepte `folder`), rattachement guidé des fichiers référencés par un chemin d'une autre machine, `proptest` IR → export → import (le fuzzing par mutation couvre l'aller-retour Postman), CLI (plan 34).

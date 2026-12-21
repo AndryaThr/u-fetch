@@ -36,6 +36,7 @@ import {
   COMMON_HEADERS,
   COMMON_METHODS,
   isGraphql,
+  isRequest,
   isSoap,
   type AnyRequestDraft,
   type GraphqlDraft,
@@ -365,6 +366,30 @@ export function RequestEditor(props: {
             pathParams: syncPathParams(url, d.pathParams ?? []),
           },
     );
+  // Commande cURL collée dans la barre d'URL : la requête est remplie (plan 22).
+  const [curlError, setCurlError] = createSignal<CoreError>();
+  const pasteUrl = (e: ClipboardEvent) => {
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    const current = draft();
+    if (!current || !isRequest(current) || !/^\s*curl(\.exe)?\s/.test(text)) return;
+    e.preventDefault();
+    setCurlError(undefined);
+    transport
+      .curlToRequest(text)
+      .then((parsed) => {
+        const p = parsed as RequestDraft;
+        editHttp((d) => ({
+          ...d,
+          method: p.method,
+          url: p.url,
+          params: paramsFromUrl(p.url, []),
+          pathParams: syncPathParams(p.url, []),
+          headers: p.headers ?? [],
+          body: p.body,
+        }));
+      })
+      .catch((error) => setCurlError(error as CoreError));
+  };
   const setParams = (params: KeyValueDraft[]) =>
     editHttp((d) => ({ ...d, params, url: urlWithParams(d.url, params) }));
   const setSettings = (settings: RequestSettingsDraft) =>
@@ -472,6 +497,7 @@ export function RequestEditor(props: {
               autocomplete="off"
               value={draft()?.url ?? ""}
               onInput={(e) => setUrl(e.currentTarget.value)}
+              onPaste={pasteUrl}
             />
             <button
               type="button"
@@ -542,6 +568,13 @@ export function RequestEditor(props: {
             {saveText()}
           </p>
           <Show when={saveError()}>
+            {(error) => (
+              <p class="uf-error" role="alert">
+                {i18n.error(error())}
+              </p>
+            )}
+          </Show>
+          <Show when={curlError()}>
             {(error) => (
               <p class="uf-error" role="alert">
                 {i18n.error(error())}

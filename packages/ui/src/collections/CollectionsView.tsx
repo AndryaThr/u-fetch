@@ -4,10 +4,11 @@ import { useApp } from "../context";
 import { Icon } from "../icons";
 import { Illustration } from "../illustrations";
 import { CloneDialog, CreateDialog, EditDialog, RemoveDialog } from "./dialogs";
+import { ImportDialog } from "./ImportDialog";
 import { collectionRef, sameItem } from "./store";
 
 type Dialog =
-  { kind: "create" | "clone" } | { kind: "remove" | "edit"; collection: CollectionInfo };
+  { kind: "create" | "clone" | "import" } | { kind: "remove" | "edit"; collection: CollectionInfo };
 
 /** Nombre de collections récentes affichées. */
 const RECENT_COUNT = 5;
@@ -145,6 +146,9 @@ export function CollectionsView(props: { onOpen(collection: CollectionInfo): voi
         </button>
         <button type="button" onClick={addExisting}>
           <Icon name="collection.add" /> {t("collections-add")}
+        </button>
+        <button type="button" onClick={() => setDialog({ kind: "import" })}>
+          <Icon name="action.import" /> {t("import-open")}
         </button>
         <button type="button" onClick={() => fileInput?.click()}>
           <Icon name="action.import" /> {t("collections-import")}
@@ -367,6 +371,15 @@ export function CollectionsView(props: { onOpen(collection: CollectionInfo): voi
               return <CreateDialog onDone={added} onClose={close} />;
             case "clone":
               return <CloneDialog onDone={added} onClose={close} />;
+            case "import":
+              return (
+                <ImportDialog
+                  onDone={(applied) =>
+                    applied.collection ? void added(applied.collection) : close()
+                  }
+                  onClose={close}
+                />
+              );
             case "remove":
               return (
                 <RemoveDialog collection={d.collection} onDone={closeAndRefresh} onClose={close} />

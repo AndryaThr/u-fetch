@@ -1,0 +1,180 @@
+//! Fuzzing par mutation des parseurs d'import (plan 22), sans libFuzzer.
+//!
+//! Part du corpus `tests/corpus/`, applique des mutations et vérifie : aucune
+//! panique, et pour une collection Postman lisible, l'export se relit à l'identique.
+//! `cargo test` : courte campagne déterministe ; `cargo xtask fuzz [s]` : campagne
+//! longue (`UF_FUZZ_SECONDS`, rejouable avec `UF_FUZZ_SEED`).
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use uf_convert::{Format, Input, postman};
+
+const FRAGMENTS: &[&str] = &[
+    "{",
+    "}",
+    "[",
+    "]",
+    ",",
+    ":",
+    "\"",
+    "null",
+    "true",
+    "1e309",
+    "-0",
+    "\\u0000",
+    "é",
+    "😀",
+    "\"$ref\": \"#/\"",
+    "\"$ref\": \"#/components\"",
+    "\"item\": [",
+    "\"mode\": \"raw\"",
+    "{{",
+    "}}",
+    "{%",
+    "%}",
+    "\n",
+    "  - ",
+    ": ",
+    "'",
+    "curl ",
+    " -H ",
+    " -d ",
+    "`\n",
+    "^\n",
+    "\\\n",
+];
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+}
+
+fn mutate(rng: &mut Rng, input: &[u8], corpus: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let mut out = input.to_vec();
+    for _ in 0..1 + rng.below(4) {
+        let at = rng.below(out.len() + 1);
+        match rng.below(5) {
+            0 if !out.is_empty() => {
+                let i = rng.below(out.len());
+                out[i] = rng.next() as u8;
+            }
+            1 if !out.is_empty() => {
+                let end = (at + rng.below(32)).min(out.len());
+                out.drain(at.min(end)..end);
+            }
+            2 => {
+                let fragment = FRAGMENTS[rng.below(FRAGMENTS.len())].as_bytes();
+                out.splice(at..at, fragment.iter().copied());
+            }
+            3 => {
+                let other = &corpus[rng.below(corpus.len())].1;
+                let start = rng.below(other.len());
+                let end = (start + rng.below(128)).min(other.len());
+                out.splice(at..at, other[start..end].iter().copied());
+            }
+            _ => {
+                let len = out.len();
+                if len > 1 {
+                    let (a, b) = (rng.below(len), rng.below(len));
+                    out.swap(a, b);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn ids() -> impl FnMut() -> String {
+    let mut n = 0;
+    move || {
+        n += 1;
+        format!("id{n}")
+    }
+}
+
+fn check(name: &str, bytes: &[u8]) {
+    let input = Input::new(name, bytes);
+    let Ok(out) = uf_convert::import(&input, &mut ids()) else {
+        return;
+    };
+    if out.format == Format::Postman {
+        let exported = postman::export(&out);
+        let again = uf_convert::import(&Input::new(name, exported.as_str()), &mut ids())
+            .unwrap_or_else(|e| panic!("export illisible ({e:?}) :\n{exported}"));
+        if out.items != again.items {
+            let (a, b) = (format!("{:?}", out.items), format!("{:?}", again.items));
+            let at = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();
+            let from = a[..at].char_indices().rev().nth(200).map_or(0, |(i, _)| i);
+            let end = |s: &str| {
+                s[at..]
+                    .char_indices()
+                    .nth(200)
+                    .map_or(s.len(), |(i, _)| at + i)
+            };
+            panic!(
+                "export Postman avec perte :\n{}\n≠\n{}",
+                &a[from..end(&a)],
+                &b[from..end(&b)]
+            );
+        }
+    }
+}
+
+fn campaign(seed: u64, budget: Duration, max_iterations: u64) -> u64 {
+    let corpus: Vec<(String, Vec<u8>)> = common::corpus().into_iter().collect();
+    let mut rng = Rng(seed | 1);
+    let start = Instant::now();
+    let mut n = 0;
+    while n < max_iterations && start.elapsed() < budget {
+        let (name, base) = &corpus[rng.below(corpus.len())];
+        let input = mutate(&mut rng, base, &corpus);
+        if let Err(panic) = std::panic::catch_unwind(|| check(name, &input)) {
+            let dir = std::env::temp_dir().join("uf-fuzz-crash");
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = dir.join(format!("convert-{seed}-{n}"));
+            std::fs::write(&file, &input).unwrap();
+            eprintln!("entrée fautive ({name}) enregistrée : {}", file.display());
+            std::panic::resume_unwind(panic);
+        }
+        n += 1;
+    }
+    n
+}
+
+#[test]
+fn short_deterministic_campaign() {
+    campaign(0x5eed, Duration::from_secs(20), 3_000);
+}
+
+#[test]
+#[ignore = "campagne longue : cargo xtask fuzz"]
+fn long_campaign() {
+    let seconds = std::env::var("UF_FUZZ_SECONDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(60);
+    let seed = std::env::var("UF_FUZZ_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos() as u64
+        });
+    eprintln!("fuzz : graine {seed} (UF_FUZZ_SEED={seed} pour rejouer), {seconds} s");
+    let n = campaign(seed, Duration::from_secs(seconds), u64::MAX);
+    eprintln!("fuzz : {n} entrées, aucune panique");
+}

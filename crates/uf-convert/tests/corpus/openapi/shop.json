@@ -1,0 +1,30 @@
+{
+      "openapi": "3.1.0",
+      "info": { "title": "Shop", "version": "1" },
+      "servers": [ { "url": "https://{env}.example.test/v1", "variables": { "env": { "default": "api" } } } ],
+      "security": [ { "bearer": [] } ],
+      "tags": [ { "name": "products", "description": "Catalogue" } ],
+      "paths": {
+        "/products/{id}": {
+          "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "example": 3 } } ],
+          "get": { "tags": ["products"], "summary": "Get product", "operationId": "getProduct",
+            "parameters": [ { "name": "fields", "in": "query", "schema": { "type": "string" } } ],
+            "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Product" } } } } } }
+        },
+        "/products": {
+          "post": { "tags": ["products"], "summary": "Create",
+            "requestBody": { "content": { "application/json": { "schema": { "$ref": "external.json#/Product" } } } },
+            "responses": { "201": { "description": "Created" } } }
+        },
+        "/health": { "get": { "security": [], "responses": { "200": { "description": "ok" } } } },
+        "/upload": { "post": { "requestBody": { "content": { "multipart/form-data": { "schema": { "type": "object",
+            "properties": { "file": { "type": "string", "format": "binary" }, "label": { "type": "string" } } } } } },
+            "responses": {} } }
+      },
+      "components": {
+        "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer" } },
+        "schemas": { "Product": { "type": "object", "properties": {
+          "id": { "type": "integer", "readOnly": true }, "name": { "type": "string", "example": "Lamp" },
+          "parent": { "$ref": "#/components/schemas/Product" } } } }
+      }
+    }

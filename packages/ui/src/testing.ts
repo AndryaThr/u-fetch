@@ -4,6 +4,7 @@ import type {
   CollectionInfo,
   Diagnostic,
   Effective,
+  ImportSummary,
   EffectiveAuth,
   EntryKind,
   EnvironmentsState,
@@ -600,6 +601,26 @@ export function fakeVariables(initial: Partial<EnvironmentsState> = {}) {
   };
 }
 
+/** Aperçu d'import de test : deux requêtes dans un dossier, un rapport. */
+export function importSummary(extra: Partial<ImportSummary> = {}): ImportSummary {
+  return {
+    format: "postman",
+    name: "Imported",
+    requests: 2,
+    nodes: [
+      { depth: 0, kind: "folder", name: "Users", method: null },
+      { depth: 1, kind: "request", name: "List users", method: "GET" },
+      { depth: 1, kind: "request", name: "Create user", method: "POST" },
+    ],
+    environments: ["Prod"],
+    files: [],
+    secrets: 1,
+    approximations: [{ location: "/Users/Create user", code: "scripts-kept", args: {} }],
+    ignored: [{ location: "/Form", code: "body-unsupported", args: { mode: "x" } }],
+    ...extra,
+  };
+}
+
 /** Transport factice pour les tests : recherche par sous-chaîne, paramètres en mémoire. */
 export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
   return {
@@ -626,6 +647,12 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     graphqlValidate: async () => [],
     graphqlSaveSchema: async (_collectionId, name) => `specs/${name}.graphql`,
     responseSave: async () => true,
+    importPickFile: async () => null,
+    importText: async (name) => importSummary({ name }),
+    importUrl: async () => importSummary(),
+    importApply: async () => ({ collection: null, folder: "collection/imported/_folder.yaml" }),
+    exportPostman: async () => true,
+    curlToRequest: async () => ({}),
     historyQuery: async () => [],
     historyGet: async () => null,
     historyClear: async () => 0,
