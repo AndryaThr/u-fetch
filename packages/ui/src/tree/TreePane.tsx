@@ -134,6 +134,8 @@ function Tree({
   const [confirm, setConfirm] = useState<IndexEntry>();
   const [error, setError] = useState<CoreError>();
   const container = useRef<HTMLDivElement>(null);
+  // Action du menu qui prend le focus : attend que le menu l'ait rendu à l'arbre.
+  const afterMenu = useRef<(() => void) | undefined>(undefined);
 
   // L'onglet actif a changé : sélectionner sa requête et déplier ses dossiers.
   const [shownId, setShownId] = useState<string>();
@@ -448,7 +450,11 @@ function Tree({
                     <Menu
                       open={menu === entry.path}
                       onOpenChange={(value) => setMenu(value ? entry.path : undefined)}
-                      returnFocus={() => container.current?.focus()}
+                      returnFocus={() => {
+                        container.current?.focus();
+                        afterMenu.current?.();
+                        afterMenu.current = undefined;
+                      }}
                       trigger={
                         <button
                           type="button"
@@ -472,8 +478,9 @@ function Tree({
                           </MenuItem>
                         </>
                       )}
-                      {/* Après la fermeture du menu, qui rend le focus à l'arbre. */}
-                      <MenuItem onSelect={() => setTimeout(() => setRenaming(entry.path))}>
+                      <MenuItem
+                        onSelect={() => (afterMenu.current = () => setRenaming(entry.path))}
+                      >
                         <Icon name="action.edit" />
                         {t("tree-rename")}
                       </MenuItem>
@@ -493,7 +500,7 @@ function Tree({
                       </MenuItem>
                       <MenuItem
                         className="text-danger"
-                        onSelect={() => setTimeout(() => remove(entry))}
+                        onSelect={() => (afterMenu.current = () => remove(entry))}
                       >
                         <Icon name="action.delete" />
                         {t("tree-delete")}
