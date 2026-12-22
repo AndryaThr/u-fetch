@@ -1,72 +1,106 @@
 //! Rapports d'un `RunReport` : CLI, JSON, JUnit XML et HTML autonome.
+//!
+//! Les libellés viennent de l'hôte ([`Words`]) : la crate n'a pas de textes.
 
-use crate::{ItemResult, RunReport};
+use uf_model::CoreError;
 
-fn text(value: &str, max: usize) -> String {
-    if value.chars().count() <= max {
-        value.to_owned()
-    } else {
-        format!("{}…", value.chars().take(max).collect::<String>())
-    }
+use crate::{ItemResult, RunReport, RunSummary, RunnerTest};
+
+/// Textes d'un rapport, dans la langue de l'utilisateur.
+pub trait Words {
+    /// Libellé `id` (`locales/*/report.ftl`).
+    fn text(&self, id: &str, args: &[(&str, u32)]) -> String;
+    fn error(&self, error: &CoreError) -> String;
 }
 
 fn xml_escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            // Interdits en XML 1.0, même échappés : le fichier serait illisible.
+            ch if ch < ' ' && !matches!(ch, '\n' | '\r' | '\t') => out.push('\u{fffd}'),
+            ch => out.push(ch),
+        }
+    }
+    out
 }
 
-fn html_escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
+/// Statut et durée d'une réponse : `200 · 12 ms`.
+fn response(result: &ItemResult) -> Option<String> {
+    let parts: Vec<String> = [
+        result.status.map(|status| status.to_string()),
+        result.duration_ms.map(|ms| format!("{ms:.0} ms")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// Sortie lisible (une ligne par requête + bilan).
-pub fn cli(report: &RunReport) -> String {
-    let mut out = String::new();
-    for result in &report.results {
-        let mark = if result.skipped {
+/// Lignes d'un résultat : la requête, ses tests, son erreur.
+pub fn cli_result(result: &ItemResult, words: &dyn Words) -> String {
+    let mark = if result.skipped {
+        "-"
+    } else if result.passed() {
+        "✓"
+    } else {
+        "✗"
+    };
+    let mut out = format!("{mark} [{}] {}", result.iteration + 1, result.name);
+    if result.id != result.name {
+        out.push_str(&format!(" ({})", result.id));
+    }
+    if let Some(response) = response(result) {
+        out.push_str(&format!(" {response}"));
+    }
+    out.push('\n');
+    for test in &result.tests {
+        let mark = if test.skipped {
             "-"
-        } else if result.passed() {
+        } else if test.passed {
             "✓"
         } else {
             "✗"
         };
-        out.push_str(&format!(
-            "{mark} [{}] {} ({})\n",
-            result.iteration + 1,
-            result.name,
-            result.id
-        ));
-        for test in &result.tests {
-            let state = if test.skipped {
-                "skip"
-            } else if test.passed {
-                "pass"
-            } else {
-                "fail"
-            };
-            out.push_str(&format!("    {state} {}", test.name));
-            if let Some(error) = &test.error {
-                out.push_str(&format!(" — {error}"));
-            }
-            out.push('\n');
+        out.push_str(&format!("    {mark} {}", test.name));
+        if let Some(error) = &test.error {
+            out.push_str(&format!(" — {error}"));
         }
-        if let Some(error) = &result.error {
-            out.push_str(&format!("    erreur: {error}\n"));
-        }
+        out.push('\n');
     }
-    let s = &report.summary;
-    out.push_str(&format!(
-        "\n{} requêtes : {} réussies, {} échouées, {} ignorées ; {} tests ({} en échec)\n",
-        s.requests, s.passed, s.failed, s.skipped, s.tests, s.failed_tests
-    ));
+    if let Some(error) = &result.error {
+        out.push_str(&format!("    {}\n", words.error(error)));
+    }
+    out
+}
+
+pub fn cli_summary(summary: &RunSummary, words: &dyn Words) -> String {
+    words.text(
+        "report-summary",
+        &[
+            ("requests", summary.requests),
+            ("passed", summary.passed),
+            ("failed", summary.failed),
+            ("skipped", summary.skipped),
+            ("tests", summary.tests),
+            ("failedTests", summary.failed_tests),
+        ],
+    )
+}
+
+/// Sortie lisible (une ligne par requête + bilan).
+pub fn cli(report: &RunReport, words: &dyn Words) -> String {
+    let mut out: String = report
+        .results
+        .iter()
+        .map(|result| cli_result(result, words))
+        .collect();
+    out.push_str(&format!("\n{}\n", cli_summary(&report.summary, words)));
     out
 }
 
@@ -74,84 +108,66 @@ pub fn json(report: &RunReport) -> Result<String, String> {
     serde_json::to_string_pretty(report).map_err(|error| error.to_string())
 }
 
-fn testcase(
-    result: &ItemResult,
-    name: &str,
-    passed: bool,
-    skipped: bool,
-    error: Option<&str>,
-) -> String {
-    let classname = xml_escape(&format!("{} ({})", result.name, result.id));
-    let name = xml_escape(name);
-    if skipped {
-        format!("    <testcase classname=\"{classname}\" name=\"{name}\"><skipped/></testcase>\n")
-    } else if passed {
-        format!("    <testcase classname=\"{classname}\" name=\"{name}\"/>\n")
-    } else {
-        let message = xml_escape(error.unwrap_or("test en échec"));
-        format!(
-            "    <testcase classname=\"{classname}\" name=\"{name}\"><failure message=\"{message}\"/></testcase>\n"
-        )
-    }
-}
-
 /// JUnit : `testsuites > testsuite (une par requête) > testcase (un par test)`.
-/// Une requête sans test donne un testcase `request`;
-pub fn junit(report: &RunReport) -> String {
+/// Une requête sans test, ou en erreur, donne aussi un testcase `request` : ses
+/// tests réussis ne doivent pas cacher l'erreur.
+pub fn junit(report: &RunReport, words: &dyn Words) -> String {
     let mut suites = String::new();
-    let mut total = 0usize;
-    let mut failures = 0usize;
-    for (index, result) in report.results.iter().enumerate() {
-        let mut cases = String::new();
-        if result.tests.is_empty() {
-            let ok = result.error.is_none() && !result.skipped;
-            cases.push_str(&testcase(
-                result,
-                "request",
-                ok,
-                result.skipped,
-                result.error.as_deref(),
-            ));
-            total += 1;
-            failures += usize::from(!ok && !result.skipped);
-        } else {
-            for test in &result.tests {
-                cases.push_str(&testcase(
-                    result,
-                    &test.name,
-                    test.passed,
-                    test.skipped,
-                    test.error.as_deref(),
-                ));
-                total += 1;
-                failures += usize::from(!test.passed && !test.skipped);
-            }
+    let (mut total, mut failures, mut total_ms) = (0, 0, 0.0);
+    for result in &report.results {
+        let mut cases = result.tests.clone();
+        if cases.is_empty() || result.error.is_some() {
+            cases.push(RunnerTest {
+                name: "request".into(),
+                passed: result.error.is_none(),
+                skipped: result.skipped && result.error.is_none(),
+                error: result.error.as_ref().map(|error| words.error(error)),
+            });
         }
+        let failed = cases.iter().filter(|c| !c.passed && !c.skipped).count();
+        let skipped = cases.iter().filter(|c| c.skipped).count();
+        let ms = result.duration_ms.unwrap_or(0.0);
+        total += cases.len();
+        failures += failed;
+        total_ms += ms;
+        let name = xml_escape(&result.name);
+        let class = xml_escape(&format!("{} ({})", result.name, result.id));
         suites.push_str(&format!(
-            "  <testsuite name=\"{}\" tests=\"{}\" failures=\"{}\" skipped=\"{}\">\n{}",
-            xml_escape(&result.name),
-            result.tests.len().max(1),
-            result
-                .tests
-                .iter()
-                .filter(|test| !test.passed && !test.skipped)
-                .count()
-                .max(usize::from(
-                    !result.passed() && result.tests.is_empty() && !result.skipped
-                )),
-            result.tests.iter().filter(|test| test.skipped).count(),
-            cases
+            "  <testsuite name=\"{name}\" tests=\"{}\" failures=\"{failed}\" errors=\"0\" skipped=\"{skipped}\" time=\"{:.3}\">\n",
+            cases.len(),
+            ms / 1000.0
         ));
+        for (index, case) in cases.iter().enumerate() {
+            // La durée est celle de la requête : portée par son premier testcase.
+            let time = if index == 0 { ms / 1000.0 } else { 0.0 };
+            let open = format!(
+                "    <testcase classname=\"{class}\" name=\"{}\" time=\"{time:.3}\"",
+                xml_escape(&case.name)
+            );
+            suites.push_str(&if case.skipped {
+                format!("{open}><skipped/></testcase>\n")
+            } else if case.passed {
+                format!("{open}/>\n")
+            } else {
+                let message = xml_escape(case.error.as_deref().unwrap_or("failed"));
+                format!("{open}><failure message=\"{message}\">{message}</failure></testcase>\n")
+            });
+        }
         suites.push_str("  </testsuite>\n");
-        let _ = index;
     }
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"u-fetch\" tests=\"{total}\" failures=\"{failures}\">\n{suites}</testsuites>\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"u-fetch\" tests=\"{total}\" failures=\"{failures}\" time=\"{:.3}\">\n{suites}</testsuites>\n",
+        total_ms / 1000.0
     )
 }
 
+const STYLE: &str = ":root{color-scheme:light dark}body{font:14px system-ui,sans-serif;margin:24px}\
+table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:6px 10px;\
+border-bottom:1px solid #8884}tr.fail{background:#f003}tr.skip{opacity:.6}button{margin-right:8px}";
+
 /// Page HTML unique : CSS et filtre en ligne, aucune ressource distante.
-pub fn html(report: &RunReport) -> String {
+pub fn html(report: &RunReport, words: &dyn Words) -> String {
+    let word = |id: &str| xml_escape(&words.text(id, &[]));
     let mut rows = String::new();
     for result in &report.results {
         let state = if result.skipped {
@@ -161,29 +177,52 @@ pub fn html(report: &RunReport) -> String {
         } else {
             "fail"
         };
+        let failures: Vec<String> = result
+            .tests
+            .iter()
+            .filter(|test| !test.passed && !test.skipped)
+            .map(|test| match &test.error {
+                Some(error) => format!("{} — {error}", test.name),
+                None => test.name.clone(),
+            })
+            .chain(result.error.as_ref().map(|error| words.error(error)))
+            .map(|line| xml_escape(&line))
+            .collect();
         rows.push_str(&format!(
-            "<tr class=\"{state}\" data-state=\"{state}\"><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
+            "<tr class=\"{state}\"><td>{}</td><td>{}</td><td>{}</td><td>{}/{}</td><td>{}</td></tr>\n",
             result.iteration + 1,
-            html_escape(&result.name),
-            result.tests.len(),
+            xml_escape(&result.name),
+            response(result).unwrap_or_default(),
             result.tests.iter().filter(|test| test.passed).count(),
-            html_escape(result.error.as_deref().unwrap_or(""))
+            result.tests.len(),
+            failures.join("<br>")
         ));
     }
-    let summary = &report.summary;
+    let title = word("report-title");
+    let buttons: String = [
+        ("all", "report-filter-all"),
+        ("fail", "report-filter-failed"),
+        ("ok", "report-filter-passed"),
+    ]
+    .iter()
+    .map(|(state, id)| format!("<button onclick=\"show('{state}')\">{}</button>", word(id)))
+    .collect();
+    let heads: String = [
+        "report-iteration",
+        "report-request",
+        "report-response",
+        "report-tests",
+        "report-failures",
+    ]
+    .iter()
+    .map(|id| format!("<th>{}</th>", word(id)))
+    .collect();
     format!(
-        "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><title>u-fetch runner</title>\n<style>body{{font:14px system-ui,sans-serif;margin:24px;color:#111;background:#fff}}table{{border-collapse:collapse;width:100%}}td,th{{text-align:left;padding:6px 10px;border-bottom:1px solid #ddd}}tr.fail{{background:#fee}}tr.skip{{color:#666}}button{{margin-right:8px}}</style></head>\n<body><h1>Rapport d’exécution</h1><p id=\"summary\"></p><p><button onclick=\"filter('all')\">Tout</button><button onclick=\"filter('fail')\">Échecs</button><button onclick=\"filter('ok')\">Réussites</button></p>\n<table><thead><tr><th>Itération</th><th>Requête</th><th>Tests</th><th>Réussis</th><th>Erreur</th></tr></thead><tbody>\n{rows}</tbody></table>\n<script>const s={{iterations:{},requests:{},passed:{},failed:{},skipped:{},tests:{},failedTests:{}}};document.getElementById('summary').textContent=JSON.stringify(s);function filter(k){{for(const tr of document.querySelectorAll('tbody tr'))tr.style.display=k==='all'||tr.dataset.state===k?'':'none';}}</script></body></html>\n",
-        summary.iterations,
-        summary.requests,
-        summary.passed,
-        summary.failed,
-        summary.skipped,
-        summary.tests,
-        summary.failed_tests
+        "<!doctype html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><title>{title}</title><style>{STYLE}</style></head>\n\
+         <body><h1>{title}</h1><p>{}</p><p>{buttons}</p>\n\
+         <table><thead><tr>{heads}</tr></thead><tbody>\n{rows}</tbody></table>\n\
+         <script>function show(k){{for(const tr of document.querySelectorAll('tbody tr'))tr.hidden=k!=='all'&&tr.className!==k}}</script></body></html>\n",
+        word("report-lang"),
+        xml_escape(&cli_summary(&report.summary, words)),
     )
-}
-
-#[allow(dead_code)]
-fn _keep_text(value: &str) -> String {
-    text(value, 120)
 }

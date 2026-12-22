@@ -9,7 +9,7 @@ use uf_core::collections::Collections;
 use uf_core::db::LocalDb;
 use uf_core::exec::HttpEngine;
 use uf_core::history::{HistoryQuery, query as history_query};
-use uf_core::runner::{DataSet, Pipeline, RunPlan, plan_items};
+use uf_core::runner::{DataSet, Pipeline, RunPlan, RunReport, plan_items};
 use uf_core::script::ScriptPool;
 use uf_core::secrets::MemSecretStore;
 use uf_core::settings::{SettingsFiles, SettingsStore};
@@ -101,6 +101,7 @@ impl Fixture {
             secrets: &self.secrets,
             send: Arc::new(move |request| uf_core::send::wait(&engine, request)),
             collection_id: self.collection_id.clone(),
+            overrides: Default::default(),
         }
     }
 
@@ -132,6 +133,7 @@ fn iterations_data_and_tests_run_through_the_real_engine_and_reach_the_history()
         &plan,
         "RUN1",
         Arc::new(AtomicBool::new(false)),
+        Arc::default(),
         |event| events.push(event.clone()),
     );
     assert_eq!(report.summary.requests, 4, "{:?}", report.results);
@@ -193,6 +195,7 @@ fn expect_failure_stops_the_run_when_bail_is_set() {
         &plan,
         "RUN2",
         Arc::new(AtomicBool::new(false)),
+        Arc::default(),
         |_| {},
     );
     assert!(report.summary.stopped);
@@ -200,7 +203,8 @@ fn expect_failure_stops_the_run_when_bail_is_set() {
     assert_eq!(report.summary.failed, 1);
     assert_eq!(report.results[0].name, "Bad");
     assert!(report.results[0].tests.iter().any(|test| !test.passed));
-    assert!(uf_core::runner::report::junit(&report).contains("failures=\"1\""));
+    let words = uf_core::i18n::Localizer::new(uf_core::i18n::Lang::Fr);
+    assert!(uf_core::runner::report::junit(&report, &words).contains("failures=\"1\""));
 }
 
 #[test]
@@ -215,9 +219,113 @@ fn cancellation_stops_the_run_without_sending() {
         &RunPlan::new(items),
         "RUN3",
         cancel.clone(),
+        Arc::default(),
         |_| {},
     );
     assert!(report.summary.stopped);
     assert_eq!(report.summary.requests, 0);
     cancel.store(false, Ordering::Relaxed);
+}
+
+impl Fixture {
+    /// Ajoute les requêtes `(fichier, texte)` et les exécute dans l'ordre.
+    fn play(&self, pipeline: &Pipeline<'_>, files: &[(&str, &str)]) -> RunReport {
+        let storage = FsStorage::new(&self.root);
+        let paths: Vec<String> = files
+            .iter()
+            .map(|(name, text)| {
+                let path = format!("collection/{name}.req.yaml");
+                storage.write(&path, text.as_bytes()).unwrap();
+                path
+            })
+            .collect();
+        self.tree.reconcile().unwrap();
+        uf_core::runner::run(
+            pipeline,
+            &RunPlan::new(plan_items(&self.tree, &paths).unwrap()),
+            "RUN",
+            Arc::new(AtomicBool::new(false)),
+            Arc::default(),
+            |_| {},
+        )
+    }
+}
+
+const LOGIN: &str = "format: 1\nid: L1\nname: Login\nmethod: GET\nurl: \"{{baseUrl}}/status/200\"\n\
+scripts:\n  postResponse: pm.collectionVariables.set('token', 'abc')\n";
+const USE: &str = "format: 1\nid: L2\nname: Use\nmethod: GET\nurl: \"{{baseUrl}}/anything?t={{token}}\"\n\
+scripts:\n  postResponse: pm.test('t', () => pm.expect(pm.response.json().query.t).to.eql('abc'))\n";
+
+/// Sans persistance, une variable posée par un script sert aux requêtes
+/// suivantes, puis disparaît.
+#[test]
+fn script_variables_last_for_the_run_only() {
+    let server = TestServer::start().unwrap();
+    let fixture = fixture(server.url(), "kept");
+    let pipeline = fixture.pipeline();
+    let report = fixture.play(&pipeline, &[("login", LOGIN), ("use", USE)]);
+    assert_eq!(report.summary.failed, 0, "{report:#?}");
+    assert_eq!(report.results[1].status, Some(200));
+    assert!(!fixture.root.join(".ufetch/overrides.yaml").exists());
+    let again = fixture.play(&pipeline, &[("use", USE)]);
+    assert_eq!(again.summary.failed, 1);
+}
+
+/// Une collection non approuvée ou un script qui lève une exception ne passent
+/// pas pour une réussite.
+#[test]
+fn blocked_and_broken_scripts_fail_the_request() {
+    let server = TestServer::start().unwrap();
+    let fixture = fixture(server.url(), "blocked");
+    let broken = LOGIN.replace("pm.collectionVariables.set('token', 'abc')", "nope()");
+    let report = fixture.play(&fixture.pipeline(), &[("broken", &broken)]);
+    assert_eq!(
+        report.results[0].error.as_ref().unwrap().code,
+        "automation-script-failed"
+    );
+
+    let id = &fixture.collection_id;
+    fixture.collections.set_trusted(id, false).unwrap();
+    let report = fixture.play(&fixture.pipeline(), &[("login", LOGIN)]);
+    assert_eq!(
+        report.results[0].error.as_ref().unwrap().code,
+        "automation-scripts-blocked"
+    );
+    let mut pipeline = fixture.pipeline();
+    pipeline.overrides.trust = true;
+    let report = fixture.play(&pipeline, &[("login", LOGIN), ("use", USE)]);
+    assert_eq!(report.summary.failed, 0, "{report:#?}");
+}
+
+#[test]
+fn updating_snapshots_keeps_their_rules() {
+    let server = TestServer::start().unwrap();
+    let fixture = fixture(server.url(), "snapshots");
+    let storage = FsStorage::new(&fixture.root);
+    let path = "collection/s.snapshots/renamed.yaml";
+    storage
+        .write(
+            path,
+            b"format: 1\nid: SNAP\nname: Main\nignore:\n  - $.headers\nresponse:\n  status: 404\n",
+        )
+        .unwrap();
+    let request = [(
+        "s",
+        "format: 1\nid: S\nname: S\nmethod: GET\nurl: \"{{baseUrl}}/anything\"\n",
+    )];
+    assert_eq!(
+        fixture.play(&fixture.pipeline(), &request).summary.failed,
+        1
+    );
+    let mut pipeline = fixture.pipeline();
+    pipeline.overrides.update_snapshots = true;
+    assert_eq!(fixture.play(&pipeline, &request).summary.failed, 0);
+    let text = String::from_utf8(storage.read(path).unwrap()).unwrap();
+    assert!(
+        text.contains("status: 200") && text.contains("$.headers"),
+        "{text}"
+    );
+    assert!(!storage.exists("collection/s.snapshots/main.yaml"));
+    let report = fixture.play(&fixture.pipeline(), &request);
+    assert_eq!(report.summary.failed, 0, "{report:#?}");
 }

@@ -129,13 +129,17 @@ pub fn save(
     snapshot: &Snapshot,
 ) -> Result<String, CoreError> {
     let path = path_for(request_path, &snapshot.name);
+    write(storage, &path, snapshot)?;
+    Ok(path)
+}
+
+fn write(storage: &dyn Storage, path: &str, snapshot: &Snapshot) -> Result<(), CoreError> {
     let file = ItemFile {
         header: String::new(),
         item: Item::Snapshot(snapshot.clone()),
         read_only: None,
     };
-    uf_store::collection::save(storage, &path, &file)?;
-    Ok(path)
+    uf_store::collection::save(storage, path, &file)
 }
 
 /// Lit un snapshot à son chemin.
@@ -192,6 +196,28 @@ pub fn evaluate_at(
     actual: &SnapshotResponse,
 ) -> Result<Vec<uf_script::TestResult>, CoreError> {
     evaluate(&FsStorage::new(root), request_path, actual)
+}
+
+/// Remplace la réponse attendue des snapshots qui ne correspondent plus ; leurs
+/// `ignore` et leurs tolérances restent.
+pub fn update_at(
+    root: &std::path::Path,
+    request_path: &str,
+    actual: &SnapshotResponse,
+) -> Result<Vec<uf_script::TestResult>, CoreError> {
+    let storage = FsStorage::new(root);
+    let dir = directory(request_path);
+    for path in storage.list(&dir).unwrap_or_default() {
+        if !path.ends_with(".yaml") {
+            continue;
+        }
+        let mut golden = load(&storage, &path)?;
+        if !compare(&golden, actual).is_empty() {
+            golden.response = actual.clone();
+            write(&storage, &path, &golden)?;
+        }
+    }
+    evaluate(&storage, request_path, actual)
 }
 
 fn json_path(path: &str, name: &str, index: Option<usize>) -> String {

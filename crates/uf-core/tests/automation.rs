@@ -158,6 +158,7 @@ impl Fixture {
                 uf_core::send::wait_unless(&engine, request, &|| stopping.stopped())
             }),
             collection_id: self.collection_id.clone(),
+            overrides: Default::default(),
         };
         let mut events = Vec::new();
         let (report, context) = execute(

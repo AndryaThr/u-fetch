@@ -41,6 +41,20 @@ impl Lang {
         Lang::negotiate(locales.iter().map(String::as_str))
     }
 
+    /// Langue choisie dans les paramètres ; `system` ou absente : celle du système.
+    pub fn from_settings(settings: &uf_model::settings::AppSettings) -> Lang {
+        settings
+            .general
+            .as_ref()
+            .and_then(|general| general.language)
+            .and_then(|language| {
+                Lang::ALL
+                    .into_iter()
+                    .find(|lang| lang.code() == language.as_str())
+            })
+            .unwrap_or_else(Lang::system)
+    }
+
     /// Fichiers Fluent lus par le cœur (l'UI lit aussi `app.ftl`).
     fn sources(self) -> &'static [&'static str] {
         macro_rules! ftl {
@@ -48,6 +62,8 @@ impl Lang {
                 &[
                     include_str!(concat!("../../../locales/", $lang, "/errors.ftl")),
                     include_str!(concat!("../../../locales/", $lang, "/languages.ftl")),
+                    include_str!(concat!("../../../locales/", $lang, "/report.ftl")),
+                    include_str!(concat!("../../../locales/", $lang, "/cli.ftl")),
                 ]
             };
         }
@@ -118,6 +134,18 @@ impl Localizer {
         self.message(&error.message_id(), Some(&args))
             .or_else(|| self.message("error-unknown", Some(&args)))
             .unwrap_or_else(|| error.to_string())
+    }
+}
+
+impl uf_runner::report::Words for Localizer {
+    fn text(&self, id: &str, args: &[(&str, u32)]) -> String {
+        let args: FluentArgs = args.iter().copied().collect();
+        self.message(id, Some(&args))
+            .unwrap_or_else(|| id.to_owned())
+    }
+
+    fn error(&self, error: &CoreError) -> String {
+        Localizer::error(self, error)
     }
 }
 

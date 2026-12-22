@@ -645,7 +645,9 @@ impl AutomationReport {
                 name: step.full_name(),
                 skipped: matches!(step.state, StepState::Skipped | StepState::Cancelled),
                 tests: step.tests.clone(),
-                error: step.error.as_ref().map(|error| error.code.clone()),
+                error: step.error.clone(),
+                status: step.status,
+                duration_ms: Some(step.duration_ms),
             })
             .collect();
         let unwritten = self.outputs.iter().filter(|output| output.error.is_some());
@@ -657,7 +659,9 @@ impl AutomationReport {
                 name: output.file.clone(),
                 skipped: false,
                 tests: Vec::new(),
-                error: output.error.as_ref().map(|error| error.code.clone()),
+                error: output.error.clone(),
+                status: None,
+                duration_ms: None,
             });
         }
         let count = |wanted: &dyn Fn(StepState) -> bool| {

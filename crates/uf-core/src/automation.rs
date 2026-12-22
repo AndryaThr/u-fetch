@@ -13,7 +13,7 @@ use uf_model::CoreError;
 use uf_model::automation::{Automation, PaginateKind, Patch, Step};
 use uf_model::node::{Map, Node};
 use uf_model::record::{FromNode, ToNode};
-use uf_script::{Limits, Phase, ScriptFailure, ScriptInfo, ScriptJob, ScriptSource};
+use uf_script::{Limits, Phase, ScriptInfo, ScriptJob, ScriptSource};
 use uf_store::file::{Item, Kind};
 use uf_vars::{Scope, ScopeKind};
 
@@ -285,12 +285,6 @@ fn step_scopes(item: &Item, step: &Step, context: &RunContext) -> Result<Vec<Sco
     Ok(vec![inputs, received, with])
 }
 
-fn script_error(failure: &ScriptFailure) -> CoreError {
-    CoreError::new("automation-script-failed")
-        .arg("message", failure.message.as_str())
-        .arg("origin", failure.origin.as_str())
-}
-
 struct Host<'a> {
     pipeline: &'a Pipeline<'a>,
     policy: HistoryPolicy,
@@ -333,14 +327,6 @@ fn fingerprint(
 }
 
 impl Host<'_> {
-    fn trusted(&self) -> bool {
-        self.pipeline.collections.is_some_and(|collections| {
-            collections
-                .is_trusted(&self.pipeline.collection_id)
-                .unwrap_or(false)
-        })
-    }
-
     fn send(
         &self,
         call: &Call<'_>,
@@ -361,11 +347,8 @@ impl Host<'_> {
         let mut failure = None;
         let mut tests = Vec::new();
         let mut collect = |report: ScriptReport| {
-            if report.blocked {
-                failure.get_or_insert(CoreError::new("automation-scripts-blocked"));
-            }
-            if let Some(error) = report.errors.first() {
-                failure.get_or_insert(script_error(error));
+            if failure.is_none() {
+                failure = report.failure();
             }
             tests.extend(report.tests.into_iter().map(runner_test));
         };
@@ -462,7 +445,7 @@ impl StepExecutor for Host<'_> {
         response: &Response,
         context: &RunContext,
     ) -> Result<Option<Value>, CoreError> {
-        if !self.trusted() {
+        if !self.pipeline.trusted() {
             return Err(CoreError::new("automation-scripts-blocked"));
         }
         // Une expression (`pm.response.json().id`) ou un corps de fonction avec `return`.
@@ -500,7 +483,7 @@ impl StepExecutor for Host<'_> {
         };
         let result = self.pipeline.pool.run(job, Arc::new(uf_script::NoHost));
         if let Some(error) = result.errors.first() {
-            return Err(script_error(error));
+            return Err(crate::scripts::script_error(error));
         }
         let text = result.outputs.last().map_or("null", |o| o.value.as_str());
         Ok(serde_json::from_str::<Value>(text)
@@ -536,7 +519,7 @@ impl StepExecutor for Host<'_> {
             &self.pipeline.globals()?,
             self.pipeline.secrets,
             &self.pipeline.collection_id,
-            crate::variables::ci_from_env().into_iter().collect(),
+            self.pipeline.extra_scopes(),
             self.environment.as_deref(),
         )?;
         let rendered = loaded.resolver.render(&format!("{{{{{name}}}}}"))?;
@@ -552,7 +535,7 @@ impl StepExecutor for Host<'_> {
 
     fn create(&self, opening: &Opening<'_>) -> Result<(String, Box<dyn OutputFile>), CoreError> {
         let root = self.pipeline.tree.root();
-        crate::output::create(root, opening, self.trusted(), &self.stamp)
+        crate::output::create(root, opening, self.pipeline.trusted(), &self.stamp)
     }
 
     fn scripts_read_collected(&self, automation: &Automation) -> bool {

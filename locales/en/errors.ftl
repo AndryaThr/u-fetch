@@ -132,7 +132,7 @@ error-oauth-revoke-failed = The server did not revoke the token (status { $statu
 
 ## Automations (plan 31)
 error-automation-request-missing = Step “{ $step }” points to a request that no longer exists.
-error-automation-scripts-blocked = This step runs a script, but the collection is not trusted. Trust it to allow scripts.
+error-automation-scripts-blocked = This request has scripts, but the collection is not trusted. Trust it to allow scripts.
 error-automation-script-failed = A script failed: { $message }
 error-automation-save-secret = “{ $name }” is a secret value. Mark this variable as secret in { $environment } to save it.
 error-automation-save-no-environment = “{ $name }” cannot be saved: no environment is active.

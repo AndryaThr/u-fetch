@@ -1150,7 +1150,9 @@ export type ItemResult_Deserialize = {
 	name: string,
 	skipped: boolean,
 	tests: RunnerTest_Deserialize[],
-	error?: string | null,
+	error?: CoreError | null,
+	status?: number | null,
+	durationMs?: number | null,
 };
 
 export type ItemResult_Serialize = {
@@ -1160,7 +1162,9 @@ export type ItemResult_Serialize = {
 	name: string,
 	skipped: boolean,
 	tests: RunnerTest_Serialize[],
-	error: string | null,
+	error: CoreError | null,
+	status: number | null,
+	durationMs: number | null,
 };
 
 export type IterationSummary = {

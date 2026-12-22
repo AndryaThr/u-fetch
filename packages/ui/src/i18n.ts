@@ -7,7 +7,8 @@ export const LANGUAGES = ["en", "fr", "es"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 // Sources uniques : locales/<langue>/*.ftl, partagées avec le cœur Rust (plan 06).
-const sources = import.meta.glob<string>("../../../locales/*/*.ftl", {
+// `cli.ftl` et `report.ftl` ne servent qu'au cœur et au CLI.
+const sources = import.meta.glob<string>(["../../../locales/*/*.ftl", "!**/{cli,report}.ftl"], {
   query: "?raw",
   import: "default",
   eager: true,

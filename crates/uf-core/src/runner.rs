@@ -8,8 +8,8 @@
 //! (`send`), comme pour `pm.sendRequest`.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use uf_db::{GlobalVariable, LocalDb};
 use uf_exec::cookies::CookieJar;
@@ -17,7 +17,7 @@ use uf_exec::{ResolvedRequest, ResponseMeta};
 use uf_model::CoreError;
 use uf_model::expect::Expect;
 use uf_runner::automation::RunContext;
-use uf_script::{Output, Phase, ScriptInfo, ScriptPool, TestResult};
+use uf_script::{Output, Phase, ScriptInfo, ScriptPool, TestResult, VarChange};
 use uf_store::file::Item;
 use uf_vars::{Scope, ScopeKind, Value};
 
@@ -57,6 +57,31 @@ pub struct SendContext<'a> {
     pub steps: Option<&'a RunContext>,
     /// Valeurs à masquer en plus de celles des variables secrètes.
     pub secrets: Vec<String>,
+    /// Variables posées par les scripts, gardées en mémoire d'un envoi à l'autre
+    /// (runner sans persistance).
+    pub kept: Option<Arc<Kept>>,
+}
+
+/// Variables modifiées par les scripts d'une exécution, sans les écrire.
+#[derive(Debug, Default)]
+pub struct Kept(Mutex<Vec<VarChange>>);
+
+impl Kept {
+    fn changes(&self) -> std::sync::MutexGuard<'_, Vec<VarChange>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn keep(&self, changes: &[VarChange]) {
+        let mut kept = self.changes();
+        for change in changes {
+            kept.retain(|k| k.scope != change.scope || k.name != change.name);
+            kept.push(change.clone());
+        }
+    }
+
+    fn apply(&self, loaded: &mut LoadedVariables) {
+        crate::scripts::apply_to(loaded, &self.changes(), &[]);
+    }
 }
 
 impl Default for SendContext<'_> {
@@ -71,6 +96,7 @@ impl Default for SendContext<'_> {
             scopes: Vec::new(),
             steps: None,
             secrets: Vec::new(),
+            kept: None,
         }
     }
 }
@@ -81,6 +107,7 @@ pub struct PostScripts {
     pub run: ScriptRun,
     pub loaded: LoadedVariables,
     pub persist_variables: bool,
+    kept: Option<Arc<Kept>>,
 }
 
 /// Ce qu'il reste à faire après la réponse : scripts, validations, cookies,
@@ -94,6 +121,8 @@ pub struct Tail {
     pub expect: Option<Expect>,
     /// Chemin de la requête source pour ses snapshots (absent au rejeu exact).
     pub snapshot_path: Option<String>,
+    /// Remplacer les snapshots par la réponse reçue au lieu de les comparer.
+    pub update_snapshots: bool,
 }
 
 impl Default for Tail {
@@ -104,6 +133,7 @@ impl Default for Tail {
             post: None,
             expect: None,
             snapshot_path: None,
+            update_snapshots: false,
         }
     }
 }
@@ -151,6 +181,18 @@ pub struct Pipeline<'a> {
     /// Seule sortie réseau : envoi bloquant d'une requête résolue.
     pub send: Arc<SendFn>,
     pub collection_id: String,
+    pub overrides: Overrides,
+}
+
+/// Réglages d'une seule exécution, donnés par la ligne de commande (plan 34).
+#[derive(Debug, Clone, Default)]
+pub struct Overrides {
+    /// Variables ajoutées, au-dessus de celles de la collection.
+    pub scopes: Vec<Scope>,
+    /// Autoriser les scripts sans approuver la collection.
+    pub trust: bool,
+    /// Remplacer les snapshots au lieu de les comparer.
+    pub update_snapshots: bool,
 }
 
 impl std::fmt::Debug for Pipeline<'_> {
@@ -185,6 +227,27 @@ impl Pipeline<'_> {
             Some(collections) => collections.globals(),
             None => Ok(Vec::new()),
         }
+    }
+
+    /// Vrai si les scripts de la collection peuvent s'exécuter. Sans base globale,
+    /// aucune approbation ne peut être lue.
+    pub(crate) fn trusted(&self) -> bool {
+        self.overrides.trust
+            || self
+                .collections
+                .is_some_and(|c| c.is_trusted(&self.collection_id).unwrap_or(false))
+    }
+
+    /// Portées au-dessus de la collection : `UFETCH_VAR_*`, puis la ligne de
+    /// commande, qui l'emporte sur une variable de même nom.
+    pub(crate) fn extra_scopes(&self) -> Vec<Scope> {
+        let scopes = &self.overrides.scopes;
+        let mut ci = crate::variables::ci_from_env();
+        if let Some(ci) = &mut ci {
+            ci.vars
+                .retain(|(name, _)| scopes.iter().all(|scope| scope.get(name).is_none()));
+        }
+        ci.into_iter().chain(scopes.iter().cloned()).collect()
     }
 
     /// Jar de cookies de la collection, s'il existe.
@@ -289,7 +352,7 @@ impl Pipeline<'_> {
             }
             extra.push(scope);
         }
-        extra.extend(crate::variables::ci_from_env());
+        extra.extend(self.extra_scopes());
         extra.extend(context.scopes.iter().cloned());
         let mut loaded = crate::variables::load_variables_in(
             self.tree.storage(),
@@ -300,6 +363,9 @@ impl Pipeline<'_> {
             extra,
             context.environment.as_deref(),
         )?;
+        if let Some(kept) = &context.kept {
+            kept.apply(&mut loaded);
+        }
         let jar = self.jar();
         let mut post = None;
         let mut skip = false;
@@ -307,11 +373,7 @@ impl Pipeline<'_> {
         let mut outputs = Vec::new();
         if context.scripts {
             let set = crate::scripts::collect(self.tree.storage(), path, item)?;
-            // Sans base globale, aucune approbation ne peut être lue : pas de script.
-            let trusted = self
-                .collections
-                .is_some_and(|c| c.is_trusted(&self.collection_id).unwrap_or(false));
-            if !set.is_empty() && !trusted {
+            if !set.is_empty() && !self.trusted() {
                 report(ScriptReport::blocked(Phase::PreRequest));
             } else if !set.is_empty() {
                 let limits = crate::scripts::limits(
@@ -353,6 +415,9 @@ impl Pipeline<'_> {
                             &result.changes,
                         )?;
                     }
+                    if let Some(kept) = &context.kept {
+                        kept.keep(&result.changes);
+                    }
                     skip = result.skip;
                     next_request = result.next_request.clone();
                     outputs = result.outputs.clone();
@@ -362,6 +427,7 @@ impl Pipeline<'_> {
                     run,
                     loaded: loaded.clone(),
                     persist_variables: context.persist_variables,
+                    kept: context.kept.clone(),
                 });
             }
         }
@@ -399,6 +465,7 @@ impl Pipeline<'_> {
                 post,
                 expect: crate::request::expectation(item).cloned(),
                 snapshot_path: Some(path.to_owned()),
+                update_snapshots: self.overrides.update_snapshots,
             },
             skip,
             next_request,
@@ -470,8 +537,20 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
     }
     if let Some(path) = &tail.snapshot_path {
         let actual = crate::snapshot::response(meta, body);
-        if let Ok(found) = crate::snapshot::evaluate_at(root, path, &actual) {
-            extra.extend(found);
+        let found = if tail.update_snapshots {
+            crate::snapshot::update_at(root, path, &actual)
+        } else {
+            crate::snapshot::evaluate_at(root, path, &actual)
+        };
+        match found {
+            Ok(found) => extra.extend(found),
+            Err(error) => extra.push(TestResult {
+                name: "snapshot".into(),
+                passed: false,
+                skipped: false,
+                error: Some(error.to_string()),
+                line: None,
+            }),
         }
     }
     if !extra.is_empty() {
@@ -486,6 +565,9 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
         let response = crate::scripts::response_view(meta, body);
         if let Some(result) = post.run.post(pool, response, &mut post.loaded) {
             let mut bilan = ScriptReport::from_result(Phase::PostResponse, &result);
+            if let Some(kept) = &post.kept {
+                kept.keep(&result.changes);
+            }
             if post.persist_variables
                 && let Err(error) =
                     crate::scripts::persist_at(root, collections, &post.loaded, &result.changes)
@@ -548,6 +630,7 @@ pub struct CollectionExecutor<'a> {
     policy: HistoryPolicy,
     run_id: String,
     cancel: Arc<AtomicBool>,
+    kept: Arc<Kept>,
 }
 
 impl<'a> CollectionExecutor<'a> {
@@ -563,6 +646,7 @@ impl<'a> CollectionExecutor<'a> {
             policy,
             run_id: run_id.into(),
             cancel: Arc::new(AtomicBool::new(false)),
+            kept: Arc::default(),
         }
     }
 
@@ -596,20 +680,27 @@ impl<'a> CollectionExecutor<'a> {
             environment: context.environment.clone(),
             scripts: true,
             persist_variables: context.persist_variables,
+            kept: (!context.persist_variables).then(|| self.kept.clone()),
             ..SendContext::default()
         };
         let mut tests: Vec<TestResult> = Vec::new();
-        let mut prepared = {
-            let mut collect = |report: ScriptReport| tests.extend(report.tests);
-            self.pipeline
-                .prepare(&path, &file, &send_context, &mut collect)?
+        let mut failure = None;
+        let mut collect = |report: ScriptReport| {
+            if failure.is_none() {
+                failure = report.failure();
+            }
+            tests.extend(report.tests);
         };
+        let mut prepared = self
+            .pipeline
+            .prepare(&path, &file, &send_context, &mut collect)?;
         if prepared.skip {
             return Ok(ItemOutcome {
                 tests: tests.into_iter().map(runner_test).collect(),
                 skip: true,
                 next_request: prepared.next_request,
-                error: None,
+                error: failure,
+                ..ItemOutcome::default()
             });
         }
         let (item_id, _) = identity(&file);
@@ -629,14 +720,15 @@ impl<'a> CollectionExecutor<'a> {
                 body: &exchange.body,
                 tail: prepared.tail,
             },
-            &mut |_| {},
+            &mut collect,
         );
-        tests.extend(completed.tests);
         Ok(ItemOutcome {
             tests: tests.into_iter().map(runner_test).collect(),
             skip: false,
             next_request: completed.next_request.or(prepared.next_request),
-            error: None,
+            error: failure,
+            status: Some(exchange.meta.status),
+            duration_ms: Some(exchange.meta.timings.total),
         })
     }
 }
@@ -655,7 +747,7 @@ impl uf_runner::Executor for CollectionExecutor<'_> {
         match self.execute(item, context) {
             Ok(outcome) => outcome,
             Err(error) => ItemOutcome {
-                error: Some(error.code),
+                error: Some(error),
                 ..ItemOutcome::default()
             },
         }
@@ -726,13 +818,17 @@ pub fn build_plan(tree: &Tree, request: &RunRequest) -> Result<RunPlan, CoreErro
 }
 
 /// Rapport d'exécution dans un format de sortie (`cli`, `json`, `junit`, `html`).
-pub fn format_report(report: &RunReport, format: &str) -> Result<String, CoreError> {
+pub fn format_report(
+    report: &RunReport,
+    format: &str,
+    words: &dyn report::Words,
+) -> Result<String, CoreError> {
     match format {
-        "cli" => Ok(report::cli(report)),
+        "cli" => Ok(report::cli(report, words)),
         "json" => report::json(report)
             .map_err(|message| CoreError::new("run-report-failed").arg("message", message)),
-        "junit" => Ok(report::junit(report)),
-        "html" => Ok(report::html(report)),
+        "junit" => Ok(report::junit(report, words)),
+        "html" => Ok(report::html(report, words)),
         other => Err(CoreError::new("run-report-format").arg("format", other.to_owned())),
     }
 }
@@ -753,14 +849,17 @@ pub fn plan_items(tree: &Tree, paths: &[String]) -> Result<Vec<PlanItem>, CoreEr
         .collect()
 }
 
-/// Exécute `plan` avec un envoi complet par élément (plan 30).
+/// Exécute `plan` avec un envoi complet par élément (plan 30). Sans persistance,
+/// les variables des scripts durent le temps de l'exécution, dans `kept`.
 pub fn run(
     pipeline: &Pipeline<'_>,
     plan: &RunPlan,
     run_id: &str,
     cancel: Arc<AtomicBool>,
+    kept: Arc<Kept>,
     on_event: impl FnMut(&RunEvent),
 ) -> RunReport {
-    let executor = CollectionExecutor::new(pipeline, run_id).with_cancel(cancel);
+    let mut executor = CollectionExecutor::new(pipeline, run_id).with_cancel(cancel);
+    executor.kept = kept;
     uf_runner::run(plan, &executor, on_event)
 }

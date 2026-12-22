@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use uf_model::CoreError;
 
 pub mod automation;
 pub mod expr;
@@ -168,7 +169,7 @@ pub struct RunnerTest {
 }
 
 /// Résultat que l'hôte rend pour un élément.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ItemOutcome {
     #[serde(default)]
     pub tests: Vec<RunnerTest>,
@@ -178,7 +179,12 @@ pub struct ItemOutcome {
     #[serde(default)]
     pub next_request: Option<Option<String>>,
     #[serde(default)]
-    pub error: Option<String>,
+    pub error: Option<CoreError>,
+    /// Statut et durée de la réponse ; absents si elle n'est pas arrivée.
+    #[serde(default)]
+    pub status: Option<u16>,
+    #[serde(default)]
+    pub duration_ms: Option<f64>,
 }
 
 impl ItemOutcome {
@@ -204,7 +210,7 @@ pub trait Executor {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ItemResult {
@@ -214,7 +220,9 @@ pub struct ItemResult {
     pub name: String,
     pub skipped: bool,
     pub tests: Vec<RunnerTest>,
-    pub error: Option<String>,
+    pub error: Option<CoreError>,
+    pub status: Option<u16>,
+    pub duration_ms: Option<f64>,
 }
 
 impl ItemResult {
@@ -248,7 +256,7 @@ pub struct RunSummary {
 }
 
 /// Événements en flux, utilisables par une UI ou un CLI.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum RunEvent {
@@ -271,7 +279,7 @@ pub enum RunEvent {
     Finished(RunSummary),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RunReport {
@@ -354,6 +362,8 @@ pub fn run(
                 skipped: outcome.skip,
                 tests: outcome.tests.clone(),
                 error: outcome.error.clone(),
+                status: outcome.status,
+                duration_ms: outcome.duration_ms,
             };
             let passed = result.passed();
             summary.requests += 1;
@@ -439,6 +449,20 @@ mod tests {
                     .collect(),
                 seen: RefCell::new(Vec::new()),
             }
+        }
+    }
+
+    /// Textes bruts : la crate n'a pas de traductions.
+    struct Bare;
+
+    impl report::Words for Bare {
+        fn text(&self, id: &str, args: &[(&str, u32)]) -> String {
+            args.iter().fold(id.to_owned(), |text, (name, value)| {
+                format!("{text} {name}={value}")
+            })
+        }
+        fn error(&self, error: &CoreError) -> String {
+            error.to_string()
         }
     }
 
@@ -573,16 +597,32 @@ mod tests {
             ("B", tests("bad <x>", false)),
         ]);
         let report = run(&RunPlan::new(items(&["A", "B"])), &fake, |_| {});
-        assert!(report::cli(&report).contains("2 requêtes"));
+        assert!(report::cli(&report, &Bare).contains("report-summary requests=2"));
         assert!(report::json(&report).unwrap().contains("failedTests"));
-        let junit = report::junit(&report);
+        let junit = report::junit(&report, &Bare);
         assert!(junit.starts_with("<?xml"));
         assert!(junit.contains("tests=\"2\" failures=\"1\""));
         assert!(junit.contains("&lt;ok &amp; good&gt;"));
-        assert!(junit.contains("<failure message=\"boom\"/>"));
-        let html = report::html(&report);
+        assert!(junit.contains("<failure message=\"boom\">boom</failure>"));
+        let html = report::html(&report, &Bare);
         assert!(html.contains("<!doctype html>"));
-        assert!(html.contains("data-state=\"fail\""));
+        assert!(html.contains("<tr class=\"fail\">"));
         assert!(!html.contains("http://") && !html.contains("https://"));
+    }
+
+    /// Une erreur (script, réseau) compte même si les tests d'avant sont verts.
+    #[test]
+    fn an_error_after_passed_tests_fails_every_report() {
+        let outcome = ItemOutcome {
+            error: Some(CoreError::new("script\u{1b}")),
+            ..tests("ok", true)
+        };
+        let fake = Fake::new(&[("A", outcome)]);
+        let report = run(&RunPlan::new(items(&["A"])), &fake, |_| {});
+        assert_eq!(report.summary.failed, 1);
+        let junit = report::junit(&report, &Bare);
+        assert!(junit.contains("tests=\"2\" failures=\"1\""), "{junit}");
+        assert!(!junit.contains('\u{1b}'));
+        assert!(report::cli(&report, &Bare).starts_with('✗'));
     }
 }

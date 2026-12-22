@@ -28,6 +28,7 @@ use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
 use uf_core::git::{BranchRow, CommitRow, FileDiff, FileStatus, GitOverview, GraphPage};
 use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery};
+use uf_core::i18n::{Lang, Localizer};
 use uf_core::import::ImportSummary;
 use uf_core::lint::Diagnostic;
 use uf_core::oauth::{CallbackPage, Interaction, OAuthProgress, OAuthTokenInfo, Session};
@@ -665,6 +666,7 @@ fn pipeline<'a>(app: &'a tauri::AppHandle, tree: &'a Tree, collection_id: &str) 
         secrets: app.state::<AppSecrets>().inner().store.as_ref(),
         send: Arc::new(move |request| uf_core::send::wait(&handle.state::<Http>().engine, request)),
         collection_id: collection_id.to_owned(),
+        overrides: Default::default(),
     }
 }
 
@@ -826,7 +828,7 @@ async fn run_start(
     std::thread::spawn(move || {
         let report = {
             let pipeline = pipeline(&handle, &tree, &collection_id);
-            uf_core::runner::run(&pipeline, &plan, &id, cancel, |event| {
+            uf_core::runner::run(&pipeline, &plan, &id, cancel, Arc::default(), |event| {
                 let _ = on_event.send(event.clone());
             })
         };
@@ -1089,7 +1091,12 @@ fn run_cancel(runs: State<'_, Runs>, run_id: String) {
 
 /// Rapport d'une exécution terminée : `cli`, `json`, `junit` ou `html`.
 #[tauri::command]
-fn run_report(runs: State<'_, Runs>, run_id: String, format: String) -> Result<String, CoreError> {
+fn run_report(
+    runs: State<'_, Runs>,
+    settings: State<'_, Settings>,
+    run_id: String,
+    format: String,
+) -> Result<String, CoreError> {
     let report = runs
         .reports
         .lock()
@@ -1097,7 +1104,8 @@ fn run_report(runs: State<'_, Runs>, run_id: String, format: String) -> Result<S
         .get(&run_id)
         .cloned()
         .ok_or_else(|| CoreError::new("run-unknown").arg("id", run_id))?;
-    uf_core::runner::format_report(&report, &format)
+    let lang = Lang::from_settings(&settings.store.resolve().settings);
+    uf_core::runner::format_report(&report, &format, &Localizer::new(lang))
 }
 
 /// Choisit un fichier de données (CSV ou JSON) et le lit pour le runner.

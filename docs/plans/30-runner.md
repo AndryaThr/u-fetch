@@ -45,3 +45,8 @@ Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre,
 - [ ] 1 000 requêtes avec tests contre le backend local en < 5 s (banc) — perf : plan 65.
 - [ ] Résultats identiques à Newman sur tout le corpus.
 - [ ] Le rapport JUnit est lu correctement par GitHub Actions et GitLab CI.
+
+## Corrigé avec le plan 34
+- Une requête dont les scripts sont bloqués (collection non approuvée) ou lèvent une exception est en échec ; avant, elle passait pour réussie, y compris dans le rapport JUnit.
+- Sans persistance, les variables posées par les scripts durent le temps de l'exécution (`runner::Kept`) au lieu d'être perdues à la requête suivante.
+- Les rapports portent le statut, la durée et l'erreur complète, dans la langue choisie (`locales/*/report.ftl`).

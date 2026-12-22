@@ -132,7 +132,7 @@ error-oauth-revoke-failed = Le serveur n’a pas révoqué le jeton (statut { $s
 
 ## Automatisations (plan 31)
 error-automation-request-missing = L’étape « { $step } » désigne une requête qui n’existe plus.
-error-automation-scripts-blocked = Cette étape exécute un script, mais la collection n’est pas approuvée. Approuvez-la pour autoriser les scripts.
+error-automation-scripts-blocked = Cette requête a des scripts, mais la collection n’est pas approuvée. Approuvez-la pour les autoriser.
 error-automation-script-failed = Un script a échoué : { $message }
 error-automation-save-secret = « { $name } » est une valeur secrète. Marquez cette variable comme secrète dans { $environment } pour l’enregistrer.
 error-automation-save-no-environment = « { $name } » ne peut pas être enregistré : aucun environnement n’est actif.

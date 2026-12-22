@@ -705,6 +705,12 @@ impl ScriptRun {
     }
 }
 
+pub(crate) fn script_error(failure: &ScriptFailure) -> CoreError {
+    CoreError::new("automation-script-failed")
+        .arg("message", failure.message.as_str())
+        .arg("origin", failure.origin.as_str())
+}
+
 /// Bilan d'une phase de scripts, pour l'UI (onglet Tests, console).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -732,6 +738,15 @@ impl ScriptReport {
             skipped: result.skip,
             blocked: false,
         }
+    }
+
+    /// Ce qui fait échouer un envoi du runner ou d'une automatisation : scripts
+    /// non autorisés, ou exception hors de `pm.test`.
+    pub fn failure(&self) -> Option<CoreError> {
+        if self.blocked {
+            return Some(CoreError::new("automation-scripts-blocked"));
+        }
+        self.errors.first().map(script_error)
     }
 
     /// Scripts ignorés faute d'approbation.

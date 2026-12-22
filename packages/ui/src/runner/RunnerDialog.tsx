@@ -44,9 +44,6 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
   const [error, setError] = useState<CoreError>();
   const [status, setStatus] = useState("");
 
-  // Le rapport ne garde que le code : les détails absents deviennent « … ».
-  const errorText = (code: string) => i18n.error({ code, args: {} }).replace(/\{\$\w+\}/g, "…");
-
   // Ordre voulu d'abord, puis les requêtes ajoutées depuis.
   const byPath = new Map(runnable.map((entry) => [entry.path, entry]));
   const rows: IndexEntry[] = [
@@ -310,7 +307,7 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
                           </span>
                         ))}
                         {result.error && (
-                          <span className="text-danger">{errorText(result.error)}</span>
+                          <span className="text-danger">{i18n.error(result.error)}</span>
                         )}
                       </td>
                     </tr>

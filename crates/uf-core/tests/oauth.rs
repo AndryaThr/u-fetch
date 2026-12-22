@@ -95,6 +95,7 @@ impl Fixture {
             secrets: self.secrets.as_ref(),
             send: Arc::new(move |request| uf_core::send::wait(&engine, request)),
             collection_id: self.collection_id.clone(),
+            overrides: Default::default(),
         }
     }
 
@@ -139,10 +140,11 @@ impl Fixture {
             &plan,
             "RUN",
             Arc::new(AtomicBool::new(false)),
+            Arc::default(),
             |_| {},
         );
         match report.results[0].error.clone() {
-            Some(code) => Err(code),
+            Some(error) => Err(error.code),
             None => Ok(self.last_status()),
         }
     }

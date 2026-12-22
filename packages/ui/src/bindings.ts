@@ -450,7 +450,9 @@ export type ItemResult = {
 	name: string,
 	skipped: boolean,
 	tests: RunnerTest[],
-	error?: string | null,
+	error?: CoreError | null,
+	status?: number | null,
+	durationMs?: number | null,
 };
 
 export type IterationSummary = {
