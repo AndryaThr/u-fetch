@@ -56,6 +56,22 @@ const node = {
   },
 };
 
+// `domutils` 4 (imposé par `resolutions`, failles corrigées) ne réexporte plus ces
+// fonctions de `domhandler`, que `css-select` 5 y cherche.
+const domutils = {
+  name: "domutils",
+  setup(b) {
+    b.onResolve({ filter: /^domutils$/ }, (args) =>
+      args.namespace === "domutils" ? undefined : { path: "domutils", namespace: "domutils" },
+    );
+    b.onLoad({ filter: /.*/, namespace: "domutils" }, () => ({
+      contents: `export * from "domutils";
+        export { hasChildren, isCDATA, isComment, isDocument, isTag, isText } from "domhandler";`,
+      resolveDir: here,
+    }));
+  },
+};
+
 await mkdir(out, { recursive: true });
 for (const [name, entry] of Object.entries(libraries)) {
   const result = await build({
@@ -67,7 +83,7 @@ for (const [name, entry] of Object.entries(libraries)) {
     minify: true,
     legalComments: "none",
     write: false,
-    plugins: [node],
+    plugins: [node, domutils],
     define: { global: "globalThis", "process.env.NODE_ENV": '"production"' },
     logLevel: "error",
     // Certaines dépendances (sax récent) étendent des classes Web Streams que
