@@ -1,6 +1,6 @@
 # 30 : Collection Runner et rapports
 
-**Phase** P2 · **Statut** partiel (cœur `uf-runner`, intégration hôte, UI et rapports livrés ; `ufetch run` (plan 34), banc, Newman et JUnit CI à faire) · **Dépend de** 26, 27
+**Phase** P2 · **Statut** partiel (cœur `uf-runner`, intégration hôte, UI et rapports et `ufetch run` livrés ; banc, Newman et JUnit CI à faire) · **Dépend de** 26, 27
 
 ## But
 Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre, itérations, données CSV/JSON, délais, `setNextRequest`, reporters cli/json/JUnit/HTML. Même moteur pour l'app et `ufetch run`.

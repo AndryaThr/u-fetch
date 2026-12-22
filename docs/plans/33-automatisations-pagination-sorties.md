@@ -1,6 +1,6 @@
 # 33 : Automatisations : pagination, sorties fichier, reprise
 
-**Phase** P2 · **Statut** fait (CLI et bancs mémoire au plan 34, export au plan 35) · **Dépend de** 31, 32
+**Phase** P2 · **Statut** fait (export au plan 35) · **Dépend de** 31, 32
 
 ## But
 Parcourir toutes les pages d'une API, cumuler et écrire dans un fichier (JSON, JSONL, CSV, brut) à mémoire constante ; reprendre après interruption.
@@ -54,8 +54,8 @@ SOAP (avec 46) : `page`/`cursor` + extracteur `xpath`, injection dans l'envelopp
 
 ## Critères d'acceptation
 - [x] Le cas de référence (plan 31) tourne de bout en bout avec les 5 types de pagination, un 401 en page 37 (login relancé, reprise en page 37) et des 429 avec `Retry-After`.
-- [ ] Export de 1 million d'éléments en `jsonl` et `csv` à mémoire bornée (< +100 Mo).
-- [ ] Interrompre puis relancer avec `--resume` produit exactement le même fichier qu'une exécution sans interruption.
+- [x] Export de 1 million d'éléments en `jsonl` et `csv` à mémoire bornée (< +100 Mo). Mesuré : +6,0 Mo et +6,2 Mo.
+- [x] Interrompre puis relancer avec `--resume` produit exactement le même fichier qu'une exécution sans interruption.
 - [ ] L'export vers Postman du cas de référence s'exécute sous Newman avec les mêmes requêtes émises (hors écriture de fichier).
 
 Le troisième critère est vérifié sur le moteur et dans l'app (arrêt en page 11, « Reprendre à la page 12 », 1 234 éléments sans doublon) ; il sera coché avec l'option `--resume` du plan 34.
@@ -72,7 +72,7 @@ Le troisième critère est vérifié sur le moteur et dans l'app (arrêt en page
 - Serveur : `/products/offset`, `/cursor`, `/link`, `/next`.
 
 ## Reste
-- `--resume`, `--output` et les bancs `automation/export_1m_*_rss` : plan 34 (il faut le CLI).
+- `--resume`, `--output` et les bancs `automation/export_1m_*_rss` : faits au plan 34.
 - Export Postman avec `setNextRequest`, exécuté sous Newman : plan 35.
 - `relay` : plan 45. Pagination SOAP : plan 46.
 - Pas de reprise pour une pagination dans une boucle, ni si une étape relit `collected`.

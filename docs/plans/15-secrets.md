@@ -40,14 +40,14 @@ Une variable `secret: true` n'a pas de `value` dans le fichier (déjà dans `uf_
 
 ## Critères d'acceptation
 - [x] Une variable secrète n'apparaît jamais dans un fichier de la collection, ni dans l'historique par défaut. Fichiers : testé (`save_environment` efface la valeur, scan du lint) ; historique à revérifier au plan 18.
-- [x] Valeur manquante : invite dans l'UI, erreur explicite (code 1) dans le CLI. Invite testée et `secret-missing` explicite ; code de sortie CLI à vérifier au plan 34.
+- [x] Valeur manquante : invite dans l'UI, erreur explicite (code 1) dans le CLI. Invite testée et `secret-missing` explicite ; code 1 testé dans le CLI (plan 34).
 
 ### Lot P2 : secrets d'équipe `age`
 - [x] Lot P2 : un environnement `.age` chiffré pour deux destinataires est lisible par chacun, illisible sans clé. `uf-core/tests/team.rs` (X25519, deux clés, tiers refusé, re-chiffrement).
 
 ## Pièges
 - Secret Service absent (Linux sans trousseau) : erreur explicite `secret-store-unavailable`, proposer `UFETCH_VAR_*`.
-- Le critère CLI se vérifie au plan 34.
+- Le critère CLI est vérifié au plan 34 (`apps/cli/tests/run.rs`).
 ## Écarts (implémentation, P1)
 - `SecretStore` vit dans `uf-core::secrets` avec `MemSecretStore` (tests) et `KeyringStore` (crate `keyring` 4.2 : Windows Credential Manager, Secret Service Linux). Le trousseau réel n'est pas exercé par les tests automatisés.
 - Clé : `ufetch/{collectionId}/{envId}/{var}`. Les variables secrètes ne concernent que les environnements (`Folder.variables` est `KeyValue`).

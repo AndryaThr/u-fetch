@@ -1,6 +1,6 @@
 # 34 : CLI `ufetch` et profils
 
-**Phase** P2 · **Statut** à faire · **Dépend de** 22, 30, 31 · Les plans 52 (`mcp`), 55 (`mock`), 56 (`docs`), 57 (`schedule`), 62 (`load`), 67 (`serve`) ajoutent leur commande. Modèle : CLI de turbodl.
+**Phase** P2 · **Statut** fait (Windows et Linux ; images Docker et installeurs du bureau à reconstruire : voir reste) · **Dépend de** 22, 30, 31 · Les plans 52 (`mcp`), 55 (`mock`), 56 (`docs`), 57 (`schedule`), 62 (`load`), 67 (`serve`) ajoutent leur commande. Modèle : CLI de turbodl.
 
 ## But
 Binaire unique `ufetch` sur `uf-core`. Chaque commande pilotable par des profils JSON/YAML dont les clés sont exactement les noms longs des options. Schéma généré, aucun secret dans les profils, documentation vérifiée par `docs_sync`. Termine aussi le plan 06 (erreurs traduites dans le CLI).
@@ -53,7 +53,7 @@ Règles :
 
 ## Sorties
 - Humaine : couleurs et tableaux si TTY ; `NO_COLOR`, `--no-color`, `--quiet`, `--verbose`.
-- Machine : `--output json|jsonl` sur stdout, logs sur stderr ; erreurs `{ code, args }` non traduites.
+- Machine : `--output-format json|jsonl` sur stdout, logs sur stderr ; erreurs `{ code, args }` non traduites.
 - Codes : 0 succès ; 1 échec d'exécution ou de tests ; 2 profil/options invalides ; 130 Ctrl+C.
 - Langue : `--lang en|fr|es`, sinon paramètre `language`, sinon `Lang::system()` ; texte des erreurs via `uf_core::i18n::Localizer::error`.
 
@@ -67,12 +67,37 @@ Règles :
 - Contrôle de taille : binaire release < 30 Mo (`opt-level = "z"` ou `s` + `lto`, `strip`, `codegen-units = 1` dans un profil `release-cli` si besoin) ; mesure `cli/binary_size` au banc.
 
 ## Critères d'acceptation
-- [ ] Pour chaque commande : options, profil JSON et profil YAML produisent exactement le même résultat (tests générés depuis la liste des options).
-- [ ] Ordre de priorité et fusion de profils couverts par des tests.
-- [ ] Clé inconnue ou secret dans un profil : code 2 et message qui pointe la ligne.
-- [ ] `profile.schema.json` régénéré au build ; `cargo xtask check` échoue s'il diffère.
-- [ ] `docs_sync` passe en en, fr et es.
-- [ ] Binaire < 30 Mo, sans dépendance à l'exécution (musl sous Linux).
+- [x] Pour chaque commande : options, profil JSON et profil YAML produisent exactement le même résultat (tests générés depuis la liste des options).
+- [x] Ordre de priorité et fusion de profils couverts par des tests.
+- [x] Clé inconnue ou secret dans un profil : code 2 et message qui pointe la ligne.
+- [x] `profile.schema.json` régénéré au build ; `cargo xtask check` échoue s'il diffère.
+- [x] `docs_sync` passe en en, fr et es.
+- [x] Binaire < 30 Mo, sans dépendance à l'exécution (musl sous Linux). Windows : 12,3 Mo ; Linux musl : 18,5 Mo, `ldd` « statically linked », suite de tests du CLI verte sur cette cible.
 
 ## À cocher ailleurs une fois fait
 Plan 06 (erreur traduite dans le CLI), plan 15 (`secret-missing` code 1), plan 27 (`ufetch run` code 1 sur snapshot), plan 24 (structure avec `ufetch.exe`).
+
+## Réalisé
+- `apps/cli` (crate `ufetch`) : `args`, `profile`, `schema`, `session`, `ui`, `commands/*`. Toutes les commandes du tableau, sauf `scan` (plan 38).
+- Tests : `profiles` et `generated` (options ⇔ JSON ⇔ YAML, schéma, `docs_sync`), `run` et `files` contre le backend de test. Snapshot différent et secret sans valeur → code 1 ; Ctrl+C → 130, puis `--resume` sans trou ni doublon (Linux).
+- Cœur : connexion à `.ufetch/local.db` gardée pendant une exécution et `synchronous = NORMAL` (1 000 pages : 14,8 s → 9,5 s).
+- Bancs : `cli/binary_size`, `automation/export_1m_{jsonl,csv}_rss` (+6,0 Mo et +6,2 Mo pour un million d'éléments).
+- `cargo xtask package --cli` : zip Windows (5,4 Mo) et `tar.gz` Linux musl.
+
+## Décisions et écarts
+- `--output` désigne le fichier d'une automatisation (plan 33) ; la sortie machine est `--output-format human|json|jsonl`.
+- Un fichier donné par `--output` est permis hors d'une collection non approuvée : c'est l'utilisateur qui l'a choisi.
+- Scripts d'une collection non approuvée : échec. `--trust` les autorise pour l'exécution, `collections trust` durablement.
+- Variables écrites par les scripts : en mémoire, sauf `--persist-variables`.
+- Une liste d'un profil remplace celle du profil précédent. Le profil par défaut ignore les options d'une autre commande.
+- `migrate` réécrit en forme canonique : il n'existe qu'un format.
+- `send` : un statut ≥ 400 n'est pas un échec en soi.
+- `collections remove --delete-files` refuse s'il reste du travail non poussé.
+- Schéma : `anyOf` et non `oneOf` par commande.
+- Negotiate est absent du binaire musl (`spnego` seulement avec glibc).
+- Pas de `secrets edit` (texte clair sur le disque) ni de `--with-current-values`.
+
+## Reste
+- Images Docker : `Dockerfile` écrit, jamais construit (`cargo xtask package --docker`).
+- Installeurs et copie portable du bureau : `ufetch` y est ajouté et exigé par la liste des fichiers, mais ils n'ont pas été reconstruits.
+- `secrets set|delete` et les destinataires d'équipe ne sont pas essayés contre un vrai trousseau.
