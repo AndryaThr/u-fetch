@@ -1,5 +1,5 @@
-import { useEffect, useState, type DragEvent, type KeyboardEvent } from "react";
-import type { CoreError, IndexEntry } from "../bindings";
+import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
+import type { CoreError, IndexEntry, StepResult } from "../bindings";
 import { useApp } from "../context";
 import { EnvironmentSelect, ProtectedConfirm } from "../environments/EnvironmentSelect";
 import { Icon } from "../icons";
@@ -19,8 +19,13 @@ import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
 import { cellInput, NumberField, OnErrorField, RowsTable, TimingFields, useLocal } from "./fields";
 import {
   compact,
-  moveTo,
+  copyStep,
+  flatten,
+  insertStep,
+  moveStep,
+  removeStep,
   renameStep,
+  replaceStep,
   uniqueId,
   withFields,
   type AutomationDraft,
@@ -28,13 +33,13 @@ import {
   type InputDraft,
   type StepDraft,
 } from "./model";
-import { Countdown, RunPane, stateColor, useDuration } from "./RunPane";
+import { Countdown, RunPane, stateColor, useDuration, useIteration } from "./RunPane";
 import type { AutomationRun } from "./runs";
 import { StepEditor } from "./StepEditor";
 
 const STEP_MIME = "application/x-ufetch-step";
 /** Noms de sortie réservés par le cœur (`steps.<id>.status`…). */
-const RESERVED = ["status", "durationMs", "headers", "body"];
+const RESERVED = ["status", "durationMs", "headers", "body", "page", "collected", "iterations"];
 
 /** Automatisation : étapes à gauche, étape choisie et exécution à droite. */
 export function AutomationView({
@@ -103,16 +108,20 @@ export function AutomationView({
   }
 
   const steps = draft.steps ?? [];
-  const step = steps.find((s) => s.id === selected);
+  const placed = flatten(steps);
+  const chosen = placed.find((p) => p.step.id === selected);
+  const step = chosen?.step;
   const setSteps = (change: (steps: StepDraft[]) => StepDraft[]) =>
     edit((d) => ({ ...d, steps: change(d.steps ?? []) }));
-  const insert = (added: StepDraft, at = steps.length) => {
-    setSteps((list) => [...list.slice(0, at), added, ...list.slice(at)]);
+  /** Sans place donnée : à la fin du groupe choisi, sinon de l'automatisation. */
+  const insert = (added: StepDraft, place?: Place) => {
+    const parent = place ? place.parent : step?.group ? step.id : chosen?.parent;
+    setSteps((list) => insertStep(list, added, parent, place?.at ?? Infinity));
     setSelected(added.id);
   };
-  const ids = steps.map((s) => s.id);
-  const addRequest = (entry: IndexEntry, at?: number) =>
-    insert({ id: uniqueId(entry.name, ids, "step"), request: entry.id }, at);
+  const ids = placed.map((p) => p.step.id);
+  const addRequest = (entry: IndexEntry, place?: Place) =>
+    insert({ id: uniqueId(entry.name, ids, "step"), request: entry.id }, place);
   const rename = (from: string, to: string) => {
     if (ids.includes(to)) {
       setError({ code: "automation-step-duplicate", args: { step: to } });
@@ -138,11 +147,8 @@ export function AutomationView({
     if (!step) return;
     const taken = [...RESERVED, ...Object.keys(step.extract ?? {})];
     const name = uniqueId(wanted, taken, "value");
-    setSteps((list) =>
-      list.map((s) =>
-        s.id === step.id ? { ...s, extract: { ...s.extract, [name]: extractor } } : s,
-      ),
-    );
+    const next = { ...step, extract: { ...step.extract, [name]: extractor } };
+    setSteps((list) => replaceStep(list, step.id, next));
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!e.ctrlKey || !e.currentTarget.contains(e.target as Node)) return;
@@ -200,9 +206,9 @@ export function AutomationView({
             selected={step?.id}
             onSelect={setSelected}
             onChange={setSteps}
-            onDropRequest={(id, at) => {
+            onDropRequest={(id, place) => {
               const entry = entries.find((e) => e.id === id);
-              if (entry) addRequest(entry, at);
+              if (entry) addRequest(entry, place);
             }}
             onPick={() => setPicking(true)}
             onNew={() =>
@@ -210,6 +216,9 @@ export function AutomationView({
                 id: uniqueId(t("automation-step"), ids, "step"),
                 http: { method: "GET", url: "" },
               })
+            }
+            onNewGroup={() =>
+              insert({ id: uniqueId(t("automation-group"), ids, "group"), group: { steps: [] } })
             }
             onRunFrom={(fromStep) => tryStart({ fromStep })}
           />
@@ -222,14 +231,12 @@ export function AutomationView({
                 {step ? (
                   <StepEditor
                     // L'étape renommée garde son éditeur ; une autre étape en a un neuf.
-                    key={`${step.request ?? "http"}:${ids.indexOf(step.id)}:${ids.length}`}
+                    key={`${step.request ?? (step.group ? "group" : "http")}:${ids.indexOf(step.id)}:${ids.length}`}
                     collectionId={collectionId}
                     automation={draft}
                     step={step}
                     entry={entries.find((e) => e.id === step.request)}
-                    onChange={(next) =>
-                      setSteps((list) => list.map((s) => (s.id === step.id ? next : s)))
-                    }
+                    onChange={(next) => setSteps((list) => replaceStep(list, step.id, next))}
                     onRename={(id) => rename(step.id, id)}
                   />
                 ) : (
@@ -375,7 +382,15 @@ function InputValues({
   );
 }
 
-/** Étapes dans l'ordre : dépôt depuis l'arbre, réordonnées à la souris ou par Alt+flèches. */
+/** Place d'un dépôt : groupe (`undefined` : premier niveau) et rang. */
+interface Place {
+  parent?: string;
+  at: number;
+}
+
+const samePlace = (a: Place | undefined, b: Place) => a?.parent === b.parent && a?.at === b.at;
+
+/** Étapes dans l'ordre : dépôt depuis l'arbre, déplacées à la souris ou par Alt+flèches. */
 function StepList({
   steps,
   entries,
@@ -386,6 +401,7 @@ function StepList({
   onDropRequest,
   onPick,
   onNew,
+  onNewGroup,
   onRunFrom,
 }: {
   steps: readonly StepDraft[];
@@ -394,46 +410,243 @@ function StepList({
   selected?: string;
   onSelect(step: string | undefined): void;
   onChange(change: (steps: StepDraft[]) => StepDraft[]): void;
-  onDropRequest(id: string, at: number): void;
+  onDropRequest(id: string, place: Place): void;
   onPick(): void;
   onNew(): void;
+  onNewGroup(): void;
   onRunFrom(step: string): void;
 }) {
   const { t } = useApp().i18n;
   const state = useSignal(run.state);
   const duration = useDuration();
-  /** Rang où le dépôt en cours insérerait. */
-  const [target, setTarget] = useState<number>();
+  const iteration = useIteration();
+  /** Où le dépôt en cours insérerait. */
+  const [target, setTarget] = useState<Place>();
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const results = state.running || state.results.length ? state.results : state.past[0]?.steps;
+  const last = useMemo(() => {
+    const found = new Map<string, StepResult>();
+    for (const result of results ?? []) found.set(result.step, result);
+    return found;
+  }, [results]);
 
-  const move = (from: number, to: number) => {
-    if (0 <= to && to <= steps.length) onChange((list) => moveTo(list, from, to));
-  };
+  const move = (step: string, { parent, at }: Place) =>
+    onChange((list) => moveStep(list, step, parent, at));
   const accepts = (e: DragEvent) =>
     e.dataTransfer.types.some((type) => type === REQUEST_MIME || type === STEP_MIME);
-  const over = (at: number) => (e: DragEvent) => {
+  const over = (place: Place) => (e: DragEvent) => {
     if (!accepts(e)) return;
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = e.dataTransfer.types.includes(STEP_MIME) ? "move" : "copy";
-    setTarget(at);
+    setTarget(place);
   };
-  const drop = (at: number) => (e: DragEvent) => {
+  const drop = (place: Place) => (e: DragEvent) => {
     if (!accepts(e)) return;
     e.preventDefault();
     e.stopPropagation();
     setTarget(undefined);
-    const from = steps.findIndex((s) => s.id === e.dataTransfer.getData(STEP_MIME));
-    if (from >= 0) move(from, at);
-    else onDropRequest(e.dataTransfer.getData(REQUEST_MIME), at);
+    const step = e.dataTransfer.getData(STEP_MIME);
+    if (step) move(step, place);
+    else onDropRequest(e.dataTransfer.getData(REQUEST_MIME), place);
   };
+
+  /** Progression d'une étape en cours, sinon son dernier résultat. */
+  const status = (step: StepDraft) => {
+    const now = state.running && state.step?.id === step.id ? state.step : undefined;
+    const pass = state.iterations[step.id];
+    const result = last.get(step.id);
+    if (now || pass) {
+      return (
+        <span className="truncate text-[0.85em] text-accent">
+          {pass && iteration(pass)}
+          {pass && now && " · "}
+          {now &&
+            (state.waiting ? (
+              <Countdown waiting={state.waiting} />
+            ) : (
+              t(state.paused ? "automation-paused" : "automation-sending", {
+                attempt: now.attempt,
+              })
+            ))}
+        </span>
+      );
+    }
+    if (!result) return null;
+    return (
+      <span className={cn("truncate text-[0.85em]", stateColor(result.state))}>
+        {[
+          t(`automation-state-${result.state}`),
+          result.summary && t("automation-iterations", { count: result.summary.iterations }),
+          duration(result.durationMs),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+    );
+  };
+
+  /** Étapes d'un niveau ; `up` : place du groupe qui les contient. */
+  const level = (siblings: readonly StepDraft[], parent?: string, up?: Place) =>
+    siblings.map((step, index) => {
+      const entry = step.request ? byId.get(step.request) : undefined;
+      const method = String(step.http?.method ?? step.override?.method ?? entry?.method ?? "");
+      const end = siblings.length;
+      const before = siblings[index - 1];
+      const enter = before?.group && {
+        parent: before.id,
+        at: before.group.steps?.length ?? 0,
+      };
+      const leave = up && { parent: up.parent, at: up.at + 1 };
+      const inner = step.group?.steps ?? [];
+      // Une flèche vers le haut ou le bas sort du groupe à ses extrémités.
+      const higher = index > 0 ? { parent, at: index - 1 } : up;
+      const lower = index < end - 1 ? { parent, at: index + 2 } : leave;
+      const keys: Record<string, Place | undefined> = {
+        ArrowUp: higher,
+        ArrowDown: lower,
+        ArrowRight: enter,
+        ArrowLeft: leave,
+      };
+      return (
+        <li
+          key={step.id}
+          onDragOver={over({ parent, at: index })}
+          onDrop={drop({ parent, at: index })}
+        >
+          <div
+            className={cn(
+              "group relative flex items-center rounded-md pr-1 hover:bg-bg-hover",
+              step.id === selected && "bg-bg-selected hover:bg-bg-selected",
+              samePlace(target, { parent, at: index }) && "border-t-2 border-accent",
+              index === end - 1 &&
+                samePlace(target, { parent, at: end }) &&
+                "border-b-2 border-accent",
+            )}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData(STEP_MIME, step.id);
+            }}
+            onDragEnd={() => setTarget(undefined)}
+          >
+            <button
+              type="button"
+              aria-current={step.id === selected}
+              title={entry?.name ?? step.id}
+              className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left"
+              onClick={() => onSelect(step.id)}
+              onKeyDown={(e) => {
+                if (!e.altKey || !(e.key in keys)) return;
+                e.preventDefault();
+                const place = keys[e.key];
+                if (place) move(step.id, place);
+              }}
+            >
+              <span className="w-4 shrink-0 text-right text-fg-muted">{index + 1}</span>
+              {step.group ? (
+                <span className="flex w-10 shrink-0 text-fg-muted">
+                  <Icon name="automation.group" className="size-4" />
+                </span>
+              ) : (
+                <Method method={method} className="w-10 shrink-0" />
+              )}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate">{step.id}</span>
+                  {step.loop && (
+                    <Icon name="automation.loop" className="size-3.5 shrink-0 text-fg-muted" />
+                  )}
+                </span>
+                {status(step)}
+              </span>
+            </button>
+            <Menu
+              trigger={
+                <button
+                  type="button"
+                  aria-label={t("automation-step-actions", { step: step.id })}
+                  className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-fg-muted opacity-0 group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 data-[state=open]:opacity-100"
+                >
+                  <Icon name="action.more" className="size-3.5" />
+                </button>
+              }
+            >
+              {parent === undefined && (
+                <MenuItem disabled={state.running} onSelect={() => onRunFrom(step.id)}>
+                  <Icon name="action.run" />
+                  {t("automation-run-from")}
+                </MenuItem>
+              )}
+              <MenuItem disabled={!higher} onSelect={() => higher && move(step.id, higher)}>
+                <Icon name="action.up" />
+                {t("runner-move-up")}
+              </MenuItem>
+              <MenuItem disabled={!lower} onSelect={() => lower && move(step.id, lower)}>
+                <Icon name="action.down" />
+                {t("runner-move-down")}
+              </MenuItem>
+              {enter && (
+                <MenuItem onSelect={() => move(step.id, enter)}>
+                  <Icon name="automation.group" />
+                  {t("automation-group-enter")}
+                </MenuItem>
+              )}
+              {leave && (
+                <MenuItem onSelect={() => move(step.id, leave)}>
+                  <Icon name="automation.group" />
+                  {t("automation-group-leave")}
+                </MenuItem>
+              )}
+              <MenuItem
+                onSelect={() => {
+                  const taken = flatten(steps).map((p) => p.step.id);
+                  const copy = copyStep(step, taken);
+                  onChange((list) => insertStep(list, copy, parent, index + 1));
+                  onSelect(copy.id);
+                }}
+              >
+                <Icon name="action.duplicate" />
+                {t("tree-duplicate")}
+              </MenuItem>
+              <MenuItem
+                className="text-danger"
+                onSelect={() => {
+                  onChange((list) => removeStep(list, step.id));
+                  const removed = flatten([step]).some((p) => p.step.id === selected);
+                  if (removed) onSelect((siblings[index + 1] ?? before)?.id ?? parent);
+                }}
+              >
+                <Icon name="action.delete" />
+                {t("automation-remove")}
+              </MenuItem>
+            </Menu>
+          </div>
+          {step.group && (
+            <div
+              className={cn(
+                "ml-4 border-l border-border pb-1.5 pl-1",
+                samePlace(target, { parent: step.id, at: inner.length }) && "border-accent",
+              )}
+              onDragOver={over({ parent: step.id, at: inner.length })}
+              onDrop={drop({ parent: step.id, at: inner.length })}
+            >
+              {inner.length === 0 ? (
+                <p className="px-2 py-1 text-fg-muted">{t("automation-group-empty")}</p>
+              ) : (
+                <ol aria-label={step.id}>{level(inner, step.id, { parent, at: index })}</ol>
+              )}
+            </div>
+          )}
+        </li>
+      );
+    });
 
   return (
     <Pane
       className="flex-1"
-      onDragOver={over(steps.length)}
-      onDrop={drop(steps.length)}
+      onDragOver={over({ at: steps.length })}
+      onDrop={drop({ at: steps.length })}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTarget(undefined);
       }}
@@ -461,6 +674,10 @@ function StepList({
             <Icon name="protocol.http" />
             {t("automation-add-http")}
           </MenuItem>
+          <MenuItem onSelect={onNewGroup}>
+            <Icon name="automation.group" />
+            {t("automation-add-group")}
+          </MenuItem>
         </Menu>
       </PaneHeader>
       <div className="min-h-0 flex-1 overflow-auto p-1.5">
@@ -475,132 +692,7 @@ function StepList({
         </button>
         <hr className="my-1.5 border-border" />
         {steps.length === 0 && <p className="p-2 text-fg-muted">{t("automation-steps-empty")}</p>}
-        <ol aria-label={t("automation-steps")}>
-          {steps.map((step, index) => {
-            const entry = step.request ? byId.get(step.request) : undefined;
-            const method = String(
-              step.http?.method ?? step.override?.method ?? entry?.method ?? "",
-            );
-            const now = state.running && state.step?.id === step.id ? state.step : undefined;
-            const last = results?.filter((result) => result.step === step.id).at(-1);
-            return (
-              <li
-                key={step.id}
-                className={cn(
-                  "group relative flex items-center rounded-md pr-1 hover:bg-bg-hover",
-                  step.id === selected && "bg-bg-selected hover:bg-bg-selected",
-                  target === index && "border-t-2 border-accent",
-                  target === steps.length &&
-                    index === steps.length - 1 &&
-                    "border-b-2 border-accent",
-                )}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.effectAllowed = "move";
-                  e.dataTransfer.setData(STEP_MIME, step.id);
-                }}
-                onDragEnd={() => setTarget(undefined)}
-                onDragOver={over(index)}
-                onDrop={drop(index)}
-              >
-                <button
-                  type="button"
-                  aria-current={step.id === selected}
-                  title={entry?.name ?? step.id}
-                  className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left"
-                  onClick={() => onSelect(step.id)}
-                  onKeyDown={(e) => {
-                    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-                    e.preventDefault();
-                    move(index, e.key === "ArrowUp" ? index - 1 : index + 2);
-                  }}
-                >
-                  <span className="w-4 shrink-0 text-right text-fg-muted">{index + 1}</span>
-                  <Method method={method} className="w-10 shrink-0" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{step.id}</span>
-                    <span
-                      className={cn(
-                        "truncate text-[0.85em] empty:hidden",
-                        now ? "text-accent" : last ? stateColor(last.state) : "text-fg-muted",
-                      )}
-                    >
-                      {now ? (
-                        state.waiting ? (
-                          <Countdown waiting={state.waiting} />
-                        ) : (
-                          t(state.paused ? "automation-paused" : "automation-sending", {
-                            attempt: now.attempt,
-                          })
-                        )
-                      ) : (
-                        last &&
-                        `${t(`automation-state-${last.state}`)} · ${duration(last.durationMs)}`
-                      )}
-                    </span>
-                  </span>
-                </button>
-                <Menu
-                  trigger={
-                    <button
-                      type="button"
-                      aria-label={t("automation-step-actions", { step: step.id })}
-                      className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-fg-muted opacity-0 group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 data-[state=open]:opacity-100"
-                    >
-                      <Icon name="action.more" className="size-3.5" />
-                    </button>
-                  }
-                >
-                  <MenuItem disabled={state.running} onSelect={() => onRunFrom(step.id)}>
-                    <Icon name="action.run" />
-                    {t("automation-run-from")}
-                  </MenuItem>
-                  <MenuItem disabled={index === 0} onSelect={() => move(index, index - 1)}>
-                    <Icon name="action.up" />
-                    {t("runner-move-up")}
-                  </MenuItem>
-                  <MenuItem
-                    disabled={index === steps.length - 1}
-                    onSelect={() => move(index, index + 2)}
-                  >
-                    <Icon name="action.down" />
-                    {t("runner-move-down")}
-                  </MenuItem>
-                  <MenuItem
-                    onSelect={() => {
-                      const id = uniqueId(
-                        step.id,
-                        steps.map((s) => s.id),
-                        "step",
-                      );
-                      onChange((list) => [
-                        ...list.slice(0, index + 1),
-                        { ...step, id },
-                        ...list.slice(index + 1),
-                      ]);
-                      onSelect(id);
-                    }}
-                  >
-                    <Icon name="action.duplicate" />
-                    {t("tree-duplicate")}
-                  </MenuItem>
-                  <MenuItem
-                    className="text-danger"
-                    onSelect={() => {
-                      onChange((list) => list.filter((s) => s.id !== step.id));
-                      if (selected === step.id) {
-                        onSelect((steps[index + 1] ?? steps[index - 1])?.id);
-                      }
-                    }}
-                  >
-                    <Icon name="action.delete" />
-                    {t("automation-remove")}
-                  </MenuItem>
-                </Menu>
-              </li>
-            );
-          })}
-        </ol>
+        <ol aria-label={t("automation-steps")}>{level(steps)}</ol>
       </div>
     </Pane>
   );

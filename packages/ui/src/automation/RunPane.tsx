@@ -1,5 +1,12 @@
-import { useEffect, useState } from "react";
-import type { AutomationReport, CoreError, StepResponse, StepResult, StepState } from "../bindings";
+import { useEffect, useMemo, useState } from "react";
+import type {
+  AutomationReport,
+  CoreError,
+  LoopSummary,
+  StepResponse,
+  StepResult,
+  StepState,
+} from "../bindings";
 import { useApp } from "../context";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
@@ -10,7 +17,7 @@ import { ErrorText } from "../ui/notice";
 import { DataTable } from "../ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { leavesOf, type ExtractorDraft } from "./model";
-import type { AutomationRun, AutomationRunState } from "./runs";
+import type { AutomationRun, AutomationRunState, Iteration } from "./runs";
 
 export const stateColor = (state: StepState) =>
   state === "passed"
@@ -31,6 +38,15 @@ export function useDuration() {
       ? t("automation-ms", { value: Math.round(value) })
       : t("automation-seconds", { value: Math.round(value / 100) / 10 });
   };
+}
+
+/** « Itération 3 sur 8 », ou sans le total s'il n'est pas connu. */
+export function useIteration() {
+  const { t } = useApp().i18n;
+  return ({ index, count }: Pick<Iteration, "index" | "count">) =>
+    count === null
+      ? t("automation-iteration", { index: index + 1 })
+      : t("automation-iteration-of", { index: index + 1, count });
 }
 
 /** Temps restant avant `until`, rafraîchi tant qu'il est affiché. */
@@ -95,9 +111,16 @@ export function RunPane({
   );
 }
 
-/** Dernier passage de chaque étape de l'ordre du fichier, hors reconnexions. */
-const byStep = (report: AutomationReport | undefined) =>
-  new Map(report?.steps.filter((s) => !s.rerun).map((s) => [s.step, s]));
+/** Même étape, même itération, d'une exécution à l'autre. */
+const passOf = ({ step, iteration, summary }: StepResult) =>
+  `${step}:${iteration?.join(".") ?? ""}:${summary ? "loop" : ""}`;
+
+/** Passages de chaque étape, hors reconnexions. */
+const byPass = (report: AutomationReport | undefined) =>
+  new Map(report?.steps.filter((s) => !s.rerun).map((s) => [passOf(s), s]));
+
+/** Lignes affichées d'abord, puis ajoutées à la demande : une boucle en a des milliers. */
+const SHOWN_ROWS = 200;
 
 function Timeline({
   state,
@@ -120,8 +143,13 @@ function Timeline({
   // En cours, ou refusée avant de commencer : rien d'enregistré à montrer.
   const live = state.running || (state.error !== undefined && !shownId);
   const report = live ? undefined : state.past[index];
-  const previous = byStep(live ? state.past[0] : state.past[index + 1]);
+  const compared = live ? state.past[0] : state.past[index + 1];
+  const previous = useMemo(() => byPass(compared), [compared]);
   const steps = report?.steps ?? (live ? state.results : []);
+  const [wanted, setWanted] = useState(SHOWN_ROWS);
+  const hidden = Math.max(0, steps.length - wanted);
+  const iteration = useIteration();
+  const open = Object.entries(state.iterations);
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "medium" });
 
   return (
@@ -156,40 +184,59 @@ function Timeline({
       {steps.length === 0 && !state.running ? (
         !state.error && <Empty illustration="empty-search" text={t("automation-run-empty")} />
       ) : (
-        <DataTable
-          label={t("automation-timeline")}
-          columns={[
-            "automation-step",
-            "automation-state",
-            "automation-status",
-            "automation-duration",
-            "automation-previous",
-            "automation-values",
-          ]}
-        >
-          {steps.map((result, i) => (
-            <ResultRow
-              key={i}
-              result={result}
-              previous={result.rerun ? undefined : previous.get(result.step)}
-              onSelect={onSelect}
-            />
-          ))}
-          {state.running && state.step && (
-            <tr className="border-b border-border">
-              <td className="p-2">{state.step.id}</td>
-              <td className="p-2 text-accent" colSpan={5}>
-                {state.waiting ? (
-                  <Countdown waiting={state.waiting} />
-                ) : (
-                  t(state.paused ? "automation-paused" : "automation-sending", {
-                    attempt: state.step.attempt,
-                  })
-                )}
-              </td>
-            </tr>
+        <>
+          {hidden > 0 && (
+            <p className="flex items-center gap-2 px-3 text-fg-muted">
+              {t("automation-timeline-hidden", { count: hidden })}
+              <Button variant="ghost" onClick={() => setWanted((n) => n + SHOWN_ROWS)}>
+                {t("automation-timeline-more")}
+              </Button>
+            </p>
           )}
-        </DataTable>
+          <DataTable
+            label={t("automation-timeline")}
+            columns={[
+              "automation-step",
+              "automation-state",
+              "automation-status",
+              "automation-duration",
+              "automation-previous",
+              "automation-values",
+            ]}
+          >
+            {steps.slice(hidden).map((result, i) => (
+              <ResultRow
+                key={hidden + i}
+                result={result}
+                previous={result.rerun ? undefined : previous.get(passOf(result))}
+                onSelect={onSelect}
+              />
+            ))}
+            {state.running && state.step && (
+              <tr className="border-b border-border">
+                <td className="p-2">
+                  {state.step.id}
+                  {open.map(([step, current]) => (
+                    <span key={step} className="block text-fg-muted">
+                      {step === state.step?.id
+                        ? iteration(current)
+                        : `${step} · ${iteration(current)}`}
+                    </span>
+                  ))}
+                </td>
+                <td className="p-2 text-accent" colSpan={5}>
+                  {state.waiting ? (
+                    <Countdown waiting={state.waiting} />
+                  ) : (
+                    t(state.paused ? "automation-paused" : "automation-sending", {
+                      attempt: state.step.attempt,
+                    })
+                  )}
+                </td>
+              </tr>
+            )}
+          </DataTable>
+        </>
       )}
     </>
   );
@@ -207,6 +254,14 @@ function ResultRow({
   const { i18n } = useApp();
   const { t } = i18n;
   const duration = useDuration();
+  const loopText = ({ iterations, failed, collected }: LoopSummary) =>
+    [
+      t("automation-iterations", { count: iterations }),
+      failed !== 0 && t("automation-iterations-failed", { count: failed }),
+      collected != null && t("automation-collected", { count: collected }),
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const delta = previous && Math.round((result.durationMs ?? 0) - (previous.durationMs ?? 0));
   const changed =
     previous && (previous.state !== result.state || previous.status !== result.status);
@@ -221,6 +276,9 @@ function ResultRow({
         >
           {result.step}
         </button>
+        {!!result.iteration?.length && (
+          <span className="text-fg-muted"> [{result.iteration.map((i) => i + 1).join(".")}]</span>
+        )}
         {result.rerun && <span className="block text-fg-muted">{t("automation-rerun")}</span>}
       </td>
       <td className={cn("p-2", stateColor(result.state))}>
@@ -250,6 +308,7 @@ function ResultRow({
         )}
       </td>
       <td className="p-2">
+        {result.summary && <span className="block">{loopText(result.summary)}</span>}
         {result.error && <ErrorText error={result.error} />}
         {result.tests.map((test, i) => (
           <span key={i} className={cn("block", !test.passed && !test.skipped && "text-danger")}>

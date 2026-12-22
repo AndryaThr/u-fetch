@@ -111,3 +111,54 @@ automation-sending = Envoi…
 automation-waiting-delay = Départ dans { $seconds } s
 automation-waiting-retry = Nouvelle tentative dans { $seconds } s
 automation-waiting-rateLimit = Débit limité : { $seconds } s
+
+## Boucles et groupes (plan 32)
+automation-add-group = Ajouter un groupe
+automation-group = Groupe
+automation-group-count = { $count ->
+    [one] Groupe d’une étape
+   *[other] Groupe de { $count } étapes
+}
+automation-group-empty = Groupe vide. Glissez ici des requêtes.
+automation-group-enter = Placer dans le groupe précédent
+automation-group-leave = Sortir du groupe
+automation-tab-loop = Boucle
+automation-loop-mode = Répéter
+automation-loop-none = Non
+automation-loop-forEach = Pour chaque élément d’une liste
+automation-loop-times = Un nombre de fois
+automation-loop-while = Tant que
+automation-loop-until = Jusqu’à
+automation-loop-source = Liste
+automation-loop-source-expression = Expression
+automation-loop-source-list = Valeurs
+automation-loop-source-file = Fichier CSV ou JSON
+automation-loop-expression = Expression de la liste
+automation-loop-list = Valeurs, séparées par des virgules
+automation-loop-file = Chemin du fichier dans la collection
+automation-loop-as = Nom de l’élément
+automation-loop-count = Nombre de fois
+automation-loop-condition = Condition
+automation-loop-max = Nombre maximal d’itérations
+automation-loop-delay = Délai entre deux itérations (ms, ou min-max)
+automation-loop-break = Arrêter la boucle si
+automation-loop-on-error = Si une itération échoue
+automation-loop-on-error-stop = Arrêter la boucle
+automation-loop-on-error-skip = Passer à la suivante
+automation-loop-on-error-retry = La rejouer une fois
+automation-loop-collect = Éléments à cumuler (JSONPath)
+automation-loop-collect-hint = Les étapes suivantes lisent les éléments avec {"{{"}steps.{ $step }.collected{"}}"}.
+automation-loop-variables = Dans la boucle : { $names }.
+automation-iteration = Itération { $index }
+automation-iteration-of = Itération { $index } sur { $count }
+automation-iterations = { $count ->
+    [one] { $count } itération
+   *[other] { $count } itérations
+}
+automation-iterations-failed = { $count } en échec
+automation-collected = { $count ->
+    [one] { $count } élément
+   *[other] { $count } éléments
+}
+automation-timeline-hidden = { $count } résultats plus anciens ne sont pas affichés.
+automation-timeline-more = En afficher plus

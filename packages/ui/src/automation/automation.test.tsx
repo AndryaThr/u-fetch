@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { AutoEvent, AutomationReport, StepResult } from "../bindings";
 import { axeViolations, entry, fakeTrees } from "../testing";
@@ -217,5 +217,98 @@ describe("éditeur d'automatisation", () => {
     );
     const table = await screen.findByRole("table", { name: "Values to extract" });
     expect(within(table).getByDisplayValue("$.user.token")).toBeDefined();
+  });
+
+  it("crée un groupe, y dépose une requête et règle sa boucle", async () => {
+    const { user, saved } = await openAutomation(draft([{ id: "check", request: health.id }]));
+    await user.click(screen.getByRole("button", { name: "Add a step" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Add a group" }));
+    fireEvent.drop(await screen.findByText(/Empty group/), {
+      dataTransfer: {
+        types: [REQUEST_MIME],
+        getData: (type: string) => (type === REQUEST_MIME ? getUser.id : ""),
+      },
+    });
+    const steps = () => saved().steps;
+    await waitFor(() =>
+      expect(steps()[1]).toEqual({
+        id: "Group",
+        group: { steps: [{ id: "Get-user", request: getUser.id }] },
+      }),
+    );
+
+    await user.click(choose("Group"));
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Repeat" }), "until");
+    // Une boucle conditionnelle reçoit toujours un maximum.
+    await waitFor(() => expect(steps()[1]?.loop).toEqual({ until: "", maxIterations: 100 }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Repeat" }), "forEach");
+    await user.selectOptions(screen.getByRole("combobox", { name: "List" }), "list");
+    await user.type(screen.getByRole("textbox", { name: /Values, separated/ }), "fr, en");
+    const name = screen.getByRole("textbox", { name: "Item name" });
+    await user.clear(name);
+    await user.type(name, "lang");
+    await user.type(screen.getByRole("textbox", { name: /Delay between/ }), "20-40");
+    await waitFor(() =>
+      expect(steps()[1]?.loop).toEqual({
+        forEach: ["fr", "en"],
+        as: "lang",
+        maxIterations: 100,
+        delayMs: { min: 20, max: 40 },
+      }),
+    );
+    expect(screen.getByText(/\{\{loop\.lang\}\}/)).toBeDefined();
+
+    // Le clavier fait entrer et sortir du groupe.
+    const inGroup = () => screen.getByRole("list", { name: "Group" });
+    within(inGroup())
+      .getByRole("button", { name: /^\d+.*Get-user/ })
+      .focus();
+    await user.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    await waitFor(() => expect(steps().map((s) => s.id)).toEqual(["check", "Group", "Get-user"]));
+    choose("Get-user").focus();
+    await user.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    await waitFor(() => expect(steps()[1]?.group?.steps?.map((s) => s.id)).toEqual(["Get-user"]));
+  });
+
+  it("suit l'itération en cours et remplace celle qui est rejouée", async () => {
+    let emit: (event: AutoEvent) => void = () => {};
+    let finish: (report: AutomationReport) => void = () => {};
+    const past: AutomationReport[] = [];
+    const { user, container } = await openAutomation(
+      draft([{ id: "check", request: health.id, loop: { times: 3, onError: "retry" } }]),
+      {
+        automationRun: (_c, _d, _i, _f, _s, onEvent) => {
+          emit = onEvent;
+          return new Promise((resolve) => (finish = resolve));
+        },
+        automationRuns: async () => [...past],
+      },
+    );
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    const pass = (index: number, extra: Partial<StepResult> = {}) =>
+      result("check", { iteration: [index], ...extra });
+    act(() => {
+      emit({ event: "iteration", step: "check", index: 0, count: 3, attempt: 1 });
+      emit({ event: "stepDone", result: pass(0) });
+      emit({ event: "iteration", step: "check", index: 1, count: 3, attempt: 1 });
+      emit({ event: "stepDone", result: pass(1, { state: "failed", status: 500 }) });
+    });
+    expect(within(list()).getByText(/Iteration 2 of 3/)).toBeDefined();
+    const table = () => screen.getByRole("table", { name: "Timeline" });
+    expect(within(table()).getByText("500")).toBeDefined();
+    act(() => emit({ event: "iteration", step: "check", index: 1, count: 3, attempt: 2 }));
+    expect(within(table()).queryByText("500")).toBeNull();
+
+    const summary = result("check", {
+      status: null,
+      summary: { iterations: 3, failed: 0, collected: 12 },
+    });
+    const done = report([pass(0), pass(1), pass(2), summary]);
+    past.unshift(done);
+    finish(done);
+    expect(await within(table()).findByText("3 iterations · 12 items")).toBeDefined();
+    expect(within(table()).getByText("[3]", { exact: false })).toBeDefined();
+    expect(within(list()).getByText(/Passed · 3 iterations/)).toBeDefined();
+    expect(await axeViolations(container)).toEqual([]);
   });
 });

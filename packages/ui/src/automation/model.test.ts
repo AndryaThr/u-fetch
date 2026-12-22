@@ -4,12 +4,17 @@ import {
   applyPatch,
   diffRequest,
   leavesOf,
-  moveTo,
+  copyStep,
+  flatten,
+  formatList,
+  moveStep,
   parseDelay,
+  parseList,
   parseStatuses,
   renameStep,
   uniqueId,
   type AutomationDraft,
+  type StepDraft,
 } from "./model";
 
 const base: RequestDraft = {
@@ -31,6 +36,46 @@ const change = (next: Partial<RequestDraft>) => {
   const patch = diffRequest(base, wanted);
   return { patch, result: patch ? applyPatch(base, patch) : base, wanted };
 };
+
+const nested: StepDraft[] = [
+  { id: "a", request: "R" },
+  {
+    id: "g",
+    loop: { times: 2 },
+    group: {
+      steps: [
+        { id: "b", request: "R" },
+        { id: "c", request: "R", with: { v: "{{steps.b.x}}{{steps.a.x}}" } },
+      ],
+    },
+  },
+  { id: "d", request: "R", with: { v: "{{steps.g.iterations[0].b.x}}{{steps.b.x}}" } },
+];
+
+describe("groupes et boucles", () => {
+  it("copie et renomme les étapes d'un groupe avec leurs références", () => {
+    const copy = copyStep(nested[1]!, ["a", "g", "b", "c", "d"]);
+    expect(flatten([copy]).map((p) => [p.step.id, p.parent])).toEqual([
+      ["g-2", undefined],
+      ["b-2", "g-2"],
+      ["c-2", "g-2"],
+    ]);
+    expect(copy.group?.steps?.[1]?.with).toEqual({ v: "{{steps.b-2.x}}{{steps.a.x}}" });
+    const draft = { format: 1, id: "A", name: "A", steps: nested };
+    const renamed = renameStep(draft, "b", "z").steps;
+    expect(flatten(renamed).map((p) => p.step.id)).toEqual(["a", "g", "z", "c", "d"]);
+    expect(renamed[2]?.with).toEqual({ v: "{{steps.g.iterations[0].b.x}}{{steps.z.x}}" });
+  });
+
+  it("lit et écrit une liste à la main", () => {
+    expect(parseList("fr, en ,, es")).toEqual(["fr", "en", "es"]);
+    expect(parseList('["a,b", {"id":1}]')).toEqual(["a,b", { id: 1 }]);
+    expect(parseList("[1,")).toBeUndefined();
+    for (const list of [["fr", "en"], ["a,b"], [""], ["[x"], [{ id: 1 }], []]) {
+      expect(parseList(formatList(list))).toEqual(list);
+    }
+  });
+});
 
 describe("override d'une étape", () => {
   it("ne contient que ce qui change et redonne la requête voulue", () => {
@@ -95,8 +140,16 @@ describe("automatisation", () => {
   });
 
   it("déplace, nomme et lit les saisies", () => {
-    expect(moveTo(["a", "b", "c"], 0, 3)).toEqual(["b", "c", "a"]);
-    expect(moveTo(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
+    const shape = (list: StepDraft[]): unknown[] =>
+      list.map((s) => (s.group ? { [s.id]: shape(s.group.steps ?? []) } : s.id));
+    const move = (...to: [string, string | undefined, number]) => shape(moveStep(nested, ...to));
+    expect(move("a", undefined, 3)).toEqual([{ g: ["b", "c"] }, "d", "a"]);
+    expect(move("d", undefined, 0)).toEqual(["d", "a", { g: ["b", "c"] }]);
+    expect(move("a", "g", 1)).toEqual([{ g: ["b", "a", "c"] }, "d"]);
+    expect(move("b", "g", 2)).toEqual(["a", { g: ["c", "b"] }, "d"]);
+    expect(move("b", undefined, 1)).toEqual(["a", "b", { g: ["c"] }, "d"]);
+    // Un groupe n'entre pas en lui-même.
+    expect(move("g", "g", 0)).toEqual(["a", { g: ["b", "c"] }, "d"]);
     expect(uniqueId("Créer un jeton", ["Creer-un-jeton"], "step")).toBe("Creer-un-jeton-2");
     expect(uniqueId("…", [], "step")).toBe("step");
     expect(parseDelay("500 - 900")).toEqual({ min: 500, max: 900 });

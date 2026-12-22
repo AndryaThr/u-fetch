@@ -111,3 +111,54 @@ automation-sending = Sending…
 automation-waiting-delay = Starts in { $seconds } s
 automation-waiting-retry = Retries in { $seconds } s
 automation-waiting-rateLimit = Rate limit: { $seconds } s
+
+## Loops and groups (plan 32)
+automation-add-group = Add a group
+automation-group = Group
+automation-group-count = { $count ->
+    [one] Group of one step
+   *[other] Group of { $count } steps
+}
+automation-group-empty = Empty group. Drag requests here.
+automation-group-enter = Move into the group above
+automation-group-leave = Move out of the group
+automation-tab-loop = Loop
+automation-loop-mode = Repeat
+automation-loop-none = No
+automation-loop-forEach = For each item of a list
+automation-loop-times = A number of times
+automation-loop-while = While
+automation-loop-until = Until
+automation-loop-source = List
+automation-loop-source-expression = Expression
+automation-loop-source-list = Values
+automation-loop-source-file = CSV or JSON file
+automation-loop-expression = List expression
+automation-loop-list = Values, separated by commas
+automation-loop-file = File path in the collection
+automation-loop-as = Item name
+automation-loop-count = Number of times
+automation-loop-condition = Condition
+automation-loop-max = Maximum iterations
+automation-loop-delay = Delay between iterations (ms, or min-max)
+automation-loop-break = Stop the loop if
+automation-loop-on-error = If an iteration fails
+automation-loop-on-error-stop = Stop the loop
+automation-loop-on-error-skip = Go to the next one
+automation-loop-on-error-retry = Run it once more
+automation-loop-collect = Items to collect (JSONPath)
+automation-loop-collect-hint = Later steps read the items with {"{{"}steps.{ $step }.collected{"}}"}.
+automation-loop-variables = Inside the loop: { $names }.
+automation-iteration = Iteration { $index }
+automation-iteration-of = Iteration { $index } of { $count }
+automation-iterations = { $count ->
+    [one] { $count } iteration
+   *[other] { $count } iterations
+}
+automation-iterations-failed = { $count } failed
+automation-collected = { $count ->
+    [one] { $count } item
+   *[other] { $count } items
+}
+automation-timeline-hidden = { $count } older results are not shown.
+automation-timeline-more = Show more

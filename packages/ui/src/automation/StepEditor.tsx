@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { CoreError, IndexEntry } from "../bindings";
 import { useApp } from "../context";
+import { Icon } from "../icons";
 import { RequestBar, RequestTabs } from "../request/RequestEditor";
 import { isRequest, type AnyRequestDraft, type RequestDraft } from "../request/model";
 import { UrlVariables } from "../request/UrlVariables";
@@ -8,6 +9,7 @@ import { Button } from "../ui/button";
 import { Empty } from "../ui/empty";
 import { Field, Input, Select } from "../ui/field";
 import { ErrorText } from "../ui/notice";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
   cellInput,
   DelayField,
@@ -18,10 +20,13 @@ import {
   TimingFields,
   useLocal,
 } from "./fields";
+import { LoopFields } from "./LoopFields";
 import {
   compact,
   diffRequest,
   EXTRACT_FROM,
+  flatten,
+  formatDelay,
   inlineOf,
   requestOf,
   withFields,
@@ -36,15 +41,7 @@ import {
 const pathOf = (step: StepDraft, entry: IndexEntry | undefined) =>
   entry?.path ?? `collection/${step.id}.req.yaml`;
 
-/** Étape : sa requête complète, ce qu'elle extrait, son rythme et ses erreurs. */
-export function StepEditor({
-  collectionId,
-  automation,
-  step,
-  entry,
-  onChange,
-  onRename,
-}: {
+interface StepEditorProps {
   collectionId: string;
   automation: AutomationDraft;
   step: StepDraft;
@@ -52,7 +49,64 @@ export function StepEditor({
   entry?: IndexEntry;
   onChange(step: StepDraft): void;
   onRename(id: string): void;
-}) {
+}
+
+/** Étape : un groupe, ou une requête. */
+export function StepEditor(props: StepEditorProps) {
+  return props.step.group ? <GroupEditor {...props} /> : <RequestStep {...props} />;
+}
+
+/** Groupe : sa boucle, son rythme et ses erreurs. Ses étapes se modifient dans la liste. */
+function GroupEditor({ automation, step, onChange, onRename }: StepEditorProps) {
+  const { t } = useApp().i18n;
+  const patch = (fields: Partial<StepDraft>) => onChange(withFields(step, fields));
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-2 p-3">
+        <StepId key={step.id} id={step.id} onRename={onRename} />
+        <span className="text-fg-muted">
+          {t("automation-group-count", { count: step.group?.steps?.length ?? 0 })}
+        </span>
+      </div>
+      <Tabs defaultValue="loop">
+        <TabsList aria-label={t("automation-group")} className="border-b border-border px-1">
+          <TabsTrigger value="loop">{t("automation-tab-loop")}</TabsTrigger>
+          <TabsTrigger value="timing">{t("automation-tab-timing")}</TabsTrigger>
+          <TabsTrigger value="errors">{t("automation-tab-errors")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="loop">
+          <LoopFields step={step} patch={patch} />
+        </TabsContent>
+        <TabsContent value="timing">
+          <div className="flex max-w-2xl flex-col gap-2 p-3">
+            <DelayBefore step={step} patch={patch} />
+            <DelayField
+              label={t("automation-delay")}
+              placeholder={formatDelay(automation.defaults?.delayMs) || t("automation-none")}
+              value={step.delayMs}
+              onChange={(delayMs) => patch({ delayMs })}
+            />
+          </div>
+        </TabsContent>
+        <TabsContent value="errors">
+          <div className="flex max-w-2xl flex-col gap-2 p-3">
+            <FlowFields automation={automation} step={step} patch={patch} />
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+/** Étape qui envoie une requête, une fois celle-ci lue. */
+function RequestStep({
+  collectionId,
+  automation,
+  step,
+  entry,
+  onChange,
+  onRename,
+}: StepEditorProps) {
   const { i18n, transport } = useApp();
   const [base, setBase] = useState<AnyRequestDraft>();
   const [loadError, setLoadError] = useState<CoreError>();
@@ -241,16 +295,21 @@ function LoadedStep({
             content: <ExtractTab step={step} patch={patch} />,
           },
           {
+            name: "loop",
+            label: (
+              <>
+                {t("automation-tab-loop")}
+                {step.loop && <Icon name="automation.loop" className="size-3.5 text-accent" />}
+              </>
+            ),
+            content: <LoopFields step={step} patch={patch} />,
+          },
+          {
             name: "timing",
             label: t("automation-tab-timing"),
             content: (
               <div className="flex max-w-2xl flex-col gap-2 p-3">
-                <DelayField
-                  label={t("automation-delay-before")}
-                  placeholder={t("automation-none")}
-                  value={step.delayBeforeMs}
-                  onChange={(delayBeforeMs) => patch({ delayBeforeMs })}
-                />
+                <DelayBefore step={step} patch={patch} />
                 <TimingFields value={step} defaults={automation.defaults} onChange={patch} />
               </div>
             ),
@@ -481,6 +540,48 @@ function ExtractTab({ step, patch }: { step: StepDraft; patch: Patch }) {
   );
 }
 
+function DelayBefore({ step, patch }: { step: StepDraft; patch: Patch }) {
+  const { t } = useApp().i18n;
+  return (
+    <DelayField
+      label={t("automation-delay-before")}
+      placeholder={t("automation-none")}
+      value={step.delayBeforeMs}
+      onChange={(delayBeforeMs) => patch({ delayBeforeMs })}
+    />
+  );
+}
+
+/** Condition et suite d'un échec, d'une requête ou d'un groupe. */
+function FlowFields({
+  automation,
+  step,
+  patch,
+}: {
+  automation: AutomationDraft;
+  step: StepDraft;
+  patch: Patch;
+}) {
+  const { t } = useApp().i18n;
+  return (
+    <>
+      <Field label={t("automation-if")}>
+        <Input
+          className="font-editor"
+          placeholder={"{{ steps.login.status == 200 }}"}
+          value={step.if ?? ""}
+          onChange={(e) => patch({ if: e.target.value || undefined })}
+        />
+      </Field>
+      <OnErrorField
+        value={step.onError}
+        inherited={automation.defaults?.onError}
+        onChange={(onError) => patch({ onError })}
+      />
+    </>
+  );
+}
+
 function ErrorsTab({
   automation,
   step,
@@ -493,29 +594,21 @@ function ErrorsTab({
   const { t } = useApp().i18n;
   const timeoutId = useId();
   const { retry, reauth } = step;
-  const earlier = automation.steps.slice(0, automation.steps.indexOf(step)).map((s) => s.id);
+  const order = flatten(automation.steps).map((placed) => placed.step);
+  // Se reconnecter relance une requête seule, pas un groupe ni une boucle.
+  const earlier = order
+    .slice(0, order.indexOf(step))
+    .flatMap((s) => (s.group || s.loop ? [] : [s.id]));
   const setRetry = (fields: Partial<RetryDraft>) =>
     patch({ retry: retry && withFields(retry, fields) });
   return (
     <div className="flex max-w-2xl flex-col gap-2 p-3">
-      <Field label={t("automation-if")}>
-        <Input
-          className="font-editor"
-          placeholder={"{{ steps.login.status == 200 }}"}
-          value={step.if ?? ""}
-          onChange={(e) => patch({ if: e.target.value || undefined })}
-        />
-      </Field>
+      <FlowFields automation={automation} step={step} patch={patch} />
       <StatusesField
         label={t("automation-expect")}
         placeholder={t("automation-expect-any")}
         value={step.expect?.status}
         onChange={(status) => patch({ expect: compact(withFields(step.expect ?? {}, { status })) })}
-      />
-      <OnErrorField
-        value={step.onError}
-        inherited={automation.defaults?.onError}
-        onChange={(onError) => patch({ onError })}
       />
       <h2 className="pt-3 font-semibold">{t("automation-retry")}</h2>
       <NumberField

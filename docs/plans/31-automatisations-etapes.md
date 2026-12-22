@@ -105,7 +105,7 @@ Tests : `crates/uf-core/tests/automation.rs`, contre le backend réel. Délais m
 - Masquage : valeur brute et formes encodées (URL, formulaire, JSON), avant l'écriture dans l'historique. Le jar de cookies garde les cookies reçus tels quels, comme pour tout envoi : un jeton que le serveur rend aussi en cookie s'y trouve en clair (`cookieJar: false` l'évite).
 - Rapports : table locale `automation_runs`, 20 derniers par automatisation. Les sorties mémorisées pour « Lancer depuis cette étape » restent en mémoire et disparaissent avec l'app.
 - `AutoEvent::Failed` est fondu dans `StepDone` (état et erreur).
-- Clés des plans 32 et 33 (`group`, `paginate`, `collect`, `outputs`…) : conservées dans le fichier, refusées à l'exécution (`automation-unsupported`).
+- Clés du plan 33 (`paginate`, `outputs`) : conservées dans le fichier, refusées à l'exécution (`automation-unsupported`).
 
 ## Reste
 - `ufetch run <fichier.auto.yaml>` : plan 34.

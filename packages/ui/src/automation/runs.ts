@@ -5,6 +5,13 @@ import type { AutomationDraft } from "./model";
 
 export type Waiting = "delay" | "retry" | "rateLimit";
 
+export interface Iteration {
+  index: number;
+  count: number | null;
+  /** Nombre de résultats avant elle : ceux qui suivent partent si elle est rejouée. */
+  from: number;
+}
+
 /** Exécution en cours ou dernière exécution d'une automatisation. */
 export interface AutomationRunState {
   running: boolean;
@@ -14,6 +21,8 @@ export interface AutomationRunState {
   /** Étape en cours, ou qui attend son tour. */
   step?: { id: string; name: string; attempt: number; rerun: boolean };
   waiting?: { reason: Waiting; until: number };
+  /** Itération en cours des boucles ouvertes, par étape ; rang depuis 0. */
+  iterations: Readonly<Record<string, Iteration>>;
   results: readonly StepResult[];
   error?: CoreError;
   /** Exécutions enregistrées, la plus récente d'abord. */
@@ -24,6 +33,7 @@ const IDLE: AutomationRunState = {
   running: false,
   pausing: false,
   paused: false,
+  iterations: {},
   results: [],
   past: [],
 };
@@ -69,13 +79,28 @@ function createRun(transport: Transport, collectionId: string, id: string): Auto
               waiting: undefined,
               paused: true,
             });
+          } else if (e.event === "iteration") {
+            setState((s) => {
+              const again = e.attempt > 1 ? s.iterations[e.step] : undefined;
+              const from = again?.from ?? s.results.length;
+              const iteration = { index: e.index, count: e.count ?? null, from };
+              return {
+                ...s,
+                iterations: { ...s.iterations, [e.step]: iteration },
+                results: again ? s.results.slice(0, from) : s.results,
+              };
+            });
           } else if (e.event === "stepDone") {
-            setState((s) => ({
-              ...s,
-              step: undefined,
-              waiting: undefined,
-              results: [...s.results, e.result],
-            }));
+            setState((s) => {
+              const { [e.result.step]: _closed, ...open } = s.iterations;
+              return {
+                ...s,
+                step: undefined,
+                waiting: undefined,
+                iterations: e.result.summary ? open : s.iterations,
+                results: [...s.results, e.result],
+              };
+            });
           }
         })
         // Le rapport arrive par la promesse ; les événements peuvent la suivre.
@@ -90,6 +115,7 @@ function createRun(transport: Transport, collectionId: string, id: string): Auto
             paused: false,
             step: undefined,
             waiting: undefined,
+            iterations: {},
           }),
         );
     },

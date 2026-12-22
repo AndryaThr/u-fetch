@@ -55,14 +55,41 @@ export interface RetryDraft {
 
 export type PatchDraft = Record<string, unknown>;
 
+export const LOOP_MODES = ["forEach", "times", "while", "until"] as const;
+export type LoopMode = (typeof LOOP_MODES)[number];
+export type LoopError = "stop" | "skip" | "retry";
+
+/** Boucle : un seul de `forEach`, `times`, `while` et `until`. */
+export interface LoopDraft {
+  /** Expression, liste écrite ou fichier de la collection. */
+  forEach?: string | unknown[] | { file: string };
+  as?: string;
+  times?: number;
+  while?: string;
+  until?: string;
+  maxIterations?: number;
+  delayMs?: DelayDraft;
+  breakWhen?: string;
+  onError?: LoopError;
+  [key: string]: unknown;
+}
+
+export const loopMode = (loop: LoopDraft | undefined): LoopMode | undefined =>
+  LOOP_MODES.find((mode) => loop?.[mode] !== undefined);
+
 export interface StepDraft extends TimingDraft {
   id: string;
   if?: string;
   /** Requête de la collection, modifiée par `override`… */
   request?: string;
   override?: PatchDraft;
-  /** …ou requête propre à l'étape. */
+  /** …requête propre à l'étape… */
   http?: PatchDraft;
+  /** …ou étapes exécutées ensemble. */
+  group?: { steps?: StepDraft[] };
+  loop?: LoopDraft;
+  /** JSONPath des éléments cumulés dans `steps.<id>.collected`. */
+  collect?: string;
   with?: Record<string, string>;
   delayBeforeMs?: DelayDraft;
   expect?: { status?: number[]; [key: string]: unknown };
@@ -236,23 +263,118 @@ export function renameStep(draft: AutomationDraft, from: string, to: string): Au
     if (!isTable(value)) return value;
     return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, visit(v)]));
   };
-  return {
-    ...draft,
-    steps: draft.steps.map((step) => {
-      const next = visit(step) as StepDraft;
-      if (next.id === from) next.id = to;
-      if (next.reauth?.rerun === from) next.reauth = { ...next.reauth, rerun: to };
-      return next;
-    }),
+  const rename = (step: StepDraft): StepDraft => {
+    const next = { ...step };
+    if (next.id === from) next.id = to;
+    if (next.reauth?.rerun === from) next.reauth = { ...next.reauth, rerun: to };
+    if (next.group) next.group = { ...next.group, steps: next.group.steps?.map(rename) };
+    return next;
   };
+  return { ...draft, steps: (visit(draft.steps) as StepDraft[]).map(rename) };
 }
 
-/** Déplace l'élément `from` avant celui de rang `to` (la longueur : à la fin). */
-export function moveTo<T>(list: readonly T[], from: number, to: number): T[] {
-  const out = [...list];
-  const [item] = out.splice(from, 1);
-  out.splice(to > from ? to - 1 : to, 0, item!);
-  return out;
+/** Étape et sa place : groupe qui la contient (`undefined` : premier niveau) et rang. */
+export interface Placed {
+  step: StepDraft;
+  parent?: string;
+  index: number;
+}
+
+/** Étapes dans l'ordre d'exécution, celles des groupes juste après leur groupe. */
+export function flatten(steps: readonly StepDraft[], parent?: string): Placed[] {
+  return steps.flatMap((step, index) => [
+    { step, parent, index },
+    ...flatten(step.group?.steps ?? [], step.id),
+  ]);
+}
+
+/** Remplace la liste de premier niveau, ou celle du groupe `parent`. */
+function changeList(
+  steps: readonly StepDraft[],
+  parent: string | undefined,
+  change: (list: StepDraft[]) => StepDraft[],
+): StepDraft[] {
+  if (parent === undefined) return change([...steps]);
+  return steps.map((step) => {
+    if (!step.group) return step;
+    const inner = step.group.steps ?? [];
+    const next = step.id === parent ? change([...inner]) : changeList(inner, parent, change);
+    return { ...step, group: { ...step.group, steps: next } };
+  });
+}
+
+export const replaceStep = (steps: readonly StepDraft[], id: string, next: StepDraft) => {
+  const place = flatten(steps).find((p) => p.step.id === id);
+  return changeList(steps, place?.parent, (list) => list.map((s) => (s.id === id ? next : s)));
+};
+
+export const insertStep = (
+  steps: readonly StepDraft[],
+  added: StepDraft,
+  parent: string | undefined,
+  at: number,
+) => changeList(steps, parent, (list) => [...list.slice(0, at), added, ...list.slice(at)]);
+
+export const removeStep = (steps: readonly StepDraft[], id: string) => {
+  const place = flatten(steps).find((p) => p.step.id === id);
+  return changeList(steps, place?.parent, (list) => list.filter((s) => s.id !== id));
+};
+
+/**
+ * Déplace une étape avant celle de rang `at` du groupe `parent` (sa longueur :
+ * à la fin). Un groupe n'entre pas en lui-même.
+ */
+export function moveStep(
+  steps: readonly StepDraft[],
+  id: string,
+  parent: string | undefined,
+  at: number,
+): StepDraft[] {
+  const place = flatten(steps).find((p) => p.step.id === id);
+  const inside = place && [
+    place.step,
+    ...flatten(place.step.group?.steps ?? []).map((p) => p.step),
+  ];
+  if (!place || inside?.some((step) => step.id === parent)) return [...steps];
+  const shift = place.parent === parent && place.index < at ? 1 : 0;
+  return insertStep(removeStep(steps, id), place.step, parent, at - shift);
+}
+
+/** Copie d'une étape : elle et ses sous-étapes prennent des identifiants libres. */
+export function copyStep(step: StepDraft, taken: readonly string[]): StepDraft {
+  const used = [...taken];
+  let draft: AutomationDraft = { format: 1, id: "", name: "", steps: [step] };
+  for (const { step: known } of flatten([step])) {
+    const id = uniqueId(known.id, used, "step");
+    used.push(id);
+    draft = renameStep(draft, known.id, id);
+  }
+  return draft.steps[0]!;
+}
+
+/** Valeurs d'une liste écrite : à virgules, ou en JSON si elles ne s'y prêtent pas. */
+export const formatList = (list: unknown[] | undefined): string => {
+  const plain = list?.every(
+    (item) =>
+      typeof item === "number" ||
+      (typeof item === "string" && item.trim() === item && !/^$|^\[|,/.test(item)),
+  );
+  return plain ? list!.join(", ") : list?.length ? JSON.stringify(list) : "";
+};
+
+export function parseList(text: string): unknown[] | undefined {
+  if (!text.trim().startsWith("[")) {
+    return text
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  try {
+    const list: unknown = JSON.parse(text);
+    return Array.isArray(list) ? list : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Durée fixe (`500`) ou intervalle (`500-900`) saisi à la main. */

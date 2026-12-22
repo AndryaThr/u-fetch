@@ -1,6 +1,6 @@
 # 32 : Automatisations : boucles et groupes
 
-**Phase** P2 · **Statut** à faire · **Dépend de** 31
+**Phase** P2 · **Statut** fait (voir « Reste ») · **Dépend de** 31 · **Suite** 33 (`paginate`, `outputs`)
 
 ## But
 Répéter une étape ou un groupe : pour chaque élément, N fois, tant que, jusqu'à. Groupes imbriqués, pagination dans une boucle, attente active.
@@ -56,6 +56,26 @@ Sorties d'un groupe : `steps.<groupe>.iterations[n].<étape>.<extrait>`.
 - `/jobs` : arrêt à `done` ; échec propre à `maxIterations`.
 
 ## Critères d'acceptation
-- [ ] `forEach` (sortie, CSV, entrée), `times`, `while`, `until`, groupes imbriqués et pagination dans une boucle donnent le nombre attendu de requêtes et d'éléments, avec les bons délais.
-- [ ] Une boucle `while` ou `until` sans `maxIterations` est refusée à la validation.
-- [ ] L'attente active sur `/jobs` s'arrête à `done` et échoue proprement à `maxIterations`.
+- [x] `forEach` (sortie, CSV, entrée), `times`, `while`, `until`, groupes imbriqués et pagination dans une boucle donnent le nombre attendu de requêtes et d'éléments, avec les bons délais.
+- [x] Une boucle `while` ou `until` sans `maxIterations` est refusée à la validation.
+- [x] L'attente active sur `/jobs` s'arrête à `done` et échoue proprement à `maxIterations`.
+
+« Pagination dans une boucle » est vérifiée avec deux boucles imbriquées (catégories, puis pages) : 1 234 produits en 16 requêtes. La clé `paginate` elle-même arrive au plan 33, qui refera ce test avec elle.
+
+## Réalisé
+- `crates/uf-model/src/automation.rs` : `Loop` (un seul de `forEach`, `times`, `while`, `until`), `LoopSource`, `Group`, `Step.collect`. `crates/uf-runner/src/validate.rs` contrôle tout avant l'exécution, références de `with`, `http` et `override` comprises.
+- `file:` : chemin relatif à la collection, qui ne peut pas en sortir. Lu en flux (`items.rs`), donc `{{loop.count}}` n'est pas connu. Un tableau JSON peut contenir autre chose que des objets.
+- `while` est lu avant chaque itération, `until` et `breakWhen` après. Ces trois conditions peuvent citer l'étape répétée et les étapes du groupe ; une requête, non.
+- `maxIterations` atteint : échec (`automation-loop-exhausted`) avec `while` et `until`, simple limite avec `forEach` et `times`.
+- `onError` de la boucle : `stop` par défaut ; `skip` passe à l'élément suivant, et l'exécution est comptée en échec à la fin ; `retry` rejoue l'itération une fois, puis arrête la boucle.
+- `delayMs` de la boucle : vaut aussi entre les requêtes d'un groupe, sauf si l'étape a le sien. Après la boucle, le délai est celui de l'étape qui la porte.
+- `collect` : JSONPath posé sur l'étape qui envoie la requête, pas sur un groupe. Une liste apporte ses éléments.
+- `iterations[n]` garde statut, durée, extraits et éléments cumulés, sans les bodies. Une étape ignorée ou en échec ne garde rien de l'itération d'avant.
+- Un groupe n'accepte que `if`, `loop`, `delayBeforeMs`, `delayMs` et `onError`. Sans `loop`, il s'exécute une fois.
+- Sécurité : une valeur reçue (réponse, fichier) est injectée telle quelle. Avant, un `{{secret}}` contenu dans une réponse était remplacé par sa valeur dans la requête suivante (défaut du plan 31, corrigé dans `uf-vars`).
+- Chronologie : itération en cours, rang `[2.1]` de chaque résultat, bilan de la boucle ; 200 lignes affichées, les autres à la demande.
+
+## Reste
+- `concurrency` : lu et conservé, sans effet jusqu'au plan 58.
+- « Lancer depuis cette étape » : premier niveau seulement, pas dans un groupe.
+- Une liste cumulée reste en mémoire, et elle est copiée à chaque envoi d'une requête qui a des scripts (`uf.steps`) : à traiter avec le passage sur disque du plan 33.
