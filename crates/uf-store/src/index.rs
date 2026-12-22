@@ -390,6 +390,7 @@ pub fn create(
             defaults: None,
             max_duration_ms: None,
             steps: Vec::new(),
+            outputs: Vec::new(),
             extra: Map::new(),
         });
         write(storage, &path, item, String::new())?;

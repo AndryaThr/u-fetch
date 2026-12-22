@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../schemas/automation.schema.json
+format: 1
+id: 01JFR0AB12CD34EF56GH78JK92
+name: Pagination et sorties
+steps:
+  - id: page
+    request: 01JFQ5PRODUCTS0000000000000
+    collect: $.items[*]
+    paginate:
+      type: page
+      param: page
+      start: 0
+      step: 2
+      stopWhen: "{{ steps.page.page.number >= 10 }}"
+    outputs:
+      - from: steps.page.body
+        file: exports/brut/{{inputs.jour}}.json
+        format: raw
+        perPage: true
+  - id: offset
+    request: 01JFQ5PRODUCTS0000000000000
+    collect: $.items[*]
+    paginate:
+      type: offset
+      param: offset
+      limitParam: limit
+      limit: 100
+  - id: cursor
+    request: 01JFQ5PRODUCTS0000000000000
+    paginate:
+      type: cursor
+      param: cursor
+      nextFrom: $.meta.next_cursor
+  - id: link
+    request: 01JFQ5PRODUCTS0000000000000
+    paginate:
+      type: link-header
+      maxPages: 3
+  - id: next
+    request: 01JFQ5PRODUCTS0000000000000
+    paginate:
+      type: next-url
+      nextFrom:
+        from: header
+        name: X-Next
+outputs:
+  - from: steps.offset.collected
+    file: exports/produits.csv
+    format: csv
+    columns:
+      - id
+      - category.name
+    separator: ;
+    header: false
+    mode: append
+  - from: all
+    file: exports/rapport.json
+    mode: timestamped
+    includeSecrets: true

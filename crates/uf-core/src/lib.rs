@@ -13,6 +13,7 @@ pub mod import;
 pub mod lint;
 pub mod oauth;
 pub mod oauth_tokens;
+pub mod output;
 pub mod paths;
 pub mod request;
 pub mod response;

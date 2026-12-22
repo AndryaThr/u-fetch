@@ -629,6 +629,22 @@ pub fn load_variables(
     load_variables_in(storage, path, globals, secrets, collection_id, extra, None)
 }
 
+/// Identifiant de l'environnement d'une exécution : celui demandé (identifiant ou
+/// nom), sinon l'environnement actif.
+pub(crate) fn environment_id(storage: &dyn Storage, wanted: Option<&str>) -> Option<String> {
+    let entries = environment_entries(storage);
+    match wanted {
+        Some(wanted) => entries
+            .iter()
+            .find(|entry| entry.env.id == wanted || entry.env.name == wanted)
+            .map(|entry| entry.env.id.clone()),
+        None => {
+            let overrides = read_overrides(storage).ok()?;
+            active_id(&overrides, manifest_of(storage).as_ref(), &entries)
+        }
+    }
+}
+
 /// Comme [`load_variables`], avec un environnement imposé (identifiant ou nom)
 /// au lieu de l'environnement actif : le runner (plan 30) et le CLI choisissent
 /// l'environnement d'une exécution sans toucher aux surcharges du dépôt.

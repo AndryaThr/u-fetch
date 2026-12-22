@@ -13,6 +13,8 @@ pub mod automation;
 pub mod expr;
 pub mod extract;
 pub mod items;
+pub mod output;
+pub mod paginate;
 pub mod report;
 pub mod validate;
 

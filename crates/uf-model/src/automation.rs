@@ -1,8 +1,6 @@
-//! Automatisations `automations/*.auto.yaml` (plans 31 et 32) : étapes
-//! séquentielles, passage des sorties, temps, erreurs, boucles et groupes.
-//!
-//! Les clés du plan 33 (`paginate`, `outputs`) restent dans `extra` : elles
-//! survivent à une réécriture, et l'exécuteur refuse de les ignorer en silence.
+//! Automatisations `automations/*.auto.yaml` (plans 31 à 33) : étapes
+//! séquentielles, passage des sorties, temps, erreurs, boucles, groupes,
+//! pagination et fichiers de sortie.
 
 use std::borrow::Cow;
 
@@ -29,6 +27,9 @@ record! {
         opt max_duration_ms: Option<u64> = "maxDurationMs",
         #[schemars(default)]
         list steps: Vec<Step> = "steps",
+        /// Fichiers écrits à la fin de l'automatisation.
+        #[schemars(default)]
+        list outputs: Vec<Output> = "outputs",
     }
 }
 
@@ -204,6 +205,153 @@ record! {
         opt on_error: Option<OnError> = "onError",
         /// JSONPath des éléments à cumuler dans `steps.<id>.collected`.
         opt collect: Option<String> = "collect",
+        /// Parcours des pages d'une liste.
+        opt paginate: Option<Paginate> = "paginate",
+        /// Fichiers écrits à chaque exécution de l'étape.
+        #[schemars(default)]
+        list outputs: Vec<Output> = "outputs",
+    }
+}
+
+string_enum! {
+    /// Façon de passer à la page suivante.
+    pub enum PaginateKind {
+        /// `param` vaut `start`, puis augmente de `step`.
+        Page = "page",
+        /// `param` augmente de `limit`.
+        Offset = "offset",
+        /// `param` reçoit le curseur lu dans la réponse par `nextFrom`.
+        Cursor = "cursor",
+        /// Lien `rel="next"` du header `Link` (RFC 8288).
+        LinkHeader = "link-header",
+        /// URL lue dans la réponse par `nextFrom`.
+        NextUrl = "next-url",
+    }
+}
+
+record! {
+    /// Pagination : l'étape est renvoyée page après page.
+    pub struct Paginate {
+        req kind: PaginateKind = "type",
+        /// Paramètre de requête modifié (`page`, `offset` et `cursor`).
+        opt param: Option<String> = "param",
+        /// Première valeur : 1 pour `page`, 0 pour `offset`.
+        opt start: Option<u64> = "start",
+        /// Pas de `page` (1 par défaut).
+        opt step: Option<u64> = "step",
+        /// Paramètre de requête qui porte `limit`.
+        opt limit_param: Option<String> = "limitParam",
+        /// Éléments par page. Avec `collect`, une page plus courte est la dernière.
+        opt limit: Option<u64> = "limit",
+        /// Curseur ou URL de la page suivante ; absent de la réponse, c'est la fin.
+        opt next_from: Option<NextFrom> = "nextFrom",
+        /// Condition lue après chaque page : vraie, c'était la dernière.
+        opt stop_when: Option<String> = "stopWhen",
+        /// Nombre maximal de pages, obligatoire si rien d'autre ne borne l'étape.
+        opt max_pages: Option<u32> = "maxPages",
+    }
+}
+
+string_enum! {
+    /// Format d'un fichier de sortie.
+    pub enum OutputFormat { Json = "json", Jsonl = "jsonl", Csv = "csv", Raw = "raw" }
+}
+
+string_enum! {
+    /// Que faire d'un fichier déjà présent. `timestamped` ajoute la date au nom.
+    pub enum OutputMode {
+        Overwrite = "overwrite",
+        Append = "append",
+        Timestamped = "timestamped",
+    }
+}
+
+record! {
+    /// Fichier écrit par une automatisation ou une étape.
+    pub struct Output {
+        /// `steps.<id>.collected`, `steps.<id>.body`, `steps.<id>.<extrait>`, ou
+        /// `all` pour le rapport complet.
+        req from: String = "from",
+        /// Chemin relatif à la collection, ou absolu ; variables autorisées.
+        req file: String = "file",
+        /// D'après l'extension du fichier si absent.
+        opt format: Option<OutputFormat> = "format",
+        /// Colonnes du CSV ; par défaut celles de la première page.
+        #[schemars(default)]
+        list columns: Vec<String> = "columns",
+        /// Séparateur du CSV (`,` par défaut).
+        opt separator: Option<String> = "separator",
+        #[schemars(extend("default" = true))]
+        def(true) header: bool = "header",
+        opt mode: Option<OutputMode> = "mode",
+        /// Un fichier par page plutôt qu'un seul pour toutes.
+        #[schemars(extend("default" = false))]
+        def(false) per_page: bool = "perPage",
+        /// Écrit aussi les valeurs secrètes, masquées sinon.
+        #[schemars(extend("default" = false))]
+        def(false) include_secrets: bool = "includeSecrets",
+    }
+}
+
+/// Où lire la suite d'une pagination : JSONPath du body, ou extracteur complet.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NextFrom {
+    Path(String),
+    Extractor(Box<Extractor>),
+}
+
+impl NextFrom {
+    pub fn extractor(&self) -> Cow<'_, Extractor> {
+        match self {
+            NextFrom::Extractor(extractor) => Cow::Borrowed(extractor),
+            NextFrom::Path(path) => Cow::Owned(Extractor {
+                from: ExtractFrom::Body,
+                path: Some(path.clone()),
+                xpath: None,
+                name: None,
+                pattern: None,
+                group: None,
+                code: None,
+                default: None,
+                secret: false,
+                save_to: None,
+                extra: Map::new(),
+            }),
+        }
+    }
+}
+
+impl FromNode for NextFrom {
+    fn from_node(node: Node, field: &str) -> Result<Self, CoreError> {
+        match node {
+            Node::Map(_) => {
+                Extractor::from_node(node, field).map(|e| NextFrom::Extractor(Box::new(e)))
+            }
+            scalar => String::from_node(scalar, field).map(NextFrom::Path),
+        }
+    }
+}
+
+impl ToNode for NextFrom {
+    fn to_node(&self) -> Node {
+        match self {
+            NextFrom::Path(path) => path.to_node(),
+            NextFrom::Extractor(extractor) => extractor.to_node(),
+        }
+    }
+}
+
+impl JsonSchema for NextFrom {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("NextFrom")
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let extractor = generator.subschema_for::<Extractor>();
+        json_schema!({
+            "description": "JSONPath du body, ou extracteur complet.",
+            "anyOf": [{ "type": "string" }, extractor]
+        })
     }
 }
 

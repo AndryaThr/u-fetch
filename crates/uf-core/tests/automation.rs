@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use uf_core::automation::{
     AutoEvent, AutomationReport, Control, Launch, Outcome, RunContext, StepState, execute,
-    from_draft, past_runs, step_response, to_draft,
+    from_draft, past_runs, resumable, resume_point, step_response, to_draft,
 };
 use uf_core::collections::Collections;
 use uf_core::exec::HttpEngine;
@@ -772,4 +772,297 @@ fn drafts_keep_null_overrides_inside_groups() {
     assert!(draft["steps"][0]["group"]["steps"][0]["override"]["body"].is_null());
     assert_eq!(draft["steps"][0]["loop"]["times"], 2);
     assert_eq!(to_draft(&from_draft(&draft).unwrap()), draft);
+}
+
+// --- Pagination et sorties (plan 33) ---
+
+/// Le cas de référence : connexion, puis catalogue exporté page par page.
+fn export(url: &str, paginate: &str, outputs: &str) -> String {
+    let collect = if paginate.contains("link-header") {
+        "$[*]"
+    } else {
+        "$.items[*]"
+    };
+    format!(
+        "steps:
+{LOGIN}  - id: p
+    http:
+      method: GET
+      url: \"{{{{baseUrl}}}}{url}\"
+      auth: {{ type: bearer, token: \"{{{{token}}}}\" }}
+    with: {{ token: \"{{{{steps.login.token}}}}\" }}
+    retry: {{ max: 5, onStatus: [429] }}
+    reauth: {{ rerun: login }}
+    collect: {collect}
+    paginate: {{ {paginate} }}
+outputs:
+{outputs}"
+    )
+}
+
+const FILES: &str = "  - { from: steps.p.collected, file: exports/p.csv, columns: [id, category] }
+  - { from: steps.p.collected, file: exports/p.jsonl }
+";
+
+impl Fixture {
+    fn fault(&self, fault: &str) {
+        self.server.admin("POST", "/faults", Some(fault)).unwrap();
+    }
+
+    fn file(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.root.join(name)).ok()
+    }
+
+    /// Numéros exportés, dans l'ordre du fichier.
+    fn ids(&self) -> Vec<u32> {
+        let text = self.file("exports/p.csv").expect("fichier écrit");
+        text.lines()
+            .skip(1)
+            .map(|line| line.split(',').next().unwrap().parse().unwrap())
+            .collect()
+    }
+}
+
+/// Un 401 à la page 37 et un 429 avec `Retry-After` : chaque produit une fois.
+fn survives_a_new_login_and_rate_limits(name: &str, url: &str, paginate: &str, faulty: &str) {
+    let fixture = fixture(&format!("paged-{name}"));
+    let path = url.split('?').next().unwrap();
+    fixture.fault(&format!(
+        r#"{{"path":"{path}","query":{{{faulty}}},"status":401,"times":1}}"#
+    ));
+    fixture.fault(&format!(
+        r#"{{"path":"{path}","skip":50,"status":429,"times":1,"headers":{{"retry-after":"1"}}}}"#
+    ));
+    let played = fixture.play(&export(url, paginate, FILES), "RUN");
+    let report = &played.report;
+    assert_eq!(report.outcome, Outcome::Passed, "{:?}", report.outputs);
+    assert_eq!(fixture.ids(), (1..=1234).collect::<Vec<_>>());
+    let log = fixture.log();
+    assert_eq!(on(&log, "/auth/login").len(), 2);
+    // 124 pages, une refusée à la page 37 et une limitée.
+    assert_eq!(on(&log, path).len(), 126);
+    let limited = report
+        .steps
+        .iter()
+        .find(|s| s.step == "p" && s.attempts == 2);
+    assert!(limited.is_some());
+    let refused = report.steps.iter().position(|s| s.rerun).unwrap();
+    assert_eq!(report.steps[refused].iteration, [36]);
+    let last = report.steps.last().unwrap().summary.unwrap();
+    assert_eq!((last.iterations, last.collected), (124, Some(1234)));
+}
+
+#[test]
+fn page_numbers_survive_a_new_login_and_rate_limits() {
+    survives_a_new_login_and_rate_limits(
+        "page",
+        "/products?size=10&page=1",
+        "type: page, param: page, limit: 10",
+        r#""page":"37""#,
+    );
+}
+
+#[test]
+fn offsets_survive_a_new_login_and_rate_limits() {
+    survives_a_new_login_and_rate_limits(
+        "offset",
+        "/products/offset",
+        "type: offset, param: offset, limitParam: limit, limit: 10",
+        r#""offset":"360""#,
+    );
+}
+
+#[test]
+fn cursors_survive_a_new_login_and_rate_limits() {
+    survives_a_new_login_and_rate_limits(
+        "cursor",
+        "/products/cursor?limit=10",
+        "type: cursor, param: cursor, nextFrom: $.meta.next_cursor",
+        // Curseur du 361e produit.
+        r#""cursor":"bzozNjA""#,
+    );
+}
+
+#[test]
+fn next_urls_survive_a_new_login_and_rate_limits() {
+    survives_a_new_login_and_rate_limits(
+        "next",
+        "/products/next?limit=10",
+        "type: next-url, nextFrom: $.links.next",
+        r#""offset":"360""#,
+    );
+}
+
+#[test]
+fn link_headers_survive_a_new_login_and_rate_limits() {
+    survives_a_new_login_and_rate_limits(
+        "link-pages",
+        "/products/link?limit=10",
+        "type: link-header",
+        r#""offset":"360""#,
+    );
+}
+
+/// Une pagination dans une boucle : un fichier par catégorie.
+#[test]
+fn each_category_is_paged_into_its_own_file() {
+    let fixture = fixture("paged-loop");
+    let played = fixture.play(
+        &format!(
+            "steps:
+{LOGIN}  - id: categories
+    http: {{ method: GET, url: \"{{{{baseUrl}}}}/categories\" }}
+    extract: {{ names: {{ from: body, path: '$[*].name' }} }}
+  - id: byCategory
+    loop: {{ forEach: \"{{{{steps.categories.names}}}}\", as: category }}
+    group:
+      steps:
+        - id: p
+          request: R1
+          override:
+            params:
+              - {{ name: size, value: \"100\" }}
+              - {{ name: category, value: \"{{{{loop.category}}}}\" }}
+          with: {{ authToken: \"{{{{steps.login.token}}}}\" }}
+          paginate: {{ type: page, param: page, maxPages: 200, stopWhen: \"{{{{ len(steps.p.page.body.$.items) == 0 }}}}\" }}
+          collect: $.items[*]
+          outputs:
+            - {{ from: steps.p.collected, file: \"exports/{{{{loop.category}}}}.csv\", columns: [id, category] }}
+"
+        ),
+        "RUN",
+    );
+    let report = &played.report;
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    let mut ids = Vec::new();
+    let files = std::fs::read_dir(fixture.root.join("exports")).unwrap();
+    let mut count = 0;
+    for path in files.map(|entry| entry.unwrap().path()) {
+        count += 1;
+        let category = path.file_stem().unwrap().to_str().unwrap().to_owned();
+        for line in std::fs::read_to_string(&path).unwrap().lines().skip(1) {
+            let (id, found) = line.split_once(',').unwrap();
+            assert_eq!(found, category);
+            ids.push(id.parse::<u32>().unwrap());
+        }
+    }
+    ids.sort_unstable();
+    assert_eq!(count, 8);
+    assert_eq!(ids, (1..=1234).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_link_header_is_followed_on_the_same_server_only() {
+    let fixture = fixture("link");
+    let export = export("/products/link?limit=100", "type: link-header", FILES);
+    let played = fixture.play(&export, "RUN");
+    assert_eq!(
+        played.report.outcome,
+        Outcome::Passed,
+        "{:?}",
+        played.report
+    );
+    assert_eq!(fixture.ids().len(), 1234);
+    // Un autre serveur recevrait le jeton de la requête.
+    fixture.fault(
+        r#"{"path":"/products/link","status":200,"body":"[]","headers":{"link":"<http://127.0.0.1:9/x>; rel=\"next\""}}"#,
+    );
+    let played = fixture.play(&export, "AWAY");
+    assert_eq!(code(&played.report, "p"), "automation-pagination-origin");
+}
+
+#[test]
+fn an_interrupted_export_resumes_to_the_same_files() {
+    let fixture = fixture("resume");
+    let body = export(
+        "/products/cursor?limit=100",
+        "type: cursor, param: cursor, nextFrom: $.meta.next_cursor",
+        FILES,
+    );
+    let automation = fixture.automation(&body);
+    let resume = |automation: &Automation| {
+        let launch = Launch::default();
+        resume_point(&fixture.tree, automation, &launch, Some("E1"))
+    };
+    let play = |launch| fixture.play_with(&automation, &Arc::new(Control::new()), launch);
+    play(Launch::default());
+    let whole = [
+        fixture.file("exports/p.csv"),
+        fixture.file("exports/p.jsonl"),
+    ];
+    assert_eq!(resume(&automation).unwrap(), None);
+    std::fs::remove_dir_all(fixture.root.join("exports")).unwrap();
+
+    fixture.fault(r#"{"path":"/products/cursor","skip":7,"status":500,"times":1}"#);
+    let broken = play(Launch::default());
+    assert_eq!(broken.report.outcome, Outcome::Failed);
+    assert_eq!(fixture.file("exports/p.csv"), None);
+    let waiting = resumable(&fixture.tree, "A1").unwrap().unwrap();
+    assert_eq!((waiting.step.as_str(), waiting.pages), ("p", 7));
+
+    let mut changed = automation.clone();
+    changed.outputs.pop();
+    assert_eq!(
+        resume(&changed).unwrap_err().code,
+        "automation-resume-changed"
+    );
+    let before = on(&fixture.log(), "/products/cursor").len();
+    let resumed = play(Launch {
+        resume: resume(&automation).unwrap(),
+        ..Launch::default()
+    });
+    assert_eq!(
+        resumed.report.outcome,
+        Outcome::Passed,
+        "{:?}",
+        resumed.report
+    );
+    // Les sept premières pages ne sont pas redemandées.
+    assert_eq!(on(&fixture.log(), "/products/cursor").len() - before, 6);
+    assert_eq!(
+        [
+            fixture.file("exports/p.csv"),
+            fixture.file("exports/p.jsonl")
+        ],
+        whole
+    );
+    assert_eq!(resumable(&fixture.tree, "A1").unwrap(), None);
+    assert_eq!(fixture.file("exports/p.csv.part"), None);
+}
+
+#[test]
+fn files_outside_need_trust_and_never_hold_secrets() {
+    let fixture = fixture("outside");
+    let outside = format!("../uf-dehors-{}.json", std::process::id());
+    let body = format!(
+        "steps:
+{LOGIN}    outputs:
+      - {{ from: steps.login.body, file: exports/login.json }}
+outputs:
+  - {{ from: steps.login.body, file: \"{outside}\" }}
+  - {{ from: steps.login.body, file: .git/config, format: raw }}
+"
+    );
+    fixture
+        .collections
+        .set_trusted(&fixture.collection_id, false)
+        .unwrap();
+    let report = fixture.play(&body, "RUN").report;
+    let codes: Vec<_> = report
+        .outputs
+        .iter()
+        .map(|output| output.error.as_ref().map(|error| error.code.as_str()))
+        .collect();
+    assert_eq!(
+        codes,
+        [
+            None,
+            Some("automation-output-outside"),
+            Some("automation-output-protected")
+        ]
+    );
+    assert_eq!(report.outcome, Outcome::Failed);
+    assert!(!fixture.root.join(&outside).exists());
+    let login: Value = serde_json::from_str(&fixture.file("exports/login.json").unwrap()).unwrap();
+    assert_eq!(login["token"], "••••");
 }

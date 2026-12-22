@@ -180,7 +180,7 @@ impl std::fmt::Debug for CollectionExecutor<'_> {
 }
 
 impl Pipeline<'_> {
-    fn globals(&self) -> Result<Vec<GlobalVariable>, CoreError> {
+    pub(crate) fn globals(&self) -> Result<Vec<GlobalVariable>, CoreError> {
         match self.collections {
             Some(collections) => collections.globals(),
             None => Ok(Vec::new()),
@@ -333,11 +333,12 @@ impl Pipeline<'_> {
                     network,
                     self.send.clone(),
                 );
+                let reads_collected = set.mentions("collected");
                 let mut run = ScriptRun::new(set, limits, info, Arc::new(host));
                 run.environment_name = loaded.active_environment.clone();
-                run.steps = context
-                    .steps
-                    .map_or(serde_json::Value::Null, RunContext::steps_json);
+                run.steps = context.steps.map_or(serde_json::Value::Null, |steps| {
+                    steps.steps_json(reads_collected)
+                });
                 run.cookies = crate::scripts::cookies_view(
                     jar.as_ref()
                         .and_then(|j| j.header_for(&effective.url))

@@ -1,11 +1,12 @@
-//! Contrôle d'une automatisation avant son exécution (plans 31 et 32) : formes
-//! d'étape et de boucle, identifiants, expressions, extracteurs et références.
+//! Contrôle d'une automatisation avant son exécution (plans 31 à 33) : formes
+//! d'étape et de boucle, identifiants, expressions, extracteurs, références,
+//! pagination et sorties.
 
 use std::collections::HashSet;
 
 use uf_model::CoreError;
-use uf_model::automation::{Automation, Loop, LoopSource, Step};
-use uf_model::node::{Map, Node};
+use uf_model::automation::{Automation, Loop, LoopSource, Output, OutputFormat, OutputMode, Step};
+use uf_model::node::Node;
 use uf_model::record::ToNode;
 use uf_vars::token_names;
 
@@ -13,6 +14,8 @@ use crate::automation::references;
 use crate::expr::{self, Expr, Reference};
 use crate::extract;
 use crate::items::Format;
+use crate::output::{self, Source};
+use crate::paginate;
 
 /// Sorties propres à toute étape, qu'un extracteur ne peut pas remplacer.
 pub(crate) const RESERVED: [&str; 7] = [
@@ -24,9 +27,6 @@ pub(crate) const RESERVED: [&str; 7] = [
     "collected",
     "iterations",
 ];
-
-/// Clés du format prévues par le plan 33, pas encore exécutées.
-const PLANNED: [&str; 3] = ["paginate", "outputs", "saveTo"];
 
 /// Noms propres à toute boucle, qu'un élément (`as`) ne peut pas prendre.
 const LOOP_NAMES: [&str; 3] = ["index", "count", "parent"];
@@ -41,13 +41,6 @@ pub(crate) fn fail(code: &str, step: &str) -> CoreError {
 fn is_name(text: &str) -> bool {
     let named = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
     !text.is_empty() && text.chars().all(named)
-}
-
-fn planned(extra: &Map) -> Result<(), CoreError> {
-    match PLANNED.into_iter().find(|key| extra.get(key).is_some()) {
-        Some(key) => Err(CoreError::new("automation-unsupported").arg("field", key)),
-        None => Ok(()),
-    }
 }
 
 /// Étape `id`, où qu'elle soit dans les groupes.
@@ -87,7 +80,6 @@ pub fn check(automation: &Automation) -> Result<(), CoreError> {
     if automation.steps.is_empty() {
         return Err(CoreError::new("automation-empty"));
     }
-    planned(&automation.extra)?;
     let mut all = Vec::new();
     ids(&automation.steps, &mut all);
     let mut seen = HashSet::new();
@@ -99,13 +91,26 @@ pub fn check(automation: &Automation) -> Result<(), CoreError> {
             return Err(fail("automation-step-duplicate", id));
         }
     }
-    Checker {
+    let mut checker = Checker {
         automation,
         all: seen,
         known: HashSet::new(),
         loops: Vec::new(),
+    };
+    checker.steps(&automation.steps)?;
+    let mut files = HashSet::new();
+    for output in &automation.outputs {
+        checker.output(output, None)?;
+        // Deux écritures simultanées du même fichier l'abîmeraient.
+        if output.mode != Some(OutputMode::Append) && !files.insert(&output.file) {
+            return Err(output_error("automation-output-duplicate", output));
+        }
     }
-    .steps(&automation.steps)
+    Ok(())
+}
+
+fn output_error(code: &str, output: &Output) -> CoreError {
+    CoreError::new(code).arg("file", output.file.as_str())
 }
 
 struct Checker<'a> {
@@ -128,7 +133,6 @@ impl<'a> Checker<'a> {
 
     fn step(&mut self, step: &'a Step) -> Result<(), CoreError> {
         let id = step.id.as_str();
-        planned(&step.extra)?;
         let forms = [
             step.request.is_some(),
             step.http.is_some(),
@@ -155,6 +159,7 @@ impl<'a> Checker<'a> {
             }
             None => self.request(step)?,
         }
+        self.outputs(step)?;
         if let Some(looping) = &step.looping {
             // Ces conditions lisent aussi l'étape répétée, ou les étapes du groupe.
             self.known.insert(id);
@@ -229,15 +234,100 @@ impl<'a> Checker<'a> {
         if let Some(path) = &step.collect {
             expr::jsonpath(path, &serde_json::Value::Null)?;
         }
+        if let Some(paginate) = &step.paginate {
+            paginate::check(step, paginate)?;
+        }
         if let Some(reauth) = &step.reauth {
             let rerun = reauth.rerun.as_str();
             let target = find(&self.automation.steps, rerun);
-            let single = target.is_some_and(|step| step.group.is_none() && step.looping.is_none());
+            let single = target.is_some_and(|step| {
+                step.group.is_none() && step.looping.is_none() && step.paginate.is_none()
+            });
             if !self.known.contains(rerun) || !single {
                 return Err(fail("automation-reauth-step", id).arg("rerun", rerun));
             }
         }
         Ok(())
+    }
+
+    /// Contrôle les sorties qui s'écrivent avec cette étape, et sa condition d'arrêt.
+    fn outputs(&mut self, step: &'a Step) -> Result<(), CoreError> {
+        let id = step.id.as_str();
+        // Un fichier alimenté en flux s'ouvre avant l'étape, hors de sa boucle.
+        let streams = |output: &&Output| {
+            !output.per_page && Source::parse(&output.from) == Ok(Source::Collected(id.to_owned()))
+        };
+        let loops = std::mem::take(&mut self.loops);
+        for output in self.automation.outputs.iter().filter(streams) {
+            self.file(output, id)?;
+        }
+        self.loops = loops;
+        let inner = step.looping.as_ref().and_then(|_| self.loops.pop());
+        for output in step.outputs.iter().filter(streams) {
+            self.file(output, id)?;
+        }
+        self.loops.extend(inner);
+
+        let known = self.known.insert(id);
+        if let Some(condition) = step.paginate.as_ref().and_then(|p| p.stop_when.as_ref()) {
+            self.expression(condition, id)?;
+        }
+        for output in &step.outputs {
+            self.output(output, Some(id))?;
+        }
+        if known {
+            self.known.remove(id);
+        }
+        Ok(())
+    }
+
+    fn file(&self, output: &Output, step: &str) -> Result<(), CoreError> {
+        for token in references(&output.file) {
+            self.expression(&token, step)?;
+        }
+        Ok(())
+    }
+
+    /// Contrôle une sortie, de l'étape `owner` ou de l'automatisation.
+    fn output(&self, output: &Output, owner: Option<&str>) -> Result<(), CoreError> {
+        let error = |code: &str| Err(output_error(code, output));
+        if output.file.trim().is_empty() || output.file.ends_with(['/', '\\']) {
+            return error("automation-output-file");
+        }
+        let Some(format) = output::format_of(output) else {
+            return error("automation-output-format");
+        };
+        if output::separator(output).is_none() {
+            return error("automation-output-separator");
+        }
+        if output.mode == Some(OutputMode::Append) && format == OutputFormat::Json {
+            return error("automation-output-append");
+        }
+        let source = Source::parse(&output.from)?;
+        if source == Source::All {
+            // Le rapport n'existe qu'à la fin de l'automatisation.
+            return if owner.is_some() || output.per_page {
+                error("automation-output-from")
+            } else {
+                self.file(output, "")
+            };
+        }
+        let Some(target) = source.step() else {
+            return error("automation-output-from");
+        };
+        self.expression(&output.from, owner.unwrap_or(target))?;
+        let Some(step) = find(&self.automation.steps, target) else {
+            return error("automation-output-from");
+        };
+        if matches!(source, Source::Collected(_)) && step.collect.is_none() {
+            return error("automation-output-from");
+        }
+        if output.per_page
+            && (step.paginate.is_none() || owner.is_some_and(|owner| owner != target.as_str()))
+        {
+            return error("automation-output-per-page");
+        }
+        self.file(output, owner.unwrap_or(target))
     }
 
     fn expression(&self, source: &str, step: &str) -> Result<(), CoreError> {
@@ -290,6 +380,7 @@ fn request_field(step: &Step) -> Option<&'static str> {
         ("expect", step.expect.is_some()),
         ("extract", !step.extract.0.is_empty()),
         ("collect", step.collect.is_some()),
+        ("paginate", step.paginate.is_some()),
         ("retry", step.retry.is_some()),
         ("reauth", step.reauth.is_some()),
     ]

@@ -1,6 +1,6 @@
-//! Exécution d'une automatisation (plans 31 et 32) : étapes dans l'ordre du
+//! Exécution d'une automatisation (plans 31 à 33) : étapes dans l'ordre du
 //! fichier, boucles et groupes, passage des sorties, attentes annulables,
-//! tentatives, reconnexion.
+//! tentatives, reconnexion ; pagination et fichiers de sortie dans [`files`].
 //!
 //! L'hôte fournit un [`StepExecutor`] (envoi complet : variables, scripts,
 //! historique) et pilote l'exécution par un [`Control`]. Aucune valeur secrète
@@ -25,9 +25,13 @@ use uf_vars::mask;
 use crate::expr::{self, Expr, Names, is_reference, text_of};
 use crate::extract::{self, Response};
 use crate::items::{self, Format, Items};
+use crate::output::{Opening, OutputFile, Partial};
+use crate::paginate::Position;
 pub use crate::validate::check;
 use crate::validate::{DEFAULT_ITEM, RESERVED, fail, find};
 use crate::{ItemResult, IterationSummary, RunReport, RunSummary, RunnerTest};
+
+mod files;
 
 /// Longueur affichée d'une valeur extraite.
 const SHOWN_VALUE: usize = 200;
@@ -44,8 +48,13 @@ pub struct StepOutput {
     /// Dernière réponse ; absente pour un groupe.
     pub response: Option<Response>,
     pub extracts: Vec<(String, Value)>,
-    /// Tableau des éléments de `collect`.
+    /// Tableau des éléments de `collect` ; absent si un fichier de sortie est
+    /// seul à les lire.
     collected: Option<Value>,
+    /// Nombre d'éléments de `collect`.
+    count: Option<u64>,
+    /// Page demandée par une étape paginée.
+    page: Option<Position>,
     /// Tableau des sorties de chaque itération, sans les bodies.
     iterations: Option<Value>,
 }
@@ -61,6 +70,14 @@ impl StepOutput {
             "headers" => {
                 let [header] = rest else { return None };
                 return response?.header(header).map(Value::from);
+            }
+            "page" => {
+                let (name, rest) = rest.split_first()?;
+                let value = match name.as_str() {
+                    "body" => Value::from(response?.text()),
+                    name => self.page.as_ref()?.get(name)?,
+                };
+                return descend(&value, rest);
             }
             "collected" => return descend(self.collected.as_ref()?, rest),
             "iterations" => return descend(self.iterations.as_ref()?, rest),
@@ -239,10 +256,18 @@ impl RunContext {
         Ok((text, secret))
     }
 
-    /// `uf.steps` des scripts.
-    pub fn steps_json(&self) -> Value {
+    /// `uf.steps` des scripts. Sans `collected`, qui peut être très gros, si aucun
+    /// d'eux ne le lit.
+    pub fn steps_json(&self, collected: bool) -> Value {
         let steps = self.steps.iter().map(|(id, step)| {
-            let mut out = step.summary();
+            let mut out = if collected {
+                step.summary()
+            } else {
+                step.brief()
+            };
+            if !collected && let Some(iterations) = &step.iterations {
+                out.insert("iterations".into(), iterations.clone());
+            }
             if let Some(response) = &step.response {
                 let headers = response.headers.iter().cloned();
                 out.insert(
@@ -417,6 +442,8 @@ pub struct Attempt {
     pub outputs: Vec<(String, String)>,
     /// `pm.execution.skipRequest()` : rien n'est parti.
     pub skip: bool,
+    /// Valeurs secrètes de la requête envoyée, à masquer dans les fichiers.
+    pub secrets: Vec<String>,
     pub error: Option<CoreError>,
 }
 
@@ -447,6 +474,32 @@ pub trait StepExecutor {
 
     /// Écrit une valeur dans l'environnement actif (`saveTo: environment`).
     fn save(&self, name: &str, value: &str, secret: bool) -> Result<(), CoreError>;
+
+    /// Valeur d'une variable de la collection, pour un nom de fichier.
+    fn variable(&self, name: &str) -> Result<Option<String>, CoreError>;
+
+    /// Ouvre un fichier de sortie ; rend aussi son nom, horodaté au besoin.
+    fn create(&self, opening: &Opening<'_>) -> Result<(String, Box<dyn OutputFile>), CoreError>;
+
+    /// Vrai si un script lit `uf.steps.<id>.collected` : il faut alors le garder.
+    fn scripts_read_collected(&self, automation: &Automation) -> bool;
+
+    /// Retient où reprendre après une interruption ; `None` l'oublie.
+    fn checkpoint(&self, state: Option<&Checkpoint>) -> Result<(), CoreError>;
+}
+
+/// Où reprendre une pagination interrompue, sans aucun secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checkpoint {
+    pub step: String,
+    /// Page à demander.
+    pub position: Position,
+    /// Pages déjà reçues.
+    pub pages: u32,
+    /// Éléments déjà cumulés.
+    pub items: u64,
+    /// Fichiers inachevés, dans l'ordre des sorties.
+    pub files: Vec<Partial>,
 }
 
 // --- Rapport ---
@@ -480,7 +533,7 @@ pub struct Extracted {
     pub secret: bool,
 }
 
-/// Bilan d'une boucle.
+/// Bilan d'une boucle ou d'une pagination (une page compte pour une itération).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -491,6 +544,9 @@ pub struct LoopSummary {
     pub failed: u32,
     /// Éléments cumulés par `collect`.
     pub collected: Option<u32>,
+    /// Les itérations sont les pages d'une étape paginée.
+    #[serde(default)]
+    pub pages: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -506,7 +562,8 @@ pub struct StepResult {
     pub attempts: u32,
     /// Étape relancée par `reauth`, hors de l'ordre du fichier.
     pub rerun: bool,
-    /// Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus petite.
+    /// Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus
+    /// petite, puis celui de la page.
     #[serde(default)]
     pub iteration: Vec<u32>,
     /// Présent sur le résultat qui clôt une boucle, après ceux de ses itérations.
@@ -553,6 +610,19 @@ pub struct AutomationReport {
     pub duration_ms: f64,
     pub outcome: Outcome,
     pub steps: Vec<StepResult>,
+    #[serde(default)]
+    pub outputs: Vec<OutputResult>,
+}
+
+/// Fichier de sortie écrit, ou qui n'a pas pu l'être.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct OutputResult {
+    pub file: String,
+    pub items: f64,
+    /// Taille en octets.
+    pub bytes: f64,
+    pub error: Option<CoreError>,
 }
 
 impl AutomationReport {
@@ -565,7 +635,7 @@ impl AutomationReport {
             .iter()
             .filter(|step| step.summary.is_none() || step.error.is_some())
             .collect();
-        let results: Vec<ItemResult> = steps
+        let mut results: Vec<ItemResult> = steps
             .iter()
             .enumerate()
             .map(|(index, step)| ItemResult {
@@ -578,20 +648,32 @@ impl AutomationReport {
                 error: step.error.as_ref().map(|error| error.code.clone()),
             })
             .collect();
+        let unwritten = self.outputs.iter().filter(|output| output.error.is_some());
+        for output in unwritten.clone() {
+            results.push(ItemResult {
+                iteration: 0,
+                index: results.len() as u32,
+                id: output.file.clone(),
+                name: output.file.clone(),
+                skipped: false,
+                tests: Vec::new(),
+                error: output.error.as_ref().map(|error| error.code.clone()),
+            });
+        }
         let count = |wanted: &dyn Fn(StepState) -> bool| {
             steps.iter().filter(|s| wanted(s.state)).count() as u32
         };
         let iteration = IterationSummary {
             iteration: 0,
             passed: count(&|s| s == StepState::Passed),
-            failed: count(&StepState::failed),
+            failed: count(&StepState::failed) + unwritten.count() as u32,
             skipped: count(&|s| matches!(s, StepState::Skipped | StepState::Cancelled)),
         };
         let tests = || steps.iter().flat_map(|step| &step.tests);
         RunReport {
             summary: RunSummary {
                 iterations: 1,
-                requests: results.len() as u32,
+                requests: steps.len() as u32,
                 passed: iteration.passed,
                 failed: iteration.failed,
                 skipped: iteration.skipped,
@@ -632,10 +714,12 @@ pub enum AutoEvent {
         until: f64,
         reason: WaitReason,
     },
-    /// Début d'une itération de la boucle `step`.
+    /// Début d'une itération de la boucle `step`, ou d'une de ses pages.
     Iteration {
         step: String,
         index: u32,
+        /// Page d'une étape paginée, plutôt qu'itération de sa boucle.
+        page: bool,
         /// Nombre d'itérations, s'il est connu d'avance.
         count: Option<u32>,
         /// Au-delà de 1, l'itération est rejouée (`onError: retry`) : elle
@@ -662,6 +746,8 @@ pub struct Launch {
     /// Reprend à cette étape, avec les sorties de `context`.
     pub from_step: Option<String>,
     pub context: RunContext,
+    /// Reprend une pagination interrompue ; les étapes d'avant sont refaites.
+    pub resume: Option<Checkpoint>,
 }
 
 // --- Exécution ---
@@ -768,6 +854,7 @@ struct Runner<'a> {
     loop_delays: Vec<Delay>,
     rng: Rng,
     results: Vec<StepResult>,
+    files: files::Files,
 }
 
 /// Exécute `automation` (déjà vérifiée par [`check`]) et rend son rapport et le
@@ -788,6 +875,12 @@ pub fn run(
             .position(|step| &step.id == id)
             .ok_or_else(|| fail("automation-step-unknown", id))?,
     };
+    let resume = launch.resume;
+    if let Some(checkpoint) = &resume
+        && find(&automation.steps, &checkpoint.step).is_none()
+    {
+        return Err(fail("automation-step-unknown", &checkpoint.step));
+    }
     let mut context = launch.context;
     context.inputs = resolve_inputs(&automation.inputs, &launch.inputs)?;
     let secret_inputs: Vec<String> = automation
@@ -818,15 +911,18 @@ pub fn run(
         loop_delays: Vec::new(),
         rng: Rng::new(started_at.to_bits()),
         results: Vec::new(),
+        files: files::Files::new(automation, executor, resume)?,
     };
     let halted = runner.steps(&automation.steps[first..]);
+    let outputs = runner.close_outputs(matches!(halted, Ok(false)));
     let outcome = match halted {
         Err(Halt::Stopped) => Outcome::Stopped,
         Err(Halt::Expired) => Outcome::Expired,
         Ok(_) if runner.results.iter().any(|r| r.state.failed()) => Outcome::Failed,
+        Ok(_) if outputs.iter().any(|output| output.error.is_some()) => Outcome::Failed,
         Ok(_) => Outcome::Passed,
     };
-    let report = AutomationReport {
+    let mut report = AutomationReport {
         run_id: launch.run_id,
         automation_id: automation.id.clone(),
         name: automation.name.clone(),
@@ -834,7 +930,9 @@ pub fn run(
         duration_ms: start.elapsed().as_secs_f64() * 1000.0,
         outcome,
         steps: std::mem::take(&mut runner.results),
+        outputs,
     };
+    runner.write_report(&mut report);
     (runner.on_event)(&AutoEvent::Finished {
         report: report.clone(),
     });
@@ -890,14 +988,33 @@ impl Runner<'_> {
         Ok(false)
     }
 
-    /// Exécute une fois l'étape, ou les étapes de son groupe ; vrai si elle échoue.
+    /// Exécute une fois l'étape, ou les étapes de son groupe, et écrit ses
+    /// fichiers ; vrai si elle échoue.
     fn once(&mut self, step: &Step) -> Result<bool, Halt> {
-        if let Some(group) = &step.group {
+        let failed = if let Some(group) = &step.group {
             self.ended = None;
             let failed = self.steps(&group.steps)?;
             self.close(step);
+            failed
+        } else if let Some(paginate) = &step.paginate {
+            self.paginated(step, paginate)?
+        } else {
+            self.request(step)?
+        };
+        if failed || step.outputs.is_empty() {
             return Ok(failed);
         }
+        let Err(error) = self.write_step(step) else {
+            return Ok(false);
+        };
+        let mut result = self.result(step, StepState::Failed, false);
+        result.error = Some(error);
+        self.done(result);
+        Ok(true)
+    }
+
+    /// Attend son tour, puis envoie la requête de l'étape ; vrai si elle échoue.
+    fn request(&mut self, step: &Step) -> Result<bool, Halt> {
         let single = matches!(self.gate(step)?, Gate::Single);
         let at = self.next_at.take().unwrap_or_else(Instant::now);
         self.wait(step, at, WaitReason::Delay)?;
@@ -913,25 +1030,33 @@ impl Runner<'_> {
         let start = Instant::now();
         let mut summary = LoopSummary::default();
         self.context.forget(step);
-        let output = self.context.output(&step.id);
-        push(&mut output.iterations, []);
-        if step.collect.is_some() {
-            push(&mut output.collected, []);
-        }
+        push(&mut self.context.output(&step.id).iterations, []);
         self.ended = None;
         let (loops, delays) = (self.context.loops.len(), self.loop_delays.len());
         self.loop_delays.extend(looping.delay_ms);
-        let ran = self.iterate(step, looping, &mut summary);
+        let mut ran = match self.open_streams(step, None) {
+            Ok(()) => self.iterate(step, looping, &mut summary),
+            Err(error) => Err(error.into()),
+        };
         self.context.loops.truncate(loops);
         self.loop_delays.truncate(delays);
         self.close(step);
+        if let Err(error) = self.close_streams(step, ran.is_ok()) {
+            ran = Err(error.into());
+        }
+        self.conclude(step, start, summary, ran)
+    }
 
-        let output = self.context.output(&step.id);
-        summary.collected = output
-            .collected
-            .as_ref()
-            .and_then(Value::as_array)
-            .map(|items| items.len() as u32);
+    /// Publie le bilan d'une boucle ou d'une pagination ; vrai si elle échoue.
+    fn conclude(
+        &mut self,
+        step: &Step,
+        start: Instant,
+        mut summary: LoopSummary,
+        ran: Result<(), Broken>,
+    ) -> Result<bool, Halt> {
+        let count = self.context.output(&step.id).count;
+        summary.collected = count.map(|count| count.min(u32::MAX.into()) as u32);
         let mut result = self.result(step, StepState::Passed, false);
         result.duration_ms = start.elapsed().as_secs_f64() * 1000.0;
         result.summary = Some(summary);
@@ -1019,6 +1144,9 @@ impl Runner<'_> {
         count: Option<u32>,
     ) -> Result<bool, Halt> {
         let kept = self.results.len();
+        let replayed = looping.on_error == Some(LoopError::Retry);
+        // Une pagination rejouée depuis sa première page oublie ce qu'elle a cumulé.
+        let mark = (replayed && step.paginate.is_some()).then(|| self.mark(step));
         let mut attempt = 1;
         let failed = loop {
             self.context.forget_iteration(step);
@@ -1026,12 +1154,19 @@ impl Runner<'_> {
             self.emit(AutoEvent::Iteration {
                 step: step.id.clone(),
                 index,
+                page: false,
                 count,
                 attempt,
             });
             let failed = self.once(step)?;
-            if !failed || attempt > 1 || looping.on_error != Some(LoopError::Retry) {
+            if !failed || attempt > 1 || !replayed {
                 break failed;
+            }
+            if let Some(Err(error)) = mark.as_ref().map(|mark| self.rollback(step, mark)) {
+                let mut result = self.result(step, StepState::Failed, false);
+                result.error = Some(error);
+                self.done(result);
+                break true;
             }
             attempt += 1;
             self.results.truncate(kept);
@@ -1148,7 +1283,13 @@ impl Runner<'_> {
             duration_ms: 0.0,
             attempts: 0,
             rerun,
-            iteration: self.context.loops.iter().map(|frame| frame.index).collect(),
+            iteration: self
+                .context
+                .loops
+                .iter()
+                .map(|frame| frame.index)
+                .chain(self.files.page)
+                .collect(),
             summary: None,
             extracts: Vec::new(),
             tests: Vec::new(),
@@ -1188,8 +1329,12 @@ impl Runner<'_> {
     /// Exécute une étape, tentatives et reconnexion comprises ; vrai si elle échoue.
     fn step(&mut self, step: &Step, rerun: bool) -> Result<bool, Halt> {
         let mut result = self.result(step, StepState::Passed, rerun);
-        if step.looping.is_none() && step.collect.is_some() {
-            self.context.output(&step.id).collected = Some(Value::Array(Vec::new()));
+        let alone = step.looping.is_none() && step.paginate.is_none();
+        if alone && let Err(error) = self.open_streams(step, None) {
+            result.state = StepState::Failed;
+            result.error = Some(error);
+            self.done(result);
+            return Ok(true);
         }
         let mut retries = 0u32;
         // La reconnexion ne sert qu'une fois par requête, et jamais à l'étape de connexion.
@@ -1250,8 +1395,12 @@ impl Runner<'_> {
             }
 
             // Un statut que l'étape demandait de réessayer reste un échec.
+            // Une page en erreur, sans élément ni suite, passerait pour la dernière.
+            let paged = step.paginate.is_some() && step.expect.is_none();
             let refused = status.filter(|&status| {
-                retry.is_some() || step.reauth.as_ref().is_some_and(|r| rejected(r, status))
+                retry.is_some()
+                    || (paged && status >= 400)
+                    || step.reauth.as_ref().is_some_and(|r| rejected(r, status))
             });
             self.finish(step, &mut result, attempt, received);
             if let Some(status) = refused {
@@ -1273,14 +1422,19 @@ impl Runner<'_> {
             if !rerun {
                 self.schedule(step, asked);
             }
+            if alone && let Err(error) = self.close_streams(step, !result.state.failed()) {
+                result.error = Some(error);
+                result.state = StepState::Failed;
+            }
             let failed = result.state.failed();
             self.done(result);
             return Ok(failed);
         }
     }
 
-    /// Cumule dans `steps.<id>.collected` les éléments de la réponse. Une liste
-    /// apporte ses éléments, une valeur seule s'ajoute telle quelle.
+    /// Cumule les éléments de la réponse : dans les fichiers qui les attendent, et
+    /// dans `steps.<id>.collected`. Une liste apporte ses éléments, une valeur
+    /// seule s'ajoute telle quelle.
     fn collect(&mut self, step: &Step, path: &str) -> Result<(), CoreError> {
         let output = self.context.output(&step.id);
         let Some(response) = &output.response else {
@@ -1289,12 +1443,17 @@ impl Runner<'_> {
         let body: Value = serde_json::from_slice(&response.body).map_err(|error| {
             CoreError::new("response-not-json").arg("message", error.to_string())
         })?;
-        match expr::jsonpath(path, &body)? {
-            None | Some(Value::Null) => {}
-            Some(Value::Array(items)) => push(&mut output.collected, items),
-            Some(value) => push(&mut output.collected, [value]),
+        let items = match expr::jsonpath(path, &body)? {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) => items,
+            Some(value) => vec![value],
+        };
+        drop(body);
+        *output.count.get_or_insert(0) += items.len() as u64;
+        if let Some(Value::Array(collected)) = &mut output.collected {
+            collected.extend(items.iter().cloned());
         }
-        Ok(())
+        self.stream(step, items)
     }
 
     /// Prévoit le départ de l'étape suivante d'après la fin de celle-ci.
@@ -1405,6 +1564,7 @@ impl Runner<'_> {
                 secrets
             },
         );
+        self.context.add_secrets(attempt.secrets.iter().cloned());
         // Un secret reçu reste à masquer, même si cette tentative est rejetée.
         if let Some(received) = &received {
             let secret = |name: &str| step.extract.0.iter().any(|(n, e)| n == name && e.secret);

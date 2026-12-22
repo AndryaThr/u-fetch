@@ -21,6 +21,7 @@ regex = "1"
 serde_json_path = "0.7"
 sxd-document = "0.3"
 sxd-xpath = "0.4"
+url = "2"
 specta = { workspace = true, optional = true }
 
 [dev-dependencies]

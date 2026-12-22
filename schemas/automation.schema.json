@@ -38,6 +38,13 @@
       "items": {
         "$ref": "#/$defs/Step"
       }
+    },
+    "outputs": {
+      "description": "Fichiers écrits à la fin de l'automatisation.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Output"
+      }
     }
   },
   "required": [
@@ -229,6 +236,17 @@
         "collect": {
           "description": "JSONPath des éléments à cumuler dans `steps.<id>.collected`.",
           "type": "string"
+        },
+        "paginate": {
+          "description": "Parcours des pages d'une liste.",
+          "$ref": "#/$defs/Paginate"
+        },
+        "outputs": {
+          "description": "Fichiers écrits à chaque exécution de l'étape.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Output"
+          }
         }
       },
       "required": [
@@ -1070,6 +1088,172 @@
       },
       "required": [
         "rerun"
+      ]
+    },
+    "Paginate": {
+      "description": "Pagination : l'étape est renvoyée page après page.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/PaginateKind"
+        },
+        "param": {
+          "description": "Paramètre de requête modifié (`page`, `offset` et `cursor`).",
+          "type": "string"
+        },
+        "start": {
+          "description": "Première valeur : 1 pour `page`, 0 pour `offset`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "step": {
+          "description": "Pas de `page` (1 par défaut).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "limitParam": {
+          "description": "Paramètre de requête qui porte `limit`.",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Éléments par page. Avec `collect`, une page plus courte est la dernière.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "nextFrom": {
+          "description": "Curseur ou URL de la page suivante ; absent de la réponse, c'est la fin.",
+          "$ref": "#/$defs/NextFrom"
+        },
+        "stopWhen": {
+          "description": "Condition lue après chaque page : vraie, c'était la dernière.",
+          "type": "string"
+        },
+        "maxPages": {
+          "description": "Nombre maximal de pages, obligatoire si rien d'autre ne borne l'étape.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "PaginateKind": {
+      "description": "Façon de passer à la page suivante.",
+      "oneOf": [
+        {
+          "description": "`param` vaut `start`, puis augmente de `step`.",
+          "type": "string",
+          "const": "page"
+        },
+        {
+          "description": "`param` augmente de `limit`.",
+          "type": "string",
+          "const": "offset"
+        },
+        {
+          "description": "`param` reçoit le curseur lu dans la réponse par `nextFrom`.",
+          "type": "string",
+          "const": "cursor"
+        },
+        {
+          "description": "Lien `rel=\"next\"` du header `Link` (RFC 8288).",
+          "type": "string",
+          "const": "link-header"
+        },
+        {
+          "description": "URL lue dans la réponse par `nextFrom`.",
+          "type": "string",
+          "const": "next-url"
+        }
+      ]
+    },
+    "NextFrom": {
+      "description": "JSONPath du body, ou extracteur complet.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/Extractor"
+        }
+      ]
+    },
+    "Output": {
+      "description": "Fichier écrit par une automatisation ou une étape.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "`steps.<id>.collected`, `steps.<id>.body`, `steps.<id>.<extrait>`, ou\n`all` pour le rapport complet.",
+          "type": "string"
+        },
+        "file": {
+          "description": "Chemin relatif à la collection, ou absolu ; variables autorisées.",
+          "type": "string"
+        },
+        "format": {
+          "description": "D'après l'extension du fichier si absent.",
+          "$ref": "#/$defs/OutputFormat"
+        },
+        "columns": {
+          "description": "Colonnes du CSV ; par défaut celles de la première page.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "separator": {
+          "description": "Séparateur du CSV (`,` par défaut).",
+          "type": "string"
+        },
+        "header": {
+          "type": "boolean",
+          "default": true
+        },
+        "mode": {
+          "$ref": "#/$defs/OutputMode"
+        },
+        "perPage": {
+          "description": "Un fichier par page plutôt qu'un seul pour toutes.",
+          "type": "boolean",
+          "default": false
+        },
+        "includeSecrets": {
+          "description": "Écrit aussi les valeurs secrètes, masquées sinon.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "from",
+        "file",
+        "header",
+        "perPage",
+        "includeSecrets"
+      ]
+    },
+    "OutputFormat": {
+      "description": "Format d'un fichier de sortie.",
+      "type": "string",
+      "enum": [
+        "json",
+        "jsonl",
+        "csv",
+        "raw"
+      ]
+    },
+    "OutputMode": {
+      "description": "Que faire d'un fichier déjà présent. `timestamped` ajoute la date au nom.",
+      "type": "string",
+      "enum": [
+        "overwrite",
+        "append",
+        "timestamped"
       ]
     }
   }

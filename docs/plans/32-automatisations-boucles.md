@@ -60,7 +60,7 @@ Sorties d'un groupe : `steps.<groupe>.iterations[n].<étape>.<extrait>`.
 - [x] Une boucle `while` ou `until` sans `maxIterations` est refusée à la validation.
 - [x] L'attente active sur `/jobs` s'arrête à `done` et échoue proprement à `maxIterations`.
 
-« Pagination dans une boucle » est vérifiée avec deux boucles imbriquées (catégories, puis pages) : 1 234 produits en 16 requêtes. La clé `paginate` elle-même arrive au plan 33, qui refera ce test avec elle.
+« Pagination dans une boucle » est vérifiée avec deux boucles imbriquées (catégories, puis pages) : 1 234 produits en 16 requêtes. Le plan 33 la reprend avec la clé `paginate`.
 
 ## Réalisé
 - `crates/uf-model/src/automation.rs` : `Loop` (un seul de `forEach`, `times`, `while`, `until`), `LoopSource`, `Group`, `Step.collect`. `crates/uf-runner/src/validate.rs` contrôle tout avant l'exécution, références de `with`, `http` et `override` comprises.

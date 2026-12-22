@@ -17,6 +17,8 @@ pub struct Response {
     pub cookies: Vec<(String, String)>,
     pub body: Vec<u8>,
     pub duration_ms: f64,
+    /// URL qui a répondu, redirections suivies.
+    pub url: String,
 }
 
 impl Response {
@@ -185,6 +187,7 @@ mod tests {
             cookies: vec![("sid".into(), "old".into()), ("sid".into(), "s1".into())],
             body: body.as_bytes().to_vec(),
             duration_ms: 1.0,
+            url: String::new(),
         }
     }
 

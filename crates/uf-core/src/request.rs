@@ -578,6 +578,25 @@ fn percent_decode(text: &str) -> Vec<u8> {
     out
 }
 
+/// Retire de la requête de l'URL un paramètre, écrit en clair ou encodé.
+pub(crate) fn without_query_param(url: &str, name: &str) -> String {
+    let (before_hash, hash) = url.split_at(url.find('#').unwrap_or(url.len()));
+    let Some((base, query)) = before_hash.split_once('?') else {
+        return url.to_owned();
+    };
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|part| {
+            let raw = part.split('=').next().unwrap_or("");
+            raw != name && String::from_utf8_lossy(&percent_decode(raw)) != name
+        })
+        .collect();
+    if kept.is_empty() {
+        return format!("{base}{hash}");
+    }
+    format!("{base}?{}{hash}", kept.join("&"))
+}
+
 /// Ajoute à la requête de l'URL les paramètres actifs qui n'y figurent pas
 /// déjà (le nom est comparé décodé), sans toucher au fragment ni à l'ordre.
 pub fn apply_query_params(url: &str, params: &[KeyValue]) -> String {

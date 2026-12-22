@@ -53,6 +53,13 @@ pub enum Expr {
     Call(Function, Vec<Expr>),
 }
 
+impl Reference {
+    /// Segments d'une référence sans JSONPath.
+    pub fn plain(&self) -> Option<&[String]> {
+        self.path.is_none().then_some(self.segments.as_slice())
+    }
+}
+
 fn invalid(expression: &str, position: usize) -> CoreError {
     CoreError::new("automation-expression-invalid")
         .arg("expression", expression)

@@ -2,7 +2,8 @@
 //! erreurs, reconnexion, secrets et pilotage (plan 31), boucles et groupes (plan 32).
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -10,10 +11,11 @@ use serde_json::{Value, json};
 use uf_model::CoreError;
 use uf_model::automation::{Automation, Step};
 use uf_runner::automation::{
-    Attempt, AutoEvent, AutomationReport, Call, Control, Launch, Outcome, RunContext, StepExecutor,
-    StepState, WaitReason, check, references, run,
+    Attempt, AutoEvent, AutomationReport, Call, Checkpoint, Control, Launch, Outcome, RunContext,
+    StepExecutor, StepState, WaitReason, check, references, run,
 };
 use uf_runner::extract::Response;
+use uf_runner::output::{Opening, OutputFile};
 use uf_store::file::{Item, Kind, read};
 
 fn automation(steps: &str) -> Automation {
@@ -37,6 +39,57 @@ struct Fake {
     announced: RefCell<Vec<Vec<String>>>,
     outputs: Vec<(String, String)>,
     files: HashMap<String, String>,
+    written: Written,
+    checkpoints: RefCell<Vec<Option<Checkpoint>>>,
+    /// Page demandée à chaque envoi d'une étape paginée.
+    pages: RefCell<Vec<String>>,
+    scripts_read: bool,
+}
+
+/// Fichiers écrits : contenu, et vrai une fois en place.
+type Written = Rc<RefCell<BTreeMap<String, (String, bool)>>>;
+
+struct Memory {
+    files: Written,
+    name: String,
+    text: Vec<u8>,
+}
+
+impl Memory {
+    fn store(&self, done: bool) {
+        let text = String::from_utf8(self.text.clone()).unwrap();
+        self.files
+            .borrow_mut()
+            .insert(self.name.clone(), (text, done));
+    }
+}
+
+impl OutputFile for Memory {
+    fn write(&mut self, bytes: &[u8]) -> Result<(), CoreError> {
+        self.text.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn sync(&mut self) -> Result<u64, CoreError> {
+        self.store(false);
+        Ok(self.text.len() as u64)
+    }
+
+    fn truncate(&mut self, length: u64) -> Result<(), CoreError> {
+        self.text.truncate(length as usize);
+        Ok(())
+    }
+
+    fn commit(self: Box<Self>) -> Result<(), CoreError> {
+        self.store(true);
+        Ok(())
+    }
+
+    fn abandon(self: Box<Self>, keep: bool) {
+        if !keep {
+            self.files.borrow_mut().remove(&self.name);
+        }
+    }
 }
 
 impl Fake {
@@ -101,6 +154,15 @@ impl StepExecutor for Fake {
         self.sent
             .borrow_mut()
             .push((id.clone(), Instant::now(), values));
+        if call.step.paginate.is_some() {
+            let shown = |name: &str| {
+                let token = format!("steps.{id}.page.{name}");
+                call.context.render(&token).map_or("-".into(), |v| v.0)
+            };
+            self.pages
+                .borrow_mut()
+                .push(["number", "offset", "cursor", "url"].map(shown).join(" "));
+        }
         let reply = self
             .replies
             .get(&id)
@@ -140,6 +202,33 @@ impl StepExecutor for Fake {
         self.saved
             .borrow_mut()
             .push((name.into(), value.into(), secret));
+        Ok(())
+    }
+
+    fn variable(&self, name: &str) -> Result<Option<String>, CoreError> {
+        Ok((name == "folder").then(|| "sorties".to_owned()))
+    }
+
+    fn create(&self, opening: &Opening<'_>) -> Result<(String, Box<dyn OutputFile>), CoreError> {
+        let mut text = Vec::new();
+        if let Some(partial) = opening.resume {
+            text = self.written.borrow()[opening.file].0.clone().into_bytes();
+            text.truncate(partial.bytes as usize);
+        }
+        let file = Memory {
+            files: self.written.clone(),
+            name: opening.file.to_owned(),
+            text,
+        };
+        Ok((opening.file.to_owned(), Box::new(file)))
+    }
+
+    fn scripts_read_collected(&self, _automation: &Automation) -> bool {
+        self.scripts_read
+    }
+
+    fn checkpoint(&self, state: Option<&Checkpoint>) -> Result<(), CoreError> {
+        self.checkpoints.borrow_mut().push(state.cloned());
         Ok(())
     }
 }
@@ -199,7 +288,7 @@ fn outputs_reach_the_next_step_and_secrets_stay_masked() {
         context.render("steps.login.token").unwrap(),
         ("s3cret".into(), true)
     );
-    assert_eq!(context.steps_json()["login"]["token"], "s3cret");
+    assert_eq!(context.steps_json(true)["login"]["token"], "s3cret");
     assert_eq!(report.to_run_report().summary.passed, 2);
 }
 
@@ -466,14 +555,6 @@ fn refuses_invalid_automations() {
         (
             "steps: [{ id: a, request: X, reauth: { rerun: a } }]",
             "automation-reauth-step",
-        ),
-        (
-            "steps: [{ id: a, request: X, paginate: { type: page } }]",
-            "automation-unsupported",
-        ),
-        (
-            &format!("steps: [{one}]\noutputs: []"),
-            "automation-unsupported",
         ),
     ] {
         assert_eq!(check(&automation(steps)).unwrap_err().code, code, "{steps}");
@@ -849,7 +930,7 @@ fn refuses_invalid_loops_and_groups() {
         ),
         (
             group("paginate: { type: page }"),
-            "automation-unsupported",
+            "automation-pagination-field",
         ),
         (
             "steps: [{ id: a, request: X, loop: { times: 2 } }, { id: b, request: X, reauth: { rerun: a } }]"
@@ -893,4 +974,415 @@ steps:
         ]
     );
     assert_eq!(fake.order(), ["s", "d", "e"]);
+}
+
+// --- Pagination et sorties (plan 33) ---
+
+fn page_of(items: &[u32], extra: Value) -> Result<Response, CoreError> {
+    let items: Vec<Value> = items
+        .iter()
+        .map(|id| json!({"id": id, "category": {"name": format!("c{id}")}}))
+        .collect();
+    let mut body = json!({"items": items});
+    body.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().cloned().unwrap_or_default());
+    Ok(Response {
+        url: "https://api.test/v1/list?page=1".into(),
+        ..answer(200, body)
+    })
+}
+
+/// Trois pages pleines de deux éléments, puis une page d'un seul.
+fn four_pages(rank: usize) -> Result<Response, CoreError> {
+    let first = rank as u32 * 2 + 1;
+    let full = [first, first + 1];
+    let (items, next) = match rank {
+        0..3 => (&full[..], json!(format!("c{}", rank + 1))),
+        _ => (&full[..1], json!(null)),
+    };
+    let link = format!("</v1/list?cursor={}>; rel=\"next\"", rank + 1);
+    let mut response = page_of(items, json!({"next": next, "link": format!("/v1/n{rank}")}))?;
+    if rank < 3 {
+        response.headers.push(("Link".into(), link));
+    }
+    Ok(response)
+}
+
+fn paged(paginate: &str, rest: &str) -> Automation {
+    automation(&format!(
+        "steps:
+  - id: p
+    request: X
+    collect: $.items[*]
+    paginate: {{ {paginate} }}
+{rest}"
+    ))
+}
+
+const CSV: &str = "outputs:
+  - { from: steps.p.collected, file: \"{{folder}}/p.csv\" }
+  - { from: steps.p.collected, file: p.json }
+  - { from: steps.p.collected, file: p.jsonl }
+";
+
+#[test]
+fn every_pagination_type_finds_its_next_page() {
+    for (paginate, pages) in [
+        (
+            "type: page, param: page, limit: 2",
+            ["1 - - -", "2 - - -", "3 - - -", "4 - - -"],
+        ),
+        (
+            "type: page, param: page, start: 0, step: 5, maxPages: 4",
+            ["0 - - -", "5 - - -", "10 - - -", "15 - - -"],
+        ),
+        (
+            "type: offset, param: from, limit: 2",
+            ["1 0 - -", "2 2 - -", "3 4 - -", "4 6 - -"],
+        ),
+        (
+            "type: cursor, param: cursor, nextFrom: $.next",
+            ["1 - - -", "2 - c1 -", "3 - c2 -", "4 - c3 -"],
+        ),
+        (
+            "type: link-header",
+            [
+                "1 - - -",
+                "2 - - https://api.test/v1/list?cursor=1",
+                "3 - - https://api.test/v1/list?cursor=2",
+                "4 - - https://api.test/v1/list?cursor=3",
+            ],
+        ),
+        (
+            "type: next-url, nextFrom: { from: body, path: $.link }, maxPages: 4",
+            [
+                "1 - - -",
+                "2 - - https://api.test/v1/n0",
+                "3 - - https://api.test/v1/n1",
+                "4 - - https://api.test/v1/n2",
+            ],
+        ),
+    ] {
+        let auto = paged(
+            paginate,
+            "  - { id: end, request: X, with: { v: \"{{len(steps.p.collected)}}\" } }\n",
+        );
+        let fake = Fake::default().reply("p", four_pages);
+        let (report, context, _) = play(&auto, &fake);
+        assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+        assert_eq!(*fake.pages.borrow(), pages, "{paginate}");
+        assert_eq!(summary(&report, "p"), (4, 0, Some(7)));
+        assert_eq!(
+            value(&context, "steps.p.page.number"),
+            pages[3].split(' ').next().unwrap()
+        );
+        assert_eq!(report.steps[2].iteration, [2]);
+    }
+}
+
+#[test]
+fn stop_when_max_pages_and_faulty_servers_end_a_pagination() {
+    let run_with = |paginate: &str, reply: fn(usize) -> Result<Response, CoreError>| {
+        let fake = Fake::default().reply("p", reply);
+        let (report, ..) = play(&paged(paginate, ""), &fake);
+        (fake.pages.borrow().len(), report)
+    };
+    let stop = "type: page, param: page, stopWhen: \"{{ steps.p.page.body.$.next == null }}\"";
+    assert_eq!(run_with(stop, four_pages).0, 4);
+    let early = "type: page, param: page, stopWhen: \"{{ steps.p.page.number >= 2 }}\"";
+    assert_eq!(run_with(early, four_pages).0, 2);
+    let short = "type: cursor, param: c, nextFrom: $.next, maxPages: 2";
+    assert_eq!(run_with(short, four_pages).0, 2);
+    let (_, report) = run_with(short, |rank| {
+        let mut response = four_pages(0)?;
+        response.status = if rank == 1 { 500 } else { 200 };
+        Ok(response)
+    });
+    let refused = report.steps[1].error.as_ref().unwrap();
+    assert_eq!(refused.code, "automation-status-refused");
+    let empty = "type: page, param: page, maxPages: 50";
+    assert_eq!(run_with(empty, |_| page_of(&[], json!({}))).0, 1);
+
+    for (paginate, expected) in [
+        ("type: cursor, param: c, nextFrom: $.next", "stuck"),
+        ("type: next-url, nextFrom: $.away", "origin"),
+        ("type: next-url, nextFrom: $.bad", "url"),
+    ] {
+        let (_, report) = run_with(paginate, |_| {
+            page_of(
+                &[1],
+                json!({"next": "same", "away": "https://autre.test/x", "bad": "http://["}),
+            )
+        });
+        assert_eq!(
+            error_of(&report, "p"),
+            format!("automation-pagination-{expected}")
+        );
+    }
+}
+
+#[test]
+fn collected_items_go_straight_to_their_files() {
+    let fake = Fake::default().reply("p", four_pages);
+    let (report, context, _) = play(&paged("type: page, param: page, limit: 2", CSV), &fake);
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    let written = fake.written.borrow();
+    assert!(written.values().all(|(_, done)| *done));
+    assert_eq!(
+        written["sorties/p.csv"].0,
+        "id,category.name\n1,c1\n2,c2\n3,c3\n4,c4\n5,c5\n6,c6\n7,c7\n"
+    );
+    let json: Value = serde_json::from_str(&written["p.json"].0).unwrap();
+    assert_eq!(json.as_array().unwrap().len(), 7);
+    assert_eq!(written["p.jsonl"].0.lines().count(), 7);
+    let files: Vec<_> = report
+        .outputs
+        .iter()
+        .map(|output| (output.file.as_str(), output.items))
+        .collect();
+    assert_eq!(
+        files,
+        [("sorties/p.csv", 7.0), ("p.json", 7.0), ("p.jsonl", 7.0)]
+    );
+    // Personne d'autre ne les lit : rien n'est resté en mémoire.
+    assert!(context.render("steps.p.collected").is_err());
+
+    // Un script qui les lit les garde.
+    let fake = Fake {
+        scripts_read: true,
+        ..Fake::default().reply("p", four_pages)
+    };
+    let (_, context, _) = play(&paged("type: page, param: page, limit: 2", CSV), &fake);
+    assert_eq!(value(&context, "len(steps.p.collected)"), "7");
+}
+
+#[test]
+fn an_interrupted_pagination_resumes_with_the_same_files() {
+    let auto = paged("type: cursor, param: c, nextFrom: $.next", CSV);
+    let whole = Fake::default().reply("p", four_pages);
+    play(&auto, &whole);
+    assert!(whole.checkpoints.borrow().last().unwrap().is_none());
+
+    for failing in 1..4 {
+        let first = Fake::default().reply("p", move |rank| {
+            if rank == failing {
+                Err(CoreError::new("http-connect"))
+            } else {
+                four_pages(rank)
+            }
+        });
+        let (report, ..) = play(&auto, &first);
+        assert_eq!(report.outcome, Outcome::Failed);
+        assert!(first.written.borrow().values().all(|(_, done)| !done));
+        let checkpoint = first.checkpoints.borrow().last().unwrap().clone().unwrap();
+        assert_eq!(checkpoint.pages as usize, failing);
+
+        // L'arrêt brutal a pu laisser une page à moitié écrite.
+        for (text, _) in first.written.borrow_mut().values_mut() {
+            text.push_str("à moitié");
+        }
+        let second = Fake {
+            written: first.written.clone(),
+            ..Fake::default().reply("p", move |rank| four_pages(rank + failing))
+        };
+        let launch = Launch {
+            resume: Some(checkpoint),
+            ..Launch::default()
+        };
+        let (report, _) = run(&auto, launch, &second, &Control::new(), &mut |_| {}).unwrap();
+        assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+        assert_eq!(*second.written.borrow(), *whole.written.borrow());
+        assert_eq!(summary(&report, "p"), (4, 0, Some(7)));
+    }
+}
+
+#[test]
+fn a_resume_point_never_holds_a_secret() {
+    let auto = automation(&format!(
+        "{LOGIN}  - id: p
+    request: X
+    paginate: {{ type: cursor, param: c, nextFrom: $.next }}
+"
+    ));
+    let fake = Fake::default()
+        .reply("login", |_| Ok(answer(200, json!({"token": "s3cret"}))))
+        .reply("p", |rank| match rank {
+            0 => page_of(&[1], json!({"next": "a"})),
+            1 => page_of(&[1], json!({"next": "s3cret-2"})),
+            _ => Err(CoreError::new("http-connect")),
+        });
+    play(&auto, &fake);
+    let checkpoints = fake.checkpoints.borrow();
+    let cursors: Vec<_> = checkpoints
+        .iter()
+        .map(|state| state.as_ref().and_then(|s| s.position.cursor.clone()))
+        .collect();
+    assert_eq!(cursors, [None, Some("a".into()), None]);
+}
+
+#[test]
+fn steps_and_pages_write_their_own_files() {
+    let auto = automation(
+        "steps:
+  - id: login
+    request: X
+    extract: { token: { from: body, path: $.token, secret: true } }
+  - id: g
+    loop: { forEach: [fr, ../en], as: lang }
+    group:
+      steps:
+        - id: p
+          request: X
+          collect: $.items[*]
+          paginate: { type: page, param: page, limit: 2 }
+          outputs:
+            - { from: steps.p.collected, file: \"{{loop.lang}}.csv\", columns: [id], separator: ;, header: false }
+            - { from: steps.p.body, file: \"brut/{{loop.lang}}.json\", format: raw, perPage: true }
+  - id: echo
+    request: X
+    extract: { who: { from: body, path: $.who } }
+    outputs:
+      - { from: steps.echo.body, file: echo.json }
+      - { from: steps.echo.who, file: who.txt, format: raw, includeSecrets: true }
+outputs:
+  - { from: all, file: rapport.json }
+",
+    );
+    let fake = Fake::default()
+        .reply("login", |_| Ok(answer(200, json!({"token": "s3cret"}))))
+        .reply("p", |rank| four_pages(2 + rank % 2))
+        .reply("echo", |_| Ok(answer(200, json!({"who": "s3cret"}))));
+    let (report, ..) = play(&auto, &fake);
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    let written = fake.written.borrow();
+    let names: Vec<&str> = written.keys().map(String::as_str).collect();
+    assert_eq!(
+        names,
+        [
+            ".._en.csv",
+            "brut/.._en-1.json",
+            "brut/.._en-2.json",
+            "brut/fr-1.json",
+            "brut/fr-2.json",
+            "echo.json",
+            "fr.csv",
+            "rapport.json",
+            "who.txt"
+        ]
+    );
+    assert_eq!(written["fr.csv"].0, "5\n6\n7\n");
+    assert_eq!(written["echo.json"].0, "{\n  \"who\": \"••••\"\n}\n");
+    assert_eq!(written["who.txt"].0, "s3cret");
+    let saved: Value = serde_json::from_str(&written["rapport.json"].0).unwrap();
+    assert_eq!(saved["outcome"], "passed");
+    assert_eq!(report.outputs.len(), 9);
+}
+
+#[test]
+fn a_replayed_pagination_forgets_the_failed_attempt() {
+    let auto = automation(
+        "steps:
+  - id: p
+    loop: { times: 2, onError: retry }
+    request: X
+    collect: $.items[*].id
+    paginate: { type: page, param: page, limit: 2 }
+outputs:
+  - { from: steps.p.collected, file: p.csv }
+",
+    );
+    // Première itération : pages 3 et 4. Seconde : page 3, échec, puis 3 et 4.
+    let fake = Fake::default().reply("p", |rank| match rank {
+        0 | 2 | 4 => four_pages(2),
+        3 => Err(CoreError::new("http-connect")),
+        _ => four_pages(3),
+    });
+    let (report, ..) = play(&auto, &fake);
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    assert_eq!(
+        fake.written.borrow()["p.csv"].0,
+        "value\n5\n6\n7\n5\n6\n7\n"
+    );
+}
+
+#[test]
+fn invalid_paginations_and_outputs_are_refused() {
+    let code = |text: String| {
+        let steps = format!("steps:\n  - {{ id: a, request: X }}\n{text}");
+        check(&automation(&steps)).unwrap_err().code
+    };
+    for (paginate, expected) in [
+        ("type: page, param: page", "unbounded"),
+        ("type: page, param: page, maxPages: 0", "unbounded"),
+        ("type: page, maxPages: 1", "field"),
+        ("type: page, param: p, step: 0, maxPages: 1", "field"),
+        ("type: offset, param: o", "field"),
+        ("type: cursor, param: c", "field"),
+        (
+            "type: next-url, nextFrom: { from: script, code: x }",
+            "field",
+        ),
+        (
+            "type: cursor, param: c, nextFrom: $.x, limitParam: l",
+            "field",
+        ),
+    ] {
+        let step = format!("  - {{ id: p, request: X, paginate: {{ {paginate} }} }}\n");
+        assert_eq!(
+            code(step),
+            format!("automation-pagination-{expected}"),
+            "{paginate}"
+        );
+    }
+    // Un filtre écarte des éléments : une page courte ne prouve plus la fin.
+    let filtered = "  - { id: p, request: X, collect: '$.items[?@.ok]', paginate: { type: page, param: page, limit: 2 } }\n";
+    assert_eq!(code(filtered.into()), "automation-pagination-unbounded");
+
+    let paged = "  - { id: p, request: X, collect: $.i, paginate: { type: link-header } }\n";
+    for (output, expected) in [
+        (
+            "from: steps.a.collected, file: a.csv",
+            "automation-output-from",
+        ),
+        (
+            "from: steps.zz.body, file: a.json",
+            "automation-reference-unknown",
+        ),
+        ("from: inputs.x, file: a.json", "automation-output-from"),
+        (
+            "from: steps.p.body, file: a.bin",
+            "automation-output-format",
+        ),
+        (
+            "from: steps.p.collected, file: a.csv, separator: ab",
+            "automation-output-separator",
+        ),
+        (
+            "from: steps.p.collected, file: a.json, mode: append",
+            "automation-output-append",
+        ),
+        (
+            "from: steps.a.body, file: a.json, perPage: true",
+            "automation-output-per-page",
+        ),
+        (
+            "from: steps.p.collected, file: x/",
+            "automation-output-file",
+        ),
+        (
+            "from: steps.p.collected, file: \"{{steps.p.status}}.csv\"",
+            "automation-reference-later",
+        ),
+        (
+            "from: all, file: a.json }\n  - { from: all, file: a.json",
+            "automation-output-duplicate",
+        ),
+    ] {
+        assert_eq!(
+            code(format!("{paged}outputs:\n  - {{ {output} }}\n")),
+            expected,
+            "{output}"
+        );
+    }
 }

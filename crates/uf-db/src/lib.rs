@@ -127,6 +127,11 @@ const LOCAL_MIGRATIONS: &[&str] = &[
         report TEXT NOT NULL
     );
     CREATE INDEX automation_runs_order ON automation_runs(automation_id, started_at);",
+    // 8 : pagination interrompue à reprendre (plan 33), sans secret.
+    "CREATE TABLE automation_state (
+        automation_id TEXT PRIMARY KEY,
+        state TEXT NOT NULL
+    );",
 ];
 
 /// Rapports conservés par automatisation.
@@ -773,6 +778,38 @@ impl LocalDb {
             .map_err(db_error)
     }
 
+    /// Retient où reprendre une automatisation (JSON) ; `None` l'oublie.
+    pub fn set_automation_state(
+        &self,
+        automation_id: &str,
+        state: Option<&str>,
+    ) -> Result<(), CoreError> {
+        match state {
+            Some(state) => self.conn.execute(
+                "INSERT INTO automation_state (automation_id, state) VALUES (?1, ?2)
+                 ON CONFLICT (automation_id) DO UPDATE SET state = excluded.state",
+                params![automation_id, state],
+            ),
+            None => self.conn.execute(
+                "DELETE FROM automation_state WHERE automation_id = ?1",
+                [automation_id],
+            ),
+        }
+        .map(drop)
+        .map_err(db_error)
+    }
+
+    pub fn automation_state(&self, automation_id: &str) -> Result<Option<String>, CoreError> {
+        self.conn
+            .query_row(
+                "SELECT state FROM automation_state WHERE automation_id = ?1",
+                [automation_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(db_error)
+    }
+
     /// Ajoute un envoi à l'historique et à l'index plein texte.
     pub fn history_insert(&self, entry: &NewHistory) -> Result<f64, CoreError> {
         self.conn
@@ -1301,6 +1338,17 @@ mod tests {
         assert_eq!(runs.len(), MAX_AUTOMATION_RUNS);
         assert_eq!(runs[0], (MAX_AUTOMATION_RUNS + 2).to_string());
         assert_eq!(db.automation_runs("B").unwrap(), ["b"]);
+    }
+
+    #[test]
+    fn keeps_one_automation_state() {
+        let db = LocalDb::open_in_memory().unwrap();
+        for state in ["1", "2"] {
+            db.set_automation_state("A", Some(state)).unwrap();
+        }
+        assert_eq!(db.automation_state("A").unwrap().as_deref(), Some("2"));
+        db.set_automation_state("A", None).unwrap();
+        assert_eq!(db.automation_state("A").unwrap(), None);
     }
 
     #[test]

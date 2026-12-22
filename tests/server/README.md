@@ -39,6 +39,7 @@ Une clé inconnue ou une valeur invalide donne un 400.
 | `GET /json/large?items=`                     | Tableau JSON produit en flux (≤ 10 000 000 éléments, défaut 1 000)                                         |
 | `GET /openapi.json`                          | Spécification OpenAPI 3.1 des routes publiques (serveur = origine de la requête)                           |
 | `GET /categories`, `GET /products?category=` | Les 8 catégories ; catalogue paginé (Bearer requis), entier ou d'une catégorie                             |
+| `GET /products/{offset,cursor,link,next}`    | Même catalogue par décalage, curseur, header `Link` ou URL complète (Bearer requis)                        |
 | `POST /jobs`, `GET /jobs/:id`                | Tâche longue : `{"durationMs","fail"}` → 202 + `Location`, puis `pending` → `running` → `done` ou `failed` |
 
 ### Administration

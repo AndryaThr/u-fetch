@@ -37,6 +37,11 @@ impl ScriptSet {
     pub fn is_empty(&self) -> bool {
         self.pre.is_empty() && self.post.is_empty()
     }
+
+    pub fn mentions(&self, word: &str) -> bool {
+        let mut sources = self.pre.iter().chain(&self.post);
+        sources.any(|source| source.code.contains(word))
+    }
 }
 
 /// Scripts du fichier `path` (contenu `item`) et de ses dossiers. Le dialecte
