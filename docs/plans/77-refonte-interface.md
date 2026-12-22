@@ -1,6 +1,6 @@
 # 77 : Refonte de l'interface — React + shadcn/ui, design Postman
 
-**Phase** P1 (reprise) · **Statut** en cours (étapes 1, 2, 5 et 6 faites ; restent la comparaison avec Postman et Linux) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
+**Phase** P1 (reprise) · **Statut** en cours (étapes 1, 2, 5 et 6 faites ; reste la comparaison avec Postman) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
 
 > Ce plan est un dossier de reprise autosuffisant, destiné à être exécuté d'une traite par un agent. Il contient tout ce qu'il faut : décisions déjà arbitrées (à ne pas rouvrir), cible visuelle, pile exacte, configuration, inventaire fichier par fichier, ordre des étapes, tests et critères. Lire aussi le plan 10 (jetons de couleur) et le plan 08 (icônes), qui restent la référence de leurs sujets.
 
@@ -374,12 +374,12 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 - [x] Plus aucun fichier n'importe `solid-js` ; `styles.css` est supprimé ; `package.json` ne liste plus aucune dépendance Solid.
 - [x] Tous les jetons du plan 10 sont exposés comme utilitaires Tailwind par un bloc **généré**, et les six schémas intégrés comme le mode système fonctionnent sans que `theme/apply.ts` ait été modifié. Seule exception : ses appels à la réactivité de SolidJS, remplacés à l'étape 1.
 - [x] Les quatre zones de police et les deux densités restent réglables, avec effet instantané (critère repris du plan 07).
-- [x] Les icônes s'affichent **dans l'app lancée**, pas seulement sous Vitest (§10). Windows ; Linux à vérifier.
+- [x] Les icônes s'affichent **dans l'app lancée**, pas seulement sous Vitest (§10). Windows et Linux.
 - [x] `axe-core` ne relève aucune violation sur la coque ni sur aucun écran ; chaque écran s'utilise au clavier seul. Une exception, l'aperçu HTML : voir « Clavier seul ».
 - [x] Aucun texte en dur (`cargo xtask check`), y compris dans les composants copiés de `src/ui/`.
 - [x] Aucune requête réseau pour une police, une icône ou une feuille de style (test hors ligne).
 - [ ] `cargo xtask check` est vert ; les 23 suites Vitest réécrites passent.
-- [ ] Relecture visuelle faite sous Windows **et** sous Linux (noter « Linux à vérifier » si seul Windows l'est, comme les autres plans).
+- [x] Relecture visuelle faite sous Windows **et** sous Linux (WebKitGTK 2.52 sur écran virtuel ; voir « Linux »).
 - [ ] Installeur sous 40 Mo, démarrage à froid sous 800 ms. perf : plan 65.
 
 ## 13. Écarts
@@ -403,7 +403,7 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **Fait** : en-tête, rail, arbre, onglets, palette, accueil, vue de collection, recherche, paramètres, requête (HTTP, SOAP, GraphQL ; paramètres, en-têtes, corps, scripts, documentation) et réponse (mise en forme, brut, en-têtes, cookies, temps, tests).
 - **Pas de barre d'état ni de rail contextuel : retirés du plan le 22/12/2026.** Leurs outils (variables, Runner, historique, cookies, Git, diagnostics) s'ouvrent en dialogue depuis le rail de gauche et la palette.
 - **Porté ensuite** : voir « Aides à la saisie, favoris et accessibilité » plus bas.
-- **Vérifié à l'œil sous Windows** dans l'app compilée (copie portable, données de démonstration) : clair, sombre, compact, empilé, côte à côte, 640 × 400. Icônes affichées. Linux à vérifier ; comparaison avec Postman pas faite.
+- **Vérifié à l'œil sous Windows** dans l'app compilée (copie portable, données de démonstration) : clair, sombre, compact, empilé, côte à côte, 640 × 400. Icônes affichées. Linux : voir plus bas ; comparaison avec Postman pas faite.
 - **La réponse est gardée quand on change d'onglet** (`request/runs.ts`) et oubliée à la fermeture de l'onglet.
 - **À 640 px de large, côte à côte**, les deux zones sont à l'étroit : la disposition empilée n'est pas imposée automatiquement.
 - **`formatSize` et `formatMs`** suivent maintenant la langue : « 2,57 ko » en français, « 2.57 kB » ailleurs.
@@ -426,7 +426,7 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **`styles.css` supprimé** : il n'était plus importé. Plus aucune dépendance Solid.
 - **Ligne des erreurs de script** : l'analyse du cœur (`uf-script`) la donnait une ligne trop bas. Corrigé dans la crate, malgré la règle 3 du §3 : l'UI ne pouvait que masquer l'erreur.
 - **Vérifié à l'œil sous Windows** dans l'app compilée, contre le backend de test : favoris déplacés au clavier, introspection, complétion et diagnostics GraphQL, variables d'un corps, scripts ; en clair, sombre, contraste élevé clair et sombre, compact, en/fr/es. Le glisser des favoris n'est vérifié que par test.
-- **Reste** : comparaison avec Postman (§4.3), Linux.
+- **Reste** : comparaison avec Postman (§4.3).
 
 ### Retrait des cartes (fait)
 
@@ -442,3 +442,11 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **L'aperçu HTML d'une réponse ne défile pas au clavier** s'il ne contient aucun lien : WebView2 saute le cadre isolé, même avec `tabindex`. Le contenu se lit au clavier dans « Joli » et « Brut ».
 - **Volet de réponse** : il rétrécissait d'environ 15 px à chaque retour sur l'onglet. Sa taille est maintenant conservée en pixels, comme celle de l'arbre.
 - **Vérifié au passage** : disposition restaurée au redémarrage, six schémas et mode système, taille des quatre zones de police et deux densités à effet immédiat, aucune ressource chargée hors de l'app ; recherche et mode compact relus à l'œil.
+
+### Linux (fait)
+
+- **Vérifié dans l'app compilée** sous Ubuntu 24.04 (WebKitGTK 2.52, écran virtuel X11, pilotée par `WebKitWebDriver`) : accueil, collection, requête et réponse, palette, les six outils du rail, paramètres ; clair, sombre, contraste élevé, compact, en/fr/es, empilé et côte à côte, 640 × 400. Toutes les icônes s'affichent. Tab atteint tous les contrôles de l'accueil, de la collection, de la requête et des six outils, sans piège.
+- **L'app ne compilait pas sous Linux** : `cargo xtask icons` réduisait `32x32.png` à une palette, or `generate_context!` y exige du RGBA (Windows prend le `.ico`). Les PNG de Tauri restent en RGBA, et la génération échoue sinon.
+- **Listes, cases et boutons radio sont dessinés par `theme/tailwind.css`** sur les deux systèmes : WebKitGTK gardait un fond gris ou blanc quel que soit le schéma. L'aspect natif revient en contraste forcé.
+- **L'onglet actif reste visible quand la fenêtre rétrécit**, pas seulement quand on en change.
+- **Pas vérifié sous Linux** : un vrai bureau (GNOME, KDE, Wayland), les dialogues de fichiers, les paquets deb, rpm et AppImage (plan 24).

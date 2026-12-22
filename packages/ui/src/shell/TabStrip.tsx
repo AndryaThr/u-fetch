@@ -1,4 +1,4 @@
-import { useEffect, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
@@ -30,11 +30,17 @@ export function TabStrip({
   const list = useSignal(tabs.tabs);
   const active = useSignal(tabs.active);
 
-  // `Ctrl+Tab` ou la palette : l'onglet actif peut être hors de la bande visible.
+  // `Ctrl+Tab`, la palette ou une fenêtre rétrécie : l'onglet actif peut être hors
+  // de la bande visible. L'observateur se déclenche aussi une fois au départ.
+  const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    document
-      .getElementById(tabId(active ?? ""))
-      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const observer = new ResizeObserver(() =>
+      document
+        .getElementById(tabId(active ?? ""))
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" }),
+    );
+    if (strip.current) observer.observe(strip.current);
+    return () => observer.disconnect();
   }, [active]);
 
   const focusActive = () =>
@@ -57,6 +63,7 @@ export function TabStrip({
   return (
     <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border">
       <div
+        ref={strip}
         role="tablist"
         aria-label={t("tabs-label")}
         className="flex h-full min-w-0 overflow-x-auto [scrollbar-width:none]"

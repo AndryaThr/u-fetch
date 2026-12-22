@@ -22,7 +22,7 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
 
 /** Liste native : clavier, lecteur d'écran et longues listes gérés par la plateforme. */
 export function Select({ className, ...props }: ComponentProps<"select">) {
-  return <select className={cn(field, "h-control cursor-pointer pr-1", className)} {...props} />;
+  return <select className={cn(field, "h-control cursor-pointer pr-6", className)} {...props} />;
 }
 
 /** Libellé à gauche, champ à droite ; empilés quand la zone est étroite. */

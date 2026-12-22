@@ -202,8 +202,15 @@ impl Icons {
 
     fn save_png(&mut self, path: &Path, pixmap: &Pixmap, size: (u32, u32)) -> Result {
         let png = pixmap.encode_png().map_err(|e| e.to_string())?;
-        let png = oxipng::optimize_from_memory(&png, &oxipng::Options::from_preset(2))
-            .map_err(|e| e.to_string())?;
+        let mut options = oxipng::Options::from_preset(2);
+        if path.starts_with(&self.tauri) {
+            // Sous Linux, `generate_context!` refuse un PNG qui n'est pas en RGBA.
+            options.bit_depth_reduction = false;
+            options.color_type_reduction = false;
+            options.palette_reduction = false;
+            options.grayscale_reduction = false;
+        }
+        let png = oxipng::optimize_from_memory(&png, &options).map_err(|e| e.to_string())?;
         self.save_bytes(path, &png)?;
         self.written.push(Output {
             path: path.to_path_buf(),
@@ -242,7 +249,8 @@ impl Icons {
         self.save_bytes(to, text.as_bytes())
     }
 
-    /// Relit chaque image produite et compare sa taille à l'attendue.
+    /// Relit chaque image produite et compare sa taille à l'attendue ; les PNG de
+    /// Tauri doivent en plus être en RGBA.
     fn verify(&self) -> Result {
         for output in &self.written {
             let actual = image::image_dimensions(&output.path)
@@ -256,6 +264,13 @@ impl Icons {
                     output.size.0,
                     output.size.1
                 ));
+            }
+            if output.path.starts_with(&self.tauri) {
+                let png = fs::read(&output.path).map_err(|e| e.to_string())?;
+                // En-tête IHDR : 8 bits par canal, type de couleur 6 (RGBA).
+                if png.get(24..26) != Some(&[8, 6]) {
+                    return Err(format!("{} : PNG non RGBA", output.path.display()));
+                }
             }
         }
         for ico in [

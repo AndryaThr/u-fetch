@@ -81,8 +81,60 @@
     outline: 2px solid var(--uf-color-focus);
     outline-offset: -1px;
   }
-  input[type="checkbox"] {
-    accent-color: var(--uf-color-accent);
+  /* Cases, boutons radio et listes sont dessinés ici : WebKitGTK (Linux) garde
+   * sinon ses propres fonds, gris ou blancs, quel que soit le schéma. */
+  input:is([type="checkbox"], [type="radio"]) {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    inline-size: 14px;
+    block-size: 14px;
+    border: 1px solid var(--uf-color-fg-muted);
+    border-radius: 3px;
+    background-color: var(--uf-color-bg);
+    vertical-align: middle;
+  }
+  input[type="radio"] {
+    border-radius: 50%;
+  }
+  input:is([type="checkbox"], [type="radio"]):checked {
+    border-color: var(--uf-color-accent);
+    background-color: var(--uf-color-accent);
+  }
+  input:is([type="checkbox"], [type="radio"]):checked::before {
+    content: "";
+    inline-size: 10px;
+    block-size: 10px;
+    background-color: var(--uf-color-accent-fg);
+    clip-path: polygon(14% 47%, 4% 58%, 38% 90%, 96% 24%, 85% 13%, 38% 68%);
+  }
+  input[type="radio"]:checked::before {
+    clip-path: circle(30%);
+  }
+  input:is([type="checkbox"], [type="radio"]):disabled {
+    opacity: 0.5;
+  }
+  select {
+    appearance: none;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--uf-color-fg-muted) 50%),
+      linear-gradient(-45deg, transparent 50%, var(--uf-color-fg-muted) 50%);
+    background-position:
+      right 14px center,
+      right 10px center;
+    background-size: 4px 4px;
+    background-repeat: no-repeat;
+  }
+  /* Contraste forcé par le système : il remplace les fonds, donc les coches. */
+  @media (forced-colors: active) {
+    input:is([type="checkbox"], [type="radio"]),
+    select {
+      appearance: auto;
+    }
+    input:is([type="checkbox"], [type="radio"]):checked::before {
+      content: none;
+    }
   }
   select option {
     background-color: var(--uf-color-bg-raised);
