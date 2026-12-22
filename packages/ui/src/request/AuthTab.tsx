@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { EffectiveAuth } from "../bindings";
 import { useApp } from "../context";
-import { Field, Input, Select } from "../ui/field";
+import { Field, Input, Select, Textarea } from "../ui/field";
+import { TokenSection } from "../tokens/TokenSection";
 import { isSoap, type AnyRequestDraft } from "./model";
 
 export interface AuthDraft {
@@ -9,7 +10,23 @@ export interface AuthDraft {
   [key: string]: unknown;
 }
 
-const AUTH_TYPES = ["none", "inherit", "apikey", "bearer", "basic", "digest"] as const;
+const AUTH_TYPES = [
+  "none",
+  "inherit",
+  "apikey",
+  "bearer",
+  "basic",
+  "digest",
+  "oauth2",
+  "oauth1",
+  "awsv4",
+  "ntlm",
+  "negotiate",
+  "hawk",
+  "edgegrid",
+  "asap",
+  "jwt",
+] as const;
 const isKnown = (type: string) => (AUTH_TYPES as readonly string[]).includes(type);
 const str = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
 
@@ -31,19 +48,186 @@ function converted(type: string, old: AuthDraft): AuthDraft {
       };
     case "basic":
     case "digest":
+    case "ntlm":
       return { type, username: str(old.username), password: str(old.password) };
+    case "oauth2":
+      return { type, grant: "authorization_code", pkce: true };
     default:
       return { type };
   }
 }
 
-/** Champs de texte de chaque type : clé du brouillon → libellé. */
-const FIELDS: Record<string, readonly string[]> = {
-  apikey: ["key", "value"],
-  bearer: ["token", "prefix"],
-  basic: ["username", "password"],
-  digest: ["username", "password"],
+/** Champ d'un type : libellé `auth-<name>`, clé `name` dans le fichier. */
+interface FieldSpec {
+  name: string;
+  /** Liste : les options, la première étant la valeur par défaut du cœur. */
+  options?: readonly string[];
+  kind?: "password" | "area" | "check";
+  /** Valeur employée quand le champ est vide, montrée en filigrane. */
+  placeholder?: string;
+  when?(auth: AuthDraft): boolean;
+}
+
+const PLACE: FieldSpec = { name: "addTo", options: ["header", "query"] };
+const PASSWORD: FieldSpec = { name: "password", kind: "password" };
+const PRIVATE_KEY: FieldSpec = { name: "privateKey", kind: "area" };
+const grant = (auth: AuthDraft) => str(auth.grant, "authorization_code");
+const inBrowser = (auth: AuthDraft) => ["authorization_code", "implicit"].includes(grant(auth));
+const isHmac = (auth: AuthDraft) => str(auth.algorithm, "HS256").startsWith("HS");
+const isRsa = (auth: AuthDraft) => str(auth.signatureMethod).startsWith("RSA");
+const ASYMMETRIC = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384"];
+
+const FIELDS: Record<string, readonly FieldSpec[]> = {
+  apikey: [{ name: "key" }, { name: "value" }, { name: "in", options: ["header", "query"] }],
+  bearer: [{ name: "token" }, { name: "prefix", placeholder: "Bearer" }],
+  basic: [{ name: "username" }, PASSWORD],
+  digest: [{ name: "username" }, PASSWORD],
+  oauth2: [
+    {
+      name: "grant",
+      options: ["authorization_code", "client_credentials", "password", "device_code", "implicit"],
+    },
+    { name: "authUrl", when: inBrowser },
+    { name: "deviceUrl", when: (auth) => grant(auth) === "device_code" },
+    { name: "tokenUrl", when: (auth) => grant(auth) !== "implicit" },
+    { name: "clientId" },
+    { name: "clientSecret", kind: "password", when: (auth) => grant(auth) !== "implicit" },
+    {
+      name: "clientAuth",
+      options: ["body", "header"],
+      when: (auth) => grant(auth) !== "implicit",
+    },
+    { name: "username", when: (auth) => grant(auth) === "password" },
+    { ...PASSWORD, when: (auth) => grant(auth) === "password" },
+    { name: "scope" },
+    { name: "audience" },
+    { name: "pkce", kind: "check", when: (auth) => grant(auth) === "authorization_code" },
+    { name: "redirectUri", placeholder: "http://127.0.0.1", when: inBrowser },
+    { name: "revocationUrl" },
+    PLACE,
+    { name: "tokenName" },
+  ],
+  oauth1: [
+    {
+      name: "signatureMethod",
+      options: ["HMAC-SHA1", "HMAC-SHA256", "RSA-SHA1", "RSA-SHA256", "PLAINTEXT"],
+    },
+    { name: "consumerKey" },
+    {
+      name: "consumerSecret",
+      kind: "password",
+      when: (auth) => !isRsa(auth),
+    },
+    { ...PRIVATE_KEY, when: (auth) => isRsa(auth) },
+    { name: "token" },
+    { name: "tokenSecret", kind: "password" },
+    { name: "realm" },
+  ],
+  awsv4: [
+    { name: "accessKey" },
+    { name: "secretKey", kind: "password" },
+    { name: "sessionToken" },
+    { name: "region", placeholder: "us-east-1" },
+    { name: "service", placeholder: "execute-api" },
+  ],
+  ntlm: [{ name: "username" }, PASSWORD, { name: "domain" }],
+  hawk: [{ name: "id" }, { name: "key" }, { name: "ext" }, { name: "app" }, { name: "dlg" }],
+  edgegrid: [
+    { name: "clientToken" },
+    { name: "clientSecret", kind: "password" },
+    { name: "accessToken" },
+    { name: "headersToSign", placeholder: "X-Test1, X-Test2" },
+  ],
+  asap: [
+    { name: "algorithm", options: ASYMMETRIC },
+    { name: "issuer" },
+    { name: "audience" },
+    { name: "keyId" },
+    PRIVATE_KEY,
+  ],
+  jwt: [
+    { name: "algorithm", options: ["HS256", "HS384", "HS512", ...ASYMMETRIC] },
+    { name: "secret", kind: "password", when: isHmac },
+    { name: "secretBase64", kind: "check", when: isHmac },
+    { ...PRIVATE_KEY, when: (auth) => !isHmac(auth) },
+    { name: "payload", kind: "area", placeholder: '{"sub": "…"}' },
+    PLACE,
+    {
+      name: "headerPrefix",
+      placeholder: "Bearer",
+      when: (auth) => auth.addTo !== "query",
+    },
+  ],
 };
+
+/** Codes affichés tels quels ; les autres options ont une traduction. */
+const isCode = (option: string) => /^[A-Z]/.test(option);
+
+function AuthField({
+  spec: { name, options, kind, placeholder },
+  auth,
+  onChange,
+}: {
+  spec: FieldSpec;
+  auth: AuthDraft;
+  onChange(auth: AuthDraft): void;
+}) {
+  const { t } = useApp().i18n;
+  const set = (value: unknown) => {
+    // Un champ vidé quitte le fichier : le cœur applique alors sa valeur par défaut.
+    const { [name]: _, ...rest } = auth;
+    onChange(value === "" && placeholder ? (rest as AuthDraft) : { ...auth, [name]: value });
+  };
+  const label = t(`auth-${name}`);
+  const value = str(auth[name]);
+  if (kind === "check") {
+    return (
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={auth[name] === true}
+          onChange={(e) => set(e.target.checked)}
+        />
+        {label}
+      </label>
+    );
+  }
+  if (options) {
+    return (
+      <Field label={label}>
+        <Select value={value || options[0]} onChange={(e) => set(e.target.value)}>
+          {/* Valeur écrite à la main (variable, par exemple) : conservée. */}
+          {value && !options.includes(value) && <option value={value}>{value}</option>}
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {isCode(option) ? option : t(`auth-option-${option.replaceAll("_", "-")}`)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    );
+  }
+  return (
+    <Field label={label}>
+      {kind === "area" ? (
+        <Textarea
+          rows={5}
+          className="font-mono"
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+        />
+      ) : (
+        <Input
+          type={kind === "password" ? "password" : "text"}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+        />
+      )}
+    </Field>
+  );
+}
 
 /** Type d'authentification, ses champs, et l'auth effective après héritage. */
 export function AuthTab({
@@ -80,30 +264,14 @@ export function AuthTab({
         </Select>
       </Field>
       {!known && <p className="text-fg-muted">{t("auth-unknown-hint", { type })}</p>}
-      {(type === "inherit" || type === "none") && (
+      {(type === "inherit" || type === "none" || type === "negotiate") && (
         <p className="text-fg-muted">{t(`auth-${type}-hint`)}</p>
       )}
-      {FIELDS[type]?.map((name) => (
-        <Field key={name} label={t(`auth-${name}`)}>
-          <Input
-            type={name === "password" ? "password" : "text"}
-            placeholder={name === "prefix" ? t("auth-prefix-placeholder") : undefined}
-            value={str(auth[name])}
-            onChange={(e) => onChange({ ...auth, [name]: e.target.value })}
-          />
-        </Field>
-      ))}
-      {type === "apikey" && (
-        <Field label={t("auth-in")}>
-          <Select
-            value={auth.in === "query" ? "query" : "header"}
-            onChange={(e) => onChange({ ...auth, in: e.target.value })}
-          >
-            <option value="header">{t("auth-in-header")}</option>
-            <option value="query">{t("auth-in-query")}</option>
-          </Select>
-        </Field>
-      )}
+      {FIELDS[type]
+        ?.filter((spec) => spec.when?.(auth) ?? true)
+        .map((spec) => (
+          <AuthField key={spec.name} spec={spec} auth={auth} onChange={onChange} />
+        ))}
       <Effective collectionId={collectionId} path={path} draft={draft} />
     </div>
   );
@@ -150,11 +318,16 @@ function Effective({
     });
   };
   return (
-    <section className="flex flex-col gap-1 border-t border-border pt-3">
-      <h2 className="font-semibold">{t("auth-effective")}</h2>
-      <p className="text-fg-muted">
-        {effective ? describe(effective) : t("auth-effective-loading")}
-      </p>
-    </section>
+    <>
+      {effective?.kind === "oauth2" && (
+        <TokenSection collectionId={collectionId} path={path} draft={draft} auth={effective} />
+      )}
+      <section className="flex flex-col gap-1 border-t border-border pt-3">
+        <h2 className="font-semibold">{t("auth-effective")}</h2>
+        <p className="text-fg-muted">
+          {effective ? describe(effective) : t("auth-effective-loading")}
+        </p>
+      </section>
+    </>
   );
 }

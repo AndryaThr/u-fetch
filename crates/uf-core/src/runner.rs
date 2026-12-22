@@ -25,6 +25,7 @@ use crate::history::{HistoryPolicy, HistoryRecord};
 use crate::oauth::Session;
 use crate::scripts::{ScriptReport, ScriptRun, SendFn};
 use crate::secrets::SecretStore;
+use crate::send::Exchange;
 use crate::settings::SettingsStore;
 use crate::tree::Tree;
 use crate::variables::LoadedVariables;
@@ -179,6 +180,50 @@ impl Pipeline<'_> {
             .ok()
             .and_then(|db| db.cookies_load().ok().flatten())
             .map(|json| CookieJar::from_json(&json))
+    }
+
+    /// Session du jeton enregistré sous `key` : l'auth de la requête ou du dossier
+    /// qui l'a obtenu. `None` si elle a disparu ou changé depuis.
+    pub fn oauth_session_of(&self, key: &str) -> Result<Option<Session>, CoreError> {
+        let Some(path) = key
+            .rsplit_once('/')
+            .and_then(|(item, _)| self.tree.auth_path_of_id(item))
+        else {
+            return Ok(None);
+        };
+        let session = match path.strip_suffix("_folder.yaml") {
+            // L'auth d'un dossier est celle d'une requête qui en hériterait.
+            Some(folder) => {
+                let path = format!("{folder}token.req.yaml");
+                let item = crate::request::item_from_json(
+                    &path,
+                    &serde_json::json!({
+                        "format": 1, "id": "token", "name": "token", "method": "GET",
+                        "url": "", "auth": { "type": "inherit" },
+                    }),
+                )?;
+                self.oauth_session(&path, &item)?
+            }
+            None => self.oauth_session(&path, &self.tree.read_request(&path)?)?,
+        };
+        Ok(session.filter(|session| session.key() == key))
+    }
+
+    /// Envoie `prepared` et attend la réponse. Un jeton OAuth 2 refusé (401) est
+    /// renouvelé et la requête renvoyée, une seule fois ; `prepared` décrit
+    /// ensuite la requête réellement partie.
+    pub fn exchange(&self, prepared: &mut Prepared) -> Result<Exchange, CoreError> {
+        let exchange = (self.send)(prepared.resolved.clone())?;
+        if exchange.meta.status == 401
+            && let Some(attached) = &prepared.oauth
+            && let Some((resolved, token)) = attached.renewed(self.secrets)
+        {
+            let exchange = (self.send)(resolved.clone())?;
+            prepared.resolved = resolved;
+            prepared.tail.secret_values.push(token);
+            return Ok(exchange);
+        }
+        Ok(exchange)
     }
 
     /// Session OAuth 2 du brouillon `item`, sans envoi ni script (onglet Auth).
@@ -539,15 +584,7 @@ impl<'a> CollectionExecutor<'a> {
             });
         }
         let (item_id, _) = identity(&file);
-        let mut exchange = (self.pipeline.send)(prepared.resolved.clone())?;
-        if exchange.meta.status == 401
-            && let Some(attached) = &prepared.oauth
-            && let Some((resolved, token)) = attached.renewed(self.pipeline.secrets)
-        {
-            exchange = (self.pipeline.send)(resolved.clone())?;
-            prepared.resolved = resolved;
-            prepared.tail.secret_values.push(token);
-        }
+        let exchange = self.pipeline.exchange(&mut prepared)?;
         let completed = complete(
             Completion {
                 root: self.pipeline.tree.root(),

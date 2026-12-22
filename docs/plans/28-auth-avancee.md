@@ -1,6 +1,6 @@
 # 28 : Authentification avancée
 
-**Phase** P2 · **Statut** partiel (cœur, backend et tests ; UI des jetons, refresh automatique et conteneur NTLM/Negotiate à compléter) · **Dépend de** 15, 16
+**Phase** P2 · **Statut** partiel (reste : Negotiate et NTLM contre le conteneur dédié) · **Dépend de** 15, 16
 
 ## But
 OAuth 2.0 (tous flux, PKCE, refresh), OAuth 1.0a, AWS SigV4, Hawk, EdgeGrid, ASAP, JWT, NTLM, Negotiate, au-dessus du trait `AuthScheme` du plan 16.
@@ -41,6 +41,16 @@ Un module par type, chacun implémente `AuthScheme::apply` après la résolution
 
 ## Critères d'acceptation
 - [x] Chaque flux OAuth 2 fonctionne de bout en bout contre le backend de test, refresh compris. authorization_code + PKCE, implicite, client_credentials, password et device_code testés ; rotation du refresh token.
-- [ ] Chaque signature passe les vecteurs officiels et la vérification du backend. Backend vérifié pour OAuth1, SigV4, Hawk, EdgeGrid et JWT ; vecteurs officiels OAuth1/PKCE/AWS en tests, à compléter pour Hawk/EdgeGrid/JWT.
-- [ ] NTLM et Negotiate passent contre le conteneur dédié. libcurl NTLM activé (`CFLAGS`), SPNEGO présent ; démon Docker absent, conteneur non exécuté (Linux à vérifier).
+- [x] Chaque signature passe les vecteurs officiels et la vérification du backend. Vecteurs OAuth 1, PKCE, AWS, Hawk (spécification), EdgeGrid (client Akamai, 12 cas sur 13) et RFC 7515 A.1 à A.3 ; ASAP n'a pas de vecteur publié, il partage la signature JWT.
+- [ ] NTLM et Negotiate passent contre le conteneur dédié. libcurl NTLM activé (`CFLAGS`), SPNEGO présent ; démon Docker absent, conteneur non exécuté (Linux à vérifier). En attendant : NTLMv2 vérifié par `/verify/ntlm` du backend, écrit d'après MS-NLMP ; Negotiate a un test contre `HttpListener`, ignoré par défaut car il exige une session Windows qui fournit ses identifiants à SSPI (échec `SEC_E_NO_CREDENTIALS` sur le poste de développement, `curl.exe` compris).
+- [x] Jetons renouvelés avant expiration et après un 401, une seule fois, à l'écran comme dans le runner ; le refus n'est montré que si rien ne le répare.
+- [x] Les 15 types s'éditent dans l'onglet Auth, au clavier et dans les trois langues ; les jetons se demandent, se révoquent et s'oublient depuis cet onglet et depuis le gestionnaire de la collection.
 - [x] Aucun jeton en clair sur disque. AES-256-GCM avec clé dans le trousseau ; test balayant le fichier SQLite.
+
+## Écarts
+- Le serveur de retour est écrit avec la bibliothèque standard (`uf-core::oauth`), sans `tiny_http` ; seules des adresses `http(s)` sont ouvertes dans le navigateur.
+- Un vecteur EdgeGrid publié (« POST inside limit ») est écarté : sa signature ne correspond à aucune troncature du corps, et « Post uses passed-max-body », même requête, est vérifié.
+- OAuth 1 : `addTo` n'est pas proposé, la signature part toujours dans l'en-tête.
+- L'import Postman garde les authentifications avancées telles quelles, sans les convertir : elles sont à ressaisir.
+- L'auth d'un dossier se définit encore dans son `_folder.yaml` ; l'onglet Auth d'une requête qui en hérite obtient et révoque son jeton.
+- JWT : un préfixe vide (jeton envoyé seul) s'écrit dans le fichier (`headerPrefix: ""`) ; vider le champ de l'onglet remet `Bearer`.

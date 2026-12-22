@@ -148,6 +148,21 @@ export const commands = {
 	requestAuth: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveAuth_Serialize>("request_auth", { collectionId, path, request }, options),
 	/** Génère du code (curl, fetch, python-requests) pour la requête résolue. */
 	codegen: (collectionId: string, path: string, request: JsonValue, generator: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("codegen", { collectionId, path, request, generator }, options),
+	/** Jeton OAuth 2 enregistré pour cette requête. */
+	oauthTokenStatus: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<OAuthTokenInfo_Serialize | null>("oauth_token_status", { collectionId, path, request }, options),
+	/**
+	 * Obtient un jeton par le flux configuré, au besoin dans le navigateur du
+	 * système. `done` et `failed` : textes de la page affichée au retour.
+	 */
+	oauthTokenObtain: (collectionId: string, path: string, request: JsonValue, done: string, failed: string, onProgress: Channel<OAuthProgress>, options?: InvokeOptions) => __TAURI_INVOKE<OAuthTokenInfo_Serialize>("oauth_token_obtain", { collectionId, path, request, done, failed, onProgress }, options),
+	/** Abandonne la connexion OAuth 2 en cours. */
+	oauthTokenCancel: (options?: InvokeOptions) => __TAURI_INVOKE<void>("oauth_token_cancel", undefined, options),
+	/** Révoque un jeton enregistré auprès du serveur, puis l'oublie. */
+	oauthTokenRevoke: (collectionId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("oauth_token_revoke", { collectionId, key }, options),
+	/** Jetons OAuth 2 enregistrés d'une collection, sans leur valeur. */
+	oauthTokensList: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<OAuthTokenInfo_Serialize[]>("oauth_tokens_list", { collectionId }, options),
+	/** Oublie un jeton enregistré, sans prévenir le serveur. */
+	oauthTokenDelete: (collectionId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("oauth_token_delete", { collectionId, key }, options),
 	/** Filtre JSONPath sur le body d'une réponse (plan 17), hors du thread de l'UI. */
 	responseJsonpath: (execId: number, expression: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue[]>("response_jsonpath", { execId, expression }, options),
 	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */
@@ -1058,6 +1073,46 @@ export type Match = {
 	score: number,
 	/**  Positions (en caractères Unicode, pas en octets) des lettres trouvées, croissantes. */
 	positions: number[],
+};
+
+/**  Étape d'une obtention interactive, pour l'UI. */
+export type OAuthProgress = 
+/**  Le navigateur est ouvert ; on attend son retour. */
+{ step: "browser"; url: string } | 
+/**  Code à saisir sur la page du fournisseur (flux appareil). */
+{ step: "device"; userCode: string; url: string };
+
+/**  Jeton enregistré, tel que l'UI le montre : jamais sa valeur. */
+export type OAuthTokenInfo = OAuthTokenInfo_Serialize | OAuthTokenInfo_Deserialize;
+
+/**  Jeton enregistré, tel que l'UI le montre : jamais sa valeur. */
+export type OAuthTokenInfo_Deserialize = {
+	/**  Emplacement du jeton, à rendre à [`delete`]. */
+	key: string,
+	/**  Fichier qui définit l'authentification, s'il existe encore. */
+	path?: string | null,
+	/**  Expiration en millisecondes Unix, si le serveur l'a donnée. */
+	expiresAt?: number | null,
+	scope?: string | null,
+	/**  Un jeton de renouvellement est enregistré. */
+	renewable: boolean,
+	/**  Contenu du jeton d'accès s'il s'agit d'un JWT (JSON mis en forme). */
+	claims?: string | null,
+};
+
+/**  Jeton enregistré, tel que l'UI le montre : jamais sa valeur. */
+export type OAuthTokenInfo_Serialize = {
+	/**  Emplacement du jeton, à rendre à [`delete`]. */
+	key: string,
+	/**  Fichier qui définit l'authentification, s'il existe encore. */
+	path: string | null,
+	/**  Expiration en millisecondes Unix, si le serveur l'a donnée. */
+	expiresAt: number | null,
+	scope: string | null,
+	/**  Un jeton de renouvellement est enregistré. */
+	renewable: boolean,
+	/**  Contenu du jeton d'accès s'il s'agit d'un JWT (JSON mis en forme). */
+	claims: string | null,
 };
 
 /**  Phase d'exécution. */

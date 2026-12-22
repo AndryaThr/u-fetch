@@ -337,3 +337,20 @@ fn advanced_auth_configs_roundtrip_as_typed_variants() {
     };
     assert!(map.get("type").is_some());
 }
+
+#[test]
+fn ntlm_answers_the_server_challenge() {
+    let server = TestServer::start().unwrap();
+    let url = format!("{}/verify/ntlm", server.url());
+    let login = |password: &str| {
+        let auth = AuthConfig::Ntlm(map(&[
+            ("username", "ada"),
+            ("password", password),
+            ("domain", "UFETCH"),
+        ]));
+        signed(request("GET", &url), auth)
+    };
+    let (status, body) = login("Passw0rd");
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(login("autre").0, 401);
+}

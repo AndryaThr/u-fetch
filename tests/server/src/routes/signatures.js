@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { sendJson } from "../http.js";
 
 const OAUTH1 = {
@@ -252,6 +252,82 @@ function verifyJwt(ctx) {
   return ok(ctx, { header, payload });
 }
 
+const NTLM = {
+  username: "ada",
+  domain: "UFETCH",
+  // MD4 de « Passw0rd » en UTF-16LE (MS-NLMP §3.3.1) ; Node n'offre plus MD4.
+  ntHash: Buffer.from("a87f3a337d73085c45f9416be5787d86", "hex"),
+};
+const utf16 = (text) => Buffer.from(text, "utf16le");
+/** Défi envoyé sur chaque connexion : NTLM authentifie la connexion TCP. */
+const challenges = new WeakMap();
+
+function ntlmChallenge(nonce) {
+  const target = utf16(NTLM.domain);
+  const pair = (id, value) => {
+    const head = Buffer.alloc(4);
+    head.writeUInt16LE(id, 0);
+    head.writeUInt16LE(value.length, 2);
+    return Buffer.concat([head, value]);
+  };
+  const info = Buffer.concat([pair(2, target), pair(1, utf16("SERVER")), pair(0, Buffer.alloc(0))]);
+  const head = Buffer.alloc(48);
+  head.write("NTLMSSP\0", 0, "latin1");
+  head.writeUInt32LE(2, 8);
+  const field = (at, length, offset) => {
+    head.writeUInt16LE(length, at);
+    head.writeUInt16LE(length, at + 2);
+    head.writeUInt32LE(offset, at + 4);
+  };
+  field(12, target.length, 48);
+  // Unicode, cible, NTLM, signature étendue, informations sur la cible.
+  head.writeUInt32LE(0x00890205, 20);
+  nonce.copy(head, 24);
+  field(40, info.length, 48 + target.length);
+  return Buffer.concat([head, target, info]);
+}
+
+/** NTLMv2 (MS-NLMP §3.3.2) : défi puis vérification de la réponse. */
+function verifyNtlm(ctx) {
+  const refuse = (token, message, expected, actual) => {
+    ctx.res.setHeader("WWW-Authenticate", token ? `NTLM ${token.toString("base64")}` : "NTLM");
+    return no(ctx, message, expected, actual);
+  };
+  const match = /^NTLM (.+)$/.exec(ctx.req.headers.authorization ?? "");
+  if (!match) return refuse(null, "en-tête NTLM absent");
+  const message = Buffer.from(match[1], "base64");
+  if (message.length < 12 || message.toString("latin1", 0, 8) !== "NTLMSSP\0")
+    return refuse(null, "message NTLM mal formé");
+  if (message.readUInt32LE(8) === 1) {
+    const nonce = randomBytes(8);
+    challenges.set(ctx.req.socket, nonce);
+    return refuse(ntlmChallenge(nonce), "défi NTLM");
+  }
+  const nonce = challenges.get(ctx.req.socket);
+  challenges.delete(ctx.req.socket);
+  if (!nonce || message.length < 52) return refuse(null, "réponse NTLM sans défi");
+  const field = (at) => {
+    const start = message.readUInt32LE(at + 4);
+    return message.subarray(start, start + message.readUInt16LE(at));
+  };
+  const response = field(20);
+  const domain = field(28).toString("utf16le");
+  const username = field(36).toString("utf16le");
+  if (username !== NTLM.username || domain !== NTLM.domain)
+    return refuse(
+      null,
+      "compte NTLM inconnu",
+      `${NTLM.domain}\\${NTLM.username}`,
+      `${domain}\\${username}`,
+    );
+  const key = hmac("md5", NTLM.ntHash, utf16(username.toUpperCase() + domain));
+  const expected = hmac("md5", key, Buffer.concat([nonce, response.subarray(16)]));
+  const proof = response.subarray(0, 16);
+  return proof.length === 16 && timingSafeEqual(proof, expected)
+    ? ok(ctx, { username, domain })
+    : refuse(null, "réponse NTLMv2 incorrecte");
+}
+
 /** Vérifie les signatures avancées en recalculant côté serveur (plan 28). */
 export function signatureRoutes(router) {
   router
@@ -259,5 +335,6 @@ export function signatureRoutes(router) {
     .add("ANY", "/verify/sigv4", "Vérifie une signature AWS SigV4", verifySigV4)
     .add("ANY", "/verify/hawk", "Vérifie un MAC Hawk", verifyHawk)
     .add("ANY", "/verify/edgegrid", "Vérifie une signature Akamai EdgeGrid", verifyEdgeGrid)
-    .add("ANY", "/verify/jwt", "Vérifie un JWT HS256", verifyJwt);
+    .add("ANY", "/verify/jwt", "Vérifie un JWT HS256", verifyJwt)
+    .add("ANY", "/verify/ntlm", "Vérifie une connexion NTLMv2", verifyNtlm);
 }

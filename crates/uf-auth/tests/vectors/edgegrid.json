@@ -5,11 +5,7 @@
   "client_token": "akab-client-token-xxx-xxxxxxxxxxxxxxxx",
   "client_secret": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=",
   "max_body": 2048,
-  "headers_to_sign": [
-    "X-Test1",
-    "X-Test2",
-    "X-Test3"
-  ],
+  "headers_to_sign": ["X-Test1", "X-Test2", "X-Test3"],
   "nonce": "nonce-xx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
   "timestamp": "20140321T19:34:21+0000",
   "tests": [

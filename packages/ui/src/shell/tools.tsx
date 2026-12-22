@@ -3,6 +3,7 @@ import { GitDialog } from "../git/GitDialog";
 import { HistoryDialog } from "../history/HistoryDialog";
 import type { IconName } from "../icons";
 import { RunnerDialog } from "../runner/RunnerDialog";
+import { TokensDialog } from "../tokens/TokensDialog";
 import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
 
@@ -12,6 +13,7 @@ const DIALOGS = {
   runner: RunnerDialog,
   history: HistoryDialog,
   cookies: CookieDialog,
+  tokens: TokensDialog,
   git: GitDialog,
   diagnostics: DiagnosticsDialog,
 };
@@ -22,6 +24,7 @@ export const TOOLS: readonly { id: Tool; icon: IconName; label: string }[] = [
   { id: "runner", icon: "action.run", label: "runner-title" },
   { id: "history", icon: "app.history", label: "history-title" },
   { id: "cookies", icon: "app.cookies", label: "cookies-title" },
+  { id: "tokens", icon: "app.tokens", label: "tokens-title" },
   { id: "git", icon: "git.branch", label: "git-title" },
   { id: "diagnostics", icon: "action.check", label: "diagnostics-title" },
 ];

@@ -440,6 +440,28 @@ export type Match = {
 	positions: number[],
 };
 
+/**  Étape d'une obtention interactive, pour l'UI. */
+export type OAuthProgress = 
+/**  Le navigateur est ouvert ; on attend son retour. */
+{ step: "browser"; url: string } | 
+/**  Code à saisir sur la page du fournisseur (flux appareil). */
+{ step: "device"; userCode: string; url: string };
+
+/**  Jeton enregistré, tel que l'UI le montre : jamais sa valeur. */
+export type OAuthTokenInfo = {
+	/**  Emplacement du jeton, à rendre à [`delete`]. */
+	key: string,
+	/**  Fichier qui définit l'authentification, s'il existe encore. */
+	path?: string | null,
+	/**  Expiration en millisecondes Unix, si le serveur l'a donnée. */
+	expiresAt?: number | null,
+	scope?: string | null,
+	/**  Un jeton de renouvellement est enregistré. */
+	renewable: boolean,
+	/**  Contenu du jeton d'accès s'il s'agit d'un JWT (JSON mis en forme). */
+	claims?: string | null,
+};
+
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
 

@@ -1,0 +1,24 @@
+## Tokens OAuth 2 (plan 28)
+tokens-title = Tokens OAuth 2
+tokens-hint = Se guardan cifrados en este equipo, nunca en los archivos de la colección.
+tokens-empty = Todavía no hay ningún token. Obtenga uno en la pestaña Auth de una petición.
+tokens-orphan = Petición o carpeta eliminada
+tokens-close = Cerrar
+tokens-section = Token
+tokens-none = Todavía no hay ningún token.
+tokens-fixed = Esta configuración ya contiene su token de acceso: se envía tal cual.
+tokens-obtain = Obtener un token
+tokens-obtain-again = Obtener un token nuevo
+tokens-cancel = Cancelar
+tokens-revoke = Revocar
+tokens-delete = Olvidar
+tokens-waiting = Inicie sesión en la ventana del navegador que acaba de abrirse.
+tokens-device = En { $url }, introduzca el código:
+tokens-expires = Válido hasta el { $date }
+tokens-expired = Caducó el { $date }
+tokens-no-expiry = El servidor no indicó la fecha de caducidad
+tokens-scope = Ámbito: { $scope }
+tokens-renewable = Se renueva automáticamente
+tokens-claims = Contenido del token
+tokens-page-done = Ha iniciado sesión. Puede cerrar esta página y volver a u-fetch.
+tokens-page-failed = No se pudo iniciar sesión. Vuelva a u-fetch para ver los detalles.

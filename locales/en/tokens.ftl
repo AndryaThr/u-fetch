@@ -1,0 +1,24 @@
+## OAuth 2 tokens (plan 28)
+tokens-title = OAuth 2 tokens
+tokens-hint = Stored encrypted on this computer, never in the collection files.
+tokens-empty = No token yet. Get one from the Auth tab of a request.
+tokens-orphan = Deleted request or folder
+tokens-close = Close
+tokens-section = Token
+tokens-none = No token yet.
+tokens-fixed = This configuration already contains its access token: it is sent as is.
+tokens-obtain = Get a token
+tokens-obtain-again = Get a new token
+tokens-cancel = Cancel
+tokens-revoke = Revoke
+tokens-delete = Forget
+tokens-waiting = Sign in using the browser window that just opened.
+tokens-device = On { $url }, enter the code:
+tokens-expires = Valid until { $date }
+tokens-expired = Expired on { $date }
+tokens-no-expiry = Expiry date not given by the server
+tokens-scope = Scope: { $scope }
+tokens-renewable = Renewed automatically
+tokens-claims = Token content
+tokens-page-done = You are signed in. You can close this page and go back to u-fetch.
+tokens-page-failed = Sign-in failed. Go back to u-fetch for details.

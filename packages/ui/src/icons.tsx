@@ -41,6 +41,7 @@ import {
   Funnel,
   History,
   Cookie,
+  KeyRound,
   Check,
 } from "lucide-react";
 import { cn } from "./ui/cn";
@@ -116,6 +117,7 @@ export const icons = {
   "action.filter": Funnel,
   "app.history": History,
   "app.cookies": Cookie,
+  "app.tokens": KeyRound,
 } satisfies Record<string, IconComponent>;
 
 export type IconName = keyof typeof icons;

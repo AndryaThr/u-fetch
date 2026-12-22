@@ -114,7 +114,7 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 - Les icônes ne s'affichaient pas dans l'app lancée alors que Vitest passait (`lucide-solid` + optimiseur de dépendances Vite) : diagnostic et parade au [plan 77](77-refonte-interface.md), §10. Enseignement retenu : une vérification à l'œil dans l'app lancée est exigée, les tests ne la remplacent pas.
 - Les barèmes de performance ont été détendus d'un facteur 1,5 à 2 le 22/12/2026, pour absorber le passage à React et rendre atteignables les deux budgets dépassés (RSS au démarrage, mémoire de la webview sur un body de 500 Mo).
 - NTLM est activé dans libcurl statique (define `CURL_ENABLE_NTLM` via CFLAGS, plan 28) ; validation NTLM/Negotiate contre le conteneur dédié pas encore faite.
-- Plan 28 partiel : UI/gestionnaire de jetons, refresh automatique sur 401, vecteurs officiels Hawk/EdgeGrid/JWT restent à faire.
+- Plan 28 : il ne reste que NTLM et Negotiate contre le conteneur dédié (démon Docker arrêté).
 - Plan 29 partiel : mTLS positif à revalider sous Schannel Windows (`SEC_E_INTERNAL_ERROR`). Les libellés des paramètres CA, certificats client et proxy sont désormais traduits dans les trois langues.
 - Plan 30 partiel : `ufetch run` (plan 34), glisser-déposer de l'ordre dans l'UI, Newman et validation JUnit en CI restent à faire.
 - `yarn npm audit` est vert depuis le 22/12/2026 : `css-what` et `parse5` sont imposés à `cheerio` par `resolutions` (`package.json`), `csv-parse` et `uuid` sont à jour. Seul l'avis « `crypto-js` n'est plus maintenu » est ignoré (`.yarnrc.yml`) : les scripts Postman l'exigent. Une faille publiée ferait échouer l'audit.
@@ -164,7 +164,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 
 - [x] [26 Scripts `pm.*`](26-scripts-pm.md) (Windows ; Linux et app lancée à vérifier ; banc : plan 65)
 - [x] [27 Tests, assertions, snapshots](27-tests-assertions.md) (Windows ; Linux et app lancée à vérifier ; `ufetch run` : plan 34)
-- [ ] [28 Authentification avancée](28-auth-avancee.md) (partiel : OAuth 2 et signatures vérifiés ; UI jetons, auto-refresh et conteneur NTLM/Negotiate à compléter)
+- [ ] [28 Authentification avancée](28-auth-avancee.md) (partiel : tout est fait sauf la validation NTLM/Negotiate contre le conteneur dédié)
 - [ ] [29 Certificats et proxy](29-certificats-proxy.md) (partiel : erreurs TLS et proxy testés ; mTLS positif à revalider sous Schannel Windows)
 - [ ] [30 Collection Runner](30-runner.md) (partiel : boucle, données, contrôles, rapports, intégration au cœur et UI ; CLI, Newman et banc à faire)
 - [ ] [31 Automatisations : étapes](31-automatisations-etapes.md)

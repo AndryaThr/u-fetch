@@ -7,7 +7,7 @@ use std::path::Path;
 /// Identifiants qui ressemblent à des URL mais ne sont jamais chargés : espaces de
 /// noms XML (SVG, MathML, XLink) ; liens dans les descriptions des scalaires et
 /// directives intégrés de graphql-js et dans des messages d'erreur ; exemple de
-/// l'aide du proxy ; licence de Tailwind ; modèle `pm.sendRequest` de l'éditeur
+/// l'aide du proxy ; adresse de retour OAuth 2, sur cet ordinateur ; licence de Tailwind ; modèle `pm.sendRequest` de l'éditeur
 /// (texte affiché, jamais suivi ; la CSP bloquerait de toute façon).
 const ALLOWED: &[&str] = &[
     "http://www.w3.org/",
@@ -16,6 +16,7 @@ const ALLOWED: &[&str] = &[
     "https://yarnpkg.com/en/docs/selective-version-resolutions",
     "https://react.dev/errors/",
     "http://proxy.example.test:8080",
+    "http://127.0.0.1",
     "https://tailwindcss.com */",
     "https://\", (err, res) =>",
 ];

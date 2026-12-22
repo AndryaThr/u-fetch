@@ -29,6 +29,8 @@ tauri.workspace = true
 sysinfo = { version = "0.40", optional = true, default-features = false, features = ["system"] }
 tauri-specta.workspace = true
 tauri-plugin-dialog = "2.9.0"
+# Navigateur du système, pour la connexion OAuth 2.
+open = { version = "5", features = ["shellexecute-on-windows"] }
 
 [lints]
 workspace = true

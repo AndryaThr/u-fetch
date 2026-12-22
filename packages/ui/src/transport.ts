@@ -30,6 +30,8 @@ import type {
   ItemRef,
   JsonValue,
   LinesInfo,
+  OAuthProgress,
+  OAuthTokenInfo,
   Layer,
   Match,
   RunData,
@@ -228,6 +230,26 @@ export interface Transport {
     limit: number,
   ): Promise<TablePage>;
   /** Recherche paginée dans l'historique de la collection (plan 18). */
+  /** Jeton OAuth 2 enregistré pour ce brouillon (ou l'auth dont il hérite). */
+  oauthTokenStatus(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+  ): Promise<OAuthTokenInfo | null>;
+  /** Obtient un jeton ; `page` : textes affichés dans le navigateur au retour. */
+  oauthTokenObtain(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+    page: { done: string; failed: string },
+    onProgress: (step: OAuthProgress) => void,
+  ): Promise<OAuthTokenInfo>;
+  oauthTokenCancel(): Promise<void>;
+  /** Révoque le jeton auprès du serveur, puis l'oublie. */
+  oauthTokenRevoke(collectionId: string, key: string): Promise<null>;
+  oauthTokensList(collectionId: string): Promise<OAuthTokenInfo[]>;
+  /** Oublie un jeton enregistré, sans prévenir le serveur. */
+  oauthTokenDelete(collectionId: string, key: string): Promise<boolean>;
   historyQuery(collectionId: string, query: HistoryQuery): Promise<HistoryRow[]>;
   historyGet(collectionId: string, id: number): Promise<HistoryDetail | null>;
   historyClear(collectionId: string): Promise<number | null>;

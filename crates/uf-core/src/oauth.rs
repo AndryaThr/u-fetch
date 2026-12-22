@@ -149,7 +149,7 @@ pub fn list(
         .map(|(key, tokens)| {
             let path = key
                 .rsplit_once('/')
-                .and_then(|(item, _)| tree.path_of_id(item));
+                .and_then(|(item, _)| tree.auth_path_of_id(item));
             info(key, &tokens, path)
         })
         .collect())
@@ -158,6 +158,19 @@ pub fn list(
 /// Oublie un jeton enregistré, sans prévenir le serveur.
 pub fn delete(tree: &Tree, collection_id: &str, key: &str) -> Result<bool, CoreError> {
     oauth_tokens::delete(&open_db(tree.root())?, collection_id, key)
+}
+
+/// Sans jeton dans la configuration, le code généré en montre l'emplacement.
+pub fn with_placeholder(mut request: EffectiveRequest) -> EffectiveRequest {
+    if let Some(AuthConfig::OAuth2(map)) = &mut request.auth
+        && uf_auth::text(map, "accessToken").is_none()
+        && uf_auth::text(map, "token").is_none()
+    {
+        map.0.retain(|(key, _)| key != "accessToken");
+        map.0
+            .push(("accessToken".into(), Node::string("<access_token>")));
+    }
+    request
 }
 
 /// Jetons OAuth 2 d'une requête rendue.
@@ -208,6 +221,11 @@ impl Session {
         }))
     }
 
+    /// Emplacement du jeton de cette session.
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
     fn stored(&self, secrets: &dyn SecretStore) -> Result<Option<Tokens>, CoreError> {
         oauth_tokens::load(
             &open_db(&self.root)?,
@@ -235,6 +253,8 @@ impl Session {
     pub fn resolve(&self, token: &str) -> Result<ResolvedRequest, CoreError> {
         let mut request = self.request.clone();
         if let Some(AuthConfig::OAuth2(map)) = &mut request.auth {
+            // Un champ laissé vide serait lu avant le jeton.
+            map.0.retain(|(key, _)| key != "accessToken");
             map.0.push(("accessToken".into(), Node::string(token)));
         }
         crate::request::resolve(&request, &self.root)

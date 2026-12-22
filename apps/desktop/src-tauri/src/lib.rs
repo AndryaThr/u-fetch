@@ -26,6 +26,7 @@ use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery};
 use uf_core::import::ImportSummary;
 use uf_core::lint::Diagnostic;
+use uf_core::oauth::{CallbackPage, Interaction, OAuthProgress, OAuthTokenInfo, Session};
 use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
 };
@@ -37,6 +38,7 @@ use uf_core::script::ScriptPool;
 use uf_core::scripts::ScriptReport;
 use uf_core::search::{Match, SearchHit};
 use uf_core::secrets::{KeyringStore, SecretStore};
+use uf_core::send::{Finished, Streams};
 use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
 };
@@ -688,25 +690,18 @@ fn dispatch(
         HistoryPolicy::from_resolved(&settings.store.resolve_for(tree.root(), Vec::new()))
     };
     let root = tree.root().to_path_buf();
-    let request = prepared.resolved.clone();
-    let tail = prepared.tail;
-    let store = app.state::<Http>().engine.store().clone();
-    let (meta_tx, meta_rx) = std::sync::mpsc::channel();
-    let exec_id = app
-        .state::<Http>()
-        .engine
-        .send(prepared.resolved, move |event| {
-            if let ExecEvent::Done { meta } = &event {
-                let _ = meta_tx.send(meta.clone());
-            }
-            let _ = on_event.send(event);
-        });
+    let mut tail = prepared.tail;
+    let http = app.state::<Http>();
+    let store = http.engine.store().clone();
     let handle = app.clone();
-    std::thread::spawn(move || {
-        let Ok(meta) = meta_rx.recv() else { return };
+    let sink = move |event| {
+        let _ = on_event.send(event);
+    };
+    let finished = move |sent: Finished| {
+        tail.secret_values.extend(sent.renewed_token);
         let body = store
-            .len(exec_id)
-            .and_then(|len| store.read(exec_id, 0, len))
+            .len(sent.exec_id)
+            .and_then(|len| store.read(sent.exec_id, 0, len))
             .and_then(Result::ok)
             .unwrap_or_default();
         uf_core::runner::complete(
@@ -718,9 +713,9 @@ fn dispatch(
                 collection_id: &collection_id,
                 item_id: &item_id,
                 run_id: None,
-                exec_id,
-                request: &request,
-                meta: &meta,
+                exec_id: sent.exec_id,
+                request: &sent.request,
+                meta: &sent.meta,
                 body: &body,
                 tail,
             },
@@ -730,8 +725,9 @@ fn dispatch(
                 }
             },
         );
-    });
-    exec_id
+    };
+    http.streams
+        .send(prepared.resolved, prepared.oauth, sink, finished)
 }
 
 /// Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
@@ -951,27 +947,9 @@ async fn graphql_schema(
             return uf_core::graphql::read_schema(tree.storage(), schema);
         }
         let introspect = uf_core::graphql::introspection_item(&item)?;
-        let prepared = prepare_send(&app, &tree, &collection_id, &path, &introspect, None)?;
-        let engine = &app.state::<Http>().engine;
-        let (tx, rx) = std::sync::mpsc::channel();
-        let exec_id = engine.send(prepared.resolved, move |event| {
-            let _ = tx.send(event);
-        });
-        let outcome = loop {
-            match rx.recv_timeout(std::time::Duration::from_secs(300)) {
-                Ok(ExecEvent::Done { .. }) => break Ok(()),
-                Ok(ExecEvent::Failed { error }) => break Err(error),
-                Ok(ExecEvent::Cancelled) | Err(_) => {
-                    break Err(
-                        CoreError::new("graphql-introspection-failed").arg("message", "cancelled")
-                    );
-                }
-                Ok(_) => {}
-            }
-        };
-        let body = outcome.and_then(|()| response_bytes(&app.state::<Http>(), exec_id));
-        engine.store().remove(exec_id);
-        uf_core::graphql::schema_from_introspection(&body?)
+        let mut prepared = prepare_send(&app, &tree, &collection_id, &path, &introspect, None)?;
+        let answer = pipeline(&app, &tree, &collection_id).exchange(&mut prepared)?;
+        uf_core::graphql::schema_from_introspection(&answer.body)
     })
     .await
 }
@@ -1037,7 +1015,138 @@ async fn response_graphql(
 /// Interrompt un envoi.
 #[tauri::command]
 fn request_cancel(http: State<'_, Http>, exec_id: ExecId) {
-    http.engine.cancel(exec_id);
+    http.streams.cancel(exec_id);
+}
+
+/// Connexion OAuth 2 en cours : une nouvelle annule la précédente.
+#[derive(Default)]
+struct OAuthLogin(Mutex<Arc<AtomicBool>>);
+
+/// Session OAuth 2 du brouillon `request`, ou de l'auth dont il hérite.
+fn oauth_session(
+    app: &tauri::AppHandle,
+    collection_id: &str,
+    path: &str,
+    request: &JsonValue,
+) -> Result<Option<Session>, CoreError> {
+    let (tree, _) = open_tree(app, collection_id, None)?;
+    let item = item_from_json(path, &request.0)?;
+    pipeline(app, &tree, collection_id).oauth_session(path, &item)
+}
+
+/// Jeton OAuth 2 enregistré pour cette requête.
+#[tauri::command]
+async fn oauth_token_status(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<Option<OAuthTokenInfo>, CoreError> {
+    blocking(
+        move || match oauth_session(&app, &collection_id, &path, &request)? {
+            Some(session) => session.status(app.state::<AppSecrets>().store.as_ref()),
+            None => Ok(None),
+        },
+    )
+    .await
+}
+
+/// Obtient un jeton par le flux configuré, au besoin dans le navigateur du
+/// système. `done` et `failed` : textes de la page affichée au retour.
+#[tauri::command]
+async fn oauth_token_obtain(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+    done: String,
+    failed: String,
+    on_progress: Channel<OAuthProgress>,
+) -> Result<OAuthTokenInfo, CoreError> {
+    blocking(move || {
+        let session = oauth_session(&app, &collection_id, &path, &request)?
+            .ok_or_else(|| CoreError::new("oauth-token-fixed"))?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        std::mem::replace(
+            &mut *app.state::<OAuthLogin>().0.lock().expect("verrou"),
+            cancel.clone(),
+        )
+        .store(true, Ordering::Relaxed);
+        session.obtain(
+            app.state::<AppSecrets>().store.as_ref(),
+            &Interaction {
+                open: &|url| {
+                    open::that_detached(url).map_err(|error| {
+                        CoreError::new("oauth-browser").arg("message", error.to_string())
+                    })
+                },
+                progress: &|step| {
+                    let _ = on_progress.send(step);
+                },
+                cancel: &cancel,
+                page: CallbackPage { done, failed },
+            },
+        )
+    })
+    .await
+}
+
+/// Abandonne la connexion OAuth 2 en cours.
+#[tauri::command]
+fn oauth_token_cancel(login: State<'_, OAuthLogin>) {
+    login
+        .0
+        .lock()
+        .expect("verrou")
+        .store(true, Ordering::Relaxed);
+}
+
+/// Révoque un jeton enregistré auprès du serveur, puis l'oublie.
+#[tauri::command]
+async fn oauth_token_revoke(
+    app: tauri::AppHandle,
+    collection_id: String,
+    key: String,
+) -> Result<(), CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        pipeline(&app, &tree, &collection_id)
+            .oauth_session_of(&key)?
+            .ok_or_else(|| CoreError::new("oauth-token-orphan"))?
+            .revoke(app.state::<AppSecrets>().store.as_ref())
+    })
+    .await
+}
+
+/// Jetons OAuth 2 enregistrés d'une collection, sans leur valeur.
+#[tauri::command]
+async fn oauth_tokens_list(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<Vec<OAuthTokenInfo>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::oauth::list(
+            &tree,
+            app.state::<AppSecrets>().store.as_ref(),
+            &collection_id,
+        )
+    })
+    .await
+}
+
+/// Oublie un jeton enregistré, sans prévenir le serveur.
+#[tauri::command]
+async fn oauth_token_delete(
+    app: tauri::AppHandle,
+    collection_id: String,
+    key: String,
+) -> Result<bool, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::oauth::delete(&tree, &collection_id, &key)
+    })
+    .await
 }
 
 /// Génère du code (curl, fetch, python-requests) pour la requête résolue.
@@ -1058,6 +1167,7 @@ async fn codegen(
         };
         let loaded = load_variables(&app, &tree, &collection_id, &path)?;
         let rendered = uf_core::request::render_variables(&effective, &loaded)?;
+        let rendered = uf_core::oauth::with_placeholder(rendered);
         let resolved = uf_core::request::resolve(&rendered, tree.root())?;
         let request = uf_core::request::codegen_request(&resolved);
         let options = uf_core::convert::codegen::CodegenOptions {
@@ -1279,6 +1389,7 @@ async fn history_replay(
                 },
                 skip: false,
                 next_request: None,
+                oauth: None,
             },
             "currentEnvironment" => {
                 let path = tree
@@ -1744,7 +1855,9 @@ async fn git_stash_drop(
 }
 /// Moteur HTTP de l'application.
 struct Http {
-    engine: HttpEngine,
+    engine: Arc<HttpEngine>,
+    /// Envois affichés en flux, avec renvoi après un jeton OAuth 2 refusé.
+    streams: Streams,
     /// Vues par lignes des gros bodies (visualiseur virtuel, plan 17).
     views: uf_core::body::LineViews,
 }
@@ -2472,6 +2585,12 @@ fn builder() -> Builder<tauri::Wry> {
                 request_cancel,
                 request_auth,
                 codegen,
+                oauth_token_status,
+                oauth_token_obtain,
+                oauth_token_cancel,
+                oauth_token_revoke,
+                oauth_tokens_list,
+                oauth_token_delete,
                 response_jsonpath,
                 response_table,
             response_lines,
@@ -2584,6 +2703,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<TreeSnapshot>()
         .register::<SearchHit>()
         .register::<ExecEvent>()
+        .register::<OAuthTokenInfo>()
+        .register::<OAuthProgress>()
         .register::<ImplicitHeader>()
         .register::<EffectiveAuth>()
         .register::<TablePage>()
@@ -2630,6 +2751,8 @@ pub fn run() {
     let collections = Collections::open_global()
         .or_else(|_| Collections::in_memory())
         .expect("base SQLite en mémoire");
+    let engine = Arc::new(HttpEngine::start());
+    let secrets: Arc<dyn SecretStore> = Arc::new(KeyringStore::new());
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Settings {
@@ -2643,15 +2766,17 @@ pub fn run() {
         })
         .manage(Trees::default())
         .manage(Runs::default())
+        .manage(OAuthLogin::default())
         .manage(PendingImport::default())
         .manage(Scripting {
             pool: ScriptPool::new(None),
         })
         .manage(AppSecrets {
-            store: Arc::new(KeyringStore::new()),
+            store: secrets.clone(),
         })
         .manage(Http {
-            engine: HttpEngine::start(),
+            streams: Streams::new(engine.clone(), secrets),
+            engine,
             views: uf_core::body::LineViews::new(
                 std::env::temp_dir().join(format!("u-fetch-views-{}", std::process::id())),
                 8,

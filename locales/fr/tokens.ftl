@@ -1,0 +1,24 @@
+## Jetons OAuth 2 (plan 28)
+tokens-title = Jetons OAuth 2
+tokens-hint = Enregistrés chiffrés sur cet ordinateur, jamais dans les fichiers de la collection.
+tokens-empty = Aucun jeton. Obtenez-en un depuis l’onglet Auth d’une requête.
+tokens-orphan = Requête ou dossier supprimé
+tokens-close = Fermer
+tokens-section = Jeton
+tokens-none = Aucun jeton pour l’instant.
+tokens-fixed = Cette configuration contient déjà son jeton d’accès : il est envoyé tel quel.
+tokens-obtain = Obtenir un jeton
+tokens-obtain-again = Obtenir un nouveau jeton
+tokens-cancel = Annuler
+tokens-revoke = Révoquer
+tokens-delete = Oublier
+tokens-waiting = Connectez-vous dans la fenêtre du navigateur qui vient de s’ouvrir.
+tokens-device = Sur { $url }, saisissez le code :
+tokens-expires = Valable jusqu’au { $date }
+tokens-expired = Expiré le { $date }
+tokens-no-expiry = Date d’expiration non fournie par le serveur
+tokens-scope = Portée : { $scope }
+tokens-renewable = Renouvelé automatiquement
+tokens-claims = Contenu du jeton
+tokens-page-done = Vous êtes connecté. Vous pouvez fermer cette page et revenir à u-fetch.
+tokens-page-failed = La connexion a échoué. Revenez à u-fetch pour en savoir plus.

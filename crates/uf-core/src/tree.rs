@@ -284,6 +284,18 @@ impl Tree {
         self.state().index.by_id(id).map(|entry| entry.path.clone())
     }
 
+    /// Fichier qui porte l'auth d'identifiant `id` : un nœud, ou le dossier
+    /// racine de la collection, absent de l'index.
+    pub fn auth_path_of_id(&self, id: &str) -> Option<String> {
+        self.path_of_id(id).or_else(|| {
+            let root = format!("{}/_folder.yaml", uf_store::index::ROOT_DIR);
+            match read_file(&self.storage, &root).ok()?.item {
+                file::Item::Folder(folder) if folder.id == id => Some(root),
+                _ => None,
+            }
+        })
+    }
+
     /// Contenu d'un fichier de requête (`.req.yaml`, `.soap.yaml`, `.gql.yaml`).
     pub fn read_request(&self, path: &str) -> Result<file::Item, CoreError> {
         let item = read_file(&self.storage, path)?.item;

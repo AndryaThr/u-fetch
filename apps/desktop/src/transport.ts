@@ -4,6 +4,7 @@ import {
   commands,
   type CloneProgress,
   type Effective,
+  type OAuthProgress,
   type SearchHit,
   type TreeSnapshot,
 } from "./bindings";
@@ -83,6 +84,20 @@ export const tauriTransport: Transport = {
   assertionGenerate: commands.assertionGenerate,
   snapshotSave: commands.snapshotSave,
   codegen: commands.codegen,
+  oauthTokenStatus: commands.oauthTokenStatus,
+  oauthTokenObtain: (collectionId, path, request, page, onProgress) =>
+    commands.oauthTokenObtain(
+      collectionId,
+      path,
+      request,
+      page.done,
+      page.failed,
+      channelOf<OAuthProgress>(onProgress),
+    ),
+  oauthTokenCancel: commands.oauthTokenCancel,
+  oauthTokenRevoke: commands.oauthTokenRevoke,
+  oauthTokensList: commands.oauthTokensList,
+  oauthTokenDelete: commands.oauthTokenDelete,
   responseJsonpath: commands.responseJsonpath,
   responseTable: commands.responseTable,
   responseLines: commands.responseLines,
