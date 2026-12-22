@@ -17,7 +17,7 @@ use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::{Builder, collect_commands};
 use uf_core::automation::{
-    self, AutoEvent, AutomationReport, Control, Launch, RunContext, StepResponse,
+    self, AutoEvent, AutomationReport, Control, Launch, Resumable, RunContext, StepResponse,
 };
 use uf_core::collections::{
     Added, CloneProgress, CollectionInfo, Collections, GlobalVariable, ImportReport, ItemRef,
@@ -879,17 +879,27 @@ async fn automation_check(draft: JsonValue) -> Result<(), CoreError> {
     blocking(move || automation::check(&automation::from_draft(&draft.0)?)).await
 }
 
+/// Lancement d'une automatisation.
+#[derive(serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct AutomationStart {
+    inputs: HashMap<String, String>,
+    /// Commence à cette étape, avec les sorties de l'exécution précédente.
+    from_step: Option<String>,
+    /// Se met en pause avant la première étape.
+    step_by_step: bool,
+    /// Repart de la page où une pagination s'est interrompue.
+    resume: bool,
+}
+
 /// Exécute un brouillon et rend son rapport à la fin ; les événements arrivent
-/// par `on_event`. `from_step` reprend les sorties de l'exécution précédente ;
-/// `step_by_step` se met en pause avant la première étape.
+/// par `on_event`.
 #[tauri::command]
 async fn automation_run(
     app: tauri::AppHandle,
     collection_id: String,
     draft: JsonValue,
-    inputs: HashMap<String, String>,
-    from_step: Option<String>,
-    step_by_step: bool,
+    start: AutomationStart,
     on_event: Channel<AutoEvent>,
 ) -> Result<AutomationReport, CoreError> {
     blocking(move || {
@@ -899,7 +909,7 @@ async fn automation_run(
         let runs = app.state::<Runs>();
         let key = automation_key(&collection_id, &automation.id);
         let control = Arc::new(Control::new());
-        if step_by_step {
+        if start.step_by_step {
             control.pause();
         }
         match runs.automations.lock().expect("verrou").entry(key.clone()) {
@@ -915,9 +925,19 @@ async fn automation_run(
             .lock()
             .expect("verrou")
             .get(&key)
-            .filter(|_| from_step.is_some())
+            .filter(|_| start.from_step.is_some())
             .cloned()
             .unwrap_or_default();
+        let mut launch = Launch {
+            run_id: uf_core::collections::new_id(),
+            inputs: start.inputs,
+            from_step: start.from_step,
+            context,
+            resume: None,
+        };
+        if start.resume {
+            launch.resume = automation::resume_point(&tree, &automation, &launch, None)?;
+        }
         let mut pipeline = pipeline(&app, &tree, &collection_id);
         let (handle, stopping) = (app.clone(), control.clone());
         pipeline.send = Arc::new(move |request| {
@@ -927,12 +947,7 @@ async fn automation_run(
         let (report, context) = automation::execute(
             &pipeline,
             &automation,
-            Launch {
-                run_id: uf_core::collections::new_id(),
-                inputs,
-                from_step,
-                context,
-            },
+            launch,
             None,
             &control,
             &mut |event| {
@@ -1005,6 +1020,48 @@ async fn automation_runs(
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         automation::past_runs(&tree, &automation_id)
+    })
+    .await
+}
+
+/// Pagination interrompue que l'automatisation peut reprendre.
+#[tauri::command]
+async fn automation_resumable(
+    app: tauri::AppHandle,
+    collection_id: String,
+    automation_id: String,
+) -> Result<Option<Resumable>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        automation::resumable(&tree, &automation_id)
+    })
+    .await
+}
+
+/// Vrai si un fichier de sortie finirait dans un commit de la collection.
+#[tauri::command]
+async fn output_tracked(
+    app: tauri::AppHandle,
+    collection_id: String,
+    file: String,
+) -> Result<bool, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        Ok(uf_core::output::is_tracked(tree.storage(), &file))
+    })
+    .await
+}
+
+/// Ajoute le dossier d'un fichier de sortie à `.gitignore`.
+#[tauri::command]
+async fn output_ignore(
+    app: tauri::AppHandle,
+    collection_id: String,
+    file: String,
+) -> Result<(), CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::output::ignore(tree.storage(), &file)
     })
     .await
 }
@@ -2870,6 +2927,9 @@ fn builder() -> Builder<tauri::Wry> {
                 automation_control,
                 automation_runs,
                 automation_response,
+                automation_resumable,
+                output_tracked,
+                output_ignore,
                 run_pick_data,
                 $($extra)*
             ]
@@ -2960,7 +3020,9 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<RunReport>()
         .register::<AutoEvent>()
         .register::<AutomationAction>()
+        .register::<AutomationStart>()
         .register::<AutomationReport>()
+        .register::<Resumable>()
         .register::<StepResponse>();
     let ui = Typescript::default()
         .header(HEADER)

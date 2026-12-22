@@ -1,4 +1,10 @@
-import type { AutomationAction, AutomationReport, CoreError, StepResult } from "../bindings";
+import type {
+  AutomationAction,
+  AutomationReport,
+  CoreError,
+  Resumable,
+  StepResult,
+} from "../bindings";
 import { createSignal, type Accessor } from "../reactive";
 import type { Transport } from "../transport";
 import type { AutomationDraft } from "./model";
@@ -8,6 +14,8 @@ export type Waiting = "delay" | "retry" | "rateLimit";
 export interface Iteration {
   index: number;
   count: number | null;
+  /** Page d'une étape paginée, plutôt qu'itération de sa boucle. */
+  page: boolean;
   /** Nombre de résultats avant elle : ceux qui suivent partent si elle est rejouée. */
   from: number;
 }
@@ -27,7 +35,20 @@ export interface AutomationRunState {
   error?: CoreError;
   /** Exécutions enregistrées, la plus récente d'abord. */
   past: readonly AutomationReport[];
+  /** Pagination interrompue que l'on peut reprendre. */
+  resumable?: Resumable;
 }
+
+export interface RunOptions {
+  inputs?: Record<string, string>;
+  fromStep?: string;
+  stepByStep?: boolean;
+  /** Repart de la page où l'exécution précédente s'est interrompue. */
+  resume?: boolean;
+}
+
+/** Une étape peut avoir une boucle et des pages ouvertes en même temps. */
+const openKey = (step: string, page: boolean) => (page ? `${step}#page` : step);
 
 const IDLE: AutomationRunState = {
   running: false,
@@ -40,10 +61,7 @@ const IDLE: AutomationRunState = {
 
 export interface AutomationRun {
   state: Accessor<AutomationRunState>;
-  start(
-    draft: AutomationDraft,
-    options?: { inputs?: Record<string, string>; fromStep?: string; stepByStep?: boolean },
-  ): void;
+  start(draft: AutomationDraft, options?: RunOptions): void;
   control(action: AutomationAction): void;
   /** Relit les exécutions enregistrées. */
   load(): Promise<void>;
@@ -52,15 +70,22 @@ export interface AutomationRun {
 function createRun(transport: Transport, collectionId: string, id: string): AutomationRun {
   const [state, setState] = createSignal<AutomationRunState>(IDLE);
   const patch = (change: Partial<AutomationRunState>) => setState((s) => ({ ...s, ...change }));
-  const load = async () => patch({ past: await transport.automationRuns(collectionId, id) });
+  const load = async () => {
+    const [past, resumable] = await Promise.all([
+      transport.automationRuns(collectionId, id),
+      transport.automationResumable(collectionId, id),
+    ]);
+    patch({ past, resumable: resumable ?? undefined });
+  };
   return {
     state,
     load,
-    start(draft, { inputs = {}, fromStep, stepByStep = false } = {}) {
+    start(draft, { inputs = {}, fromStep, stepByStep = false, resume = false } = {}) {
       if (state().running) return;
       setState((s) => ({ ...IDLE, past: s.past, running: true, pausing: stepByStep }));
+      const start = { inputs, fromStep: fromStep ?? null, stepByStep, resume };
       transport
-        .automationRun(collectionId, draft as never, inputs, fromStep ?? null, stepByStep, (e) => {
+        .automationRun(collectionId, draft as never, start, (e) => {
           if (e.event === "stepStarted") {
             patch({
               step: { id: e.step, name: e.name, attempt: e.attempt, rerun: e.rerun },
@@ -81,18 +106,20 @@ function createRun(transport: Transport, collectionId: string, id: string): Auto
             });
           } else if (e.event === "iteration") {
             setState((s) => {
-              const again = e.attempt > 1 ? s.iterations[e.step] : undefined;
+              const key = openKey(e.step, e.page);
+              const again = e.attempt > 1 ? s.iterations[key] : undefined;
               const from = again?.from ?? s.results.length;
-              const iteration = { index: e.index, count: e.count ?? null, from };
+              const iteration = { index: e.index, count: e.count ?? null, page: e.page, from };
               return {
                 ...s,
-                iterations: { ...s.iterations, [e.step]: iteration },
+                iterations: { ...s.iterations, [key]: iteration },
                 results: again ? s.results.slice(0, from) : s.results,
               };
             });
           } else if (e.event === "stepDone") {
             setState((s) => {
-              const { [e.result.step]: _closed, ...open } = s.iterations;
+              const key = openKey(e.result.step, e.result.summary?.pages ?? false);
+              const { [key]: _closed, ...open } = s.iterations;
               return {
                 ...s,
                 step: undefined,

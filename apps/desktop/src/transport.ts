@@ -158,11 +158,14 @@ export const tauriTransport: Transport = {
   automationRead: commands.automationRead,
   automationSave: commands.automationSave,
   automationCheck: commands.automationCheck,
-  automationRun: (collectionId, draft, inputs, fromStep, stepByStep, onEvent) =>
-    commands.automationRun(collectionId, draft, inputs, fromStep, stepByStep, channelOf(onEvent)),
+  automationRun: (collectionId, draft, start, onEvent) =>
+    commands.automationRun(collectionId, draft, start, channelOf(onEvent)),
   automationControl: commands.automationControl,
   automationRuns: commands.automationRuns,
   automationResponse: commands.automationResponse,
+  automationResumable: commands.automationResumable,
+  outputTracked: commands.outputTracked,
+  outputIgnore: commands.outputIgnore,
   secretSet: commands.secretSet,
   secretDelete: commands.secretDelete,
   secretStatus: commands.secretStatus,

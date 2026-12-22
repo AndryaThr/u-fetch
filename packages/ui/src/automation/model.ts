@@ -9,6 +9,7 @@ export interface AutomationDraft {
   defaults?: TimingDraft & { onError?: OnError };
   maxDurationMs?: number;
   steps: StepDraft[];
+  outputs?: OutputDraft[];
   [key: string]: unknown;
 }
 
@@ -77,6 +78,49 @@ export interface LoopDraft {
 export const loopMode = (loop: LoopDraft | undefined): LoopMode | undefined =>
   LOOP_MODES.find((mode) => loop?.[mode] !== undefined);
 
+export const PAGINATE_TYPES = ["page", "offset", "cursor", "link-header", "next-url"] as const;
+export type PaginateType = (typeof PAGINATE_TYPES)[number];
+
+export interface PaginateDraft {
+  type: PaginateType;
+  param?: string;
+  start?: number;
+  step?: number;
+  limitParam?: string;
+  limit?: number;
+  /** JSONPath, ou extracteur complet écrit dans le fichier. */
+  nextFrom?: string | ExtractorDraft;
+  stopWhen?: string;
+  maxPages?: number;
+  [key: string]: unknown;
+}
+
+export const OUTPUT_FORMATS = ["json", "jsonl", "csv", "raw"] as const;
+export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
+export const OUTPUT_MODES = ["overwrite", "append", "timestamped"] as const;
+export type OutputMode = (typeof OUTPUT_MODES)[number];
+
+export interface OutputDraft {
+  from: string;
+  file: string;
+  format?: OutputFormat;
+  columns?: string[];
+  separator?: string;
+  header?: boolean;
+  mode?: OutputMode;
+  perPage?: boolean;
+  includeSecrets?: boolean;
+  [key: string]: unknown;
+}
+
+/** Format d'une sortie, comme le cœur : demandé, sinon d'après l'extension. */
+export function outputFormat({ file, format }: OutputDraft): OutputFormat | undefined {
+  if (format) return format;
+  const extension = /\.(\w+)$/.exec(file)?.[1]?.toLowerCase();
+  if (extension === "ndjson") return "jsonl";
+  return OUTPUT_FORMATS.find((name) => name === extension);
+}
+
 export interface StepDraft extends TimingDraft {
   id: string;
   if?: string;
@@ -90,6 +134,8 @@ export interface StepDraft extends TimingDraft {
   loop?: LoopDraft;
   /** JSONPath des éléments cumulés dans `steps.<id>.collected`. */
   collect?: string;
+  paginate?: PaginateDraft;
+  outputs?: OutputDraft[];
   with?: Record<string, string>;
   delayBeforeMs?: DelayDraft;
   expect?: { status?: number[]; [key: string]: unknown };
@@ -270,7 +316,9 @@ export function renameStep(draft: AutomationDraft, from: string, to: string): Au
     if (next.group) next.group = { ...next.group, steps: next.group.steps?.map(rename) };
     return next;
   };
-  return { ...draft, steps: (visit(draft.steps) as StepDraft[]).map(rename) };
+  const next = { ...draft, steps: (visit(draft.steps) as StepDraft[]).map(rename) };
+  if (draft.outputs) next.outputs = visit(draft.outputs) as OutputDraft[];
+  return next;
 }
 
 /** Étape et sa place : groupe qui la contient (`undefined` : premier niveau) et rang. */

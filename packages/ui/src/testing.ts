@@ -753,6 +753,9 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     automationControl: async () => {},
     automationRuns: async () => [],
     automationResponse: async () => null,
+    automationResumable: async () => null,
+    outputTracked: async () => false,
+    outputIgnore: async () => null,
     ...overrides,
   };
 }

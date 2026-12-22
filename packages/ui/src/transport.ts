@@ -3,6 +3,7 @@ import type {
   AutoEvent,
   AutomationAction,
   AutomationReport,
+  AutomationStart,
   AppInfo,
   CloneProgress,
   CollectionInfo,
@@ -43,6 +44,7 @@ import type {
   ScriptReport,
   ScriptDiagnostic,
   SearchHit,
+  Resumable,
   StepResponse,
   TablePage,
   TeamState,
@@ -353,16 +355,11 @@ export interface Transport {
   automationSave(collectionId: string, path: string, draft: JsonValue): Promise<null>;
   /** Rejette avec la première erreur du brouillon. */
   automationCheck(draft: JsonValue): Promise<null>;
-  /**
-   * Exécute le brouillon et rend son rapport à la fin. `fromStep` reprend les
-   * sorties de l'exécution précédente ; `stepByStep` attend avant chaque étape.
-   */
+  /** Exécute le brouillon et rend son rapport à la fin. */
   automationRun(
     collectionId: string,
     draft: JsonValue,
-    inputs: Record<string, string>,
-    fromStep: string | null,
-    stepByStep: boolean,
+    start: AutomationStart,
     onEvent: (event: AutoEvent) => void,
   ): Promise<AutomationReport>;
   automationControl(
@@ -372,6 +369,12 @@ export interface Transport {
   ): Promise<void>;
   /** Dernières exécutions, de la plus récente à la plus ancienne. */
   automationRuns(collectionId: string, automationId: string): Promise<AutomationReport[]>;
+  /** Pagination interrompue à reprendre. */
+  automationResumable(collectionId: string, automationId: string): Promise<Resumable | null>;
+  /** Vrai si un fichier de sortie de la collection n'est pas ignoré par git. */
+  outputTracked(collectionId: string, file: string): Promise<boolean>;
+  /** Ajoute le dossier d'un fichier de sortie à `.gitignore`. */
+  outputIgnore(collectionId: string, file: string): Promise<null>;
   /** Dernière réponse d'une étape, secrets masqués. */
   automationResponse(
     collectionId: string,

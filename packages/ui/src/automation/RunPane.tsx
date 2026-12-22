@@ -3,6 +3,7 @@ import type {
   AutomationReport,
   CoreError,
   LoopSummary,
+  OutputResult,
   StepResponse,
   StepResult,
   StepState,
@@ -43,10 +44,13 @@ export function useDuration() {
 /** « Itération 3 sur 8 », ou sans le total s'il n'est pas connu. */
 export function useIteration() {
   const { t } = useApp().i18n;
-  return ({ index, count }: Pick<Iteration, "index" | "count">) =>
-    count === null
+  return ({ index, count, page }: Pick<Iteration, "index" | "count" | "page">) => {
+    // Le maximum de pages n'est pas leur nombre.
+    if (page) return t("automation-page", { index: index + 1 });
+    return count === null
       ? t("automation-iteration", { index: index + 1 })
       : t("automation-iteration-of", { index: index + 1, count });
+  };
 }
 
 /** Temps restant avant `until`, rafraîchi tant qu'il est affiché. */
@@ -113,7 +117,7 @@ export function RunPane({
 
 /** Même étape, même itération, d'une exécution à l'autre. */
 const passOf = ({ step, iteration, summary }: StepResult) =>
-  `${step}:${iteration?.join(".") ?? ""}:${summary ? "loop" : ""}`;
+  `${step}:${iteration?.join(".") ?? ""}:${summary ? (summary.pages ? "pages" : "loop") : ""}`;
 
 /** Passages de chaque étape, hors reconnexions. */
 const byPass = (report: AutomationReport | undefined) =>
@@ -181,6 +185,7 @@ function Timeline({
           {report && index === 0 && <Reports runId={report.runId} />}
         </div>
       )}
+      {!!report?.outputs?.length && <Outputs outputs={report.outputs} />}
       {steps.length === 0 && !state.running ? (
         !state.error && <Empty illustration="empty-search" text={t("automation-run-empty")} />
       ) : (
@@ -216,13 +221,16 @@ function Timeline({
               <tr className="border-b border-border">
                 <td className="p-2">
                   {state.step.id}
-                  {open.map(([step, current]) => (
-                    <span key={step} className="block text-fg-muted">
-                      {step === state.step?.id
-                        ? iteration(current)
-                        : `${step} · ${iteration(current)}`}
-                    </span>
-                  ))}
+                  {open.map(([key, current]) => {
+                    const step = key.replace("#page", "");
+                    return (
+                      <span key={key} className="block text-fg-muted">
+                        {step === state.step?.id
+                          ? iteration(current)
+                          : `${step} · ${iteration(current)}`}
+                      </span>
+                    );
+                  })}
                 </td>
                 <td className="p-2 text-accent" colSpan={5}>
                   {state.waiting ? (
@@ -242,6 +250,40 @@ function Timeline({
   );
 }
 
+/** Au-delà, les fichiers écrits page par page ne sont que comptés. */
+const SHOWN_FILES = 20;
+
+/** Fichiers écrits par l'exécution ; ceux qui ont échoué d'abord. */
+function Outputs({ outputs }: { outputs: readonly OutputResult[] }) {
+  const { i18n, language } = useApp();
+  const { t } = i18n;
+  const ordered = [...outputs].sort((a, b) => Number(!!b.error) - Number(!!a.error));
+  const hidden = outputs.length - SHOWN_FILES;
+  const number = new Intl.NumberFormat(language);
+  return (
+    <ul aria-label={t("automation-outputs")} className="px-3 pb-2">
+      {ordered.slice(0, SHOWN_FILES).map(({ file, items, bytes, error }, i) => (
+        <li key={i} className="flex flex-wrap gap-x-3">
+          <span className="break-all">{file}</span>
+          {error ? (
+            <ErrorText error={error} />
+          ) : (
+            <span className="text-fg-muted">
+              {t("automation-output-written", {
+                count: items ?? 0,
+                size: number.format(Math.ceil((bytes ?? 0) / 1024)),
+              })}
+            </span>
+          )}
+        </li>
+      ))}
+      {hidden > 0 && (
+        <li className="text-fg-muted">{t("automation-outputs-hidden", { count: hidden })}</li>
+      )}
+    </ul>
+  );
+}
+
 function ResultRow({
   result,
   previous,
@@ -254,9 +296,9 @@ function ResultRow({
   const { i18n } = useApp();
   const { t } = i18n;
   const duration = useDuration();
-  const loopText = ({ iterations, failed, collected }: LoopSummary) =>
+  const loopText = ({ iterations, failed, collected, pages }: LoopSummary) =>
     [
-      t("automation-iterations", { count: iterations }),
+      t(pages ? "automation-pages" : "automation-iterations", { count: iterations }),
       failed !== 0 && t("automation-iterations-failed", { count: failed }),
       collected != null && t("automation-collected", { count: collected }),
     ]

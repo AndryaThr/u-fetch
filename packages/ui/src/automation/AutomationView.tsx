@@ -34,7 +34,8 @@ import {
   type StepDraft,
 } from "./model";
 import { Countdown, RunPane, stateColor, useDuration, useIteration } from "./RunPane";
-import type { AutomationRun } from "./runs";
+import type { AutomationRun, RunOptions } from "./runs";
+import { OutputsFields } from "./CollectFields";
 import { StepEditor } from "./StepEditor";
 
 const STEP_MIME = "application/x-ufetch-step";
@@ -68,7 +69,7 @@ export function AutomationView({
   const [selected, setSelected] = useState<string>();
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [picking, setPicking] = useState(false);
-  const [confirming, setConfirming] = useState<{ fromStep?: string; stepByStep?: boolean }>();
+  const [confirming, setConfirming] = useState<RunOptions>();
   const [error, setError] = useState<CoreError>();
   const [problem, setProblem] = useState<CoreError>();
 
@@ -132,12 +133,12 @@ export function AutomationView({
     setSelected(to);
   };
 
-  const start = (options: { fromStep?: string; stepByStep?: boolean }) => {
+  const start = (options: RunOptions) => {
     setConfirming(undefined);
     setError(undefined);
     run.start(draft, { ...options, inputs });
   };
-  const tryStart = (options: { fromStep?: string; stepByStep?: boolean } = {}) => {
+  const tryStart = (options: RunOptions = {}) => {
     if (state.running) return;
     const ask = settings.get<boolean>("general.confirmations.sendProtected") !== false;
     if (environment?.protected && ask) setConfirming(options);
@@ -241,6 +242,7 @@ export function AutomationView({
                   />
                 ) : (
                   <AutomationSettings
+                    collectionId={collectionId}
                     draft={draft}
                     onChange={(patch) => edit((d) => withFields(d, patch))}
                   />
@@ -298,13 +300,23 @@ function RunControls({
 }: {
   run: AutomationRun;
   disabled: boolean;
-  onStart(options?: { stepByStep?: boolean }): void;
+  onStart(options?: RunOptions): void;
 }) {
   const { t } = useApp().i18n;
-  const { running, pausing, paused } = useSignal(run.state);
+  const { running, pausing, paused, resumable } = useSignal(run.state);
   if (!running) {
     return (
       <>
+        {resumable && (
+          <Button
+            disabled={disabled}
+            title={t("automation-resume-hint", { step: resumable.step })}
+            onClick={() => onStart({ resume: true })}
+          >
+            <Icon name="action.run" />
+            {t("automation-resume-page", { page: resumable.pages + 1 })}
+          </Button>
+        )}
         <Button disabled={disabled} onClick={() => onStart({ stepByStep: true })}>
           <Icon name="action.step" />
           {t("automation-step-by-step")}
@@ -454,7 +466,7 @@ function StepList({
   /** Progression d'une étape en cours, sinon son dernier résultat. */
   const status = (step: StepDraft) => {
     const now = state.running && state.step?.id === step.id ? state.step : undefined;
-    const pass = state.iterations[step.id];
+    const pass = state.iterations[`${step.id}#page`] ?? state.iterations[step.id];
     const result = last.get(step.id);
     if (now || pass) {
       return (
@@ -477,7 +489,10 @@ function StepList({
       <span className={cn("truncate text-[0.85em]", stateColor(result.state))}>
         {[
           t(`automation-state-${result.state}`),
-          result.summary && t("automation-iterations", { count: result.summary.iterations }),
+          result.summary &&
+            t(result.summary.pages ? "automation-pages" : "automation-iterations", {
+              count: result.summary.iterations,
+            }),
           duration(result.durationMs),
         ]
           .filter(Boolean)
@@ -753,14 +768,19 @@ const inputsOf = (rows: readonly InputDraft[]) => {
 
 /** Réglages communs : entrées, rythme et erreurs par défaut, durée maximale. */
 function AutomationSettings({
+  collectionId,
   draft,
   onChange,
 }: {
+  collectionId: string;
   draft: AutomationDraft;
   onChange(patch: Partial<AutomationDraft>): void;
 }) {
   const { t } = useApp().i18n;
   const [inputs, setInputs] = useLocal(draft.inputs, (list): InputDraft[] => list ?? [], inputsOf);
+  const collected = flatten(draft.steps ?? [])
+    .filter((p) => p.step.collect)
+    .at(-1)?.step.id;
   const setDefaults = (patch: Partial<NonNullable<AutomationDraft["defaults"]>>) =>
     onChange({ defaults: compact({ ...draft.defaults, ...patch }) });
   return (
@@ -830,6 +850,14 @@ function AutomationSettings({
           onChange={(maxDurationMs) => onChange({ maxDurationMs })}
         />
       </section>
+      <OutputsFields
+        collectionId={collectionId}
+        hint={t("automation-outputs-hint")}
+        outputs={draft.outputs}
+        suggested={collected ? `steps.${collected}.collected` : "all"}
+        paged={false}
+        onChange={(outputs) => onChange({ outputs })}
+      />
     </div>
   );
 }

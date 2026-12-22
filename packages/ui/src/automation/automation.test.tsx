@@ -150,7 +150,7 @@ describe("éditeur d'automatisation", () => {
     let finish: (report: AutomationReport) => void = () => {};
     const past = [report([result("check", { durationMs: 10, status: 500 })], "OLD")];
     const control = vi.fn(async () => {});
-    const start = vi.fn<Transport["automationRun"]>((_c, _d, _i, _f, _s, onEvent) => {
+    const start = vi.fn<Transport["automationRun"]>((_c, _d, _start, onEvent) => {
       emit = onEvent;
       return new Promise((resolve) => (finish = resolve));
     });
@@ -170,7 +170,12 @@ describe("éditeur d'automatisation", () => {
     );
     await user.type(screen.getByRole("textbox", { name: "size" }), "9");
     await user.click(screen.getByRole("button", { name: "Run" }));
-    expect(start.mock.calls[0]?.slice(2, 5)).toEqual([{ size: "9" }, null, false]);
+    expect(start.mock.calls[0]?.[2]).toEqual({
+      inputs: { size: "9" },
+      fromStep: null,
+      stepByStep: false,
+      resume: false,
+    });
 
     emit({ event: "waiting", step: "check", until: Date.now() + 60_000, reason: "delay" });
     expect(await screen.findAllByText(/Starts in (60\.0|59\.\d) s/)).toHaveLength(2);
@@ -277,7 +282,7 @@ describe("éditeur d'automatisation", () => {
     const { user, container } = await openAutomation(
       draft([{ id: "check", request: health.id, loop: { times: 3, onError: "retry" } }]),
       {
-        automationRun: (_c, _d, _i, _f, _s, onEvent) => {
+        automationRun: (_c, _d, _start, onEvent) => {
           emit = onEvent;
           return new Promise((resolve) => (finish = resolve));
         },
@@ -288,15 +293,17 @@ describe("éditeur d'automatisation", () => {
     const pass = (index: number, extra: Partial<StepResult> = {}) =>
       result("check", { iteration: [index], ...extra });
     act(() => {
-      emit({ event: "iteration", step: "check", index: 0, count: 3, attempt: 1 });
+      emit({ event: "iteration", step: "check", index: 0, page: false, count: 3, attempt: 1 });
       emit({ event: "stepDone", result: pass(0) });
-      emit({ event: "iteration", step: "check", index: 1, count: 3, attempt: 1 });
+      emit({ event: "iteration", step: "check", index: 1, page: false, count: 3, attempt: 1 });
       emit({ event: "stepDone", result: pass(1, { state: "failed", status: 500 }) });
     });
     expect(within(list()).getByText(/Iteration 2 of 3/)).toBeDefined();
     const table = () => screen.getByRole("table", { name: "Timeline" });
     expect(within(table()).getByText("500")).toBeDefined();
-    act(() => emit({ event: "iteration", step: "check", index: 1, count: 3, attempt: 2 }));
+    act(() =>
+      emit({ event: "iteration", step: "check", index: 1, page: false, count: 3, attempt: 2 }),
+    );
     expect(within(table()).queryByText("500")).toBeNull();
 
     const summary = result("check", {
@@ -309,6 +316,77 @@ describe("éditeur d'automatisation", () => {
     expect(await within(table()).findByText("3 iterations · 12 items")).toBeDefined();
     expect(within(table()).getByText("[3]", { exact: false })).toBeDefined();
     expect(within(list()).getByText(/Passed · 3 iterations/)).toBeDefined();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("règle une pagination et ses fichiers, et propose de les ignorer dans git", async () => {
+    const ignored: string[] = [];
+    const { user, saved, container } = await openAutomation(
+      draft([{ id: "list", request: health.id }]),
+      {
+        outputTracked: async (_c, name) => name.startsWith("out/") && ignored.length === 0,
+        outputIgnore: async (_c, name) => {
+          ignored.push(name);
+          return null;
+        },
+      },
+    );
+    await user.click(choose("list"));
+    await user.click(await screen.findByRole("tab", { name: "Pages and files" }));
+    await user.type(screen.getByRole("textbox", { name: /Items to collect/ }), "$.items[[*]");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Pagination" }), "cursor");
+    await user.type(screen.getByRole("textbox", { name: "Next cursor (JSONPath)" }), "$.next");
+    await user.click(screen.getByRole("button", { name: "Add a file" }));
+    await user.type(screen.getByRole("textbox", { name: /^File/ }), "out/list.csv");
+    await user.type(screen.getByRole("textbox", { name: /Columns/ }), "id, name");
+    await waitFor(() =>
+      expect(saved().steps[0]).toEqual({
+        id: "list",
+        request: health.id,
+        collect: "$.items[*]",
+        paginate: { type: "cursor", param: "cursor", nextFrom: "$.next" },
+        outputs: [{ from: "steps.list.collected", file: "out/list.csv", columns: ["id", "name"] }],
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Ignore it" }));
+    await waitFor(() => expect(ignored).toEqual(["out/list.csv"]));
+    expect(screen.queryByRole("button", { name: "Ignore it" })).toBeNull();
+    // Changer de type garde l'arrêt choisi, pas les champs de l'ancien.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Pagination" }), "page");
+    await waitFor(() =>
+      expect(saved().steps[0]?.paginate).toEqual({ type: "page", param: "page", maxPages: 100 }),
+    );
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("reprend une pagination interrompue et montre les fichiers écrits", async () => {
+    const start = vi.fn<Transport["automationRun"]>(async () => done);
+    const summary = { iterations: 3, failed: 0, collected: 12, pages: true };
+    const done: AutomationReport = {
+      ...report([result("list", { iteration: [2] }), result("list", { status: null, summary })]),
+      outputs: [
+        { file: "exports/a.csv", items: 12, bytes: 2048, error: null },
+        {
+          file: "../b.csv",
+          items: 0,
+          bytes: 0,
+          error: { code: "automation-output-outside", args: { file: "../b.csv" } },
+        },
+      ],
+    };
+    const { user, container } = await openAutomation(draft([{ id: "list", request: health.id }]), {
+      automationRun: start,
+      automationRuns: async () => (start.mock.calls.length ? [done] : []),
+      automationResumable: async () =>
+        start.mock.calls.length ? null : { step: "list", pages: 2 },
+    });
+    await user.click(await screen.findByRole("button", { name: "Resume at page 3" }));
+    expect(start.mock.calls[0]?.[2].resume).toBe(true);
+    const files = await screen.findByRole("list", { name: "Files" });
+    expect(within(files).getByText("12 items · 2 KB")).toBeDefined();
+    expect(within(files).getAllByRole("listitem")[0]?.textContent).toContain("../b.csv");
+    expect(screen.getByText("3 pages · 12 items")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Resume at/ })).toBeNull();
     expect(await axeViolations(container)).toEqual([]);
   });
 });

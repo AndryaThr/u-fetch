@@ -298,15 +298,20 @@ export const commands = {
 	automationCheck: (draft: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("automation_check", { draft }, options),
 	/**
 	 * Exécute un brouillon et rend son rapport à la fin ; les événements arrivent
-	 * par `on_event`. `from_step` reprend les sorties de l'exécution précédente ;
-	 * `step_by_step` se met en pause avant la première étape.
+	 * par `on_event`.
 	 */
-	automationRun: (collectionId: string, draft: JsonValue, inputs: { [key in string]: string }, fromStep: string | null, stepByStep: boolean, onEvent: Channel<AutoEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<AutomationReport_Serialize>("automation_run", { collectionId, draft, inputs, fromStep, stepByStep, onEvent }, options),
+	automationRun: (collectionId: string, draft: JsonValue, start: AutomationStart_Deserialize, onEvent: Channel<AutoEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<AutomationReport_Serialize>("automation_run", { collectionId, draft, start, onEvent }, options),
 	automationControl: (collectionId: string, automationId: string, action: AutomationAction, options?: InvokeOptions) => __TAURI_INVOKE<void>("automation_control", { collectionId, automationId, action }, options),
 	/** Dernières exécutions, de la plus récente à la plus ancienne. */
 	automationRuns: (collectionId: string, automationId: string, options?: InvokeOptions) => __TAURI_INVOKE<AutomationReport_Serialize[]>("automation_runs", { collectionId, automationId }, options),
 	/** Réponse mémorisée d'une étape, secrets masqués. */
 	automationResponse: (collectionId: string, automationId: string, step: string, options?: InvokeOptions) => __TAURI_INVOKE<StepResponse | null>("automation_response", { collectionId, automationId, step }, options),
+	/** Pagination interrompue que l'automatisation peut reprendre. */
+	automationResumable: (collectionId: string, automationId: string, options?: InvokeOptions) => __TAURI_INVOKE<Resumable | null>("automation_resumable", { collectionId, automationId }, options),
+	/** Vrai si un fichier de sortie finirait dans un commit de la collection. */
+	outputTracked: (collectionId: string, file: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("output_tracked", { collectionId, file }, options),
+	/** Ajoute le dossier d'un fichier de sortie à `.gitignore`. */
+	outputIgnore: (collectionId: string, file: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("output_ignore", { collectionId, file }, options),
 	/** Choisit un fichier de données (CSV ou JSON) et le lit pour le runner. */
 	runPickData: (options?: InvokeOptions) => __TAURI_INVOKE<RunData | null>("run_pick_data", undefined, options),
 };
@@ -384,8 +389,10 @@ export type AutoEvent = AutoEvent_Serialize | AutoEvent_Deserialize;
 export type AutoEvent_Deserialize = { event: "stepStarted"; step: string; name: string; attempt: number; rerun: boolean } | 
 /**  Attente avant `step`, jusqu'à `until` (millisecondes Unix). */
 { event: "waiting"; step: string; until: number | null; reason: WaitReason } | 
-/**  Début d'une itération de la boucle `step`. */
+/**  Début d'une itération de la boucle `step`, ou d'une de ses pages. */
 { event: "iteration"; step: string; index: number; 
+/**  Page d'une étape paginée, plutôt qu'itération de sa boucle. */
+page: boolean; 
 /**  Nombre d'itérations, s'il est connu d'avance. */
 count?: number | null; 
 /**
@@ -400,8 +407,10 @@ attempt: number } |
 export type AutoEvent_Serialize = { event: "stepStarted"; step: string; name: string; attempt: number; rerun: boolean } | 
 /**  Attente avant `step`, jusqu'à `until` (millisecondes Unix). */
 { event: "waiting"; step: string; until: number | null; reason: WaitReason } | 
-/**  Début d'une itération de la boucle `step`. */
+/**  Début d'une itération de la boucle `step`, ou d'une de ses pages. */
 { event: "iteration"; step: string; index: number; 
+/**  Page d'une étape paginée, plutôt qu'itération de sa boucle. */
+page: boolean; 
 /**  Nombre d'itérations, s'il est connu d'avance. */
 count: number | null; 
 /**
@@ -430,6 +439,7 @@ export type AutomationReport_Deserialize = {
 	durationMs: number | null,
 	outcome: Outcome,
 	steps: StepResult_Deserialize[],
+	outputs?: OutputResult_Deserialize[],
 };
 
 /**  Rapport d'une exécution, sans aucun secret. */
@@ -442,6 +452,32 @@ export type AutomationReport_Serialize = {
 	durationMs: number | null,
 	outcome: Outcome,
 	steps: StepResult_Serialize[],
+	outputs: OutputResult_Serialize[],
+};
+
+/**  Lancement d'une automatisation. */
+export type AutomationStart = AutomationStart_Serialize | AutomationStart_Deserialize;
+
+/**  Lancement d'une automatisation. */
+export type AutomationStart_Deserialize = {
+	inputs: { [key in string]: string },
+	/**  Commence à cette étape, avec les sorties de l'exécution précédente. */
+	fromStep?: string | null,
+	/**  Se met en pause avant la première étape. */
+	stepByStep: boolean,
+	/**  Repart de la page où une pagination s'est interrompue. */
+	resume: boolean,
+};
+
+/**  Lancement d'une automatisation. */
+export type AutomationStart_Serialize = {
+	inputs: { [key in string]: string },
+	/**  Commence à cette étape, avec les sorties de l'exécution précédente. */
+	fromStep: string | null,
+	/**  Se met en pause avant la première étape. */
+	stepByStep: boolean,
+	/**  Repart de la page où une pagination s'est interrompue. */
+	resume: boolean,
 };
 
 export type BranchRow = BranchRow_Serialize | BranchRow_Deserialize;
@@ -1161,10 +1197,10 @@ export type LogEntry = {
 	message: string,
 };
 
-/**  Bilan d'une boucle. */
+/**  Bilan d'une boucle ou d'une pagination (une page compte pour une itération). */
 export type LoopSummary = LoopSummary_Serialize | LoopSummary_Deserialize;
 
-/**  Bilan d'une boucle. */
+/**  Bilan d'une boucle ou d'une pagination (une page compte pour une itération). */
 export type LoopSummary_Deserialize = {
 	/**  Itérations terminées. */
 	iterations: number,
@@ -1172,9 +1208,11 @@ export type LoopSummary_Deserialize = {
 	failed: number,
 	/**  Éléments cumulés par `collect`. */
 	collected?: number | null,
+	/**  Les itérations sont les pages d'une étape paginée. */
+	pages?: boolean,
 };
 
-/**  Bilan d'une boucle. */
+/**  Bilan d'une boucle ou d'une pagination (une page compte pour une itération). */
 export type LoopSummary_Serialize = {
 	/**  Itérations terminées. */
 	iterations: number,
@@ -1182,6 +1220,8 @@ export type LoopSummary_Serialize = {
 	failed: number,
 	/**  Éléments cumulés par `collect`. */
 	collected: number | null,
+	/**  Les itérations sont les pages d'une étape paginée. */
+	pages: boolean,
 };
 
 /**  Un élément retenu par [`fuzzy`]. */
@@ -1238,6 +1278,27 @@ export type Outcome = "passed" | "failed" |
 "stopped" | 
 /**  `maxDurationMs` atteint. */
 "expired";
+
+/**  Fichier de sortie écrit, ou qui n'a pas pu l'être. */
+export type OutputResult = OutputResult_Serialize | OutputResult_Deserialize;
+
+/**  Fichier de sortie écrit, ou qui n'a pas pu l'être. */
+export type OutputResult_Deserialize = {
+	file: string,
+	items: number | null,
+	/**  Taille en octets. */
+	bytes: number | null,
+	error?: CoreError | null,
+};
+
+/**  Fichier de sortie écrit, ou qui n'a pas pu l'être. */
+export type OutputResult_Serialize = {
+	file: string,
+	items: number | null,
+	/**  Taille en octets. */
+	bytes: number | null,
+	error: CoreError | null,
+};
 
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
@@ -1322,6 +1383,13 @@ export type ResponseMeta_Serialize = {
 	setCookies: Header[],
 	/**  Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29). */
 	tlsUnverified: boolean,
+};
+
+/**  Exécution interrompue, telle que la propose l'interface. */
+export type Resumable = {
+	step: string,
+	/**  Pages déjà reçues. */
+	pages: number,
 };
 
 /**  Jeu de données d'une exécution, déjà lu (CSV ou JSON). */
@@ -1552,7 +1620,10 @@ export type StepResult_Deserialize = {
 	attempts: number,
 	/**  Étape relancée par `reauth`, hors de l'ordre du fichier. */
 	rerun: boolean,
-	/**  Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus petite. */
+	/**
+	 *  Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus
+	 *  petite, puis celui de la page.
+	 */
 	iteration?: number[],
 	/**  Présent sur le résultat qui clôt une boucle, après ceux de ses itérations. */
 	summary?: LoopSummary_Deserialize | null,
@@ -1571,7 +1642,10 @@ export type StepResult_Serialize = {
 	attempts: number,
 	/**  Étape relancée par `reauth`, hors de l'ordre du fichier. */
 	rerun: boolean,
-	/**  Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus petite. */
+	/**
+	 *  Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus
+	 *  petite, puis celui de la page.
+	 */
 	iteration: number[],
 	/**  Présent sur le résultat qui clôt une boucle, après ceux de ses itérations. */
 	summary: LoopSummary_Serialize | null,

@@ -14,7 +14,7 @@ import {
 } from "./model";
 
 /** Exemples de syntaxe, identiques dans toutes les langues. */
-const EXAMPLE = { items: "$.items[*]", list: "fr, en, es", file: "data/clients.csv" };
+const EXAMPLE = { list: "fr, en, es", file: "data/clients.csv" };
 /** Nom de l'élément sans `as`, comme le cœur. */
 const DEFAULT_ITEM = "item";
 
@@ -147,22 +147,6 @@ export function LoopFields({ step, patch }: LoopFieldsProps) {
           <p className="text-fg-muted">
             {t("automation-loop-variables", { names: names.join(", ") })}
           </p>
-        </>
-      )}
-      {!step.group && (
-        <>
-          <Field label={t("automation-loop-collect")}>
-            <Input
-              className="font-editor"
-              spellCheck={false}
-              placeholder={EXAMPLE.items}
-              value={step.collect ?? ""}
-              onChange={(e) => patch({ collect: e.target.value || undefined })}
-            />
-          </Field>
-          {step.collect && (
-            <p className="text-fg-muted">{t("automation-loop-collect-hint", { step: step.id })}</p>
-          )}
         </>
       )}
     </div>

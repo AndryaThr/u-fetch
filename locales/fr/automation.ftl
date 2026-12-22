@@ -162,3 +162,68 @@ automation-collected = { $count ->
 }
 automation-timeline-hidden = { $count } résultats plus anciens ne sont pas affichés.
 automation-timeline-more = En afficher plus
+
+## Pagination et fichiers (plan 33)
+automation-tab-collect = Pages et fichiers
+automation-paginate = Pagination
+automation-paginate-page = Numéro de page
+automation-paginate-offset = Décalage
+automation-paginate-cursor = Curseur
+automation-paginate-link-header = Lien de l’en-tête Link
+automation-paginate-next-url = Adresse de la page suivante dans la réponse
+automation-paginate-param = Paramètre
+automation-paginate-start = Première valeur
+automation-paginate-step = Pas
+automation-paginate-limit = Éléments par page
+automation-paginate-limitParam = Paramètre du nombre d’éléments
+automation-paginate-next-cursor = Curseur suivant (JSONPath)
+automation-paginate-next-next-url = Adresse suivante (JSONPath)
+automation-paginate-custom = La suite est lue par un extracteur « { $from } », à modifier dans le fichier.
+automation-paginate-stopWhen = Arrêter après une page si
+automation-paginate-maxPages = Nombre maximal de pages
+automation-paginate-end-page = S’arrête à la première page vide, ou plus courte que le nombre d’éléments par page.
+automation-paginate-end-offset = S’arrête à la première page plus courte que le nombre d’éléments par page.
+automation-paginate-end-cursor = S’arrête quand la réponse n’a plus de curseur.
+automation-paginate-end-link-header = S’arrête quand la réponse n’a plus de lien vers la page suivante.
+automation-paginate-end-next-url = S’arrête quand la réponse n’a plus d’adresse suivante.
+automation-page = Page { $index }
+automation-pages = { $count ->
+    [one] { $count } page
+   *[other] { $count } pages
+}
+automation-outputs = Fichiers
+automation-outputs-hint = Écrits à la fin de l’automatisation.
+automation-outputs-step-hint = Écrits chaque fois que l’étape se termine.
+automation-output-add = Ajouter un fichier
+automation-output-new = Nouveau fichier
+automation-output-remove = Retirer ce fichier
+automation-output-from = Contenu
+automation-output-file = Fichier, dans la collection ou chemin complet
+automation-output-format = Format
+automation-output-format-pick = Choisir un format
+automation-output-format-json = JSON
+automation-output-format-jsonl = JSON Lines
+automation-output-format-csv = CSV
+automation-output-format-raw = Tel que reçu
+automation-output-mode = Si le fichier existe
+automation-output-mode-overwrite = Le remplacer
+automation-output-mode-append = Écrire à la suite
+automation-output-mode-timestamped = En créer un autre, daté
+automation-output-columns = Colonnes (toutes si vide)
+automation-output-separator = Séparateur
+automation-output-tab = Tabulation
+automation-output-header = Écrire le nom des colonnes
+automation-output-per-page = Un fichier par page
+automation-output-secrets = Écrire les valeurs secrètes en clair
+automation-output-tracked = Ce fichier serait ajouté au dépôt git.
+automation-output-ignore = L’ignorer
+automation-output-written = { $count ->
+    [one] { $count } élément
+   *[other] { $count } éléments
+} · { $size } Ko
+automation-outputs-hidden = { $count ->
+    [one] { $count } autre fichier
+   *[other] { $count } autres fichiers
+}
+automation-resume-page = Reprendre à la page { $page }
+automation-resume-hint = L’étape « { $step } » a été interrompue. Les étapes d’avant sont refaites, puis ses fichiers sont complétés.

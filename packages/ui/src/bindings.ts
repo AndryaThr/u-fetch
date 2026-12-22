@@ -26,8 +26,10 @@ export type AuthProvenance = {
 export type AutoEvent = { event: "stepStarted"; step: string; name: string; attempt: number; rerun: boolean } | 
 /**  Attente avant `step`, jusqu'à `until` (millisecondes Unix). */
 { event: "waiting"; step: string; until: number | null; reason: WaitReason } | 
-/**  Début d'une itération de la boucle `step`. */
+/**  Début d'une itération de la boucle `step`, ou d'une de ses pages. */
 { event: "iteration"; step: string; index: number; 
+/**  Page d'une étape paginée, plutôt qu'itération de sa boucle. */
+page: boolean; 
 /**  Nombre d'itérations, s'il est connu d'avance. */
 count?: number | null; 
 /**
@@ -53,6 +55,18 @@ export type AutomationReport = {
 	durationMs: number | null,
 	outcome: Outcome,
 	steps: StepResult[],
+	outputs?: OutputResult[],
+};
+
+/**  Lancement d'une automatisation. */
+export type AutomationStart = {
+	inputs: { [key in string]: string },
+	/**  Commence à cette étape, avec les sorties de l'exécution précédente. */
+	fromStep?: string | null,
+	/**  Se met en pause avant la première étape. */
+	stepByStep: boolean,
+	/**  Repart de la page où une pagination s'est interrompue. */
+	resume: boolean,
 };
 
 export type BranchRow = {
@@ -473,7 +487,7 @@ export type LogEntry = {
 	message: string,
 };
 
-/**  Bilan d'une boucle. */
+/**  Bilan d'une boucle ou d'une pagination (une page compte pour une itération). */
 export type LoopSummary = {
 	/**  Itérations terminées. */
 	iterations: number,
@@ -481,6 +495,8 @@ export type LoopSummary = {
 	failed: number,
 	/**  Éléments cumulés par `collect`. */
 	collected?: number | null,
+	/**  Les itérations sont les pages d'une étape paginée. */
+	pages?: boolean,
 };
 
 /**  Un élément retenu par [`fuzzy`]. */
@@ -519,6 +535,15 @@ export type Outcome = "passed" | "failed" |
 "stopped" | 
 /**  `maxDurationMs` atteint. */
 "expired";
+
+/**  Fichier de sortie écrit, ou qui n'a pas pu l'être. */
+export type OutputResult = {
+	file: string,
+	items: number | null,
+	/**  Taille en octets. */
+	bytes: number | null,
+	error?: CoreError | null,
+};
 
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
@@ -562,6 +587,13 @@ export type ResponseMeta = {
 	setCookies: Header[],
 	/**  Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29). */
 	tlsUnverified: boolean,
+};
+
+/**  Exécution interrompue, telle que la propose l'interface. */
+export type Resumable = {
+	step: string,
+	/**  Pages déjà reçues. */
+	pages: number,
 };
 
 /**  Jeu de données d'une exécution, déjà lu (CSV ou JSON). */
@@ -691,7 +723,10 @@ export type StepResult = {
 	attempts: number,
 	/**  Étape relancée par `reauth`, hors de l'ordre du fichier. */
 	rerun: boolean,
-	/**  Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus petite. */
+	/**
+	 *  Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus
+	 *  petite, puis celui de la page.
+	 */
 	iteration?: number[],
 	/**  Présent sur le résultat qui clôt une boucle, après ceux de ses itérations. */
 	summary?: LoopSummary | null,

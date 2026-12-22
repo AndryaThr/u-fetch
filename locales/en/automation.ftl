@@ -162,3 +162,68 @@ automation-collected = { $count ->
 }
 automation-timeline-hidden = { $count } older results are not shown.
 automation-timeline-more = Show more
+
+## Pagination and files (plan 33)
+automation-tab-collect = Pages and files
+automation-paginate = Pagination
+automation-paginate-page = Page number
+automation-paginate-offset = Offset
+automation-paginate-cursor = Cursor
+automation-paginate-link-header = Link header
+automation-paginate-next-url = Next page address in the response
+automation-paginate-param = Parameter
+automation-paginate-start = First value
+automation-paginate-step = Step size
+automation-paginate-limit = Items per page
+automation-paginate-limitParam = Items per page parameter
+automation-paginate-next-cursor = Next cursor (JSONPath)
+automation-paginate-next-next-url = Next address (JSONPath)
+automation-paginate-custom = The next page is read by a “{ $from }” extractor. Edit it in the file.
+automation-paginate-stopWhen = Stop after a page if
+automation-paginate-maxPages = Maximum number of pages
+automation-paginate-end-page = Stops at the first page that is empty, or shorter than the number of items per page.
+automation-paginate-end-offset = Stops at the first page shorter than the number of items per page.
+automation-paginate-end-cursor = Stops when the response has no more cursor.
+automation-paginate-end-link-header = Stops when the response has no link to a next page.
+automation-paginate-end-next-url = Stops when the response has no next address.
+automation-page = Page { $index }
+automation-pages = { $count ->
+    [one] { $count } page
+   *[other] { $count } pages
+}
+automation-outputs = Files
+automation-outputs-hint = Written when the automation ends.
+automation-outputs-step-hint = Written every time the step ends.
+automation-output-add = Add a file
+automation-output-new = New file
+automation-output-remove = Remove this file
+automation-output-from = Content
+automation-output-file = File, in the collection or full path
+automation-output-format = Format
+automation-output-format-pick = Choose a format
+automation-output-format-json = JSON
+automation-output-format-jsonl = JSON Lines
+automation-output-format-csv = CSV
+automation-output-format-raw = As received
+automation-output-mode = If the file exists
+automation-output-mode-overwrite = Replace it
+automation-output-mode-append = Add to the end
+automation-output-mode-timestamped = Create another one, dated
+automation-output-columns = Columns (all if empty)
+automation-output-separator = Separator
+automation-output-tab = Tab
+automation-output-header = Write the column names
+automation-output-per-page = One file per page
+automation-output-secrets = Write secret values in clear text
+automation-output-tracked = This file would be added to the git repository.
+automation-output-ignore = Ignore it
+automation-output-written = { $count ->
+    [one] { $count } item
+   *[other] { $count } items
+} · { $size } KB
+automation-outputs-hidden = { $count ->
+    [one] { $count } more file
+   *[other] { $count } more files
+}
+automation-resume-page = Resume at page { $page }
+automation-resume-hint = The “{ $step }” step was interrupted. Earlier steps run again, then its files are completed.

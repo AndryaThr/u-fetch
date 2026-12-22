@@ -20,6 +20,7 @@ import {
   TimingFields,
   useLocal,
 } from "./fields";
+import { CollectFields } from "./CollectFields";
 import { LoopFields } from "./LoopFields";
 import {
   compact,
@@ -57,7 +58,7 @@ export function StepEditor(props: StepEditorProps) {
 }
 
 /** Groupe : sa boucle, son rythme et ses erreurs. Ses étapes se modifient dans la liste. */
-function GroupEditor({ automation, step, onChange, onRename }: StepEditorProps) {
+function GroupEditor({ collectionId, automation, step, onChange, onRename }: StepEditorProps) {
   const { t } = useApp().i18n;
   const patch = (fields: Partial<StepDraft>) => onChange(withFields(step, fields));
   return (
@@ -71,11 +72,15 @@ function GroupEditor({ automation, step, onChange, onRename }: StepEditorProps) 
       <Tabs defaultValue="loop">
         <TabsList aria-label={t("automation-group")} className="border-b border-border px-1">
           <TabsTrigger value="loop">{t("automation-tab-loop")}</TabsTrigger>
+          <TabsTrigger value="collect">{t("automation-outputs")}</TabsTrigger>
           <TabsTrigger value="timing">{t("automation-tab-timing")}</TabsTrigger>
           <TabsTrigger value="errors">{t("automation-tab-errors")}</TabsTrigger>
         </TabsList>
         <TabsContent value="loop">
           <LoopFields step={step} patch={patch} />
+        </TabsContent>
+        <TabsContent value="collect">
+          <CollectFields collectionId={collectionId} step={step} patch={patch} />
         </TabsContent>
         <TabsContent value="timing">
           <div className="flex max-w-2xl flex-col gap-2 p-3">
@@ -303,6 +308,18 @@ function LoadedStep({
               </>
             ),
             content: <LoopFields step={step} patch={patch} />,
+          },
+          {
+            name: "collect",
+            label: (
+              <>
+                {t("automation-tab-collect")}
+                <span className="text-[0.85em] text-accent empty:hidden">
+                  {step.outputs?.length || null}
+                </span>
+              </>
+            ),
+            content: <CollectFields collectionId={collectionId} step={step} patch={patch} />,
           },
           {
             name: "timing",
@@ -598,7 +615,7 @@ function ErrorsTab({
   // Se reconnecter relance une requête seule, pas un groupe ni une boucle.
   const earlier = order
     .slice(0, order.indexOf(step))
-    .flatMap((s) => (s.group || s.loop ? [] : [s.id]));
+    .flatMap((s) => (s.group || s.loop || s.paginate ? [] : [s.id]));
   const setRetry = (fields: Partial<RetryDraft>) =>
     patch({ retry: retry && withFields(retry, fields) });
   return (
