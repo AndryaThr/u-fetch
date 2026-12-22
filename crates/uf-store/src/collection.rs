@@ -154,7 +154,7 @@ fn order_mut(item: &mut Item) -> Option<&mut Option<String>> {
         Item::Graphql(i) => Some(&mut i.order),
         Item::Folder(i) => Some(&mut i.order),
         Item::Example(i) => Some(&mut i.order),
-        Item::Manifest(_) | Item::Environment(_) | Item::Snapshot(_) => None,
+        Item::Manifest(_) | Item::Environment(_) | Item::Snapshot(_) | Item::Automation(_) => None,
     }
 }
 

@@ -290,6 +290,22 @@ export const commands = {
 	runCancel: (runId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("run_cancel", { runId }, options),
 	/** Rapport d'une exécution terminée : `cli`, `json`, `junit` ou `html`. */
 	runReport: (runId: string, format: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("run_report", { runId, format }, options),
+	/** Automatisation au format du fichier, pour l'éditeur. */
+	automationRead: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue>("automation_read", { collectionId, path }, options),
+	/** Enregistre une automatisation éditée (forme canonique). */
+	automationSave: (collectionId: string, path: string, draft: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("automation_save", { collectionId, path, draft }, options),
+	/** Première erreur du brouillon (références, extracteurs, expressions), sinon rien. */
+	automationCheck: (draft: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("automation_check", { draft }, options),
+	/**
+	 * Exécute un brouillon et rend son rapport à la fin ; les événements arrivent
+	 * par `on_event`. `from_step` reprend les sorties de l'exécution précédente.
+	 */
+	automationRun: (collectionId: string, draft: JsonValue, inputs: { [key in string]: string }, fromStep: string | null, onEvent: Channel<AutoEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<AutomationReport_Serialize>("automation_run", { collectionId, draft, inputs, fromStep, onEvent }, options),
+	automationControl: (collectionId: string, automationId: string, action: AutomationAction, options?: InvokeOptions) => __TAURI_INVOKE<void>("automation_control", { collectionId, automationId, action }, options),
+	/** Dernières exécutions, de la plus récente à la plus ancienne. */
+	automationRuns: (collectionId: string, automationId: string, options?: InvokeOptions) => __TAURI_INVOKE<AutomationReport_Serialize[]>("automation_runs", { collectionId, automationId }, options),
+	/** Réponse mémorisée d'une étape, secrets masqués. */
+	automationResponse: (collectionId: string, automationId: string, step: string, options?: InvokeOptions) => __TAURI_INVOKE<StepResponse | null>("automation_response", { collectionId, automationId, step }, options),
 	/** Choisit un fichier de données (CSV ou JSON) et le lit pour le runner. */
 	runPickData: (options?: InvokeOptions) => __TAURI_INVOKE<RunData | null>("run_pick_data", undefined, options),
 };
@@ -358,6 +374,55 @@ export type AppInfo = {
 export type AuthProvenance = {
 	itemId: string,
 	path: string,
+};
+
+/**  Événements en direct. */
+export type AutoEvent = AutoEvent_Serialize | AutoEvent_Deserialize;
+
+/**  Événements en direct. */
+export type AutoEvent_Deserialize = { event: "stepStarted"; step: string; name: string; attempt: number; rerun: boolean } | 
+/**  Attente avant `step`, jusqu'à `until` (millisecondes Unix). */
+{ event: "waiting"; step: string; until: number | null; reason: WaitReason } | 
+/**  En pause avant `step`. */
+{ event: "paused"; step: string } | { event: "stepDone"; result: StepResult_Deserialize } | { event: "finished"; report: AutomationReport_Deserialize };
+
+/**  Événements en direct. */
+export type AutoEvent_Serialize = { event: "stepStarted"; step: string; name: string; attempt: number; rerun: boolean } | 
+/**  Attente avant `step`, jusqu'à `until` (millisecondes Unix). */
+{ event: "waiting"; step: string; until: number | null; reason: WaitReason } | 
+/**  En pause avant `step`. */
+{ event: "paused"; step: string } | { event: "stepDone"; result: StepResult_Serialize } | { event: "finished"; report: AutomationReport_Serialize };
+
+/**  Action sur une automatisation en cours. */
+export type AutomationAction = "pause" | "resume" | 
+/**  Exécute une étape, puis se remet en pause. */
+"step" | "stop";
+
+/**  Rapport d'une exécution, sans aucun secret. */
+export type AutomationReport = AutomationReport_Serialize | AutomationReport_Deserialize;
+
+/**  Rapport d'une exécution, sans aucun secret. */
+export type AutomationReport_Deserialize = {
+	runId: string,
+	automationId: string,
+	name: string,
+	/**  Millisecondes Unix. */
+	startedAt: number | null,
+	durationMs: number | null,
+	outcome: Outcome,
+	steps: StepResult_Deserialize[],
+};
+
+/**  Rapport d'une exécution, sans aucun secret. */
+export type AutomationReport_Serialize = {
+	runId: string,
+	automationId: string,
+	name: string,
+	/**  Millisecondes Unix. */
+	startedAt: number | null,
+	durationMs: number | null,
+	outcome: Outcome,
+	steps: StepResult_Serialize[],
 };
 
 export type BranchRow = BranchRow_Serialize | BranchRow_Deserialize;
@@ -575,7 +640,9 @@ export type EffectiveAuth_Serialize = {
 };
 
 /**  Type d'un nœud de l'arbre. */
-export type EntryKind = "folder" | "request" | "soap" | "graphql" | "example";
+export type EntryKind = "folder" | "request" | "soap" | "graphql" | "example" | 
+/**  Automatisation (`automations/`), toujours à la racine de l'arbre. */
+"automation";
 
 /**  Environnement et son brouillon JSON (même forme que le fichier). */
 export type EnvironmentView = EnvironmentView_Serialize | EnvironmentView_Deserialize;
@@ -638,6 +705,13 @@ export type ExecEvent_Deserialize = { event: "dns"; ms: number | null } | { even
 
 /**  Événement d'un envoi, dans l'ordre où il survient. */
 export type ExecEvent_Serialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Serialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+
+/**  Valeur extraite, telle qu'affichée (masquée si elle est secrète). */
+export type Extracted = {
+	name: string,
+	value: string,
+	secret: boolean,
+};
 
 /**  Fichier modifié par un commit, avec son patch texte. */
 export type FileDiff = FileDiff_Serialize | FileDiff_Deserialize;
@@ -1117,6 +1191,12 @@ export type OAuthTokenInfo_Serialize = {
 	claims: string | null,
 };
 
+export type Outcome = "passed" | "failed" | 
+/**  Arrêtée par l'utilisateur. */
+"stopped" | 
+/**  `maxDurationMs` atteint. */
+"expired";
+
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
 
@@ -1409,6 +1489,55 @@ export type SentRequest_Serialize = {
 	error?: string,
 };
 
+/**  Dernière réponse d'une étape, secrets masqués, pour choisir un extracteur. */
+export type StepResponse = {
+	status: number,
+	headers: ([string, string])[],
+	body: string,
+	/**  Body coupé : trop long pour être affiché en entier. */
+	truncated: boolean,
+};
+
+export type StepResult = StepResult_Serialize | StepResult_Deserialize;
+
+export type StepResult_Deserialize = {
+	step: string,
+	name: string,
+	state: StepState,
+	status?: number | null,
+	durationMs: number | null,
+	/**  Envois faits, nouvelles tentatives comprises. */
+	attempts: number,
+	/**  Étape relancée par `reauth`, hors de l'ordre du fichier. */
+	rerun: boolean,
+	extracts: Extracted[],
+	tests: RunnerTest_Deserialize[],
+	error?: CoreError | null,
+};
+
+export type StepResult_Serialize = {
+	step: string,
+	name: string,
+	state: StepState,
+	status: number | null,
+	durationMs: number | null,
+	/**  Envois faits, nouvelles tentatives comprises. */
+	attempts: number,
+	/**  Étape relancée par `reauth`, hors de l'ordre du fichier. */
+	rerun: boolean,
+	extracts: Extracted[],
+	tests: RunnerTest_Serialize[],
+	error: CoreError | null,
+};
+
+export type StepState = "passed" | "failed" | 
+/**  Durée maximale de la requête dépassée. */
+"timeout" | 
+/**  Condition `if` fausse, ou envoi annulé par un script. */
+"skipped" | 
+/**  Interrompue par l'arrêt de l'exécution. */
+"cancelled";
+
 /**  Page d'un tableau d'objets (racine ou chemin JSONPath). */
 export type TablePage = {
 	columns: string[],
@@ -1526,6 +1655,9 @@ export type VariableView_Serialize = {
 	/**  Vraie si une valeur est disponible (trousseau compris pour un secret). */
 	defined: boolean,
 };
+
+/**  Raison d'une attente. */
+export type WaitReason = "delay" | "retry" | "rateLimit";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

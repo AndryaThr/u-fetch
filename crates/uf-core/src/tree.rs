@@ -9,6 +9,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 use uf_db::{CachedFile, LocalDb};
 use uf_model::CoreError;
+use uf_model::automation::Automation;
 use uf_store::file::{self, Kind};
 use uf_store::index::{self, Change, EntryKind, Index, IndexEntry, entry_of};
 use uf_store::storage::{FsStorage, Metadata, SKIPPED_DIRS, Storage};
@@ -284,6 +285,11 @@ impl Tree {
         self.state().index.by_id(id).map(|entry| entry.path.clone())
     }
 
+    /// Nom du nœud d'identifiant `id`, s'il est dans l'arbre.
+    pub fn name_of_id(&self, id: &str) -> Option<String> {
+        self.state().index.by_id(id).map(|entry| entry.name.clone())
+    }
+
     /// Fichier qui porte l'auth d'identifiant `id` : un nœud, ou le dossier
     /// racine de la collection, absent de l'index.
     pub fn auth_path_of_id(&self, id: &str) -> Option<String> {
@@ -305,9 +311,17 @@ impl Tree {
         }
     }
 
-    /// Enregistre une requête éditée, en gardant les commentaires de tête ;
+    /// Automatisation `automations/*.auto.yaml`.
+    pub fn read_automation(&self, path: &str) -> Result<Automation, CoreError> {
+        match read_file(&self.storage, path)?.item {
+            file::Item::Automation(automation) => Ok(automation),
+            _ => Err(CoreError::new("item-unknown").arg("path", path)),
+        }
+    }
+
+    /// Enregistre un élément édité, en gardant les commentaires de tête ;
     /// refuse un fichier en lecture seule (format plus récent).
-    pub fn save_request(&self, path: &str, item: file::Item) -> Result<(), CoreError> {
+    pub fn save_item(&self, path: &str, item: file::Item) -> Result<(), CoreError> {
         let current = read_file(&self.storage, path)?;
         if let Some(err) = current.read_only {
             return Err(err);

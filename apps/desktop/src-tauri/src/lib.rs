@@ -6,6 +6,7 @@
 mod spike;
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -15,6 +16,9 @@ use tauri::ipc::Channel;
 use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::{Builder, collect_commands};
+use uf_core::automation::{
+    self, AutoEvent, AutomationReport, Control, Launch, RunContext, StepResponse,
+};
 use uf_core::collections::{
     Added, CloneProgress, CollectionInfo, Collections, GlobalVariable, ImportReport, ItemRef,
 };
@@ -600,7 +604,7 @@ async fn request_save(
     request: JsonValue,
 ) -> Result<(), CoreError> {
     tree_edit(app, collection_id, move |t| {
-        t.save_request(&path, item_from_json(&path, &request.0)?)
+        t.save_item(&path, item_from_json(&path, &request.0)?)
     })
     .await
 }
@@ -788,6 +792,11 @@ struct Runs {
     cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Rapport des exécutions terminées, pour `run_report`.
     reports: Mutex<HashMap<String, RunReport>>,
+    /// Pilotage des automatisations en cours, par automatisation (plan 31).
+    automations: Mutex<HashMap<String, Arc<Control>>>,
+    /// Sorties de la dernière exécution, en mémoire seulement : elles peuvent
+    /// contenir des secrets.
+    contexts: Mutex<HashMap<String, RunContext>>,
 }
 
 /// Lance une exécution de collection ; rend son `run_id` aussitôt, les
@@ -826,6 +835,186 @@ async fn run_start(
         runs.reports.lock().expect("verrou").insert(id, report);
     });
     Ok(run_id)
+}
+
+/// Clé d'une automatisation dans [`Runs`].
+fn automation_key(collection_id: &str, automation_id: &str) -> String {
+    format!("{collection_id}/{automation_id}")
+}
+
+/// Automatisation au format du fichier, pour l'éditeur.
+#[tauri::command]
+async fn automation_read(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+) -> Result<JsonValue, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        Ok(JsonValue(automation::to_draft(
+            &tree.read_automation(&path)?,
+        )))
+    })
+    .await
+}
+
+/// Enregistre une automatisation éditée (forme canonique).
+#[tauri::command]
+async fn automation_save(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    draft: JsonValue,
+) -> Result<(), CoreError> {
+    tree_edit(app, collection_id, move |t| {
+        let automation = automation::from_draft(&draft.0)?;
+        t.save_item(&path, uf_core::Item::Automation(automation))
+    })
+    .await
+}
+
+/// Première erreur du brouillon (références, extracteurs, expressions), sinon rien.
+#[tauri::command]
+async fn automation_check(draft: JsonValue) -> Result<(), CoreError> {
+    blocking(move || automation::check(&automation::from_draft(&draft.0)?)).await
+}
+
+/// Exécute un brouillon et rend son rapport à la fin ; les événements arrivent
+/// par `on_event`. `from_step` reprend les sorties de l'exécution précédente.
+#[tauri::command]
+async fn automation_run(
+    app: tauri::AppHandle,
+    collection_id: String,
+    draft: JsonValue,
+    inputs: HashMap<String, String>,
+    from_step: Option<String>,
+    on_event: Channel<AutoEvent>,
+) -> Result<AutomationReport, CoreError> {
+    blocking(move || {
+        let automation = automation::from_draft(&draft.0)?;
+        automation::check(&automation)?;
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let runs = app.state::<Runs>();
+        let key = automation_key(&collection_id, &automation.id);
+        let control = Arc::new(Control::new());
+        match runs.automations.lock().expect("verrou").entry(key.clone()) {
+            Entry::Occupied(_) => return Err(CoreError::new("automation-running")),
+            Entry::Vacant(slot) => slot.insert(control.clone()),
+        };
+        let _running = Running {
+            runs: &runs,
+            key: &key,
+        };
+        let context = runs
+            .contexts
+            .lock()
+            .expect("verrou")
+            .get(&key)
+            .filter(|_| from_step.is_some())
+            .cloned()
+            .unwrap_or_default();
+        let mut pipeline = pipeline(&app, &tree, &collection_id);
+        let (handle, stopping) = (app.clone(), control.clone());
+        pipeline.send = Arc::new(move |request| {
+            let engine = &handle.state::<Http>().engine;
+            uf_core::send::wait_unless(engine, request, &|| stopping.stopped())
+        });
+        let (report, context) = automation::execute(
+            &pipeline,
+            &automation,
+            Launch {
+                run_id: uf_core::collections::new_id(),
+                inputs,
+                from_step,
+                context,
+            },
+            None,
+            &control,
+            &mut |event| {
+                let _ = on_event.send(event.clone());
+            },
+        )?;
+        runs.contexts
+            .lock()
+            .expect("verrou")
+            .insert(key.clone(), context);
+        runs.reports
+            .lock()
+            .expect("verrou")
+            .insert(report.run_id.clone(), report.to_run_report());
+        Ok(report)
+    })
+    .await
+}
+
+/// Libère l'automatisation même si son exécution échoue ou panique.
+struct Running<'a> {
+    runs: &'a Runs,
+    key: &'a str,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut automations) = self.runs.automations.lock() {
+            automations.remove(self.key);
+        }
+    }
+}
+
+/// Action sur une automatisation en cours.
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+enum AutomationAction {
+    Pause,
+    Resume,
+    /// Exécute une étape, puis se remet en pause.
+    Step,
+    Stop,
+}
+
+#[tauri::command]
+fn automation_control(
+    runs: State<'_, Runs>,
+    collection_id: String,
+    automation_id: String,
+    action: AutomationAction,
+) {
+    let key = automation_key(&collection_id, &automation_id);
+    if let Some(control) = runs.automations.lock().expect("verrou").get(&key) {
+        match action {
+            AutomationAction::Pause => control.pause(),
+            AutomationAction::Resume => control.resume(),
+            AutomationAction::Step => control.step(),
+            AutomationAction::Stop => control.stop(),
+        }
+    }
+}
+
+/// Dernières exécutions, de la plus récente à la plus ancienne.
+#[tauri::command]
+async fn automation_runs(
+    app: tauri::AppHandle,
+    collection_id: String,
+    automation_id: String,
+) -> Result<Vec<AutomationReport>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        automation::past_runs(&tree, &automation_id)
+    })
+    .await
+}
+
+/// Réponse mémorisée d'une étape, secrets masqués.
+#[tauri::command]
+fn automation_response(
+    runs: State<'_, Runs>,
+    collection_id: String,
+    automation_id: String,
+    step: String,
+) -> Option<StepResponse> {
+    let key = automation_key(&collection_id, &automation_id);
+    let contexts = runs.contexts.lock().expect("verrou");
+    automation::step_response(contexts.get(&key)?, &step)
 }
 
 /// Demande l'arrêt d'une exécution ; elle s'arrête avant la requête suivante.
@@ -1406,6 +1595,7 @@ async fn history_replay(
                 },
                 skip: false,
                 next_request: None,
+                outputs: Vec::new(),
                 oauth: None,
             },
             "currentEnvironment" => {
@@ -2668,6 +2858,13 @@ fn builder() -> Builder<tauri::Wry> {
                 run_start,
                 run_cancel,
                 run_report,
+                automation_read,
+                automation_save,
+                automation_check,
+                automation_run,
+                automation_control,
+                automation_runs,
+                automation_response,
                 run_pick_data,
                 $($extra)*
             ]
@@ -2755,7 +2952,10 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<RunRequest>()
         .register::<RunData>()
         .register::<RunEvent>()
-        .register::<RunReport>();
+        .register::<RunReport>()
+        .register::<AutoEvent>()
+        .register::<AutomationReport>()
+        .register::<StepResponse>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;

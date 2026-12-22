@@ -2,6 +2,7 @@
 //! n'utilisent que cette API, ce qui garantit un comportement identique.
 
 pub mod assertion;
+pub mod automation;
 pub mod body;
 pub mod collections;
 pub mod fonts;

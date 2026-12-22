@@ -1,0 +1,84 @@
+# yaml-language-server: $schema=../../schemas/automation.schema.json
+format: 1
+id: 01JFR0AB12CD34EF56GH78JK90
+name: Export du catalogue produits
+inputs:
+  - name: pageSize
+    default: "100"
+  - name: apiKey
+    description: Clé du partenaire
+    secret: true
+defaults:
+  delayMs: 2000
+  timeoutMs: 15000
+  rateLimit:
+    requests: 10
+    perSeconds: 60
+  onError: stop
+maxDurationMs: 600000
+steps:
+  - id: login
+    request: 01JFQ5LOGIN000000000000000
+    extract:
+      token:
+        from: body
+        path: $.access_token
+        secret: true
+      session:
+        from: cookie
+        name: sid
+        default: ""
+        saveTo: environment
+  - id: ping
+    if: "{{ !empty(steps.login.token) }}"
+    http:
+      method: GET
+      url: "{{baseUrl}}/ping"
+      headers:
+        - name: X-Key
+          value: "{{inputs.apiKey}}"
+    delayBeforeMs: 250
+    delayMs:
+      min: 100
+      max: 300
+    expect:
+      status:
+        - 200
+    onError: continue
+  - id: products
+    request: 01JFQ5PRODUCTS0000000000000
+    override:
+      params:
+        - name: page
+          value: "2"
+      settings:
+        followRedirects: false
+    with:
+      authToken: "{{steps.login.token}}"
+      pageSize: "{{inputs.pageSize}}"
+    extract:
+      first:
+        from: regex
+        pattern: "\"id\":(\\d+)"
+        group: 1
+    retry:
+      max: 3
+      backoffMs: 1000
+      factor: 2
+      onStatus:
+        - 429
+        - 503
+      onTimeout: true
+    reauth:
+      onStatus:
+        - 401
+      rerun: login
+    paginate:
+      type: page
+      param: page
+      maxPages: 500
+    collect: $.items[*]
+outputs:
+  - from: steps.products.collected
+    file: exports/produits.csv
+    format: csv

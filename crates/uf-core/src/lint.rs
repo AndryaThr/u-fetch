@@ -91,6 +91,7 @@ fn item_id(item: &Item) -> String {
         Item::Manifest(m) => m.id.clone(),
         Item::Example(e) => e.id.clone(),
         Item::Snapshot(s) => s.id.clone(),
+        Item::Automation(a) => a.id.clone(),
     }
 }
 

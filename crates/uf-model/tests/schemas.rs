@@ -6,6 +6,7 @@ use std::path::Path;
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::Value;
+use uf_model::automation::Automation;
 use uf_model::collection::{
     Environment, Example, Folder, GraphqlRequest, Manifest, Request, SoapRequest,
 };
@@ -62,6 +63,7 @@ fn json_schemas_are_up_to_date() {
         ("request", render::<Request>()),
         ("soap", render::<SoapRequest>()),
         ("graphql", render::<GraphqlRequest>()),
+        ("automation", render::<Automation>()),
         ("environment", render::<Environment>()),
         ("example", render::<Example>()),
         ("settings", render::<AppSettings>()),

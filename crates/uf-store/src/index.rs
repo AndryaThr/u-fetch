@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
+use uf_model::automation::Automation;
 use uf_model::collection::{
     FORMAT, Folder, GraphqlBody, GraphqlRequest, GraphqlTransport, Request, SoapRequest,
     SoapVersion,
@@ -25,6 +26,9 @@ const FOLDER_FILE: &str = "_folder.yaml";
 const REQUEST_EXT: &str = ".req.yaml";
 const SOAP_EXT: &str = ".soap.yaml";
 const GRAPHQL_EXT: &str = ".gql.yaml";
+/// Dossier des automatisations, à côté de `collection/`.
+pub const AUTOMATIONS_DIR: &str = "automations";
+const AUTOMATION_EXT: &str = ".auto.yaml";
 
 /// Extension d'un fichier de requête (`.req.yaml`, `.soap.yaml` ou `.gql.yaml`).
 fn request_ext(path: &str) -> &'static str {
@@ -52,6 +56,8 @@ pub enum EntryKind {
     Soap,
     Graphql,
     Example,
+    /// Automatisation (`automations/`), toujours à la racine de l'arbre.
+    Automation,
 }
 
 /// Nœud de l'arbre, sans body ni script.
@@ -113,6 +119,7 @@ pub fn entry_of(path: &str, file: &ItemFile) -> Option<IndexEntry> {
             ..entry(EntryKind::Graphql, &r.id, r.name.clone(), &r.order)
         }),
         Item::Example(e) => Some(entry(EntryKind::Example, &e.id, e.name.clone(), &e.order)),
+        Item::Automation(a) => Some(entry(EntryKind::Automation, &a.id, a.name.clone(), &None)),
         Item::Manifest(_) | Item::Environment(_) | Item::Snapshot(_) => None,
     }
 }
@@ -234,6 +241,7 @@ impl Index {
     fn resolve_parent(&self, entry: &IndexEntry) -> Option<String> {
         let dir = folder_dir(entry);
         match entry.kind {
+            EntryKind::Automation => None,
             EntryKind::Folder => self.folder_containing(dir_of(dir)),
             EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => {
                 self.folder_containing(dir)
@@ -285,8 +293,10 @@ impl Index {
     }
 }
 
-fn sort_key(e: &IndexEntry) -> (bool, &str, String, &str) {
+/// Les automatisations viennent après les éléments de la collection.
+fn sort_key(e: &IndexEntry) -> (bool, bool, &str, String, &str) {
     (
+        e.kind == EntryKind::Automation,
         e.order.is_none(),
         e.order.as_deref().unwrap_or(""),
         e.name.to_lowercase(),
@@ -366,6 +376,25 @@ pub fn create(
     name: &str,
     id: String,
 ) -> Result<String, CoreError> {
+    if kind == EntryKind::Automation {
+        if let Some(parent) = parent {
+            return Err(CoreError::new("item-parent-invalid").arg("path", parent));
+        }
+        let path = free_path(storage, AUTOMATIONS_DIR, name, AUTOMATION_EXT);
+        let item = Item::Automation(Automation {
+            format: FORMAT,
+            id,
+            name: name.to_owned(),
+            docs: None,
+            inputs: Vec::new(),
+            defaults: None,
+            max_duration_ms: None,
+            steps: Vec::new(),
+            extra: Map::new(),
+        });
+        write(storage, &path, item, String::new())?;
+        return Ok(path);
+    }
     let dir = container(index, parent)?;
     let order = Some(order_at(&index.children(parent), usize::MAX)?);
     match kind {
@@ -458,7 +487,9 @@ pub fn create(
             write(storage, &path, item, String::new())?;
             Ok(path)
         }
-        EntryKind::Example => Err(CoreError::new("item-parent-invalid").arg("path", dir)),
+        EntryKind::Example | EntryKind::Automation => {
+            Err(CoreError::new("item-parent-invalid").arg("path", dir))
+        }
     }
 }
 
@@ -597,7 +628,38 @@ pub fn rename(
             write(storage, path, Item::Example(example), file.header)?;
             Ok(path.to_owned())
         }
+        EntryKind::Automation => {
+            let to = if path
+                == join(
+                    AUTOMATIONS_DIR,
+                    &format!("{}{AUTOMATION_EXT}", slug::slugify(name)),
+                ) {
+                path.to_owned()
+            } else {
+                free_path(storage, AUTOMATIONS_DIR, name, AUTOMATION_EXT)
+            };
+            write_automation(storage, path, &to, |a| a.name = name.to_owned())?;
+            if to != path {
+                storage.remove(path).map_err(io(path))?;
+            }
+            Ok(to)
+        }
     }
+}
+
+/// Écrit dans `to` l'automatisation de `from`, modifiée par `edit`.
+fn write_automation(
+    storage: &dyn Storage,
+    from: &str,
+    to: &str,
+    edit: impl FnOnce(&mut Automation),
+) -> Result<(), CoreError> {
+    let file = read(storage, from)?;
+    let Item::Automation(mut automation) = file.item else {
+        return Err(unknown(from));
+    };
+    edit(&mut automation);
+    write(storage, to, Item::Automation(automation), file.header)
 }
 
 /// Supprime un élément ; un dossier est supprimé avec son contenu.
@@ -611,7 +673,7 @@ pub fn delete(storage: &dyn Storage, index: &Index, path: &str) -> Result<(), Co
             }
             storage.remove(path).map_err(io(path))
         }
-        EntryKind::Example => storage.remove(path).map_err(io(path)),
+        EntryKind::Example | EntryKind::Automation => storage.remove(path).map_err(io(path)),
     }
 }
 
@@ -626,6 +688,7 @@ fn reidentify(item: &mut Item, id: String) {
         Item::Environment(i) => i.id = id,
         Item::Manifest(i) => i.id = id,
         Item::Snapshot(i) => i.id = id,
+        Item::Automation(i) => i.id = id,
     }
 }
 
@@ -694,6 +757,14 @@ pub fn duplicate(
             write(storage, &to, file.item, file.header)?;
             Ok(to)
         }
+        EntryKind::Automation => {
+            let to = free_path(storage, AUTOMATIONS_DIR, name, AUTOMATION_EXT);
+            write_automation(storage, path, &to, |a| {
+                a.id = new_id();
+                a.name = name.to_owned();
+            })?;
+            Ok(to)
+        }
         EntryKind::Example => Err(CoreError::new("item-parent-invalid").arg("path", path)),
     }
 }
@@ -708,7 +779,7 @@ pub fn move_to(
     position: usize,
 ) -> Result<String, CoreError> {
     let e = entry(index, path)?;
-    if e.kind == EntryKind::Example {
+    if matches!(e.kind, EntryKind::Example | EntryKind::Automation) {
         return Err(CoreError::new("item-move-invalid").arg("path", path));
     }
     let dir = container(index, parent)?;
@@ -942,6 +1013,48 @@ mod tests {
         assert_eq!(
             delete(&s, &index(&s), "nope").unwrap_err().code,
             "item-unknown"
+        );
+    }
+
+    #[test]
+    fn automations_close_the_tree_and_stay_in_their_folder() {
+        let s = sample();
+        let index = |s: &MemStorage| Index::from_collection(&load(s).unwrap());
+        let kind = EntryKind::Automation;
+        let path = create(&s, &index(&s), kind, None, "A first", "A1".into()).unwrap();
+        assert_eq!(path, "automations/a-first.auto.yaml");
+        let i = index(&s);
+        // Après les requêtes, même celles sans `order` et plus loin dans l'alphabet.
+        let last = i.ordered().pop().unwrap();
+        assert_eq!((last.kind, last.name.as_str()), (kind, "A first"));
+
+        let mut n = 0;
+        let copy = duplicate(&s, &i, &path, "Copy", &mut || {
+            n += 1;
+            format!("N{n}")
+        })
+        .unwrap();
+        let renamed = rename(&s, &index(&s), &copy, "Renamed").unwrap();
+        assert_eq!(renamed, "automations/renamed.auto.yaml");
+        let i = index(&s);
+        assert_eq!(i.get(&renamed).unwrap().id, "N1");
+        assert!(i.get(&copy).is_none());
+        assert_eq!(
+            move_to(&s, &i, &renamed, None, 0).unwrap_err().code,
+            "item-move-invalid"
+        );
+        delete(&s, &i, &path).unwrap();
+        assert!(index(&s).get(&path).is_none());
+        assert!(
+            create(
+                &s,
+                &i,
+                kind,
+                Some("collection/users/_folder.yaml"),
+                "X",
+                "X".into()
+            )
+            .is_err()
         );
     }
 

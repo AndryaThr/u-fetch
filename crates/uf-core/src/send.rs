@@ -3,12 +3,16 @@
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, mpsc};
+use std::time::Duration;
 
 use uf_exec::{ExecEvent, ExecId, HttpEngine, ResolvedRequest, ResponseMeta};
 use uf_model::CoreError;
 
 use crate::runner::AttachedToken;
 use crate::secrets::SecretStore;
+
+/// Période de relève d'une demande d'annulation.
+const CANCEL_POLL: Duration = Duration::from_millis(50);
 
 /// Réponse complète d'un envoi bloquant.
 #[derive(Debug, Clone)]
@@ -19,12 +23,33 @@ pub struct Exchange {
 
 /// Envoie `request` et attend la fin ; le body est lu puis retiré du `BodyStore`.
 pub fn wait(engine: &HttpEngine, request: ResolvedRequest) -> Result<Exchange, CoreError> {
+    wait_unless(engine, request, &|| false)
+}
+
+/// [`wait`], interrompu dès que `cancelled` devient vrai (`request-cancelled`).
+pub fn wait_unless(
+    engine: &HttpEngine,
+    request: ResolvedRequest,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Exchange, CoreError> {
     let (tx, rx) = std::sync::mpsc::channel();
     let id = engine.send(request, move |event| {
         let _ = tx.send(event);
     });
+    let mut asked = false;
     loop {
-        match rx.recv() {
+        let event = match rx.recv_timeout(CANCEL_POLL) {
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // Le moteur répond par `Cancelled` ; ne le demander qu'une fois.
+                if !asked && cancelled() {
+                    asked = true;
+                    engine.cancel(id);
+                }
+                continue;
+            }
+            other => other,
+        };
+        match event {
             Ok(ExecEvent::Done { meta }) => {
                 let body = engine
                     .store()

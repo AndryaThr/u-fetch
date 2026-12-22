@@ -89,10 +89,17 @@ pub fn limits(resolved: &Resolved) -> Limits {
     }
 }
 
+/// Portée des références `{{steps.…}}` et `{{inputs.…}}` d'une automatisation.
+pub const STEPS_SCOPE: &str = "steps";
+
 /// Variables vues par les scripts, par portée.
 pub fn scopes(loaded: &LoadedVariables) -> Scopes {
     let mut out = Scopes::default();
     for scope in loaded.resolver.scopes() {
+        // Les scripts lisent les sorties d'étapes par `uf.steps`.
+        if scope.name == STEPS_SCOPE {
+            continue;
+        }
         let target = match scope.kind {
             ScopeKind::Global => &mut out.global,
             ScopeKind::Collection => &mut out.collection,
@@ -586,6 +593,8 @@ pub struct ScriptRun {
     pub cookies: Vec<ScriptCookie>,
     pub environment_name: Option<String>,
     pub host: std::sync::Arc<dyn ScriptHost>,
+    /// `uf.steps` (automatisations).
+    pub steps: serde_json::Value,
     /// Requête telle que vue après le pre-request (`pm.request` des tests).
     request: Option<ScriptRequest>,
 }
@@ -612,6 +621,7 @@ impl ScriptRun {
             cookies: Vec::new(),
             environment_name: None,
             host,
+            steps: serde_json::Value::Null,
             request: None,
         }
     }
@@ -652,6 +662,7 @@ impl ScriptRun {
             response: None,
             cookies: self.cookies.clone(),
             info: self.info.clone(),
+            steps: self.steps.clone(),
         };
         let job = self.job(Phase::PreRequest, self.set.pre.clone(), context);
         let result = pool.run(job, self.host.clone());
@@ -680,6 +691,7 @@ impl ScriptRun {
             response: Some(response),
             cookies: self.cookies.clone(),
             info: self.info.clone(),
+            steps: self.steps.clone(),
         };
         let job = self.job(Phase::PostResponse, self.set.post.clone(), context);
         let result = pool.run(job, self.host.clone());

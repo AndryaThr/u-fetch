@@ -256,6 +256,9 @@ pub struct ScriptContext {
     #[serde(default)]
     pub cookies: Vec<ScriptCookie>,
     pub info: ScriptInfo,
+    /// Sorties des étapes précédentes (`uf.steps`, automatisations) ; `null` ailleurs.
+    #[serde(default)]
+    pub steps: serde_json::Value,
 }
 
 /// Une exécution : les scripts d'une phase, collection → dossiers → requête.

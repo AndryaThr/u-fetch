@@ -209,6 +209,7 @@ fn load_cases() -> Vec<Case> {
                     request_id: Some("req-1".into()),
                     location: vec!["Shop".into(), "Get product".into()],
                 },
+                steps: Default::default(),
             };
             let job = ScriptJob {
                 phase,

@@ -1734,7 +1734,7 @@ function installGlobals() {
     output(name, value) {
       state.outputs.push({ name: String(name), value: persisted(value) });
     },
-    steps: {},
+    steps: (state.context && state.context.steps) || {},
   };
 }
 

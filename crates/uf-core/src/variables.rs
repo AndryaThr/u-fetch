@@ -554,6 +554,43 @@ pub fn set_current(
     }
 }
 
+/// Écrit une valeur dans l'environnement choisi (sinon l'actif) : valeur
+/// courante, ou trousseau si la variable y est déclarée secrète. Une valeur
+/// secrète n'est jamais écrite en clair : sa variable doit être déclarée ainsi.
+pub fn save_to_environment(
+    storage: &dyn Storage,
+    secrets: &dyn SecretStore,
+    collection_id: &str,
+    environment: Option<&str>,
+    name: &str,
+    value: &str,
+    secret: bool,
+) -> Result<(), CoreError> {
+    let entries = environment_entries(storage);
+    let active = match environment {
+        Some(wanted) => Some(wanted.to_owned()),
+        None => active_id(
+            &read_overrides(storage)?,
+            manifest_of(storage).as_ref(),
+            &entries,
+        ),
+    };
+    let env = entries
+        .iter()
+        .map(|entry| &entry.env)
+        .find(|env| active.as_ref() == Some(&env.id) || active.as_ref() == Some(&env.name))
+        .ok_or_else(|| CoreError::new("automation-save-no-environment").arg("name", name))?;
+    if env.variables.iter().any(|v| v.name == name && v.secret) {
+        return secrets.set(&secrets::secret_key(collection_id, &env.id, name), value);
+    }
+    if secret {
+        return Err(CoreError::new("automation-save-secret")
+            .arg("name", name)
+            .arg("environment", env.name.clone()));
+    }
+    set_environment_override(storage, &env.id, name, Some(value))
+}
+
 /// Secret manquant rencontré pendant la construction des portées (plan 15).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

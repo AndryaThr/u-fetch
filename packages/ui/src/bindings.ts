@@ -22,6 +22,25 @@ export type AuthProvenance = {
 	path: string,
 };
 
+/**  Événements en direct. */
+export type AutoEvent = { event: "stepStarted"; step: string; name: string; attempt: number; rerun: boolean } | 
+/**  Attente avant `step`, jusqu'à `until` (millisecondes Unix). */
+{ event: "waiting"; step: string; until: number | null; reason: WaitReason } | 
+/**  En pause avant `step`. */
+{ event: "paused"; step: string } | { event: "stepDone"; result: StepResult } | { event: "finished"; report: AutomationReport };
+
+/**  Rapport d'une exécution, sans aucun secret. */
+export type AutomationReport = {
+	runId: string,
+	automationId: string,
+	name: string,
+	/**  Millisecondes Unix. */
+	startedAt: number | null,
+	durationMs: number | null,
+	outcome: Outcome,
+	steps: StepResult[],
+};
+
 export type BranchRow = {
 	name: string,
 	current: boolean,
@@ -152,7 +171,9 @@ export type EffectiveAuth = {
 };
 
 /**  Type d'un nœud de l'arbre. */
-export type EntryKind = "folder" | "request" | "soap" | "graphql" | "example";
+export type EntryKind = "folder" | "request" | "soap" | "graphql" | "example" | 
+/**  Automatisation (`automations/`), toujours à la racine de l'arbre. */
+"automation";
 
 /**  Environnement et son brouillon JSON (même forme que le fichier). */
 export type EnvironmentView = {
@@ -181,6 +202,13 @@ export type ErrorArg = string | number | null;
 
 /**  Événement d'un envoi, dans l'ordre où il survient. */
 export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+
+/**  Valeur extraite, telle qu'affichée (masquée si elle est secrète). */
+export type Extracted = {
+	name: string,
+	value: string,
+	secret: boolean,
+};
 
 /**  Fichier modifié par un commit, avec son patch texte. */
 export type FileDiff = {
@@ -462,6 +490,12 @@ export type OAuthTokenInfo = {
 	claims?: string | null,
 };
 
+export type Outcome = "passed" | "failed" | 
+/**  Arrêtée par l'utilisateur. */
+"stopped" | 
+/**  `maxDurationMs` atteint. */
+"expired";
+
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
 
@@ -614,6 +648,38 @@ export type SentRequest = {
 	error?: string | null,
 };
 
+/**  Dernière réponse d'une étape, secrets masqués, pour choisir un extracteur. */
+export type StepResponse = {
+	status: number,
+	headers: ([string, string])[],
+	body: string,
+	/**  Body coupé : trop long pour être affiché en entier. */
+	truncated: boolean,
+};
+
+export type StepResult = {
+	step: string,
+	name: string,
+	state: StepState,
+	status?: number | null,
+	durationMs: number | null,
+	/**  Envois faits, nouvelles tentatives comprises. */
+	attempts: number,
+	/**  Étape relancée par `reauth`, hors de l'ordre du fichier. */
+	rerun: boolean,
+	extracts: Extracted[],
+	tests: RunnerTest[],
+	error?: CoreError | null,
+};
+
+export type StepState = "passed" | "failed" | 
+/**  Durée maximale de la requête dépassée. */
+"timeout" | 
+/**  Condition `if` fausse, ou envoi annulé par un script. */
+"skipped" | 
+/**  Interrompue par l'arrêt de l'exécution. */
+"cancelled";
+
 /**  Page d'un tableau d'objets (racine ou chemin JSONPath). */
 export type TablePage = {
 	columns: string[],
@@ -682,3 +748,6 @@ export type VariableView = {
 	/**  Vraie si une valeur est disponible (trousseau compris pour un secret). */
 	defined: boolean,
 };
+
+/**  Raison d'une attente. */
+export type WaitReason = "delay" | "retry" | "rateLimit";

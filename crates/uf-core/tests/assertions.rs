@@ -5,8 +5,9 @@ use std::sync::Arc;
 use uf_core::assertion::{self, AssertionKind};
 use uf_core::exec::{Header, ResponseMeta, Timings};
 use uf_core::script::*;
-use uf_model::expect::{Expect, ExpectHeaders};
+use uf_model::expect::Expect;
 use uf_model::node::Node;
+use uf_model::record::Named;
 use uf_model::record::{FromNode, ToNode};
 
 fn response_job(code: &str, body: &str) -> ScriptJob {
@@ -110,7 +111,7 @@ fn expect_validation_reports_status_headers_and_deadline() {
     };
     let expect = Expect {
         status: vec![200, 201],
-        headers: ExpectHeaders(vec![("content-type".into(), "application/json".into())]),
+        headers: Named(vec![("content-type".into(), "application/json".into())]),
         max_time_ms: Some(50.0),
         extra: Default::default(),
     };
@@ -120,7 +121,7 @@ fn expect_validation_reports_status_headers_and_deadline() {
 
     let failing = Expect {
         status: vec![200],
-        headers: ExpectHeaders(vec![("X-Missing".into(), "yes".into())]),
+        headers: Named(vec![("X-Missing".into(), "yes".into())]),
         max_time_ms: Some(10.0),
         extra: Default::default(),
     };

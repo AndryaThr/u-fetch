@@ -1,0 +1,973 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Automation",
+  "description": "Automatisation `automations/*.auto.yaml`.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "docs": {
+      "type": "string"
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Input"
+      }
+    },
+    "defaults": {
+      "$ref": "#/$defs/Defaults"
+    },
+    "maxDurationMs": {
+      "description": "Durée maximale de toute l'exécution : arrêt propre au-delà.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Step"
+      }
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "name"
+  ],
+  "$defs": {
+    "Input": {
+      "description": "Entrée `{{inputs.<nom>}}`, fournie au lancement.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "default": {
+          "type": "string"
+        },
+        "secret": {
+          "description": "Valeur masquée partout.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "name",
+        "secret"
+      ]
+    },
+    "Defaults": {
+      "description": "Réglages communs à toutes les étapes.",
+      "type": "object",
+      "properties": {
+        "delayMs": {
+          "description": "Attente entre la fin d'une requête et le début de la suivante.",
+          "$ref": "#/$defs/Delay"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        },
+        "onError": {
+          "$ref": "#/$defs/OnError"
+        }
+      }
+    },
+    "Delay": {
+      "description": "Attente en millisecondes, fixe ou tirée au hasard entre deux bornes.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ]
+        }
+      ]
+    },
+    "RateLimit": {
+      "description": "Au plus `requests` requêtes par fenêtre glissante de `perSeconds` secondes.",
+      "type": "object",
+      "properties": {
+        "requests": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "perSeconds": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "requests",
+        "perSeconds"
+      ]
+    },
+    "OnError": {
+      "description": "Suite donnée à l'échec d'une étape.",
+      "type": "string",
+      "enum": [
+        "stop",
+        "continue"
+      ]
+    },
+    "Step": {
+      "description": "Étape : une requête de la collection (`request`) ou intégrée (`http`).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "if": {
+          "description": "Condition `{{ … }}` : fausse, l'étape est ignorée.",
+          "type": "string"
+        },
+        "request": {
+          "description": "Identifiant d'une requête de la collection.",
+          "type": "string"
+        },
+        "override": {
+          "description": "Champs remplacés dans la requête référencée ; les listes sont\nfusionnées par `name`.",
+          "$ref": "#/$defs/RequestPatch"
+        },
+        "http": {
+          "$ref": "#/$defs/InlineRequest"
+        },
+        "with": {
+          "description": "Variables visibles pendant cette étape seulement.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "delayBeforeMs": {
+          "description": "Attente supplémentaire avant cette étape.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "delayMs": {
+          "description": "Attente après cette étape, avant la suivante.",
+          "$ref": "#/$defs/Delay"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/RateLimit"
+        },
+        "expect": {
+          "$ref": "#/$defs/Expect"
+        },
+        "extract": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Extractor"
+          }
+        },
+        "retry": {
+          "$ref": "#/$defs/Retry"
+        },
+        "reauth": {
+          "$ref": "#/$defs/Reauth"
+        },
+        "onError": {
+          "$ref": "#/$defs/OnError"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "RequestPatch": {
+      "description": "Requête HTTP `*.req.yaml`. `method` est libre (PURGE, PROPFIND…).",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "pathParams": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/Body"
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "scripts": {
+          "$ref": "#/$defs/Scripts"
+        },
+        "settings": {
+          "description": "Réglages propres à la requête, au-dessus de ceux des dossiers et de la collection.",
+          "$ref": "#/$defs/RequestDefaults"
+        },
+        "expect": {
+          "description": "Attentes vérifiées sans script après la réponse (plan 27).",
+          "$ref": "#/$defs/Expect"
+        },
+        "docs": {
+          "type": "string"
+        }
+      }
+    },
+    "KeyValue": {
+      "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "Body": {
+      "description": "Body d'une requête. `src` : fichier relatif à la collection (binaire, ou body\nvolumineux externalisé dans un fichier voisin).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/BodyType"
+        },
+        "content": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FormField"
+          }
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "BodyType": {
+      "description": "Type de body.",
+      "type": "string",
+      "enum": [
+        "none",
+        "json",
+        "xml",
+        "text",
+        "html",
+        "javascript",
+        "form",
+        "urlencoded",
+        "binary"
+      ]
+    },
+    "FormField": {
+      "description": "Champ d'un body `form` ou `urlencoded`.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/FieldType"
+        },
+        "value": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "contentType": {
+          "description": "Content-Type de la partie (form-data) ; absent : déduit par libcurl.",
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "FieldType": {
+      "description": "Type d'un champ de formulaire.",
+      "type": "string",
+      "enum": [
+        "text",
+        "file"
+      ]
+    },
+    "Auth": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "apikey"
+            },
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            },
+            "in": {
+              "type": "string",
+              "enum": [
+                "header",
+                "query"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "key",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "bearer"
+            },
+            "token": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "token"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "basic"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "password"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "digest"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "password"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "oauth2"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "oauth1"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "awsv4"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "ntlm"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "negotiate"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "hawk"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "edgegrid"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "asap"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "jwt"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "Scripts": {
+      "description": "Scripts d'un élément (plan 26).",
+      "type": "object",
+      "properties": {
+        "preRequest": {
+          "type": "string"
+        },
+        "postResponse": {
+          "type": "string"
+        },
+        "dialect": {
+          "description": "API des scripts : `pm` (défaut), `insomnia`, `bru` ou `jetbrains`.",
+          "type": "string"
+        }
+      }
+    },
+    "RequestDefaults": {
+      "description": "Réglages par défaut des requêtes ; aussi la forme de `settings.requestDefaults`\nd'une collection, d'un dossier ou d'une requête.",
+      "type": "object",
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "followRedirects": {
+          "type": "boolean"
+        },
+        "maxRedirects": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "keepMethodOnRedirect": {
+          "type": "boolean"
+        },
+        "authOnRedirect": {
+          "type": "boolean"
+        },
+        "verifyTls": {
+          "type": "boolean"
+        },
+        "tlsMinVersion": {
+          "$ref": "#/$defs/TlsVersion"
+        },
+        "tlsCiphers": {
+          "description": "Liste de chiffrements au format OpenSSL ; absent : ceux de libcurl.",
+          "type": "string"
+        },
+        "httpVersion": {
+          "$ref": "#/$defs/HttpVersion"
+        },
+        "userAgent": {
+          "type": "string"
+        },
+        "defaultHeaders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "encodeUrl": {
+          "type": "boolean"
+        },
+        "cookieJar": {
+          "type": "boolean"
+        },
+        "removeReferer": {
+          "description": "Ne pas ajouter de `Referer` en suivant une redirection.",
+          "type": "boolean"
+        },
+        "decompress": {
+          "type": "boolean"
+        },
+        "proxy": {
+          "description": "`system`, `none` ou URL du proxy.",
+          "type": "string"
+        },
+        "dnsOverrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DnsOverride"
+          }
+        },
+        "ipPreference": {
+          "$ref": "#/$defs/IpPreference"
+        },
+        "maxResponseInMemoryMb": {
+          "description": "Au-delà, le body de réponse est écrit sur disque (Mo).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "TlsVersion": {
+      "type": "string",
+      "enum": [
+        "1.0",
+        "1.1",
+        "1.2",
+        "1.3"
+      ]
+    },
+    "HttpVersion": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "1.1",
+        "2",
+        "3"
+      ]
+    },
+    "DnsOverride": {
+      "description": "Résolution DNS forcée.",
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "address"
+      ]
+    },
+    "IpPreference": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "ipv4",
+        "ipv6"
+      ]
+    },
+    "Expect": {
+      "description": "Attentes vérifiées après la réponse, sans script (plan 27).\n\n```yaml\nexpect:\n  status: [200, 201]\n  headers: { Content-Type: application/json }\n  maxTimeMs: 500\n```",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "default": []
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "maxTimeMs": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "InlineRequest": {
+      "description": "Requête HTTP `*.req.yaml`. `method` est libre (PURGE, PROPFIND…).",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "pathParams": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/Body"
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "scripts": {
+          "$ref": "#/$defs/Scripts"
+        },
+        "settings": {
+          "description": "Réglages propres à la requête, au-dessus de ceux des dossiers et de la collection.",
+          "$ref": "#/$defs/RequestDefaults"
+        },
+        "expect": {
+          "description": "Attentes vérifiées sans script après la réponse (plan 27).",
+          "$ref": "#/$defs/Expect"
+        },
+        "docs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "url"
+      ]
+    },
+    "Extractor": {
+      "description": "Valeur tirée d'une réponse. Sans valeur ni `default`, l'étape échoue.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/ExtractFrom"
+        },
+        "path": {
+          "description": "JSONPath du body.",
+          "type": "string"
+        },
+        "xpath": {
+          "description": "XPath du body XML.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Nom du header ou du cookie.",
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "group": {
+          "description": "Groupe de `pattern` (par défaut : le premier s'il existe).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "code": {
+          "type": "string"
+        },
+        "default": {
+          "type": "string"
+        },
+        "secret": {
+          "description": "Valeur masquée partout.",
+          "type": "boolean",
+          "default": false
+        },
+        "saveTo": {
+          "$ref": "#/$defs/SaveTo"
+        }
+      },
+      "required": [
+        "from",
+        "secret"
+      ]
+    },
+    "ExtractFrom": {
+      "description": "Où lire la valeur extraite.",
+      "type": "string",
+      "enum": [
+        "body",
+        "header",
+        "cookie",
+        "status",
+        "regex",
+        "script"
+      ]
+    },
+    "SaveTo": {
+      "description": "Où enregistrer une valeur extraite, en plus du contexte de l'exécution.",
+      "type": "string",
+      "enum": [
+        "environment"
+      ]
+    },
+    "Retry": {
+      "description": "Nouvelles tentatives après un statut ou un dépassement de temps.",
+      "type": "object",
+      "properties": {
+        "max": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "backoffMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "factor": {
+          "description": "Multiplicateur de l'attente à chaque tentative (1 : constante).",
+          "type": "number",
+          "format": "double"
+        },
+        "onStatus": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "default": []
+        },
+        "onTimeout": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "max",
+        "onTimeout"
+      ]
+    },
+    "Reauth": {
+      "description": "Relance une étape de connexion puis rejoue la requête, une seule fois.",
+      "type": "object",
+      "properties": {
+        "onStatus": {
+          "description": "Statuts qui déclenchent la relance (401 par défaut).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "default": []
+        },
+        "rerun": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rerun"
+      ]
+    }
+  }
+}

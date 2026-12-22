@@ -1,0 +1,434 @@
+//! Automatisations (plan 31) branchées sur l'envoi complet de [`Pipeline`] :
+//! requête d'une étape (référence et `override`, ou `http:`), références
+//! `{{steps.…}}`, scripts, environnement, historique et rapports.
+
+use std::sync::Arc;
+
+use serde::Serialize;
+use serde_json::Value;
+use uf_db::LocalDb;
+use uf_model::CoreError;
+use uf_model::automation::{Automation, Patch, Step};
+use uf_model::node::{Map, Node};
+use uf_model::record::{FromNode, ToNode};
+use uf_script::{Limits, Phase, ScriptFailure, ScriptInfo, ScriptJob, ScriptSource};
+use uf_store::file::{Item, Kind};
+use uf_vars::{Scope, ScopeKind};
+
+pub use uf_runner::automation::{
+    AutoEvent, AutomationReport, Call, Control, Extracted, Launch, Outcome, RunContext, StepOutput,
+    StepResult, StepState, WaitReason, check,
+};
+
+use uf_runner::automation::{Attempt, StepExecutor, references};
+use uf_runner::extract::Response;
+
+use crate::history::HistoryPolicy;
+use crate::runner::{Completion, Pipeline, SendContext, complete, identity, runner_test};
+use crate::scripts::{STEPS_SCOPE, ScriptReport};
+use crate::secrets::mask;
+use crate::settings::{from_json, to_json};
+use crate::tree::Tree;
+
+/// Taille du body rendu à l'interface pour choisir un extracteur (octets).
+const SHOWN_BODY: usize = 1 << 20;
+
+/// Automatisation d'après un brouillon JSON de l'UI.
+pub fn from_draft(value: &Value) -> Result<Automation, CoreError> {
+    Automation::from_node(from_json(value), "")
+}
+
+/// Brouillon JSON d'une automatisation (même forme que le fichier).
+pub fn to_draft(automation: &Automation) -> Value {
+    to_json(&automation.to_node())
+}
+
+/// Requête d'une étape, prête pour [`Pipeline::prepare`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct StepRequest {
+    /// Fichier dont l'étape hérite (dossiers, auth, variables).
+    pub path: String,
+    pub item: Item,
+}
+
+/// Ajoute `settings.timeoutMs` et `settings.connectTimeoutMs` s'ils sont donnés.
+fn timeouts(node: &mut Node, timeout: Option<u64>, connect: Option<u64>) {
+    let mut settings = Map::new();
+    for (key, value) in [("timeoutMs", timeout), ("connectTimeoutMs", connect)] {
+        if let Some(ms) = value {
+            settings.push(key, ms.to_node());
+        }
+    }
+    if !settings.is_empty() {
+        let mut patch = Map::new();
+        patch.push("settings", Node::Map(settings));
+        Patch(patch).apply(node);
+    }
+}
+
+/// Requête d'une étape. Du plus faible au plus fort : le fichier de requête (ou
+/// `http:`), les `defaults` de l'automatisation, `override`, puis les champs de
+/// l'étape (`timeoutMs`, `connectTimeoutMs`, `expect`).
+pub fn step_request(
+    tree: &Tree,
+    automation: &Automation,
+    step: &Step,
+) -> Result<StepRequest, CoreError> {
+    let (path, item) = match (&step.request, &step.http) {
+        (Some(id), _) => {
+            let path = tree.path_of_id(id).ok_or_else(|| {
+                CoreError::new("automation-request-missing")
+                    .arg("step", step.id.as_str())
+                    .arg("id", id.as_str())
+            })?;
+            let item = tree.read_request(&path)?;
+            (path, item)
+        }
+        (None, Some(http)) => {
+            // Fichier fictif à la racine : l'étape hérite des réglages de la collection.
+            let mut request = http.0.clone();
+            request.id = format!("{}/{}", automation.id, step.id);
+            if request.name.is_empty() {
+                request.name = step.id.clone();
+            }
+            (
+                format!("collection/{}.req.yaml", step.id),
+                Item::Request(request),
+            )
+        }
+        (None, None) => {
+            return Err(CoreError::new("automation-step-form").arg("step", step.id.as_str()));
+        }
+    };
+    let kind = Kind::of(&path).ok_or_else(|| CoreError::new("item-unknown").arg("path", &*path))?;
+    let mut node = item.to_node();
+    if let Some(defaults) = &automation.defaults {
+        timeouts(&mut node, defaults.timeout_ms, defaults.connect_timeout_ms);
+    }
+    if let Some(overrides) = &step.overrides {
+        overrides.apply(&mut node);
+    }
+    timeouts(&mut node, step.timeout_ms, step.connect_timeout_ms);
+    if let Some(expect) = &step.expect {
+        let mut patch = Map::new();
+        patch.push("expect", expect.to_node());
+        Patch(patch).apply(&mut node);
+    }
+    Ok(StepRequest {
+        item: Item::from_node(kind, node)?,
+        path,
+    })
+}
+
+/// Références `{{steps.…}}` et `{{inputs.…}}` de tous les textes d'une requête.
+fn collect_references(node: &Node, out: &mut Vec<String>) {
+    match node {
+        Node::Scalar(scalar) => out.extend(references(&scalar.text)),
+        Node::Seq(items) => items.iter().for_each(|item| collect_references(item, out)),
+        Node::Map(map) => map
+            .0
+            .iter()
+            .for_each(|(_, value)| collect_references(value, out)),
+    }
+}
+
+/// Portées d'une étape : ses références résolues, puis ses variables `with`.
+fn step_scopes(item: &Item, step: &Step, context: &RunContext) -> Result<Vec<Scope>, CoreError> {
+    let mut tokens = Vec::new();
+    collect_references(&item.to_node(), &mut tokens);
+    let mut with = Scope::new(ScopeKind::Local, "with");
+    for (name, template) in &step.with.0 {
+        tokens.extend(references(template));
+        with = with.with(name.clone(), template.clone());
+    }
+    tokens.sort();
+    tokens.dedup();
+    let mut steps = Scope::new(ScopeKind::Local, STEPS_SCOPE);
+    for token in tokens {
+        let (text, secret) = context.render(&token)?;
+        steps = if secret {
+            steps.with_secret(token, text)
+        } else {
+            steps.with(token, text)
+        };
+    }
+    Ok(vec![steps, with])
+}
+
+fn script_error(failure: &ScriptFailure) -> CoreError {
+    CoreError::new("automation-script-failed")
+        .arg("message", failure.message.as_str())
+        .arg("origin", failure.origin.as_str())
+}
+
+struct Host<'a> {
+    pipeline: &'a Pipeline<'a>,
+    policy: HistoryPolicy,
+    limits: Limits,
+    run_id: String,
+    environment: Option<String>,
+}
+
+impl Host<'_> {
+    fn trusted(&self) -> bool {
+        self.pipeline.collections.is_some_and(|collections| {
+            collections
+                .is_trusted(&self.pipeline.collection_id)
+                .unwrap_or(false)
+        })
+    }
+
+    fn send(
+        &self,
+        call: &Call<'_>,
+        on_response: &mut dyn FnMut(&Response) -> Vec<String>,
+        attempt: &mut Attempt,
+    ) -> Result<(), CoreError> {
+        let request = step_request(self.pipeline.tree, call.automation, call.step)?;
+        let context = SendContext {
+            environment: self.environment.clone(),
+            // `saveTo: environment` est le seul moyen d'écrire dans l'environnement.
+            persist_variables: false,
+            scopes: step_scopes(&request.item, call.step, call.context)?,
+            steps: call.context.steps_json(),
+            secrets: call.context.secrets().to_vec(),
+            ..SendContext::default()
+        };
+        let mut failure = None;
+        let mut tests = Vec::new();
+        let mut collect = |report: ScriptReport| {
+            if report.blocked {
+                failure.get_or_insert(CoreError::new("automation-scripts-blocked"));
+            }
+            if let Some(error) = report.errors.first() {
+                failure.get_or_insert(script_error(error));
+            }
+            tests.extend(report.tests.into_iter().map(runner_test));
+        };
+        let mut prepared =
+            self.pipeline
+                .prepare(&request.path, &request.item, &context, &mut collect)?;
+        let mut outputs = std::mem::take(&mut prepared.outputs);
+        if prepared.skip {
+            attempt.skip = true;
+        } else {
+            if let Some(left) = call.time_left {
+                let left = (left.as_millis() as u64).max(1);
+                let own = prepared.resolved.settings.timeout_ms.filter(|&ms| ms > 0);
+                prepared.resolved.settings.timeout_ms = Some(own.map_or(left, |ms| ms.min(left)));
+            }
+            if call.step.http.is_some() {
+                // Pas de fichier, donc pas d'instantané à comparer.
+                prepared.tail.snapshot_path = None;
+            }
+            let exchange = self.pipeline.exchange(&mut prepared)?;
+            let response = Response {
+                status: exchange.meta.status,
+                headers: exchange
+                    .meta
+                    .headers
+                    .iter()
+                    .map(|h| (h.name.clone(), h.value.clone()))
+                    .collect(),
+                cookies: exchange
+                    .meta
+                    .set_cookies
+                    .iter()
+                    .filter_map(|h| h.value.split(';').next()?.trim().split_once('='))
+                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                    .collect(),
+                body: exchange.body,
+                duration_ms: exchange.meta.timings.total,
+            };
+            prepared.tail.secret_values.extend(on_response(&response));
+            let (item_id, _) = identity(&request.item);
+            let completed = complete(
+                Completion {
+                    root: self.pipeline.tree.root(),
+                    collections: self.pipeline.collections,
+                    pool: self.pipeline.pool,
+                    policy: self.policy,
+                    collection_id: &self.pipeline.collection_id,
+                    item_id: &item_id,
+                    run_id: Some(&self.run_id),
+                    exec_id: 0,
+                    request: &prepared.resolved,
+                    meta: &exchange.meta,
+                    body: &response.body,
+                    tail: prepared.tail,
+                },
+                &mut collect,
+            );
+            outputs.extend(completed.outputs);
+        }
+        attempt.outputs = outputs.into_iter().map(|o| (o.name, o.value)).collect();
+        attempt.tests = tests;
+        attempt.error = failure;
+        Ok(())
+    }
+}
+
+impl StepExecutor for Host<'_> {
+    fn name(&self, step: &Step) -> String {
+        let named = match (&step.request, &step.http) {
+            (Some(id), _) => self.pipeline.tree.name_of_id(id),
+            (_, Some(http)) => Some(http.0.name.clone()).filter(|name| !name.is_empty()),
+            _ => None,
+        };
+        named.unwrap_or_else(|| step.id.clone())
+    }
+
+    fn run(
+        &self,
+        call: &Call<'_>,
+        on_response: &mut dyn FnMut(&Response) -> Vec<String>,
+    ) -> Attempt {
+        let mut attempt = Attempt::default();
+        if let Err(error) = self.send(call, on_response, &mut attempt) {
+            attempt.error = Some(error);
+        }
+        attempt
+    }
+
+    fn script(
+        &self,
+        code: &str,
+        response: &Response,
+        context: &RunContext,
+    ) -> Result<Option<Value>, CoreError> {
+        if !self.trusted() {
+            return Err(CoreError::new("automation-scripts-blocked"));
+        }
+        // Une expression (`pm.response.json().id`) ou un corps de fonction avec `return`.
+        let expression = format!("return (\n{code}\n);");
+        let body = if uf_script::lint(&expression, Default::default()).is_empty() {
+            &expression
+        } else {
+            code
+        };
+        let source = format!(
+            "const value = await (async () => {{\n{body}\n}})();\n\
+             uf.output(\"value\", JSON.stringify(value === undefined ? null : value));"
+        );
+        let job = ScriptJob {
+            phase: Phase::PostResponse,
+            dialect: Default::default(),
+            sources: vec![ScriptSource {
+                origin: "extract".into(),
+                code: source,
+            }],
+            context: uf_script::ScriptContext {
+                response: Some(uf_script::ScriptResponse {
+                    code: response.status,
+                    headers: response.headers.clone(),
+                    body: response.text(),
+                    response_time: response.duration_ms,
+                    response_size: response.body.len() as u64,
+                    ..Default::default()
+                }),
+                info: ScriptInfo::default(),
+                steps: context.steps_json(),
+                ..Default::default()
+            },
+            limits: self.limits,
+        };
+        let result = self.pipeline.pool.run(job, Arc::new(uf_script::NoHost));
+        if let Some(error) = result.errors.first() {
+            return Err(script_error(error));
+        }
+        let text = result.outputs.last().map_or("null", |o| o.value.as_str());
+        Ok(serde_json::from_str::<Value>(text)
+            .ok()
+            .filter(|value| !value.is_null()))
+    }
+
+    fn save(&self, name: &str, value: &str, secret: bool) -> Result<(), CoreError> {
+        crate::variables::save_to_environment(
+            self.pipeline.tree.storage(),
+            self.pipeline.secrets,
+            &self.pipeline.collection_id,
+            self.environment.as_deref(),
+            name,
+            value,
+            secret,
+        )
+    }
+}
+
+/// Exécute une automatisation et enregistre son rapport. Rend aussi le contexte,
+/// à garder en mémoire pour relancer depuis une étape.
+pub fn execute(
+    pipeline: &Pipeline<'_>,
+    automation: &Automation,
+    launch: Launch,
+    environment: Option<String>,
+    control: &Control,
+    on_event: &mut dyn FnMut(&AutoEvent),
+) -> Result<(AutomationReport, RunContext), CoreError> {
+    let settings = pipeline
+        .settings
+        .resolve_for(pipeline.tree.root(), Vec::new());
+    let host = Host {
+        pipeline,
+        policy: HistoryPolicy::from_resolved(&settings),
+        limits: crate::scripts::limits(&settings),
+        run_id: launch.run_id.clone(),
+        environment,
+    };
+    let (report, context) =
+        uf_runner::automation::run(automation, launch, &host, control, on_event)?;
+    // L'historique ne doit jamais faire échouer une exécution terminée.
+    let _ = record(pipeline.tree, &report);
+    Ok((report, context))
+}
+
+fn local_db(tree: &Tree) -> Result<LocalDb, CoreError> {
+    LocalDb::open(&tree.root().join(".ufetch").join("local.db"))
+}
+
+fn record(tree: &Tree, report: &AutomationReport) -> Result<(), CoreError> {
+    let text = serde_json::to_string(report)
+        .map_err(|e| CoreError::new("run-report-failed").arg("message", e.to_string()))?;
+    local_db(tree)?.automation_run_insert(
+        &report.run_id,
+        &report.automation_id,
+        report.started_at,
+        &text,
+    )
+}
+
+/// Dernières exécutions d'une automatisation, de la plus récente à la plus ancienne.
+pub fn past_runs(tree: &Tree, automation_id: &str) -> Result<Vec<AutomationReport>, CoreError> {
+    Ok(local_db(tree)?
+        .automation_runs(automation_id)?
+        .iter()
+        .filter_map(|text| serde_json::from_str(text).ok())
+        .collect())
+}
+
+/// Dernière réponse d'une étape, secrets masqués, pour choisir un extracteur.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct StepResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+    /// Body coupé : trop long pour être affiché en entier.
+    pub truncated: bool,
+}
+
+pub fn step_response(context: &RunContext, step: &str) -> Option<StepResponse> {
+    let response = &context.step(step)?.response;
+    let secrets = context.secrets();
+    let shown = &response.body[..response.body.len().min(SHOWN_BODY)];
+    Some(StepResponse {
+        status: response.status,
+        headers: response
+            .headers
+            .iter()
+            .map(|(name, value)| (name.clone(), mask(value, secrets)))
+            .collect(),
+        body: mask(&String::from_utf8_lossy(shown), secrets),
+        truncated: response.body.len() > SHOWN_BODY,
+    })
+}

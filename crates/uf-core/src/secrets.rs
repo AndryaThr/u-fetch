@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use uf_model::CoreError;
+pub use uf_vars::mask;
 
 /// Stockage des secrets personnels. L'implémentation de production vit côté
 /// plateforme (`KeyringStore`) ; les tests utilisent `MemSecretStore`.
@@ -17,17 +18,6 @@ pub trait SecretStore: Send + Sync + std::fmt::Debug {
 /// `scopeId` est l'id d'environnement, `collection` ou `global`.
 pub fn secret_key(collection_id: &str, scope_id: &str, name: &str) -> String {
     format!("ufetch/{collection_id}/{scope_id}/{name}")
-}
-
-/// Remplace chaque valeur secrète par `••••`, les plus longues d'abord.
-pub fn mask(text: &str, secrets: &[String]) -> String {
-    let mut sorted: Vec<&String> = secrets.iter().filter(|s| !s.is_empty()).collect();
-    sorted.sort_by_key(|s| std::cmp::Reverse(s.len()));
-    let mut out = text.to_owned();
-    for secret in sorted {
-        out = out.replace(secret.as_str(), "••••");
-    }
-    out
 }
 
 /// Secrets en mémoire (tests, ou repli si le trousseau est indisponible).

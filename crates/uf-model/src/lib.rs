@@ -4,6 +4,7 @@
 //! Elle ne dépend d'aucune autre crate interne.
 
 pub mod auth;
+pub mod automation;
 pub mod collection;
 pub mod error;
 pub mod expect;

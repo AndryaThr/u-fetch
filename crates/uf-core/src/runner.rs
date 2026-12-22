@@ -16,7 +16,7 @@ use uf_exec::cookies::CookieJar;
 use uf_exec::{ResolvedRequest, ResponseMeta};
 use uf_model::CoreError;
 use uf_model::expect::Expect;
-use uf_script::{Phase, ScriptInfo, ScriptPool, TestResult};
+use uf_script::{Output, Phase, ScriptInfo, ScriptPool, TestResult};
 use uf_store::file::Item;
 use uf_vars::{Scope, ScopeKind, Value};
 
@@ -49,6 +49,12 @@ pub struct SendContext {
     pub scripts: bool,
     /// Écrire les modifications de variables (`.ufetch/`, variables globales).
     pub persist_variables: bool,
+    /// Portées propres à une étape d'automatisation, au-dessus de toutes les autres.
+    pub scopes: Vec<Scope>,
+    /// `uf.steps` des scripts (automatisations).
+    pub steps: serde_json::Value,
+    /// Valeurs à masquer en plus de celles des variables secrètes.
+    pub secrets: Vec<String>,
 }
 
 impl Default for SendContext {
@@ -60,6 +66,9 @@ impl Default for SendContext {
             environment: None,
             scripts: true,
             persist_variables: true,
+            scopes: Vec::new(),
+            steps: serde_json::Value::Null,
+            secrets: Vec::new(),
         }
     }
 }
@@ -106,6 +115,8 @@ pub struct Prepared {
     pub skip: bool,
     /// `setNextRequest` demandé par le script pre-request (runner).
     pub next_request: Option<Option<String>>,
+    /// `uf.output` des scripts pre-request (automatisations).
+    pub outputs: Vec<Output>,
     /// Jeton OAuth 2 joint à la requête, renouvelable après un 401 (plan 28).
     pub oauth: Option<AttachedToken>,
 }
@@ -277,6 +288,7 @@ impl Pipeline<'_> {
             extra.push(scope);
         }
         extra.extend(crate::variables::ci_from_env());
+        extra.extend(context.scopes.iter().cloned());
         let mut loaded = crate::variables::load_variables_in(
             self.tree.storage(),
             path,
@@ -290,6 +302,7 @@ impl Pipeline<'_> {
         let mut post = None;
         let mut skip = false;
         let mut next_request = None;
+        let mut outputs = Vec::new();
         if context.scripts {
             let set = crate::scripts::collect(self.tree.storage(), path, item)?;
             // Sans base globale, aucune approbation ne peut être lue : pas de script.
@@ -320,6 +333,7 @@ impl Pipeline<'_> {
                 );
                 let mut run = ScriptRun::new(set, limits, info, Arc::new(host));
                 run.environment_name = loaded.active_environment.clone();
+                run.steps = context.steps.clone();
                 run.cookies = crate::scripts::cookies_view(
                     jar.as_ref()
                         .and_then(|j| j.header_for(&effective.url))
@@ -336,6 +350,7 @@ impl Pipeline<'_> {
                     }
                     skip = result.skip;
                     next_request = result.next_request.clone();
+                    outputs = result.outputs.clone();
                     report(ScriptReport::from_result(Phase::PreRequest, &result));
                 }
                 post = Some(PostScripts {
@@ -359,6 +374,7 @@ impl Pipeline<'_> {
             self.send.clone(),
         )?;
         let mut secret_values = crate::variables::secret_values(&loaded);
+        secret_values.extend(context.secrets.iter().cloned());
         let (resolved, oauth) = match session {
             Some(session) if !skip => {
                 let token = session.authorize(self.secrets)?;
@@ -381,13 +397,14 @@ impl Pipeline<'_> {
             },
             skip,
             next_request,
+            outputs,
             oauth,
         })
     }
 }
 
 /// Identifiant et nom d'un fichier de requête.
-fn identity(item: &Item) -> (String, String) {
+pub(crate) fn identity(item: &Item) -> (String, String) {
     match item {
         Item::Request(r) => (r.id.clone(), r.name.clone()),
         Item::Graphql(g) => (g.id.clone(), g.name.clone()),
@@ -420,6 +437,8 @@ pub struct Completed {
     pub tests: Vec<TestResult>,
     /// `setNextRequest` demandé par le script post-response (runner).
     pub next_request: Option<Option<String>>,
+    /// `uf.output` des scripts post-response (automatisations).
+    pub outputs: Vec<Output>,
 }
 
 /// Validations `expect:`, snapshots, scripts post-response, cookies et
@@ -476,6 +495,7 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
             }
             out.tests.extend(bilan.tests.clone());
             out.next_request = result.next_request.clone();
+            out.outputs = result.outputs.clone();
             report(bilan);
         }
     }
@@ -571,6 +591,7 @@ impl<'a> CollectionExecutor<'a> {
             environment: context.environment.clone(),
             scripts: true,
             persist_variables: context.persist_variables,
+            ..SendContext::default()
         };
         let mut tests: Vec<TestResult> = Vec::new();
         let mut prepared = {
@@ -615,7 +636,7 @@ impl<'a> CollectionExecutor<'a> {
     }
 }
 
-fn runner_test(test: TestResult) -> RunnerTest {
+pub(crate) fn runner_test(test: TestResult) -> RunnerTest {
     RunnerTest {
         name: test.name,
         passed: test.passed,

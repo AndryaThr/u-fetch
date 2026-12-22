@@ -544,18 +544,15 @@
           "default": []
         },
         "headers": {
-          "$ref": "#/$defs/ExpectHeaders"
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "maxTimeMs": {
           "type": "number",
           "format": "double"
         }
-      }
-    },
-    "ExpectHeaders": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
       }
     }
   }

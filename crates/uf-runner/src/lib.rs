@@ -9,6 +9,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+pub mod automation;
+pub mod expr;
+pub mod extract;
 pub mod report;
 
 pub type ItemId = String;

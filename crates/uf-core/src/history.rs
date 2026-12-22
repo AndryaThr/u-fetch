@@ -484,7 +484,7 @@ pub fn save_to_collection(
         return Err(CoreError::new("item-unknown").arg("path", path));
     };
     fill_request(db, id, &mut request)?;
-    tree.save_request(&path, uf_store::file::Item::Request(request))?;
+    tree.save_item(&path, uf_store::file::Item::Request(request))?;
     Ok(path)
 }
 

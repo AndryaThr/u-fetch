@@ -4,6 +4,10 @@
 //! l'ordre canonique des clés, les valeurs par défaut sont omises, et les clés
 //! inconnues sont conservées dans `extra` puis réémises à la fin.
 
+use std::borrow::Cow;
+
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+
 use crate::error::CoreError;
 use crate::node::{Map, Node, Scalar};
 
@@ -126,6 +130,57 @@ impl<T: FromNode> FromNode for Vec<T> {
 impl<T: ToNode> ToNode for Vec<T> {
     fn to_node(&self) -> Node {
         Node::Seq(self.iter().map(ToNode::to_node).collect())
+    }
+}
+
+/// Table ordonnée de valeurs d'un même type, par nom (`headers: { Accept: … }`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Named<T>(pub Vec<(String, T)>);
+
+impl<T> Default for Named<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T: FromNode> FromNode for Named<T> {
+    fn from_node(node: Node, field: &str) -> Result<Self, CoreError> {
+        mapping(node, field)?
+            .0
+            .into_iter()
+            .map(|(name, value)| {
+                let value = T::from_node(value, &child(field, &name))?;
+                Ok((name, value))
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+}
+
+impl<T: ToNode> ToNode for Named<T> {
+    fn to_node(&self) -> Node {
+        Node::Map(Map(self
+            .0
+            .iter()
+            .map(|(name, value)| (name.clone(), value.to_node()))
+            .collect()))
+    }
+}
+
+impl<T: JsonSchema> JsonSchema for Named<T> {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        format!("NamedOf{}", T::schema_name()).into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "object",
+            "additionalProperties": generator.subschema_for::<T>()
+        })
     }
 }
 

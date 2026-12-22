@@ -4,17 +4,27 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Collection Runner : ordre, données, contrôles d'exécution et rapports (plan 30)"
+description = "Collection Runner : ordre, données, contrôles d'exécution et rapports (plan 30) ; automatisations (plan 31)"
 
 [features]
 # Dérive `specta::Type` sur les types exposés à l'UI (événements et rapport).
-specta = ["dep:specta"]
+specta = ["dep:specta", "uf-model/specta"]
 
 [dependencies]
+uf-model.workspace = true
+uf-vars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 csv = "1"
+httpdate = "1"
+regex = "1"
+serde_json_path = "0.7"
+sxd-document = "0.3"
+sxd-xpath = "0.4"
 specta = { workspace = true, optional = true }
+
+[dev-dependencies]
+uf-store.workspace = true
 
 [lints]
 workspace = true

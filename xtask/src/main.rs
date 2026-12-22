@@ -17,7 +17,7 @@ mod package;
 mod tokens;
 
 /// Crates du cœur portable : elles doivent compiler en `wasm32-unknown-unknown` (version web).
-const PORTABLE_CRATES: &[&str] = &["uf-model", "uf-store", "uf-vars", "uf-convert"];
+const PORTABLE_CRATES: &[&str] = &["uf-model", "uf-store", "uf-vars", "uf-convert", "uf-runner"];
 
 const USAGE: &str = "\
 usage : cargo xtask <commande>

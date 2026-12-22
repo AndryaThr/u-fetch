@@ -119,7 +119,18 @@ const LOCAL_MIGRATIONS: &[&str] = &[
     // 6 : exécution du runner à laquelle appartient l'envoi (plan 30).
     "ALTER TABLE history ADD COLUMN run_id TEXT;
     CREATE INDEX history_run_id ON history(run_id);",
+    // 7 : rapports d'automatisations (plan 31), secrets déjà masqués.
+    "CREATE TABLE automation_runs (
+        run_id TEXT PRIMARY KEY,
+        automation_id TEXT NOT NULL,
+        started_at REAL NOT NULL,
+        report TEXT NOT NULL
+    );
+    CREATE INDEX automation_runs_order ON automation_runs(automation_id, started_at);",
 ];
+
+/// Rapports conservés par automatisation.
+pub const MAX_AUTOMATION_RUNS: usize = 20;
 
 /// Récents conservés par type d'élément.
 pub const MAX_RECENTS: usize = 50;
@@ -721,6 +732,47 @@ fn fts_query(text: &str) -> String {
 }
 
 impl LocalDb {
+    /// Enregistre le rapport (JSON) d'une automatisation et oublie les plus anciens.
+    pub fn automation_run_insert(
+        &self,
+        run_id: &str,
+        automation_id: &str,
+        started_at: f64,
+        report: &str,
+    ) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO automation_runs (run_id, automation_id, started_at, report)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![run_id, automation_id, started_at, report],
+            )
+            .map_err(db_error)?;
+        self.conn
+            .execute(
+                "DELETE FROM automation_runs WHERE automation_id = ?1 AND run_id NOT IN (
+                     SELECT run_id FROM automation_runs WHERE automation_id = ?1
+                     ORDER BY started_at DESC LIMIT ?2)",
+                params![automation_id, MAX_AUTOMATION_RUNS as i64],
+            )
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    /// Rapports (JSON) d'une automatisation, du plus récent au plus ancien.
+    pub fn automation_runs(&self, automation_id: &str) -> Result<Vec<String>, CoreError> {
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT report FROM automation_runs WHERE automation_id = ?1
+                 ORDER BY started_at DESC",
+            )
+            .map_err(db_error)?;
+        statement
+            .query_map([automation_id], |row| row.get(0))
+            .and_then(Iterator::collect)
+            .map_err(db_error)
+    }
+
     /// Ajoute un envoi à l'historique et à l'index plein texte.
     pub fn history_insert(&self, entry: &NewHistory) -> Result<f64, CoreError> {
         self.conn
@@ -1235,6 +1287,20 @@ mod tests {
         db.update_cache(&[file("a", 1), file("b", 1)], &[]).unwrap();
         db.update_cache(&[file("a", 2)], &["b".into()]).unwrap();
         assert_eq!(db.cached_files().unwrap(), [file("a", 2)]);
+    }
+
+    #[test]
+    fn keeps_the_latest_automation_runs() {
+        let db = LocalDb::open_in_memory().unwrap();
+        for i in 0..MAX_AUTOMATION_RUNS + 3 {
+            db.automation_run_insert(&format!("R{i}"), "A", i as f64, &i.to_string())
+                .unwrap();
+        }
+        db.automation_run_insert("X", "B", 0.0, "b").unwrap();
+        let runs = db.automation_runs("A").unwrap();
+        assert_eq!(runs.len(), MAX_AUTOMATION_RUNS);
+        assert_eq!(runs[0], (MAX_AUTOMATION_RUNS + 2).to_string());
+        assert_eq!(db.automation_runs("B").unwrap(), ["b"]);
     }
 
     #[test]

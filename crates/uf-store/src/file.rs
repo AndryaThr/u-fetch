@@ -2,6 +2,7 @@
 //! typée et réécriture canonique.
 
 use uf_model::CoreError;
+use uf_model::automation::Automation;
 use uf_model::collection::{
     Environment, Example, FORMAT, Folder, GraphqlRequest, Manifest, Request, SoapRequest,
 };
@@ -22,6 +23,7 @@ pub enum Kind {
     Environment,
     Example,
     Snapshot,
+    Automation,
 }
 
 impl Kind {
@@ -41,6 +43,8 @@ impl Kind {
             Some(Kind::Graphql)
         } else if dir == "environments" && name.ends_with(".yaml") {
             Some(Kind::Environment)
+        } else if name.ends_with(".auto.yaml") && dir == "automations" {
+            Some(Kind::Automation)
         } else if dir.ends_with(".examples") && name.ends_with(".yaml") {
             Some(Kind::Example)
         } else if dir.starts_with("collection")
@@ -65,6 +69,7 @@ pub enum Item {
     Environment(Environment),
     Example(Example),
     Snapshot(Snapshot),
+    Automation(Automation),
 }
 
 impl Item {
@@ -79,6 +84,7 @@ impl Item {
             Kind::Environment => Item::Environment(Environment::from_node(node, "")?),
             Kind::Example => Item::Example(Example::from_node(node, "")?),
             Kind::Snapshot => Item::Snapshot(Snapshot::from_node(node, "")?),
+            Kind::Automation => Item::Automation(Automation::from_node(node, "")?),
         })
     }
 
@@ -92,6 +98,7 @@ impl Item {
             Item::Environment(i) => i.to_node(),
             Item::Example(i) => i.to_node(),
             Item::Snapshot(i) => i.to_node(),
+            Item::Automation(i) => i.to_node(),
         }
     }
 }
@@ -182,6 +189,10 @@ mod tests {
         assert_eq!(
             Kind::of("collection/u/get.examples/200.yaml"),
             Some(Kind::Example)
+        );
+        assert_eq!(
+            Kind::of("automations/export.auto.yaml"),
+            Some(Kind::Automation)
         );
         assert_eq!(Kind::of("collection/chat.ws.yaml"), None);
         assert_eq!(Kind::of("specs/openapi.yaml"), None);
