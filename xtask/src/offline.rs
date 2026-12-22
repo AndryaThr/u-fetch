@@ -6,13 +6,18 @@ use std::path::Path;
 
 /// Identifiants qui ressemblent à des URL mais ne sont jamais chargés : espaces de
 /// noms XML (SVG, MathML, XLink) ; liens dans les descriptions des scalaires et
-/// directives intégrés de graphql-js et dans un message d'erreur (texte affiché,
-/// jamais suivi ; la CSP bloquerait de toute façon).
+/// directives intégrés de graphql-js et dans des messages d'erreur ; exemple de
+/// l'aide du proxy ; licence de Tailwind ; modèle `pm.sendRequest` de l'éditeur
+/// (texte affiché, jamais suivi ; la CSP bloquerait de toute façon).
 const ALLOWED: &[&str] = &[
     "http://www.w3.org/",
     "https://en.wikipedia.org/wiki/IEEE_floating_point",
     "https://commonmark.org/",
     "https://yarnpkg.com/en/docs/selective-version-resolutions",
+    "https://react.dev/errors/",
+    "http://proxy.example.test:8080",
+    "https://tailwindcss.com */",
+    "https://\", (err, res) =>",
 ];
 
 /// URL externes trouvées dans les fichiers de `dist`, sous la forme `fichier : url`.

@@ -323,6 +323,37 @@ fn execution_controls_and_libraries() {
     assert_eq!(get("uuid").as_deref(), Some("36"));
 }
 
+/// Bibliothèques dont les dépendances sont imposées par `resolutions` (`package.json`).
+#[test]
+fn html_csv_and_uuid_libraries_work_in_the_engine() {
+    let result = run(&job(
+        Phase::PreRequest,
+        r#"
+        const set = (n, v) => pm.environment.set(n, String(v));
+        const $ = require("cheerio").load("<ul><li class=a>un<li data-n='2'>deux &amp; <b>trois</b></ul>");
+        set("item", $("ul > li:not(.a)[data-n='2']").text());
+        set("count", $("li:has(b), li:first-child").length);
+        const parse = require("csv-parse/lib/sync");
+        set("csv", JSON.stringify(parse('a,b\n1,"x, y"', { columns: true })));
+        set("proto", Object.getPrototypeOf(parse("__proto__\nx", { columns: true })[0]) === Object.prototype);
+        const uuid = require("uuid");
+        set("v5", uuid.v5("a", uuid.v5.DNS));
+        set("v4", uuid.validate(uuid.v4()) && uuid.v4() !== uuid.v4());
+        "#,
+    ));
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let get = |n: &str| {
+        let change = result.changes.iter().find(|c| c.name == n);
+        change.and_then(|c| c.value.clone()).unwrap_or_default()
+    };
+    assert_eq!(get("item"), "deux & trois");
+    assert_eq!(get("count"), "2");
+    assert_eq!(get("csv"), r#"[{"a":"1","b":"x, y"}]"#);
+    assert_eq!(get("proto"), "true");
+    assert_eq!(get("v5"), "4f3f2898-69e3-5a0d-820a-c4e87987dbce");
+    assert_eq!(get("v4"), "true");
+}
+
 #[test]
 fn the_pool_runs_jobs_on_workers() {
     let pool = ScriptPool::new(Some(2));

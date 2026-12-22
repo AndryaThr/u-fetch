@@ -117,7 +117,7 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 - Plan 28 partiel : UI/gestionnaire de jetons, refresh automatique sur 401, vecteurs officiels Hawk/EdgeGrid/JWT restent à faire.
 - Plan 29 partiel : mTLS positif à revalider sous Schannel Windows (`SEC_E_INTERNAL_ERROR`). Les libellés des paramètres CA, certificats client et proxy sont désormais traduits dans les trois langues.
 - Plan 30 partiel : `ufetch run` (plan 34), glisser-déposer de l'ordre dans l'UI, Newman et validation JUnit en CI restent à faire.
-- `yarn npm audit` est rouge sur les bibliothèques de scripts embarquées (plan 26) : `crypto-js` est déprécié (exigé par pm-compat) et `cheerio` tire `css-what` < 8.1 ; à traiter avec le plan 65.
+- `yarn npm audit` est vert depuis le 22/12/2026 : `css-what` et `parse5` sont imposés à `cheerio` par `resolutions` (`package.json`), `csv-parse` et `uuid` sont à jour. Seul l'avis « `crypto-js` n'est plus maintenu » est ignoré (`.yarnrc.yml`) : les scripts Postman l'exigent. Une faille publiée ferait échouer l'audit.
 - Webview : +110 à +150 Mo sur un body de 500 Mo (budget relevé à +200, plan 17) : tient désormais dans le budget, à reconfirmer après la refonte (plan 77).
 - RSS au démarrage : 368 Mo mesurés (arbre WebView2, pages partagées comptées) contre 250 Mo visés : mesurer la mémoire privée plutôt que l'arbre partagé, puis réduire (plans 77, 65).
 - Les mesures du banc sont bruitées : refaire la référence sur une machine calme.

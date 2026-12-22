@@ -188,26 +188,32 @@ fn check() -> Result {
             "node",
             &["--test", "tests/server/test/*.test.js"],
         ),
-        step(
-            "yarn npm audit",
-            "yarn",
-            &[
-                "npm",
-                "audit",
-                "--all",
-                "--recursive",
-                "--severity",
-                "moderate",
-            ],
-        ),
     ];
+    // À part : un avis publié sur npm ne doit masquer aucun autre contrôle.
+    let audit = [step(
+        "yarn npm audit",
+        "yarn",
+        &[
+            "npm",
+            "audit",
+            "--all",
+            "--recursive",
+            "--severity",
+            "moderate",
+        ],
+    )];
 
     println!("cargo xtask check");
     let start = Instant::now();
-    let (rust, ts) = thread::scope(|s| {
+    let (rust, ts, audit) = thread::scope(|s| {
         let ts = s.spawn(|| run_lane(&ts));
+        let audit = s.spawn(|| run_lane(&audit));
         let rust = run_lane(&rust);
-        (rust, ts.join().expect("file TypeScript"))
+        (
+            rust,
+            ts.join().expect("file TypeScript"),
+            audit.join().expect("audit npm"),
+        )
     });
     let i18n = check_i18n();
     let contrast = check_contrast();
@@ -219,7 +225,7 @@ fn check() -> Result {
         Ok(())
     };
 
-    let failures: Vec<_> = [rust, ts, i18n, contrast, offline, lazy]
+    let failures: Vec<_> = [rust, ts, audit, i18n, contrast, offline, lazy]
         .into_iter()
         .filter_map(|r| r.err())
         .collect();

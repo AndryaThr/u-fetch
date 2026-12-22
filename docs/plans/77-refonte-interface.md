@@ -378,7 +378,7 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 - [x] `axe-core` ne relève aucune violation sur la coque ni sur aucun écran ; chaque écran s'utilise au clavier seul. Une exception, l'aperçu HTML : voir « Clavier seul ».
 - [x] Aucun texte en dur (`cargo xtask check`), y compris dans les composants copiés de `src/ui/`.
 - [x] Aucune requête réseau pour une police, une icône ou une feuille de style (test hors ligne).
-- [ ] `cargo xtask check` est vert ; les 23 suites Vitest réécrites passent.
+- [x] `cargo xtask check` est vert ; les 23 suites Vitest réécrites passent.
 - [x] Relecture visuelle faite sous Windows **et** sous Linux (WebKitGTK 2.52 sur écran virtuel ; voir « Linux »).
 - [ ] Installeur sous 40 Mo, démarrage à froid sous 800 ms. perf : plan 65.
 
@@ -450,3 +450,9 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **Listes, cases et boutons radio sont dessinés par `theme/tailwind.css`** sur les deux systèmes : WebKitGTK gardait un fond gris ou blanc quel que soit le schéma. L'aspect natif revient en contraste forcé.
 - **L'onglet actif reste visible quand la fenêtre rétrécit**, pas seulement quand on en change.
 - **Pas vérifié sous Linux** : un vrai bureau (GNOME, KDE, Wayland), les dialogues de fichiers, les paquets deb, rpm et AppImage (plan 24).
+
+### Contrôle complet (fait) et démarrage
+
+- **Le contrôle « UI hors ligne » ne tournait plus** : il attendait la réussite de la file TypeScript, que `yarn npm audit` faisait échouer. L'audit a maintenant sa propre file. Les quatre URL alors signalées sont du texte jamais chargé (exemple de proxy, erreurs de React, licence de Tailwind, modèle `pm.sendRequest`) et sont autorisées une par une.
+- **Démarrage, mesure indicative** (`measure startup`, Windows, collection de démonstration de 1 000 requêtes) : 0,55 à 0,62 s jusqu'à `ui_ready`. Le cache disque était chaud et la machine dépasse la référence (4 cœurs) : le critère reste ouvert, perf : plan 65. Installeur : 8,5 Mo.
+- **RAM au repos** : environ 407 Mo contre 250 visés, pages partagées de WebView2 comptées plusieurs fois (voir l'index). À traiter au plan 65.
