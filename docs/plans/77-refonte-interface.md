@@ -1,6 +1,6 @@
 # 77 : Refonte de l'interface — React + shadcn/ui, design Postman
 
-**Phase** P1 (reprise) · **Statut** en cours (étapes 1, 2, 5 et 6 faites ; restent la barre d'état et le rail contextuel, le parcours au clavier seul, la comparaison avec Postman et Linux) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
+**Phase** P1 (reprise) · **Statut** en cours (étapes 1, 2, 5 et 6 faites ; restent le parcours au clavier seul, la comparaison avec Postman et Linux) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
 
 > Ce plan est un dossier de reprise autosuffisant, destiné à être exécuté d'une traite par un agent. Il contient tout ce qu'il faut : décisions déjà arbitrées (à ne pas rouvrir), cible visuelle, pile exacte, configuration, inventaire fichier par fichier, ordre des étapes, tests et critères. Lire aussi le plan 10 (jetons de couleur) et le plan 08 (icônes), qui restent la référence de leurs sujets.
 
@@ -42,38 +42,34 @@ Reprises du plan 00, elles ne sont pas négociables et cadrent chaque choix ci-d
 ### 4.1 Disposition
 
 ```
-┌───────────────────────────────────────────────────────────────────────┐
-│ ≡  Accueil  Collections▾        [ 🔍 Rechercher… Ctrl+K ]     ⚙ 🔔 ⬤ │ 40
-├──┬─────────────────────────────┬──────────────────────────────────┬───┤
-│📁│ Ma collection           ▾   │ GET Liste ×  POST Login •×   +   │📄 │ 36
-│🌐│ [🔍 filtrer]   + Nouveau ⋯  ├──────────────────────────────────┤💬 │
-│🕐│ ▾ 📁 Auth                   │ GET ▾ │ {{base}}/users  │ Envoyer▾│</>│ 34
-│🍪│    GET  Login               │                          Enreg.▾ │ ℹ │
-│🔀│    POST Refresh             ├──────────────────────────────────┤   │
+┌───────────────────────────────────────────────────────────────────┐
+│ ≡  Accueil  Collections▾        [ 🔍 Rechercher… Ctrl+K ] ⚙ 🔔 ⬤ │ 40
+├──┬─────────────────────────────┬──────────────────────────────────┤
+│📁│ Ma collection           ▾   │ GET Liste ×  POST Login •×   +   │ 36
+│🌐│ [🔍 filtrer]   + Nouveau ⋯  ├──────────────────────────────────┤
+│🕐│ ▾ 📁 Auth                   │ GET ▾ │ {{base}}/users  │ Envoyer▾│ 34
+│🍪│    GET  Login               │                          Enreg.▾ │
+│🔀│    POST Refresh             ├──────────────────────────────────┤
 │▶ │ ▾ 📁 Users                  │ Params  Auth  Headers 8  Body  ⋯ │ 32
-│  │    GET  Liste               │ ┌─┬────────┬─────────┬─────────┐ │   │
-│  │    PUT  Modifier            │ │☑│ Clé    │ Valeur  │ Descr.  │ │   │
-│  │                             │ └─┴────────┴─────────┴─────────┘ │   │
-│  │                             │═══════════ séparateur ═══════════│  4│
-│  │                             │ 200 OK · 142 ms · 1,2 ko   💾▾   │ 30│
-│  │                             │ Body  Cookies  Headers 12  Tests │ 32│
-│  │                             │ Pretty  Raw  Preview  Visualize ⋯│ 28│
-│  │                             │  1 {                             │   │
-├──┴─────────────────────────────┴──────────────────────────────────┴───┤
-│ ⌨ Console   ▶ Runner        │ main ↑2 │     ⊞ Disposition  100% ▾  ? │ 28
-└───────────────────────────────────────────────────────────────────────┘
- 48            250 (redim.)                                          44
+│  │    GET  Liste               │ ┌─┬────────┬─────────┬─────────┐ │
+│  │    PUT  Modifier            │ │☑│ Clé    │ Valeur  │ Descr.  │ │
+│  │                             │ └─┴────────┴─────────┴─────────┘ │
+│  │                             │═══════════ séparateur ═══════════│ 4
+│  │                             │ 200 OK · 142 ms · 1,2 ko   💾▾   │ 30
+│  │                             │ Body  Cookies  Headers 12  Tests │ 32
+│  │                             │ Pretty  Raw  Preview  Visualize ⋯│ 28
+│  │                             │  1 {                             │
+└──┴─────────────────────────────┴──────────────────────────────────┘
+ 48            250 (redim.)
 ```
 
-Cinq zones, dont trois nouvelles. Grille CSS sur `AppShell`, aucune position absolue.
+Quatre zones : en-tête, rail d'activité, panneau latéral et contenu. La barre d'état et le rail contextuel de Postman sont écartés (22/12/2026) : leurs outils s'ouvrent depuis le rail d'activité et la palette. Grille CSS sur `AppShell`, aucune position absolue.
 
 | Zone | Dimension | Contenu | Raccourci |
 |---|---|---|---|
 | Barre d'en-tête | 40 px | menu principal, fil d'ariane (Accueil / collection ouverte), champ de recherche centré qui ouvre la palette, paramètres, notifications, profil local | `Ctrl+K` |
 | Rail d'activité | 48 px | Collections, Environnements, Historique, Cookies, Git, Runner. Icône seule + libellé en infobulle. Sélection : liseré d'accent 2 px à gauche + fond `bg-selected`. | `Ctrl+1`…`Ctrl+6` |
 | Panneau latéral | 250 px, redim. 180–600 | en-tête (nom + menu `⋯`), champ de filtre, bouton « Nouveau », arbre virtualisé. Se replie entièrement. | `Ctrl+B` |
-| Rail contextuel | 44 px | Documentation, Commentaires, Code (plan 23), Infos. Ouvre un panneau de 320 px à droite. | `Ctrl+Alt+I` |
-| Barre d'état | 28 px | gauche : Console, Runner ; centre : branche git + état (plan 21) ; droite : disposition, zoom, aide | — |
 
 Le séparateur requête/réponse bascule côte à côte / empilé (`Ctrl+Alt+L`), comme Postman.
 
@@ -290,7 +286,7 @@ Comportement, clés Fluent et appels `Transport` **inchangés** : seuls le JSX, 
 | Dossier | Fichiers | Lignes |
 |---|---|---|
 | racine | `App.tsx`, `index.tsx`, `context.ts`, `icons.tsx`, `illustrations.tsx` | 263 |
-| `shell/` | `Shell.tsx` → `AppShell.tsx` + `HeaderBar`, `ActivityRail`, `SidePanel`, `ContextRail`, `StatusBar`, `TabStrip`, `CommandPalette` | 704 |
+| `shell/` | `Shell.tsx` → `AppShell.tsx` + `HeaderBar`, `ActivityRail`, `SidePanel`, `TabStrip`, `CommandPalette` | 704 |
 | `request/` | `RequestEditor` (906), `ResponsePane` (606), `AuthTab`, `BodyTab`, `ScriptsTab`, `SettingsTab`, `ScriptReports`, `KeyValueTable`, `JsonTree`, `VirtualViewer`, `CodeEditor`, `CodegenDialog` | 2 907 |
 | `collections/` | `CollectionsView` (396), `CollectionView`, `ImportDialog`, `dialogs` | 1 142 |
 | `tree/` | `Tree.tsx` (517) | 517 |
@@ -337,7 +333,7 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 1. ~~**Socle.**~~ **Fait** (`c74e20b`). Dépendances (§5), `tsconfig` (§6.1), les deux configs Vite (§6.2, §6.3), oxlint (§6.4). React monte un composant vide dans `apps/desktop`. `styles.css` est encore là mais n'est plus importé.
 2. ~~**Jetons.**~~ **Fait.** `theme/tailwind.css` (§7) + génération du bloc par `cargo xtask gen` + les deux densités. Vérifier que les six schémas et le mode système écrivent toujours leurs variables (test `theme/apply.test.ts` inchangé, doit passer).
 3. **Primitives.** Les 33 composants de `src/ui/` (§8.1), copiés, redensifiés, libellés traduits. Une page de galerie montée sous Vitest pour les relire tous d'un coup.
-4. **Coque.** Les cinq zones du §4.1, la bande d'onglets, la palette, les raccourcis, la disposition persistée dans `ui_state`.
+4. **Coque.** Les quatre zones du §4.1, la bande d'onglets, la palette, les raccourcis, la disposition persistée dans `ui_state`.
 5. **Écrans**, dans cet ordre (du plus structurant au plus isolé) : requête et réponse → arbre et collections → variables et secrets → paramètres → historique → cookies → git → GraphQL → runner → recherche → accueil.
 6. **Nettoyage.** Suppression de `styles.css` et des dépendances Solid ; `yarn.lock` régénéré ; aucun `solid-js` dans le dépôt.
 7. **Accessibilité.** `axe-core` sur chaque écran, parcours au clavier seul, piège du focus dans les dialogues et la palette, ordre de tabulation.
@@ -373,7 +369,7 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 
 ## 12. Critères d'acceptation
 
-- [ ] L'app présente les cinq zones du §4.1 (en-tête, rail d'activité, panneau latéral, rail contextuel, barre d'état), redimensionnables et persistées entre deux lancements.
+- [ ] L'app présente les quatre zones du §4.1 (en-tête, rail d'activité, panneau latéral, contenu), redimensionnables et persistées entre deux lancements.
 - [ ] La bande d'onglets, l'éditeur de requête et le panneau de réponse reprennent la disposition, la densité et la grammaire d'interaction du §4.2, **vérifiées côte à côte avec Postman** selon le §4.3, écarts consignés.
 - [x] Plus aucun fichier n'importe `solid-js` ; `styles.css` est supprimé ; `package.json` ne liste plus aucune dépendance Solid.
 - [ ] Tous les jetons du plan 10 sont exposés comme utilitaires Tailwind par un bloc **généré**, et les six schémas intégrés comme le mode système fonctionnent sans que `theme/apply.ts` ait été modifié.
@@ -405,7 +401,7 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 ### Coque et écrans principaux (partiel)
 
 - **Fait** : en-tête, rail, arbre, onglets, palette, accueil, vue de collection, recherche, paramètres, requête (HTTP, SOAP, GraphQL ; paramètres, en-têtes, corps, scripts, documentation) et réponse (mise en forme, brut, en-têtes, cookies, temps, tests).
-- **Pas de barre d'état ni de rail contextuel.** Leurs outils (variables, Runner, historique, cookies, Git, diagnostics) s'ouvrent en dialogue depuis le rail de gauche et la palette.
+- **Pas de barre d'état ni de rail contextuel : retirés du plan le 22/12/2026.** Leurs outils (variables, Runner, historique, cookies, Git, diagnostics) s'ouvrent en dialogue depuis le rail de gauche et la palette.
 - **Porté ensuite** : voir « Aides à la saisie, favoris et accessibilité » plus bas.
 - **Vérifié à l'œil sous Windows** dans l'app compilée (copie portable, données de démonstration) : clair, sombre, compact, empilé, côte à côte, 640 × 400. Icônes affichées. Linux à vérifier ; comparaison avec Postman pas faite.
 - **La réponse est gardée quand on change d'onglet** (`request/runs.ts`) et oubliée à la fermeture de l'onglet.
@@ -430,7 +426,7 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **`styles.css` supprimé** : il n'était plus importé. Plus aucune dépendance Solid.
 - **Ligne des erreurs de script** : l'analyse du cœur (`uf-script`) la donnait une ligne trop bas. Corrigé dans la crate, malgré la règle 3 du §3 : l'UI ne pouvait que masquer l'erreur.
 - **Vérifié à l'œil sous Windows** dans l'app compilée, contre le backend de test : favoris déplacés au clavier, introspection, complétion et diagnostics GraphQL, variables d'un corps, scripts ; en clair, sombre, contraste élevé clair et sombre, compact, en/fr/es. Le glisser des favoris n'est vérifié que par test.
-- **Reste** : barre d'état et rail contextuel (§4.1), parcours complet au clavier seul, comparaison avec Postman (§4.3), Linux.
+- **Reste** : parcours complet au clavier seul, comparaison avec Postman (§4.3), Linux.
 
 ### Retrait des cartes (fait)
 
