@@ -1,0 +1,1860 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ufetch profile",
+  "anyOf": [
+    {
+      "title": "send",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "send"
+        },
+        "request": {
+          "type": "string",
+          "description": "Request to send: identifier, name, path in the collection or file."
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection of the request: a folder or a known name. By default, the one of the current folder."
+        },
+        "environment": {
+          "type": "string",
+          "description": "Environment to use: a name, an identifier or a file."
+        },
+        "globals": {
+          "type": "string",
+          "description": "File of global variables."
+        },
+        "env-var": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets an environment variable of the request: name=value. Repeatable."
+        },
+        "env-var-from-env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets a secret variable from a system variable: name=VARIABLE. Repeatable."
+        },
+        "global-var": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets a global variable: name=value. Repeatable."
+        },
+        "timeout-request": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum time of a request, in milliseconds."
+        },
+        "insecure": {
+          "type": "boolean",
+          "description": "Does not check the TLS certificates."
+        },
+        "trust": {
+          "type": "boolean",
+          "description": "Allows the scripts for this run only."
+        },
+        "persist-variables": {
+          "type": "boolean",
+          "description": "Saves the variables changed by the scripts."
+        },
+        "update-snapshots": {
+          "type": "boolean",
+          "description": "Replaces the snapshots instead of comparing them."
+        },
+        "header": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Adds or replaces a header: \"Name: value\". Repeatable."
+        },
+        "include": {
+          "type": "boolean",
+          "description": "Prints the response headers too."
+        },
+        "output": {
+          "type": "string",
+          "description": "Writes the response body to a file."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "run",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "run"
+        },
+        "target": {
+          "type": "string",
+          "description": "Collection, folder or file: a path or a known name. [.]"
+        },
+        "environment": {
+          "type": "string",
+          "description": "Environment to use: a name, an identifier or a file."
+        },
+        "globals": {
+          "type": "string",
+          "description": "File of global variables."
+        },
+        "env-var": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets an environment variable of the request: name=value. Repeatable."
+        },
+        "env-var-from-env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets a secret variable from a system variable: name=VARIABLE. Repeatable."
+        },
+        "global-var": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets a global variable: name=value. Repeatable."
+        },
+        "timeout-request": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum time of a request, in milliseconds."
+        },
+        "insecure": {
+          "type": "boolean",
+          "description": "Does not check the TLS certificates."
+        },
+        "trust": {
+          "type": "boolean",
+          "description": "Allows the scripts for this run only."
+        },
+        "persist-variables": {
+          "type": "boolean",
+          "description": "Saves the variables changed by the scripts."
+        },
+        "update-snapshots": {
+          "type": "boolean",
+          "description": "Replaces the snapshots instead of comparing them."
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of iterations. By default, one per line of data."
+        },
+        "iteration-data": {
+          "type": "string",
+          "description": "CSV or JSON file with the data of each iteration."
+        },
+        "delay-request": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Pause between two requests, in milliseconds. [0]"
+        },
+        "bail": {
+          "type": "boolean",
+          "description": "Stops at the first failure."
+        },
+        "reporters": {
+          "anyOf": [
+            {
+              "enum": [
+                "cli",
+                "json",
+                "junit",
+                "html"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "cli",
+                  "json",
+                  "junit",
+                  "html"
+                ]
+              }
+            }
+          ],
+          "description": "Reports to produce, separated by commas. [cli]"
+        },
+        "reporter-json-export": {
+          "type": "string",
+          "description": "File of the JSON report."
+        },
+        "reporter-junit-export": {
+          "type": "string",
+          "description": "File of the JUnit report."
+        },
+        "reporter-html-export": {
+          "type": "string",
+          "description": "File of the HTML report."
+        },
+        "export-environment": {
+          "type": "string",
+          "description": "Writes the environment after the run to a Postman file, without secret values."
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Input of the automation: name=value. Repeatable."
+        },
+        "input-from-env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Input of the automation read from a system variable: name=VARIABLE. Repeatable."
+        },
+        "from-step": {
+          "type": "string",
+          "description": "Starts the automation at this step."
+        },
+        "resume": {
+          "type": "boolean",
+          "description": "Continues the last interrupted run of the automation."
+        },
+        "output": {
+          "type": "string",
+          "description": "File written by the automation, instead of the one it defines."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "import",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "import"
+        },
+        "source": {
+          "type": "string",
+          "description": "File or URL to read."
+        },
+        "into": {
+          "type": "string",
+          "description": "Adds the content to this collection or folder."
+        },
+        "directory": {
+          "type": "string",
+          "description": "Folder of the collection."
+        },
+        "strict": {
+          "type": "boolean",
+          "description": "Fails before writing if something cannot be converted exactly."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "export",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "export"
+        },
+        "target": {
+          "type": "string",
+          "description": "Collection, folder or file: a path or a known name. [.]"
+        },
+        "format": {
+          "enum": [
+            "postman"
+          ],
+          "description": "Format of the result. [postman]"
+        },
+        "output": {
+          "type": "string",
+          "description": "File to write. By default, the result is printed."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "convert",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "convert"
+        },
+        "source": {
+          "type": "string",
+          "description": "File or URL to read."
+        },
+        "format": {
+          "enum": [
+            "ufetch",
+            "postman"
+          ],
+          "description": "Format of the result. [ufetch]"
+        },
+        "output": {
+          "type": "string",
+          "description": "File or folder to write."
+        },
+        "strict": {
+          "type": "boolean",
+          "description": "Fails before writing if something cannot be converted exactly."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "fmt",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "fmt"
+        },
+        "target": {
+          "type": "string",
+          "description": "Collection, folder or file: a path or a known name. [.]"
+        },
+        "check": {
+          "type": "boolean",
+          "description": "Changes nothing and fails if a file is not in its standard form."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "migrate",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "migrate"
+        },
+        "target": {
+          "type": "string",
+          "description": "Collection, folder or file: a path or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "settings list",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "settings list"
+        },
+        "scope": {
+          "enum": [
+            "user",
+            "collection"
+          ],
+          "description": "Your own settings, or those of the collection. [user]"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "settings get",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "settings get"
+        },
+        "key": {
+          "type": "string",
+          "description": "Name of the setting, such as requestDefaults.timeoutMs."
+        },
+        "scope": {
+          "enum": [
+            "user",
+            "collection"
+          ],
+          "description": "Your own settings, or those of the collection. [user]"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "settings set",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "settings set"
+        },
+        "key": {
+          "type": "string",
+          "description": "Name of the setting, such as requestDefaults.timeoutMs."
+        },
+        "value": {
+          "type": "string",
+          "description": "New value. Lists and objects are written in JSON."
+        },
+        "scope": {
+          "enum": [
+            "user",
+            "collection"
+          ],
+          "description": "Your own settings, or those of the collection. [user]"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "settings reset",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "settings reset"
+        },
+        "key": {
+          "type": "string",
+          "description": "Name of the setting, such as requestDefaults.timeoutMs."
+        },
+        "scope": {
+          "enum": [
+            "user",
+            "collection"
+          ],
+          "description": "Your own settings, or those of the collection. [user]"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "settings edit",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "settings edit"
+        },
+        "scope": {
+          "enum": [
+            "user",
+            "collection"
+          ],
+          "description": "Your own settings, or those of the collection. [user]"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "settings path",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "settings path"
+        },
+        "scope": {
+          "enum": [
+            "user",
+            "collection"
+          ],
+          "description": "Your own settings, or those of the collection. [user]"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections list",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections list"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections add",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections add"
+        },
+        "directory": {
+          "type": "string",
+          "description": "Folder of the collection."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections new",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections new"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the collection."
+        },
+        "directory": {
+          "type": "string",
+          "description": "Folder of the collection."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections clone",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections clone"
+        },
+        "url": {
+          "type": "string",
+          "description": "Address of the git repository."
+        },
+        "directory": {
+          "type": "string",
+          "description": "Folder of the collection."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections remove",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections remove"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name."
+        },
+        "delete-files": {
+          "type": "boolean",
+          "description": "Deletes the files too. Refused if work has not been pushed."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections fav",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections fav"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections unfav",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections unfav"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections trust",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections trust"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections untrust",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections untrust"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections tag",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections tag"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name."
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "New tags. Without any, the tags are removed."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections export",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections export"
+        },
+        "output": {
+          "type": "string",
+          "description": "File to write. By default, the result is printed."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "collections import",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "collections import"
+        },
+        "file": {
+          "type": "string",
+          "description": "List to import, as written by the export."
+        },
+        "directory": {
+          "type": "string",
+          "description": "Folder where the missing collections are cloned."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "secrets list",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "secrets list"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "environment": {
+          "type": "string",
+          "description": "Name or identifier of the environment. By default, all of them."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "secrets set",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "secrets set"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the secret variable."
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "environment": {
+          "type": "string",
+          "description": "Name or identifier of the environment. By default, the active one."
+        },
+        "from-env": {
+          "type": "string",
+          "description": "Reads the value from this system variable."
+        },
+        "team": {
+          "type": "boolean",
+          "description": "Uses the encrypted file shared with the team."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "secrets delete",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "secrets delete"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the secret variable."
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "environment": {
+          "type": "string",
+          "description": "Name or identifier of the environment. By default, the active one."
+        },
+        "team": {
+          "type": "boolean",
+          "description": "Uses the encrypted file shared with the team."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "secrets recipients list",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "secrets recipients list"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "secrets recipients add",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "secrets recipients add"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the person."
+        },
+        "public-key": {
+          "type": "string",
+          "description": "Public key of the person, which starts with age1."
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "secrets recipients remove",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "secrets recipients remove"
+        },
+        "public-key": {
+          "type": "string",
+          "description": "Public key of the person, which starts with age1."
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "completions",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "completions"
+        },
+        "shell": {
+          "enum": [
+            "bash",
+            "elvish",
+            "fish",
+            "powershell",
+            "zsh"
+          ],
+          "description": "Shell to complete."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

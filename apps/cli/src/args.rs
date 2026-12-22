@@ -1,0 +1,569 @@
+//! Commandes et options. Les textes d'aide viennent de `locales/*/cli.ftl`
+//! (`cli-command-<commande>`, `cli-option-<option>`), posés par [`command`].
+
+use std::path::PathBuf;
+
+use clap::builder::{BoolishValueParser, PossibleValuesParser, TypedValueParser};
+use clap::{
+    Arg, ArgAction, Args, Command, CommandFactory, Parser, Subcommand, ValueEnum, ValueHint,
+};
+use uf_core::i18n::Localizer;
+
+/// Préfixe des variables d'environnement qui remplacent une option :
+/// `--delay-request` → `UFETCH_DELAY_REQUEST`.
+pub const ENV_PREFIX: &str = "UFETCH_";
+
+/// Les options communes viennent après celles de la commande.
+const GLOBAL_ORDER: usize = 1000;
+
+/// `nom=valeur`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pair {
+    pub name: String,
+    pub value: String,
+}
+
+impl Pair {
+    pub fn text(&self) -> String {
+        format!("{}={}", self.name, self.value)
+    }
+}
+
+fn pair(text: &str) -> Result<Pair, String> {
+    match text.split_once('=') {
+        Some((name, value)) if !name.trim().is_empty() => Ok(Pair {
+            name: name.trim().to_owned(),
+            value: value.to_owned(),
+        }),
+        _ => Err(String::new()),
+    }
+}
+
+/// `Nom: valeur`, comme cURL, ou `nom=valeur`.
+fn header(text: &str) -> Result<Pair, String> {
+    let at = text.find([':', '=']).ok_or_else(String::new)?;
+    pair(&format!("{}={}", &text[..at], text[at + 1..].trim_start()))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum OutputFormat {
+    Human,
+    Json,
+    Jsonl,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Reporter {
+    Cli,
+    Json,
+    Junit,
+    Html,
+}
+
+impl Reporter {
+    pub fn code(self) -> &'static str {
+        match self {
+            Reporter::Cli => "cli",
+            Reporter::Json => "json",
+            Reporter::Junit => "junit",
+            Reporter::Html => "html",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Scope {
+    User,
+    Collection,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ExportFormat {
+    Postman,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ConvertFormat {
+    Ufetch,
+    Postman,
+}
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "ufetch",
+    version,
+    disable_help_flag = true,
+    disable_version_flag = true
+)]
+#[command(disable_help_subcommand = true, subcommand_required = true)]
+pub struct Cli {
+    #[command(flatten)]
+    pub global: Global,
+    #[command(subcommand)]
+    pub action: Action,
+}
+
+#[derive(Debug, Args)]
+pub struct Global {
+    #[arg(short, long, global = true, value_hint = ValueHint::AnyPath)]
+    pub profile: Vec<String>,
+    #[arg(long, global = true, value_parser = PossibleValuesParser::new(["en", "fr", "es"]))]
+    pub lang: Option<String>,
+    #[arg(long, global = true, value_enum, default_value = "human")]
+    pub output_format: OutputFormat,
+    #[arg(long, global = true)]
+    pub no_color: bool,
+    #[arg(short, long, global = true)]
+    pub quiet: bool,
+    #[arg(short, long, global = true)]
+    pub verbose: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Action {
+    Send(Box<SendArgs>),
+    Run(Box<RunArgs>),
+    Import(ImportArgs),
+    Export(ExportArgs),
+    Convert(ConvertArgs),
+    Fmt(FmtArgs),
+    Migrate(MigrateArgs),
+    Configure(ConfigureArgs),
+    #[command(subcommand)]
+    Settings(SettingsAction),
+    #[command(subcommand)]
+    Collections(CollectionsAction),
+    #[command(subcommand)]
+    Secrets(SecretsAction),
+    Completions(CompletionsArgs),
+}
+
+/// Contexte d'un envoi : environnement, variables et autorisations.
+#[derive(Debug, Args)]
+pub struct ContextArgs {
+    #[arg(short, long, value_hint = ValueHint::AnyPath)]
+    pub environment: Option<String>,
+    #[arg(short, long, value_hint = ValueHint::FilePath)]
+    pub globals: Option<PathBuf>,
+    #[arg(long, value_parser = pair)]
+    pub env_var: Vec<Pair>,
+    #[arg(long, value_parser = pair)]
+    pub env_var_from_env: Vec<Pair>,
+    #[arg(long, value_parser = pair)]
+    pub global_var: Vec<Pair>,
+    #[arg(long)]
+    pub timeout_request: Option<u64>,
+    #[arg(short = 'k', long)]
+    pub insecure: bool,
+    #[arg(long)]
+    pub trust: bool,
+    #[arg(long)]
+    pub persist_variables: bool,
+    #[arg(long)]
+    pub update_snapshots: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct SendArgs {
+    #[arg(value_hint = ValueHint::AnyPath)]
+    pub request: String,
+    #[arg(short, long, value_hint = ValueHint::AnyPath)]
+    pub collection: Option<String>,
+    #[command(flatten)]
+    pub context: ContextArgs,
+    #[arg(short = 'H', long, value_parser = header)]
+    pub header: Vec<Pair>,
+    #[arg(short, long)]
+    pub include: bool,
+    #[arg(short, long, value_hint = ValueHint::FilePath)]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct RunArgs {
+    #[arg(value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub target: String,
+    #[command(flatten)]
+    pub context: ContextArgs,
+    #[arg(short = 'n', long, alias = "iteration-count")]
+    pub iterations: Option<u32>,
+    #[arg(short = 'd', long, value_hint = ValueHint::FilePath)]
+    pub iteration_data: Option<PathBuf>,
+    #[arg(long, default_value = "0")]
+    pub delay_request: u32,
+    #[arg(long)]
+    pub bail: bool,
+    #[arg(short, long, value_enum, value_delimiter = ',', default_value = "cli")]
+    pub reporters: Vec<Reporter>,
+    #[arg(long, value_hint = ValueHint::FilePath)]
+    pub reporter_json_export: Option<PathBuf>,
+    #[arg(long, value_hint = ValueHint::FilePath)]
+    pub reporter_junit_export: Option<PathBuf>,
+    #[arg(long, value_hint = ValueHint::FilePath)]
+    pub reporter_html_export: Option<PathBuf>,
+    #[arg(long, value_hint = ValueHint::FilePath)]
+    pub export_environment: Option<PathBuf>,
+    #[arg(long, value_parser = pair)]
+    pub input: Vec<Pair>,
+    #[arg(long, value_parser = pair)]
+    pub input_from_env: Vec<Pair>,
+    #[arg(long, conflicts_with = "resume")]
+    pub from_step: Option<String>,
+    #[arg(long)]
+    pub resume: bool,
+    #[arg(short, long, value_hint = ValueHint::FilePath)]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct ImportArgs {
+    #[arg(value_hint = ValueHint::AnyPath)]
+    pub source: String,
+    #[arg(long, value_hint = ValueHint::AnyPath)]
+    pub into: Option<String>,
+    #[arg(long, value_hint = ValueHint::DirPath, conflicts_with = "into")]
+    pub directory: Option<PathBuf>,
+    #[arg(long)]
+    pub strict: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ExportArgs {
+    #[arg(value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub target: String,
+    #[arg(long, value_enum, default_value = "postman")]
+    pub format: ExportFormat,
+    #[arg(short, long, value_hint = ValueHint::FilePath)]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct ConvertArgs {
+    #[arg(value_hint = ValueHint::AnyPath)]
+    pub source: String,
+    #[arg(long, value_enum, default_value = "ufetch")]
+    pub format: ConvertFormat,
+    #[arg(short, long, value_hint = ValueHint::AnyPath)]
+    pub output: PathBuf,
+    #[arg(long)]
+    pub strict: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct FmtArgs {
+    #[arg(value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub target: String,
+    #[arg(long)]
+    pub check: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MigrateArgs {
+    #[arg(value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub target: String,
+}
+
+/// Les options de la commande visée s'ajoutent à l'analyse (`lib::parse`).
+#[derive(Debug, Args)]
+pub struct ConfigureArgs {
+    #[arg(value_hint = ValueHint::FilePath, required_unless_present = "default")]
+    pub file: Option<PathBuf>,
+    #[arg(long)]
+    pub command: Option<String>,
+    #[arg(long, value_hint = ValueHint::AnyPath)]
+    pub from: Option<String>,
+    #[arg(long, conflicts_with = "file")]
+    pub default: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ScopeArgs {
+    #[arg(long, value_enum, default_value = "user")]
+    pub scope: Scope,
+    #[arg(short, long, value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub collection: String,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SettingsAction {
+    List(ScopeArgs),
+    Get {
+        key: String,
+        #[command(flatten)]
+        at: ScopeArgs,
+    },
+    Set {
+        key: String,
+        value: String,
+        #[command(flatten)]
+        at: ScopeArgs,
+    },
+    Reset {
+        key: Option<String>,
+        #[command(flatten)]
+        at: ScopeArgs,
+    },
+    Edit(ScopeArgs),
+    Path(ScopeArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct NameArgs {
+    #[arg(value_hint = ValueHint::AnyPath)]
+    pub collection: String,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CollectionsAction {
+    List,
+    Add {
+        #[arg(value_hint = ValueHint::DirPath)]
+        directory: PathBuf,
+    },
+    New {
+        name: String,
+        #[arg(long, value_hint = ValueHint::DirPath)]
+        directory: Option<PathBuf>,
+    },
+    Clone {
+        url: String,
+        #[arg(long, value_hint = ValueHint::DirPath)]
+        directory: Option<PathBuf>,
+    },
+    Remove {
+        #[command(flatten)]
+        name: NameArgs,
+        #[arg(long)]
+        delete_files: bool,
+    },
+    Fav(NameArgs),
+    Unfav(NameArgs),
+    Trust(NameArgs),
+    Untrust(NameArgs),
+    Tag {
+        #[command(flatten)]
+        name: NameArgs,
+        tags: Vec<String>,
+    },
+    Export {
+        #[arg(short, long, value_hint = ValueHint::FilePath)]
+        output: Option<PathBuf>,
+    },
+    Import {
+        #[arg(value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+        #[arg(long, value_hint = ValueHint::DirPath)]
+        directory: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct SecretArgs {
+    #[arg(short, long, value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub collection: String,
+    #[arg(short, long)]
+    pub environment: Option<String>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SecretsAction {
+    List(SecretArgs),
+    Set {
+        name: String,
+        #[command(flatten)]
+        at: SecretArgs,
+        #[arg(long)]
+        from_env: Option<String>,
+        #[arg(long)]
+        team: bool,
+    },
+    Delete {
+        name: String,
+        #[command(flatten)]
+        at: SecretArgs,
+        #[arg(long)]
+        team: bool,
+    },
+    #[command(subcommand)]
+    Recipients(RecipientsAction),
+}
+
+#[derive(Debug, Args)]
+pub struct AtArgs {
+    #[arg(short, long, value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub collection: String,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RecipientsAction {
+    List(AtArgs),
+    Add {
+        name: String,
+        public_key: String,
+        #[command(flatten)]
+        at: AtArgs,
+    },
+    Remove {
+        public_key: String,
+        #[command(flatten)]
+        at: AtArgs,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct CompletionsArgs {
+    #[arg(value_enum)]
+    pub shell: clap_complete::Shell,
+}
+
+/// Commandes d'aide d'un argument : `cli-option-<nom>`, ou la variante propre à
+/// une commande, `cli-option-<commande>-<nom>`.
+fn help_id(command: &str, arg: &Arg) -> [String; 2] {
+    let name = arg
+        .get_long()
+        .map_or_else(|| arg.get_id().as_str().replace('_', "-"), str::to_owned);
+    [
+        format!("cli-option-{command}-{name}"),
+        format!("cli-option-{name}"),
+    ]
+}
+
+fn text(words: &Localizer, id: &str) -> Option<String> {
+    words.message(id, None)
+}
+
+/// Un drapeau accepte aussi `--option=false`, pour annuler celui d'un profil.
+fn describe(words: &Localizer, command: &str, arg: Arg) -> Arg {
+    let flag = matches!(arg.get_action(), ArgAction::SetTrue);
+    let mut arg = if flag {
+        arg.action(ArgAction::Set)
+            .num_args(0..=1)
+            .require_equals(true)
+            .default_missing_value("true")
+            .default_value("false")
+            .value_parser(BoolishValueParser::new().map(|on: bool| on))
+            .value_name("true|false")
+    } else {
+        arg
+    };
+    let help = help_id(command, &arg)
+        .iter()
+        .find_map(|id| text(words, id))
+        .unwrap_or_default();
+    let values: Vec<String> = arg
+        .get_possible_values()
+        .iter()
+        .map(|value| value.get_name().to_owned())
+        .collect();
+    let default: Vec<String> = arg
+        .get_default_values()
+        .iter()
+        .map(|value| value.to_string_lossy().into_owned())
+        .collect();
+    if !flag {
+        // Nom affiché dans l'aide, identique à la clé d'un profil.
+        let name = if values.is_empty() {
+            crate::profile::key_of(&arg)
+        } else {
+            values.join("|")
+        };
+        arg = arg.value_name(name);
+    }
+    if arg.is_global_set() {
+        arg = arg.display_order(GLOBAL_ORDER);
+    }
+    let help = match default.join(",") {
+        default if flag || default.is_empty() => help,
+        default => format!("{help} [{default}]"),
+    };
+    let heading = if arg.is_positional() {
+        "cli-help-arguments"
+    } else {
+        "cli-help-options"
+    };
+    if let Some(long) = arg.get_long() {
+        let name = long.replace('-', "_").to_uppercase();
+        arg = arg.env(format!("{ENV_PREFIX}{name}"));
+    }
+    arg.help(help)
+        .help_heading(text(words, heading).unwrap_or_default())
+        .hide_env(true)
+        .hide_default_value(true)
+        .hide_possible_values(true)
+}
+
+/// Nom d'une commande imbriquée dans les clés Fluent : `collections-add`.
+fn joined(path: &[String]) -> String {
+    if path.is_empty() {
+        return "ufetch".into();
+    }
+    path.join("-")
+}
+
+fn describe_command(words: &Localizer, path: &[String], command: Command) -> Command {
+    let id = joined(path);
+    let about = text(words, &format!("cli-command-{id}")).unwrap_or_default();
+    let usage = text(words, "cli-help-usage").unwrap_or_default();
+    let commands = text(words, "cli-help-commands").unwrap_or_default();
+    let command_word = text(words, "cli-help-command").unwrap_or_default();
+    let names: Vec<String> = command
+        .get_subcommands()
+        .map(|sub| sub.get_name().to_owned())
+        .collect();
+    let mut command = command
+        .about(about)
+        .help_template(format!(
+            "{{about-with-newline}}\n{usage} {{usage}}\n\n{{all-args}}"
+        ))
+        .disable_help_flag(true)
+        .disable_help_subcommand(true)
+        .subcommand_help_heading(commands)
+        .subcommand_value_name(command_word)
+        .mut_args(|arg| describe(words, &id, arg));
+    for name in names {
+        let mut path = path.to_vec();
+        path.push(name.clone());
+        command = command.mut_subcommand(name, |sub| describe_command(words, &path, sub));
+    }
+    command
+}
+
+/// Analyseur complet, avec l'aide dans la langue de `words`.
+pub fn command(words: &Localizer) -> Command {
+    let flag = |id: &'static str, short: char, action| {
+        Arg::new(id)
+            .short(short)
+            .long(id)
+            .action(action)
+            .help(text(words, &format!("cli-option-{id}")).unwrap_or_default())
+            .help_heading(text(words, "cli-help-options").unwrap_or_default())
+            .display_order(GLOBAL_ORDER)
+    };
+    describe_command(words, &[], Cli::command())
+        .bin_name("ufetch")
+        .arg(flag("help", 'h', ArgAction::Help).global(true))
+        .arg(flag("version", 'V', ArgAction::Version))
+}
+
+/// Sous-commande au chemin `path`.
+pub fn find<'a>(root: &'a Command, path: &[String]) -> Option<&'a Command> {
+    path.iter()
+        .try_fold(root, |command, name| command.find_subcommand(name))
+}
+
+/// Chemins de toutes les commandes exécutables (`run`, `collections add`…).
+pub fn paths(root: &Command) -> Vec<Vec<String>> {
+    fn walk(command: &Command, path: &[String], out: &mut Vec<Vec<String>>) {
+        if command.get_subcommands().next().is_none() {
+            out.push(path.to_vec());
+        }
+        for sub in command.get_subcommands() {
+            let mut path = path.to_vec();
+            path.push(sub.get_name().to_owned());
+            walk(sub, &path, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, &[], &mut out);
+    out
+}

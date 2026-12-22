@@ -125,8 +125,19 @@ fn is_used(key: &str, code: &str) -> bool {
     {
         return true;
     }
-    key.rmatch_indices('-')
-        .any(|(i, _)| code.contains(&format!("`{}-${{", &key[..i])))
+    // Textes du CLI : `ui.text("id")` lit `cli-<id>`.
+    if let Some(id) = key.strip_prefix("cli-")
+        && code.contains(&format!("\"{id}\""))
+    {
+        return true;
+    }
+    // Gabarits TypeScript (`préfixe-${`) et Rust (`"préfixe-{`) ; `"cli-{` seul
+    // couvrirait tout le CLI.
+    key.rmatch_indices('-').any(|(i, _)| {
+        let prefix = &key[..i];
+        code.contains(&format!("`{prefix}-${{"))
+            || (prefix != "cli" && code.contains(&format!("\"{prefix}-{{")))
+    })
 }
 
 /// Textes JSX contenant des lettres, et attributs textuels littéraux.

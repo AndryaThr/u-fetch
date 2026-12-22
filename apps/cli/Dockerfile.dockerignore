@@ -1,0 +1,15 @@
+# Seulement ce que le build de `ufetch` lit.
+**
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!.cargo
+!apps/cli
+!apps/desktop/src-tauri
+!bench
+!crates
+!locales
+!schemas
+!xtask
+**/target
+**/node_modules

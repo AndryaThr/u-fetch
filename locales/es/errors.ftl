@@ -61,6 +61,7 @@ error-secret-missing = El secreto «{ $name }» no tiene valor para el entorno �
 error-secret-store-unavailable = El llavero del SO no está disponible; use UFETCH_VAR_* en su lugar.
 error-secret-store-failed = El llavero del SO ha fallado: { $message }
 error-environment-unknown = Entorno desconocido (id «{ $id }»).
+error-environment-file-invalid = Este archivo no es un entorno: { $path }.
 error-vars-scope-unknown = Ámbito de variables desconocido «{ $scope }».
 error-secret-identity-invalid = Identidad age no válida: { $message }
 error-secret-recipient-invalid = Clave pública age no válida: { $key }
@@ -189,3 +190,102 @@ error-automation-output-secret = «{ $name }» es un valor secreto y no puede fo
 error-automation-resume-lost = El principio del archivo «{ $file }» ha desaparecido. Ejecute la automatización desde el principio.
 error-automation-resume-changed = La automatización, sus entradas o el entorno han cambiado desde la interrupción. Ejecútela desde el principio.
 error-automation-resume-none = Esta ejecución no se podrá reanudar.
+
+# CLI
+error-cli-profile-invalid = El perfil { $file } no se puede leer: { $message }
+error-cli-profile-command =
+    { $line ->
+        [0] { $file }
+       *[other] { $file }:{ $line }
+    }: el comando «{ $value }» no existe.
+error-cli-profile-other-command =
+    { $line ->
+        [0] { $file }
+       *[other] { $file }:{ $line }
+    }: este perfil es para { $command }, no para { $wanted }.
+error-cli-profile-key-elsewhere =
+    { $line ->
+        [0] { $file }
+       *[other] { $file }:{ $line }
+    }: «{ $key }» es una opción de { $command }, no de { $wanted }.
+error-cli-profile-key-unknown =
+    { $line ->
+        [0] { $file }
+       *[other] { $file }:{ $line }
+    }: opción desconocida «{ $key }».{ $suggestion ->
+        [none] { "" }
+       *[other] { " " }¿Quiso decir «{ $suggestion }»?
+    }
+error-cli-profile-type =
+    { $line ->
+        [0] { $file }
+       *[other] { $file }:{ $line }
+    }: «{ $key }» debe ser { $expected ->
+        [boolean] true o false
+        [object] un objeto: nombre: valor
+        [list] una lista
+       *[other] un texto
+    }.
+error-cli-profile-value =
+    { $line ->
+        [0] { $file }
+       *[other] { $file }:{ $line }
+    }: valor no válido para «{ $key }»: { $value }.{ $allowed ->
+        [none] { "" }
+       *[other] { " " }Valores posibles: { $allowed }.
+    }
+error-cli-profile-secret =
+    { $line ->
+        [0] { $file }
+       *[other] { $file }:{ $line }
+    }: «{ $key }» parece contener un secreto. Un perfil no debe contenerlo: use env-var-from-env o una variable secreta.
+error-cli-option-unknown =
+    Opción desconocida { $option }.{ $suggestion ->
+        [none] { "" }
+       *[other] { " " }¿Quiso decir «{ $suggestion }»?
+    }
+error-cli-value-invalid =
+    Valor no válido para { $option }: «{ $value }».{ $allowed ->
+        [none] { "" }
+       *[other] { " " }Valores posibles: { $allowed }.
+    }
+error-cli-argument-missing = Falta: { $option }.
+error-cli-option-conflict = { $option } no se puede usar con { $other }.
+error-cli-command-unknown =
+    Comando desconocido «{ $command }».{ $suggestion ->
+        [none] { "" }
+       *[other] { " " }¿Quiso decir «{ $suggestion }»?
+    }
+error-cli-command-missing = Indique un comando. Use --help para verlos.
+error-cli-usage = El comando no se puede leer: { $message }
+error-cli-configure-command = Indique el comando del perfil con --command.
+error-cli-collection-ambiguous = Varias colecciones se llaman «{ $name }». Use la ruta de la carpeta.
+error-cli-not-a-collection = { $path } no está en una colección.
+error-cli-target-unknown =
+    «{ $target }» no es ni un archivo ni una colección conocida.{ $suggestion ->
+        [none] { "" }
+       *[other] { " " }¿Quiso decir «{ $suggestion }»?
+    }
+error-cli-variable-missing = La variable del sistema { $name } no está definida.
+error-cli-nothing-to-run = No hay ninguna solicitud que ejecutar en { $target }.
+error-cli-automation-only = { $option } solo sirve para las automatizaciones.
+error-cli-requests-only = { $option } no se puede usar con una automatización.
+error-cli-output-none = Esta automatización no escribe ningún archivo: --output no tiene nada que sustituir.
+error-cli-request-unknown =
+    Solicitud «{ $request }» no encontrada en la colección.{ $suggestion ->
+        [none] { "" }
+       *[other] { " " }¿Quiso decir «{ $suggestion }»?
+    }
+error-cli-request-ambiguous = Varias solicitudes se llaman «{ $name }»: { $first }, { $second }… Use una de estas rutas.
+error-cli-convert-strict = No se escribió nada: { $count } diferencias con el original.
+error-cli-convert-same = Esta colección ya está en el formato de u-fetch.
+error-cli-setting-unknown =
+    Ajuste desconocido «{ $key }».{ $suggestion ->
+        [none] { "" }
+       *[other] { " " }¿Quiso decir «{ $suggestion }»?
+    }
+error-cli-editor-failed = No se pudo usar el editor { $editor }: { $message }
+error-cli-collection-unpushed = { $name } tiene trabajo sin enviar. Envíelo o elimine la carpeta usted mismo: { $path }
+error-cli-environment-missing = Ningún entorno está activo. Elija uno con --environment.
+error-cli-secret-empty = El valor de { $name } está vacío.
+error-cli-secret-undeclared = { $name } no es una variable secreta de { $file }. Declárela allí con secret: true.

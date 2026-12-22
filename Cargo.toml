@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/desktop/src-tauri", "bench", "xtask"]
-default-members = ["crates/*", "apps/desktop/src-tauri"]
+members = ["crates/*", "apps/cli", "apps/desktop/src-tauri", "bench", "xtask"]
+default-members = ["crates/*", "apps/cli", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -46,6 +46,14 @@ specta-typescript = "0.0.16"
 tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.5", features = [] }
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+
+# `ufetch` seul (plan 34) : un binaire à copier dans une image de CI.
+[profile.release-cli]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,0 +1,198 @@
+# Aide : mots
+cli-help-usage = Utilisation :
+cli-help-arguments = Arguments{ "\u00A0" }
+cli-help-options = Options{ "\u00A0" }
+cli-help-commands = Commandes{ "\u00A0" }
+cli-help-command = COMMANDE
+
+# Commandes
+cli-command-ufetch = Envoie des requêtes et exécute des collections depuis le terminal.
+cli-command-send = Envoie une requête et affiche sa réponse.
+cli-command-run = Exécute une collection, un dossier, une requête, une automatisation ou un fichier Postman.
+cli-command-import = Importe un fichier ou une adresse dans une collection.
+cli-command-export = Exporte une collection, un dossier ou un environnement.
+cli-command-convert = Convertit un fichier sans l’ajouter à vos collections.
+cli-command-fmt = Réécrit les fichiers d’une collection dans leur forme standard.
+cli-command-migrate = Réécrit une collection au format de fichier actuel.
+cli-command-configure = Écrit un profil avec les options données.
+cli-command-settings = Lit et modifie les paramètres.
+cli-command-settings-list = Liste les paramètres appliqués.
+cli-command-settings-get = Affiche un paramètre.
+cli-command-settings-set = Modifie un paramètre.
+cli-command-settings-reset = Revient à la valeur par défaut.
+cli-command-settings-edit = Ouvre le fichier de paramètres dans votre éditeur.
+cli-command-settings-path = Affiche le chemin du fichier de paramètres.
+cli-command-collections = Gère la liste des collections.
+cli-command-collections-list = Liste les collections connues.
+cli-command-collections-add = Ajoute une collection existante à la liste.
+cli-command-collections-new = Crée une collection.
+cli-command-collections-clone = Clone un dépôt git et l’ajoute à la liste.
+cli-command-collections-remove = Retire une collection de la liste.
+cli-command-collections-fav = Ajoute une collection aux favoris.
+cli-command-collections-unfav = Retire une collection des favoris.
+cli-command-collections-trust = Autorise les scripts d’une collection.
+cli-command-collections-untrust = N’autorise plus les scripts d’une collection.
+cli-command-collections-tag = Remplace les étiquettes d’une collection.
+cli-command-collections-export = Exporte la liste des collections.
+cli-command-collections-import = Importe une liste de collections et clone celles qui manquent.
+cli-command-secrets = Gère les valeurs secrètes d’une collection.
+cli-command-secrets-list = Liste les variables secrètes et indique si elles ont une valeur.
+cli-command-secrets-set = Enregistre une valeur secrète, lue sur l’entrée standard.
+cli-command-secrets-delete = Supprime une valeur secrète.
+cli-command-secrets-recipients = Gère qui peut lire les secrets d’équipe.
+cli-command-secrets-recipients-list = Affiche votre clé publique et les destinataires.
+cli-command-secrets-recipients-add = Ajoute un destinataire et chiffre de nouveau les secrets d’équipe.
+cli-command-secrets-recipients-remove = Retire un destinataire et chiffre de nouveau les secrets d’équipe.
+cli-command-completions = Affiche le script de complétion d’un shell.
+
+# Options communes
+cli-option-help = Affiche cette aide.
+cli-option-version = Affiche la version.
+cli-option-profile = Lit des options dans un profil : un fichier, ou le nom d’un de vos profils. Répétable, le dernier l’emporte.
+cli-option-lang = Langue des messages.
+cli-option-output-format = Format du résultat : texte, un document JSON, ou un objet JSON par ligne.
+cli-option-no-color = Affiche sans couleurs.
+cli-option-quiet = Affiche seulement le résultat et les échecs.
+cli-option-verbose = Affiche plus de détails.
+cli-option-environment = Environnement à utiliser : un nom, un identifiant ou un fichier.
+cli-option-globals = Fichier de variables globales.
+cli-option-env-var = Donne une variable d’environnement de la requête : nom=valeur. Répétable.
+cli-option-env-var-from-env = Donne une variable secrète depuis une variable du système : nom=VARIABLE. Répétable.
+cli-option-global-var = Donne une variable globale : nom=valeur. Répétable.
+cli-option-timeout-request = Durée maximale d’une requête, en millisecondes.
+cli-option-insecure = Ne vérifie pas les certificats TLS.
+cli-option-trust = Autorise les scripts pour cette exécution seulement.
+cli-option-persist-variables = Enregistre les variables modifiées par les scripts.
+cli-option-update-snapshots = Remplace les snapshots au lieu de les comparer.
+
+# send
+cli-option-request = Requête à envoyer : identifiant, nom, chemin dans la collection ou fichier.
+cli-option-send-collection = Collection de la requête : un dossier ou un nom connu. Par défaut, celle du dossier courant.
+cli-option-header = Ajoute ou remplace un en-tête : « Nom: valeur ». Répétable.
+cli-option-include = Affiche aussi les en-têtes de la réponse.
+cli-option-send-output = Écrit le corps de la réponse dans un fichier.
+
+# run
+cli-option-target = Collection, dossier ou fichier : un chemin ou un nom connu.
+cli-option-iterations = Nombre d’itérations. Par défaut, une par ligne de données.
+cli-option-iteration-data = Fichier CSV ou JSON avec les données de chaque itération.
+cli-option-delay-request = Pause entre deux requêtes, en millisecondes.
+cli-option-bail = S’arrête au premier échec.
+cli-option-reporters = Rapports à produire, séparés par des virgules.
+cli-option-reporter-json-export = Fichier du rapport JSON.
+cli-option-reporter-junit-export = Fichier du rapport JUnit.
+cli-option-reporter-html-export = Fichier du rapport HTML.
+cli-option-export-environment = Écrit l’environnement après l’exécution dans un fichier Postman, sans valeur secrète.
+cli-option-input = Entrée de l’automatisation : nom=valeur. Répétable.
+cli-option-input-from-env = Entrée de l’automatisation lue dans une variable du système : nom=VARIABLE. Répétable.
+cli-option-from-step = Commence l’automatisation à cette étape.
+cli-option-resume = Reprend la dernière exécution interrompue de l’automatisation.
+cli-option-run-output = Fichier écrit par l’automatisation, à la place de celui qu’elle définit.
+
+# import, export, convert
+cli-option-source = Fichier ou adresse à lire.
+cli-option-into = Ajoute le contenu à cette collection ou à ce dossier.
+cli-option-directory = Dossier de la collection.
+cli-option-strict = Échoue avant d’écrire si un élément ne peut pas être converti exactement.
+cli-option-format = Format du résultat.
+cli-option-output = Fichier à écrire. Par défaut, le résultat est affiché.
+cli-option-convert-output = Fichier ou dossier à écrire.
+
+# fmt, configure
+cli-option-check = Ne modifie rien et échoue si un fichier n’est pas dans sa forme standard.
+cli-option-file = Profil à écrire, en YAML ou en JSON.
+cli-option-command = Commande du profil. Ses options peuvent alors être données ici.
+cli-option-from = Part d’un profil existant.
+cli-option-default = Écrit votre profil par défaut, appliqué à toutes les commandes.
+
+# settings
+cli-option-scope = Vos paramètres, ou ceux de la collection.
+cli-option-collection = Collection : un dossier ou un nom connu.
+cli-option-key = Nom du paramètre, par exemple requestDefaults.timeoutMs.
+cli-option-value = Nouvelle valeur. Les listes et les objets s’écrivent en JSON.
+
+# collections
+cli-option-name = Nom de la collection.
+cli-option-url = Adresse du dépôt git.
+cli-option-delete-files = Supprime aussi les fichiers. Refusé si du travail n’a pas été poussé.
+cli-option-tags = Nouvelles étiquettes. Sans aucune, les étiquettes sont retirées.
+cli-option-collections-import-file = Liste à importer, telle que l’export l’écrit.
+cli-option-collections-import-directory = Dossier où cloner les collections manquantes.
+
+# secrets
+cli-option-secrets-set-name = Nom de la variable secrète.
+cli-option-secrets-delete-name = Nom de la variable secrète.
+cli-option-secrets-list-environment = Nom ou identifiant de l’environnement. Par défaut, tous.
+cli-option-secrets-set-environment = Nom ou identifiant de l’environnement. Par défaut, l’environnement actif.
+cli-option-secrets-delete-environment = Nom ou identifiant de l’environnement. Par défaut, l’environnement actif.
+cli-option-from-env = Lit la valeur dans cette variable du système.
+cli-option-team = Utilise le fichier chiffré partagé avec l’équipe.
+cli-option-secrets-recipients-add-name = Nom de la personne.
+cli-option-public-key = Clé publique de la personne, qui commence par age1.
+cli-option-shell = Shell à compléter.
+
+# Messages
+cli-error = Erreur : { $message }
+cli-size-b = { $value } o
+cli-size-kb = { $value } ko
+cli-size-mb = { $value } Mo
+cli-report-written = Rapport écrit : { $file }
+cli-output-written =
+    { $file } : { $items ->
+        [one] { $items } élément
+       *[other] { $items } éléments
+    } ({ $size })
+cli-resume-hint = Relancez la même commande avec --resume pour continuer.
+cli-pages =
+    { $count ->
+        [one] { $count } page
+       *[other] { $count } pages
+    }
+cli-iterations =
+    { $count ->
+        [one] { $count } itération
+       *[other] { $count } itérations
+    }
+cli-collected =
+    { $count ->
+        [one] { $count } élément
+       *[other] { $count } éléments
+    }
+cli-request-skipped = Un script a ignoré cette requête.
+cli-import-approximations = Convertis avec des différences : { $count }
+cli-import-ignored = Non convertis : { $count }
+cli-imported =
+    { $requests ->
+        [one] { $requests } requête importée
+       *[other] { $requests } requêtes importées
+    } dans { $path }
+cli-converted =
+    { $requests ->
+        [one] { $requests } requête convertie
+       *[other] { $requests } requêtes converties
+    } dans { $path }
+cli-file-written = Fichier écrit : { $file }
+cli-secrets-left-out = Valeurs secrètes non écrites : { $count }. Utilisez import pour les enregistrer.
+cli-fmt-check = Fichiers à réécrire : { $count }
+cli-fmt-done = Fichiers réécrits : { $count }, déjà conformes : { $unchanged }
+cli-migrate-done = Fichiers migrés : { $count }, déjà à jour : { $unchanged }
+cli-setting-set = { $key } modifié dans { $file }
+cli-setting-reset = { $key } retiré de { $file }
+cli-settings-reset = Tous les paramètres retirés de { $file }
+cli-missing = (dossier introuvable)
+cli-collections-empty = Aucune collection pour l’instant. Créez-en une avec ufetch collections new.
+cli-collection-added = { $name } ajoutée : { $path }
+cli-collection-created = { $name } créée : { $path }
+cli-collection-removed = { $name } retirée de la liste. Ses fichiers restent dans { $path }
+cli-collection-deleted = { $name } supprimée avec ses fichiers.
+cli-collection-trusted = Les scripts de { $name } sont autorisés.
+cli-collection-untrusted = Les scripts de { $name } ne sont plus autorisés.
+cli-collection-tagged = Étiquettes de { $name } modifiées.
+cli-collection-favorite = { $name } est dans les favoris.
+cli-collection-not-favorite = { $name } n’est plus dans les favoris.
+cli-secret-prompt = Valeur de { $name } (elle sera visible ; terminez par Ctrl+Z puis Entrée, ou Ctrl+D) :
+cli-secrets-empty = Aucune variable secrète.
+cli-secret-set = Secret { $name } enregistré pour { $environment }.
+cli-secret-deleted = Secret { $name } supprimé pour { $environment }.
+cli-public-key = Votre clé publique : { $key }
+cli-configured = Profil écrit pour { $command } : { $file }

@@ -1,0 +1,325 @@
+//! `ufetch` contre le backend de test : envois, collections, automatisations,
+//! codes de sortie et sorties machine.
+
+mod common;
+
+use common::Cli;
+use uf_testkit::TestServer;
+
+/// Collection avec une requête qui passe, une qui échoue et un environnement.
+fn shop(cli: &Cli, url: &str) {
+    cli.write("shop/ufetch.yaml", "format: 1\nid: SHOP\nname: Shop\n");
+    cli.write(
+        "shop/collection/_folder.yaml",
+        &format!("format: 1\nid: ROOT\nvariables:\n  - name: baseUrl\n    value: {url}\n"),
+    );
+    cli.write(
+        "shop/collection/good/_folder.yaml",
+        "format: 1\nid: GOOD\nname: Good\n",
+    );
+    cli.write(
+        "shop/collection/good/echo.req.yaml",
+        concat!(
+            "format: 1\nid: R1\nname: Echo\nmethod: GET\n",
+            "url: \"{{baseUrl}}/anything?who={{who}}\"\nexpect:\n  status:\n    - 200\n",
+        ),
+    );
+    cli.write(
+        "shop/collection/bad.req.yaml",
+        concat!(
+            "format: 1\nid: R2\nname: Bad\nmethod: GET\nurl: \"{{baseUrl}}/status/500\"\n",
+            "expect:\n  status:\n    - 200\n",
+        ),
+    );
+    cli.write(
+        "shop/environments/staging.yaml",
+        concat!(
+            "format: 1\nid: E1\nname: staging\nvariables:\n  - name: who\n    value: staging\n",
+            "  - name: uf-cli-test-key\n    secret: true\n",
+        ),
+    );
+}
+
+#[test]
+fn send_prints_the_body_and_reports_failures() {
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    shop(&cli, server.url());
+    let sent = cli
+        .run(&["send", "good/echo", "-c", "shop", "-e", "staging"])
+        .expect(0);
+    assert_eq!(
+        sent.json()["query"]["who"],
+        "staging",
+        "seul le corps est sur stdout"
+    );
+    assert!(sent.err.contains("200 OK"), "{sent:#?}");
+
+    let words = [
+        "send",
+        "R1",
+        "-c",
+        "shop",
+        "--env-var",
+        "who=cli",
+        "-H",
+        "X-Test: yes",
+    ];
+    let sent = cli
+        .run(&[&words[..], &["--output-format", "json"]].concat())
+        .expect(0);
+    let result = sent.json();
+    assert_eq!(result["response"]["status"], 200);
+    let body: serde_json::Value = serde_json::from_str(result["body"].as_str().unwrap()).unwrap();
+    assert_eq!(body["query"]["who"], "cli");
+    assert_eq!(body["headers"]["x-test"], "yes");
+
+    let failed = cli.run(&["send", "Bad", "-c", "shop"]).expect(1);
+    assert!(failed.err.contains('✗'), "{failed:#?}");
+    let unknown = cli.run(&["send", "good/ecoh", "-c", "shop"]).expect(1);
+    assert!(unknown.err.contains("good/echo"), "{unknown:#?}");
+    // Un secret sans valeur, demandé par la requête, arrête l'envoi.
+    let words = ["send", "good/echo", "-c", "shop", "-e", "staging"];
+    let missing = cli.run(&[&words[..], &["-H", "X-Key: {{uf-cli-test-key}}"]].concat());
+    let missing = missing.expect(1);
+    assert!(missing.err.contains("uf-cli-test-key"), "{missing:#?}");
+}
+
+#[test]
+fn run_sends_the_target_only_and_writes_reports() {
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    shop(&cli, server.url());
+    let who = ["--env-var", "who=me"];
+    let good = cli
+        .run(&[&["run", "shop/collection/good"], &who[..]].concat())
+        .expect(0);
+    assert!(
+        good.out.contains("Echo") && !good.out.contains("Bad"),
+        "{good:#?}"
+    );
+    cli.write("data.csv", "who\nana\nbob\n");
+    let words = [
+        "run",
+        "shop/collection/good",
+        "-d",
+        "data.csv",
+        "--output-format",
+        "json",
+    ];
+    let report = cli.run(&words).expect(0).json();
+    assert_eq!(
+        report["summary"]["passed"], 2,
+        "une itération par ligne : {report}"
+    );
+
+    let words = [
+        "run",
+        "shop",
+        "--reporters",
+        "cli",
+        "--reporter-junit-export",
+        "out/junit.xml",
+    ];
+    let all = cli.run(&[&words[..], &who[..]].concat()).expect(1);
+    assert!(all.out.contains("Bad"), "{all:#?}");
+    assert!(cli.read("out/junit.xml").contains("<testsuite"));
+
+    let words = ["run", "shop", "--output-format", "jsonl"];
+    let lines = cli.run(&[&words[..], &who[..]].concat()).expect(1);
+    let events: Vec<serde_json::Value> = lines
+        .out
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(events.len() >= 4, "{events:#?}");
+
+    let french = cli
+        .run(&[&["run", "shop", "--lang", "fr"], &who[..]].concat())
+        .expect(1);
+    assert!(french.out.contains("réussies"), "{french:#?}");
+}
+
+#[test]
+fn a_snapshot_that_differs_fails_the_run() {
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    shop(&cli, server.url());
+    let golden = "shop/collection/good/echo.snapshots/golden.yaml";
+    cli.write(
+        golden,
+        concat!(
+            "format: 1\nid: S1\nname: golden\nresponse:\n  status: 200\n",
+            "  body: '{\"query\":{\"who\":\"before\"}}'\nignore:\n",
+            "  - $.headers\n  - $.url\n",
+        ),
+    );
+    let words = ["run", "shop/collection/good", "--env-var", "who=now"];
+    cli.run(&words).expect(1);
+    assert!(cli.read(golden).contains("before"), "la référence reste");
+    cli.run(&[&words[..], &["--update-snapshots"]].concat())
+        .expect(0);
+    assert!(cli.read(golden).contains("now"));
+    cli.run(&words).expect(0);
+}
+
+#[test]
+fn scripts_need_a_permission() {
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    shop(&cli, server.url());
+    cli.write(
+        "shop/collection/good/echo.req.yaml",
+        concat!(
+            "format: 1\nid: R1\nname: Echo\nmethod: GET\nurl: \"{{baseUrl}}/anything\"\n",
+            "scripts:\n  postResponse: |\n    pm.environment.set(\"made\", \"by-script\");\n",
+            "    pm.test(\"script\", () => pm.response.to.have.status(200));\n",
+        ),
+    );
+    let target = "shop/collection/good";
+    cli.run(&["run", target]).expect(1);
+    let words = [
+        "run",
+        target,
+        "--trust",
+        "-e",
+        "staging",
+        "--export-environment",
+        "env.json",
+    ];
+    cli.run(&words).expect(0);
+    let exported: serde_json::Value = serde_json::from_str(&cli.read("env.json")).unwrap();
+    let values = exported["values"].as_array().unwrap();
+    let find = |key: &str| values.iter().find(|v| v["key"] == key).map(|v| &v["value"]);
+    assert_eq!(find("made").unwrap(), "by-script");
+    assert_eq!(find("who").unwrap(), "staging");
+    // L'autorisation peut durer.
+    cli.run(&["collections", "add", "shop"]).expect(0);
+    cli.run(&["run", target]).expect(1);
+    cli.run(&["collections", "trust", "shop"]).expect(0);
+    cli.run(&["run", "Shop/collection/good"]).expect(0);
+}
+
+#[test]
+fn a_postman_collection_runs_without_being_converted() {
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    let collection = serde_json::json!({
+        "info": {
+            "name": "Catalog",
+            "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+        },
+        "item": [{
+            "name": "Echo",
+            "request": { "method": "GET", "url": "{{baseUrl}}/anything?who={{who}}" },
+            "event": [{ "listen": "test", "script": { "exec": [
+                "pm.test('who', () => pm.expect(pm.response.json().query.who).to.eql('newman'))",
+            ] } }],
+        }],
+    });
+    cli.write("catalog.json", &collection.to_string());
+    let environment = serde_json::json!({
+        "name": "Local",
+        "_postman_variable_scope": "environment",
+        "values": [
+            { "key": "baseUrl", "value": server.url(), "enabled": true },
+            { "key": "who", "value": "newman", "enabled": true },
+        ],
+    });
+    cli.write("local.json", &environment.to_string());
+    let words = ["run", "catalog.json", "-e", "local.json"];
+    cli.run(&words).expect(1);
+    let ran = cli.run(&[&words[..], &["--trust"]].concat()).expect(0);
+    assert!(ran.out.contains("Echo"), "{ran:#?}");
+    let left: Vec<_> = std::fs::read_dir(cli.work()).unwrap().collect();
+    assert_eq!(left.len(), 2, "aucun fichier laissé : {left:?}");
+}
+
+const PAGES: &str = "format: 1
+id: A1
+name: Export
+inputs:
+  - name: size
+    default: \"50\"
+steps:
+  - id: login
+    http: { method: POST, url: \"{{baseUrl}}/auth/login\", body: { type: json, content: '{\"username\":\"demo\",\"password\":\"demo\"}' } }
+    extract: { token: { from: body, path: $.token, secret: true } }
+  - id: products
+    http: { method: GET, url: \"{{baseUrl}}/products?size={{inputs.size}}\", headers: [{ name: Authorization, value: \"Bearer {{steps.login.token}}\" }] }
+    paginate: { type: page, param: page, start: 1, maxPages: 4 }
+    delayMs: 300
+    collect: $.items[*]
+outputs:
+  - { from: steps.products.collected, file: exports/products.jsonl }
+";
+
+#[test]
+fn an_automation_runs_and_writes_its_output() {
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    shop(&cli, server.url());
+    cli.write("shop/automations/export.auto.yaml", PAGES);
+    let words = [
+        "run",
+        "shop/automations/export.auto.yaml",
+        "--input",
+        "size=10",
+    ];
+    let ran = cli.run(&[&words[..], &["--output", "products.csv"]].concat());
+    let ran = ran.expect(0);
+    assert!(ran.out.contains("products.csv"), "{ran:#?}");
+    assert_eq!(
+        cli.read("products.csv").lines().count(),
+        41,
+        "4 pages de 10 et l'en-tête"
+    );
+    let refused = cli.run(&[&words[..], &["-n", "2"]].concat()).expect(2);
+    assert!(refused.err.contains("--iterations"), "{refused:#?}");
+    let refused = cli.run(&["run", "shop", "--resume"]).expect(2);
+    assert!(refused.err.contains("--resume"), "{refused:#?}");
+}
+
+/// Ctrl+C sur le processus lancé (Unix) : rapport, code 130, puis reprise.
+#[cfg(unix)]
+#[test]
+fn ctrl_c_stops_an_automation_that_can_resume() {
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    shop(&cli, server.url());
+    cli.write("shop/automations/export.auto.yaml", PAGES);
+    let words = [
+        "run",
+        "shop/automations/export.auto.yaml",
+        "--input",
+        "size=10",
+    ];
+    let child = cli
+        .command(&words)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(700));
+    let pid = child.id().to_string();
+    let killed = std::process::Command::new("kill")
+        .args(["-INT", &pid])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    let start = Instant::now();
+    let stopped = common::Ran::from(child.wait_with_output().unwrap()).expect(130);
+    assert!(start.elapsed() < Duration::from_secs(5));
+    assert!(stopped.err.contains("--resume"), "{stopped:#?}");
+    cli.run(&[&words[..], &["--resume"]].concat()).expect(0);
+    let lines = cli.read("shop/exports/products.jsonl");
+    let ids: std::collections::BTreeSet<&str> = lines.lines().collect();
+    assert_eq!(
+        (lines.lines().count(), ids.len()),
+        (40, 40),
+        "ni trou ni doublon"
+    );
+}
