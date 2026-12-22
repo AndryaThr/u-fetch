@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createAutomationRuns } from "./automation/runs";
 import type { AppInfo } from "./bindings";
 import { createCollections } from "./collections/store";
 import { AppContext, type AppServices } from "./context";
@@ -60,6 +61,7 @@ function createRuntime(transport: Transport): Runtime {
     collections: createCollections(transport),
     trees: createTrees(transport),
     runs: createRuns(transport),
+    automations: createAutomationRuns(transport),
     environments: createEnvironments(transport),
     dispose() {
       stopTheme();

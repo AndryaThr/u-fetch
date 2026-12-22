@@ -880,7 +880,8 @@ async fn automation_check(draft: JsonValue) -> Result<(), CoreError> {
 }
 
 /// Exécute un brouillon et rend son rapport à la fin ; les événements arrivent
-/// par `on_event`. `from_step` reprend les sorties de l'exécution précédente.
+/// par `on_event`. `from_step` reprend les sorties de l'exécution précédente ;
+/// `step_by_step` se met en pause avant la première étape.
 #[tauri::command]
 async fn automation_run(
     app: tauri::AppHandle,
@@ -888,6 +889,7 @@ async fn automation_run(
     draft: JsonValue,
     inputs: HashMap<String, String>,
     from_step: Option<String>,
+    step_by_step: bool,
     on_event: Channel<AutoEvent>,
 ) -> Result<AutomationReport, CoreError> {
     blocking(move || {
@@ -897,6 +899,9 @@ async fn automation_run(
         let runs = app.state::<Runs>();
         let key = automation_key(&collection_id, &automation.id);
         let control = Arc::new(Control::new());
+        if step_by_step {
+            control.pause();
+        }
         match runs.automations.lock().expect("verrou").entry(key.clone()) {
             Entry::Occupied(_) => return Err(CoreError::new("automation-running")),
             Entry::Vacant(slot) => slot.insert(control.clone()),
@@ -2954,6 +2959,7 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<RunEvent>()
         .register::<RunReport>()
         .register::<AutoEvent>()
+        .register::<AutomationAction>()
         .register::<AutomationReport>()
         .register::<StepResponse>();
     let ui = Typescript::default()

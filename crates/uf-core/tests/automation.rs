@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use uf_core::automation::{
     AutoEvent, AutomationReport, Control, Launch, Outcome, RunContext, StepState, execute,
-    past_runs, step_response,
+    from_draft, past_runs, step_response, to_draft,
 };
 use uf_core::collections::Collections;
 use uf_core::exec::HttpEngine;
@@ -516,4 +516,40 @@ fn relaunching_from_a_step_reuses_the_remembered_outputs() {
         .filter(|e| e["path"] == "/auth/login")
         .count();
     assert_eq!(logins, 1);
+}
+
+#[test]
+fn an_override_removes_a_field_and_survives_the_editor() {
+    let fixture = fixture("null");
+    let automation = fixture.automation(
+        "steps:\n  - { id: a, request: R2, override: { body: null, headers: [{ name: X-One, enabled: false }] } }\n",
+    );
+    // Aller-retour par l'éditeur, puis par le fichier.
+    let draft = to_draft(&automation);
+    assert_eq!(draft["steps"][0]["override"]["body"], Value::Null);
+    let edited = from_draft(&draft).unwrap();
+    assert_eq!(to_draft(&edited), draft);
+    fixture
+        .tree
+        .save_item(
+            "automations/auto.auto.yaml",
+            uf_core::Item::Automation(edited),
+        )
+        .unwrap();
+    let saved = fixture
+        .tree
+        .read_automation("automations/auto.auto.yaml")
+        .unwrap();
+    assert_eq!(to_draft(&saved), draft);
+    let played = fixture.play_with(&saved, &Arc::new(Control::new()), Launch::default());
+    assert_eq!(
+        played.report.outcome,
+        Outcome::Passed,
+        "{:?}",
+        played.report
+    );
+    let log = fixture.log();
+    assert_eq!(log[0]["body"], "");
+    assert!(log[0]["headers"].get("x-one").is_none());
+    assert_eq!(log[0]["headers"]["x-two"], "2");
 }

@@ -29,6 +29,11 @@ export type AutoEvent = { event: "stepStarted"; step: string; name: string; atte
 /**  En pause avant `step`. */
 { event: "paused"; step: string } | { event: "stepDone"; result: StepResult } | { event: "finished"; report: AutomationReport };
 
+/**  Action sur une automatisation en cours. */
+export type AutomationAction = "pause" | "resume" | 
+/**  Exécute une étape, puis se remet en pause. */
+"step" | "stop";
+
 /**  Rapport d'une exécution, sans aucun secret. */
 export type AutomationReport = {
 	runId: string,

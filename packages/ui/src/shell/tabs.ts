@@ -1,7 +1,7 @@
 import { createSignal, type Accessor } from "../reactive";
 
 /** Contenu d'un onglet. */
-export type TabKind = "start" | "settings" | "collection" | "search" | "request";
+export type TabKind = "start" | "settings" | "collection" | "search" | "request" | "automation";
 
 export interface Tab {
   /** Identité de ce qui est ouvert : rouvrir la même clé réactive l'onglet existant. */

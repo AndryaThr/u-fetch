@@ -44,6 +44,13 @@ import {
   Cookie,
   KeyRound,
   Check,
+  ArrowDown,
+  ArrowUp,
+  Pause,
+  Square,
+  StepForward,
+  Unlink,
+  Workflow,
 } from "lucide-react";
 import { cn } from "./ui/cn";
 
@@ -120,6 +127,13 @@ export const icons = {
   "app.history": History,
   "app.cookies": Cookie,
   "app.tokens": KeyRound,
+  "app.automation": Workflow,
+  "action.pause": Pause,
+  "action.stop": Square,
+  "action.step": StepForward,
+  "action.up": ArrowUp,
+  "action.down": ArrowDown,
+  "action.detach": Unlink,
 } satisfies Record<string, IconComponent>;
 
 export type IconName = keyof typeof icons;

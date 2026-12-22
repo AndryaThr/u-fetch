@@ -307,7 +307,8 @@ impl JsonSchema for Patch {
 
 impl Patch {
     /// Applique les champs sur `base` : les tables sont fusionnées clé par clé,
-    /// les listes d'éléments nommés par `name`, le reste est remplacé.
+    /// les listes d'éléments nommés par `name`, le reste est remplacé. `null`
+    /// retire un champ.
     pub fn apply(&self, base: &mut Node) {
         merge(base, &Node::Map(self.0.clone()));
     }
@@ -317,6 +318,10 @@ fn merge(base: &mut Node, patch: &Node) {
     match (base, patch) {
         (Node::Map(base), Node::Map(patch)) => {
             for (key, value) in &patch.0 {
+                if is_null(value) {
+                    base.0.retain(|(name, _)| name != key);
+                    continue;
+                }
                 match base.0.iter_mut().find(|(name, _)| name == key) {
                     Some((_, current)) => merge(current, value),
                     None => base.push(key.clone(), value.clone()),
@@ -328,6 +333,10 @@ fn merge(base: &mut Node, patch: &Node) {
         }
         (base, patch) => *base = patch.clone(),
     }
+}
+
+fn is_null(node: &Node) -> bool {
+    matches!(node, Node::Scalar(scalar) if scalar.plain && scalar.text == "null")
 }
 
 fn name_of(node: &Node) -> Option<&str> {

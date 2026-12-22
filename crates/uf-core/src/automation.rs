@@ -35,12 +35,60 @@ const SHOWN_BODY: usize = 1 << 20;
 
 /// Automatisation d'après un brouillon JSON de l'UI.
 pub fn from_draft(value: &Value) -> Result<Automation, CoreError> {
-    Automation::from_node(from_json(value), "")
+    let mut draft = value.clone();
+    // Dans un `override`, `null` retire un champ : le JSON habituel de l'UI le
+    // rendrait comme un texte vide.
+    let overrides: Vec<Option<Value>> = draft["steps"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .map(|step| step.as_object_mut()?.remove("override"))
+        .collect();
+    let mut automation = Automation::from_node(from_json(&draft), "")?;
+    for (step, value) in automation.steps.iter_mut().zip(overrides) {
+        step.overrides = match value.map(|value| patch_node(&value)) {
+            Some(Node::Map(map)) if !map.is_empty() => Some(Patch(map)),
+            _ => None,
+        };
+    }
+    Ok(automation)
 }
 
 /// Brouillon JSON d'une automatisation (même forme que le fichier).
 pub fn to_draft(automation: &Automation) -> Value {
-    to_json(&automation.to_node())
+    let mut draft = to_json(&automation.to_node());
+    for (index, step) in automation.steps.iter().enumerate() {
+        if let Some(Patch(map)) = &step.overrides {
+            draft["steps"][index]["override"] = patch_json(&Node::Map(map.clone()));
+        }
+    }
+    draft
+}
+
+fn patch_node(value: &Value) -> Node {
+    match value {
+        Value::Null => Node::plain("null"),
+        Value::Array(items) => Node::Seq(items.iter().map(patch_node).collect()),
+        Value::Object(map) => Node::Map(Map(map
+            .iter()
+            .map(|(key, value)| (key.clone(), patch_node(value)))
+            .collect())),
+        other => from_json(other),
+    }
+}
+
+fn patch_json(node: &Node) -> Value {
+    match node {
+        Node::Scalar(scalar) if scalar.plain && scalar.text == "null" => Value::Null,
+        Node::Seq(items) => items.iter().map(patch_json).collect(),
+        Node::Map(map) => Value::Object(
+            map.0
+                .iter()
+                .map(|(key, value)| (key.clone(), patch_json(value)))
+                .collect(),
+        ),
+        other => to_json(other),
+    }
 }
 
 /// Requête d'une étape, prête pour [`Pipeline::prepare`].

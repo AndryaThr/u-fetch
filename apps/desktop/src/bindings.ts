@@ -298,9 +298,10 @@ export const commands = {
 	automationCheck: (draft: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("automation_check", { draft }, options),
 	/**
 	 * Exécute un brouillon et rend son rapport à la fin ; les événements arrivent
-	 * par `on_event`. `from_step` reprend les sorties de l'exécution précédente.
+	 * par `on_event`. `from_step` reprend les sorties de l'exécution précédente ;
+	 * `step_by_step` se met en pause avant la première étape.
 	 */
-	automationRun: (collectionId: string, draft: JsonValue, inputs: { [key in string]: string }, fromStep: string | null, onEvent: Channel<AutoEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<AutomationReport_Serialize>("automation_run", { collectionId, draft, inputs, fromStep, onEvent }, options),
+	automationRun: (collectionId: string, draft: JsonValue, inputs: { [key in string]: string }, fromStep: string | null, stepByStep: boolean, onEvent: Channel<AutoEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<AutomationReport_Serialize>("automation_run", { collectionId, draft, inputs, fromStep, stepByStep, onEvent }, options),
 	automationControl: (collectionId: string, automationId: string, action: AutomationAction, options?: InvokeOptions) => __TAURI_INVOKE<void>("automation_control", { collectionId, automationId, action }, options),
 	/** Dernières exécutions, de la plus récente à la plus ancienne. */
 	automationRuns: (collectionId: string, automationId: string, options?: InvokeOptions) => __TAURI_INVOKE<AutomationReport_Serialize[]>("automation_runs", { collectionId, automationId }, options),

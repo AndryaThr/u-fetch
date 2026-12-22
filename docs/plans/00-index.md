@@ -18,10 +18,10 @@ Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte n
 ```
 crates/uf-model     types canoniques (IR), Node/Map, record! / string_enum!, auth (AuthConfig typée + variantes avancées), expect, snapshot, order (indexation fractionnaire), settings (AppSettings, builtin, CA/client/proxy), id (ulid), slug, CoreError. Aucune E/S. wasm32.
 crates/uf-store     YAML strict (saphyr-parser) + émetteur canonique, Storage (FsStorage, MemStorage ; rename, remove, metadata), file (Kind, Item, ItemFile), collection (load/save/move_item), index (Index, IndexEntry, create/rename/duplicate/delete/move_to). wasm32.
-crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), request (effective, variables, auth), variables (environnements, overrides), secrets (trousseau, masquage), import (aperçu, écriture, export Postman), paths (dossiers de données, copie portable), lint, watch (surveillance regroupée), scripts (plan 26), assertion/snapshot (plan 27), oauth_tokens (chiffrés AES-GCM), send, runner (envoi complet partagé : Pipeline::prepare / complete, boucle de collection, plan 30). Seule crate appelée par l'app et le CLI.
+crates/uf-core      façade : app_info, i18n (Lang, Localizer), body (LineIndex), fonts (system_fonts), search (fuzzy, content), settings (couches, provenance, SettingsStore, watch), collections (create/inspect, gestionnaire Collections, export/import), tree (collection ouverte : cache, reconcile, opérations, watch), request (effective, variables, auth), variables (environnements, overrides), secrets (trousseau, masquage), import (aperçu, écriture, export Postman), paths (dossiers de données, copie portable), lint, watch (surveillance regroupée), scripts (plan 26), assertion/snapshot (plan 27), oauth_tokens (chiffrés AES-GCM), send, runner (envoi complet partagé : Pipeline::prepare / complete, boucle de collection, plan 30), automation (étapes branchées sur Pipeline, rapports, plan 31). Seule crate appelée par l'app et le CLI.
 crates/uf-script    sandbox QuickJS par thread, API pm.*, dialectes, bibliothèques embarquées et pm-compat (plan 26).
 crates/uf-auth      OAuth 2/1, AWS SigV4, Hawk, EdgeGrid, JWT/ASAP : signatures et formulaires sans E/S (plan 28).
-crates/uf-runner    Collection Runner portable : plan, données CSV/JSON, événements, annulation, rapports CLI/JSON/JUnit/HTML (plan 30, partiel).
+crates/uf-runner    Collection Runner portable : plan, données CSV/JSON, événements, annulation, rapports CLI/JSON/JUnit/HTML (plan 30, partiel) ; automatisations : expressions, extracteurs, exécuteur (plan 31).
 crates/uf-vars      portées, résolution {{nom}} récursive, provenance et variables dynamiques $random* (plan 14). wasm32.
 crates/uf-exec      exécution : moteur HTTP multi libcurl, BodyStore, schémas d'auth (plans 13, 16), auth avancée, NTLM/Negotiate, CA et certificats client, proxy (plans 28, 29).
 crates/uf-convert   import/export (plan 22) : ir (Import, Report, Note, ext.<format>), detect/import, postman (import + export v2.1), insomnia, openapi (3.x, Swagger 2.0, JSON/YAML), har (import + export), curl, graphql_schema ; codegen (plan 23). wasm32.
@@ -165,7 +165,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [x] [28 Authentification avancée](28-auth-avancee.md)
 - [x] [29 Certificats et proxy](29-certificats-proxy.md) (WPAD et rejeu : voir écarts)
 - [ ] [30 Collection Runner](30-runner.md) (partiel : boucle, données, contrôles, rapports, intégration au cœur et UI ; CLI, Newman et banc à faire)
-- [ ] [31 Automatisations : étapes](31-automatisations-etapes.md)
+- [x] [31 Automatisations : étapes](31-automatisations-etapes.md) (CLI au plan 34, export aux plans 22/35, banc au plan 65)
 - [ ] [32 Automatisations : boucles](32-automatisations-boucles.md)
 - [ ] [33 Automatisations : pagination, sorties](33-automatisations-pagination-sorties.md)
 - [ ] [34 CLI `ufetch` et profils](34-cli-profils.md)

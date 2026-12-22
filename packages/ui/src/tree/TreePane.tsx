@@ -21,18 +21,21 @@ const END = 2 ** 32 - 1;
 export const isRequestKind = (kind: EntryKind) =>
   kind === "request" || kind === "soap" || kind === "graphql";
 
+/** Données d'un glisser-déposer : identifiant de la requête prise dans l'arbre. */
+export const REQUEST_MIME = "application/x-ufetch-request";
+
 /** Carte latérale : l'arbre de la collection courante, sinon la liste des collections. */
 export function TreePane({
   collection,
   openedId,
   onOpenCollection,
-  onOpenRequest,
+  onOpenItem,
 }: {
   collection?: CollectionInfo;
   /** Requête de l'onglet actif, montrée dans l'arbre. */
   openedId?: string;
   onOpenCollection(collection: CollectionInfo): void;
-  onOpenRequest(collectionId: string, entry: IndexEntry): void;
+  onOpenItem(collectionId: string, entry: IndexEntry): void;
 }) {
   const { i18n, collections } = useApp();
   const { t } = i18n;
@@ -43,7 +46,7 @@ export function TreePane({
       <Tree
         collection={collection}
         openedId={openedId}
-        onOpenRequest={(entry) => onOpenRequest(collection.id, entry)}
+        onOpenItem={(entry) => onOpenItem(collection.id, entry)}
       />
     );
   }
@@ -91,10 +94,14 @@ function filtered(entries: readonly IndexEntry[], query: string): readonly Index
   return entries.filter((e) => keep.has(e.path));
 }
 
+/** Les exemples suivent leur requête, les automatisations restent à la racine. */
+const isMovable = (entry: IndexEntry) => entry.kind !== "example" && entry.kind !== "automation";
+
 const iconOf = (kind: EntryKind, open: boolean): IconName => {
   if (kind === "folder") return open ? "tree.folder-open" : "tree.folder";
   if (kind === "soap") return "protocol.soap";
   if (kind === "graphql") return "protocol.graphql";
+  if (kind === "automation") return "app.automation";
   return kind === "example" ? "tree.example" : "protocol.http";
 };
 
@@ -105,11 +112,11 @@ const iconOf = (kind: EntryKind, open: boolean): IconName => {
 function Tree({
   collection,
   openedId,
-  onOpenRequest,
+  onOpenItem,
 }: {
   collection: CollectionInfo;
   openedId?: string;
-  onOpenRequest(entry: IndexEntry): void;
+  onOpenItem(entry: IndexEntry): void;
 }) {
   const { i18n, transport, trees, settings } = useApp();
   const { t } = i18n;
@@ -180,9 +187,10 @@ function Tree({
   const activate = (row: Row) => {
     setActive(row.entry.path);
     if (row.entry.kind === "folder") setOpen(row.entry.path, !open.has(row.entry.path));
-    else if (isRequestKind(row.entry.kind)) onOpenRequest(row.entry);
+    else if (isRequestKind(row.entry.kind) || row.entry.kind === "automation")
+      onOpenItem(row.entry);
   };
-  const create = (kind: "request" | "folder" | "graphql", parent: string | null) =>
+  const create = (kind: "request" | "folder" | "graphql" | "automation", parent: string | null) =>
     run(async () => {
       const name = t(`tree-new-${kind}-name`);
       const path = await transport.itemCreate(collection.id, kind, parent, name);
@@ -223,7 +231,7 @@ function Tree({
   const shift = (entry: IndexEntry, delta: 1 | -1) => {
     const list = siblings(entry.parent ?? null);
     const to = list.findIndex((e) => e.path === entry.path) + delta;
-    if (list[to]) move(entry, entry.parent ?? null, to);
+    if (list[to] && isMovable(entry)) move(entry, entry.parent ?? null, to);
   };
   /** Dépôt dans un dossier, avant une requête, ou (sans cible) à la fin de la racine. */
   const drop = (target?: IndexEntry) => {
@@ -301,6 +309,10 @@ function Tree({
           <MenuItem onSelect={() => create("folder", null)}>
             <Icon name="tree.new-folder" />
             {t("tree-new-folder")}
+          </MenuItem>
+          <MenuItem onSelect={() => create("automation", null)}>
+            <Icon name="app.automation" />
+            {t("tree-new-automation")}
           </MenuItem>
         </Menu>
       </PaneHeader>
@@ -381,10 +393,11 @@ function Tree({
                     transform: `translateY(${start}px)`,
                     paddingLeft: 6 + row.depth * 14,
                   }}
-                  draggable={entry.kind !== "example" && renaming !== entry.path}
+                  draggable={isMovable(entry) && renaming !== entry.path}
                   onDragStart={(e) => {
                     setDragged(entry);
-                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.effectAllowed = "copyMove";
+                    if (isRequestKind(entry.kind)) e.dataTransfer.setData(REQUEST_MIME, entry.id);
                     e.dataTransfer.setData("text/plain", entry.name);
                   }}
                   onDragEnd={() => setDragged(undefined)}

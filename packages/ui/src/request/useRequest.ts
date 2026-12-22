@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CoreError } from "../bindings";
+import type { CoreError, JsonValue } from "../bindings";
 import { useApp } from "../context";
 import { useSignal } from "../reactive";
 import type { AnyRequestDraft } from "./model";
@@ -8,23 +8,39 @@ export type SaveState = "pending" | "saving" | "saved" | "error";
 
 const SAVE_DELAY = 500;
 
-/** Brouillon d'une requête : lecture, puis enregistrement automatique sérialisé. */
+/** Brouillon d'une requête. */
 export function useDraft(collectionId: string, requestId: string) {
-  const { transport, trees } = useApp();
+  const { transport } = useApp();
+  return useItemDraft<AnyRequestDraft>(
+    collectionId,
+    requestId,
+    transport.requestRead,
+    transport.requestSave,
+  );
+}
+
+/** Brouillon d'un fichier de la collection : lecture, puis enregistrement automatique sérialisé. */
+export function useItemDraft<T extends object>(
+  collectionId: string,
+  itemId: string,
+  read: (collectionId: string, path: string) => Promise<JsonValue>,
+  write: (collectionId: string, path: string, draft: JsonValue) => Promise<unknown>,
+) {
+  const { trees } = useApp();
   const tree = trees.get(collectionId);
-  const entry = useSignal(tree.entries).find((e) => e.id === requestId);
+  const entry = useSignal(tree.entries).find((e) => e.id === itemId);
   const loaded = useSignal(tree.loaded);
   const treeError = useSignal(tree.error);
   const path = entry?.path;
-  const [draft, setDraft] = useState<AnyRequestDraft>();
+  const [draft, setDraft] = useState<T>();
   const [loadError, setLoadError] = useState<CoreError>();
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [saveError, setSaveError] = useState<CoreError>();
 
   const store = useRef<{
     path?: string;
-    draft?: AnyRequestDraft;
-    unsaved?: AnyRequestDraft;
+    draft?: T;
+    unsaved?: T;
     saving: boolean;
     timer?: ReturnType<typeof setTimeout>;
   }>({ saving: false });
@@ -35,18 +51,17 @@ export function useDraft(collectionId: string, requestId: string) {
     // Déjà lu : un renommage change le chemin, pas le brouillon en cours.
     if (!path || current.draft) return;
     let live = true;
-    transport
-      .requestRead(collectionId, path)
+    read(collectionId, path)
       .then((value) => {
         if (!live) return;
-        current.draft = value as AnyRequestDraft;
+        current.draft = value as T;
         setDraft(current.draft);
       })
       .catch((error: CoreError) => live && setLoadError(error));
     return () => {
       live = false;
     };
-  }, [transport, collectionId, path]);
+  }, [read, collectionId, path]);
 
   /** Écrit la dernière version ; une seule écriture à la fois, la suivante part à la fin. */
   const save = useCallback(async () => {
@@ -59,7 +74,7 @@ export function useDraft(collectionId: string, requestId: string) {
       current.unsaved = undefined;
       setSaveState("saving");
       try {
-        await transport.requestSave(collectionId, current.path, value);
+        await write(collectionId, current.path, value as JsonValue);
         setSaveError(undefined);
         if (!current.unsaved) setSaveState("saved");
       } catch (error) {
@@ -71,12 +86,12 @@ export function useDraft(collectionId: string, requestId: string) {
       }
     }
     current.saving = false;
-  }, [transport, collectionId]);
+  }, [write, collectionId]);
 
   // Dernière frappe avant de changer d'onglet : écrite sans attendre.
   useEffect(() => () => void save(), [save]);
 
-  const edit = (change: (draft: AnyRequestDraft) => AnyRequestDraft) => {
+  const edit = (change: (draft: T) => T) => {
     const current = store.current;
     if (!current.draft) return;
     current.draft = change(current.draft);

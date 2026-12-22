@@ -742,6 +742,17 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     runCancel: async () => {},
     runReport: async () => "",
     runPickData: async () => null,
+    automationRead: async (_collectionId, path) => {
+      throw { code: "item-unknown", args: { path } };
+    },
+    automationSave: async () => null,
+    automationCheck: async () => null,
+    automationRun: async () => {
+      throw { code: "automation-empty", args: {} };
+    },
+    automationControl: async () => {},
+    automationRuns: async () => [],
+    automationResponse: async () => null,
     ...overrides,
   };
 }

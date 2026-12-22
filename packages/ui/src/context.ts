@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { AutomationRuns } from "./automation/runs";
 import type { CollectionsStore } from "./collections/store";
 import type { createEnvironments } from "./environments/store";
 import type { I18n, Language } from "./i18n";
@@ -23,6 +24,8 @@ export interface AppServices {
   trees: Trees;
   /** Envois et réponses des requêtes ouvertes. */
   runs: Runs;
+  /** Exécutions des automatisations (plan 31). */
+  automations: AutomationRuns;
   /** Environnements et variables par collection. */
   environments: ReturnType<typeof createEnvironments>;
   /** Familles installées (vide tant que le cœur n'a pas répondu). */

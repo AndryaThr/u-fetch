@@ -1,6 +1,6 @@
 # 31 : Automatisations : étapes, passage des sorties, temps
 
-**Phase** P2 · **Statut** à faire · **Dépend de** 26, 30 · **Suite** 32 (boucles), 33 (pagination, sorties)
+**Phase** P2 · **Statut** fait (sauf CLI, export et banc, voir « Reste ») · **Dépend de** 26, 30 · **Suite** 32 (boucles), 33 (pagination, sorties)
 
 ## But
 Fichier `*.auto.yaml` : requêtes complètes exécutées dans l'ordre, sorties des précédentes injectées dans les suivantes, délai entre requêtes, timeout par requête, erreurs, `reauth`. Exécutable dans l'app et par `ufetch run`.
@@ -88,8 +88,27 @@ Login, jetons à durée réglable (`tokenTtlMs`), 429 + `Retry-After` (`rateLimi
 `automation/delay_precision` : écart entre délai configuré et mesuré côté serveur (journal `receivedAt`) ; budget 50 ms.
 
 ## Critères d'acceptation
-- [ ] Une étape `http:` et une étape référencée avec `override` émettent exactement la même requête que la requête seule (journal du backend).
-- [ ] Délais : écart < 50 ms entre configuré et mesuré côté serveur.
-- [ ] Un timeout par requête interrompt la requête au-delà de la limite et respecte `onError`.
-- [ ] `reauth` relance le login sur un 401 simulé et reprend la requête.
-- [ ] Aucun secret extrait n'apparaît dans les rapports, les logs ou l'historique.
+- [x] Une étape `http:` et une étape référencée avec `override` émettent exactement la même requête que la requête seule (journal du backend).
+- [x] Délais : écart < 50 ms entre configuré et mesuré côté serveur.
+- [x] Un timeout par requête interrompt la requête au-delà de la limite et respecte `onError`.
+- [x] `reauth` relance le login sur un 401 simulé et reprend la requête.
+- [x] Aucun secret extrait n'apparaît dans les rapports, les logs ou l'historique.
+
+Tests : `crates/uf-core/tests/automation.rs`, contre le backend réel. Délais mesurés sur le poste de développement : 414 ms pour 400, 621 ms pour 600.
+
+## Réalisé
+- `crates/uf-runner/src/{expr,extract,automation}.rs` : portables (compilent en `wasm32`), hôte injecté par le trait `StepExecutor`. `crates/uf-core/src/automation.rs` le branche sur `Pipeline`, donc sur le même envoi que l'éditeur.
+- Ordre de fusion d'une étape, du plus faible au plus fort : fichier de requête (ou `http:`), `defaults`, `override`, champs de l'étape. Dans un `override`, `null` retire un champ ; un élément de liste ne se retire pas, il se désactive (`enabled: false`).
+- Une étape `http:` hérite de la racine de la collection. « Détacher » copie donc l'auth effective de la requête.
+- Collection non approuvée : une étape dont un script (propre ou hérité) devrait s'exécuter échoue avec une erreur explicite.
+- `saveTo: environment` : variable déclarée secrète → trousseau ; valeur extraite secrète vers une variable qui ne l'est pas → refusé.
+- Masquage : valeur brute et formes encodées (URL, formulaire, JSON), avant l'écriture dans l'historique. Le jar de cookies garde les cookies reçus tels quels, comme pour tout envoi : un jeton que le serveur rend aussi en cookie s'y trouve en clair (`cookieJar: false` l'évite).
+- Rapports : table locale `automation_runs`, 20 derniers par automatisation. Les sorties mémorisées pour « Lancer depuis cette étape » restent en mémoire et disparaissent avec l'app.
+- `AutoEvent::Failed` est fondu dans `StepDone` (état et erreur).
+- Clés des plans 32 et 33 (`group`, `paginate`, `collect`, `outputs`…) : conservées dans le fichier, refusées à l'exécution (`automation-unsupported`).
+
+## Reste
+- `ufetch run <fichier.auto.yaml>` : plan 34.
+- Export Postman / Bruno : plans 22 et 35.
+- Banc `automation/delay_precision` : plan 65 (la précision est déjà vérifiée par un test).
+- Commentaire YAML du nom de la requête référencée : l'émetteur ne garde que l'en-tête du fichier.

@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { AutomationView } from "../automation/AutomationView";
 import type { AppInfo, CollectionInfo, CoreError, IndexEntry } from "../bindings";
 import { collectionRef } from "../collections/store";
 import { useApp } from "../context";
@@ -41,22 +42,25 @@ const TAB_ICONS: Record<Tab["kind"], IconName> = {
   collection: "collection.open",
   search: "action.search",
   request: "protocol.http",
+  automation: "app.automation",
 };
 
 const COLLECTION_TAB = "collection:";
-const REQUEST_TAB = "request:";
 const ignore = () => {};
 
-/** Clé d'onglet `request:<collection>:<id>` → identifiants. */
-function requestTarget(key: string) {
-  const [collectionId = "", ...id] = key.slice(REQUEST_TAB.length).split(":");
-  return { collectionId, requestId: id.join(":") };
+/** Clé d'onglet `<type>:<collection>:<id>` (requête, automatisation) → identifiants. */
+function itemTarget(key: string) {
+  const [, collectionId = "", ...id] = key.split(":");
+  return { collectionId, itemId: id.join(":") };
 }
+
+const isItem = (tab: Tab | undefined): tab is Tab =>
+  tab?.kind === "request" || tab?.kind === "automation";
 
 /** Collection d'un onglet, s'il en désigne une. */
 function collectionOf(tab: Tab | undefined): string | undefined {
   if (tab?.kind === "collection") return tab.key.slice(COLLECTION_TAB.length);
-  if (tab?.kind === "request") return requestTarget(tab.key).collectionId;
+  if (isItem(tab)) return itemTarget(tab.key).collectionId;
   return undefined;
 }
 
@@ -77,7 +81,7 @@ export function AppShell({
   persist: boolean;
   collection?: string;
 }) {
-  const { i18n, transport, fonts, settings, collections, runs } = useApp();
+  const { i18n, transport, fonts, settings, collections, runs, automations } = useApp();
   const { t } = i18n;
   const [tabs] = useState(() => createTabs(initial.tabs));
   const list = useSignal(tabs.tabs);
@@ -103,8 +107,11 @@ export function AppShell({
 
   // Un onglet fermé libère sa réponse.
   useEffect(() => {
-    runs.keep(list.filter((tab) => tab.kind === "request").map((tab) => requestTarget(tab.key)));
-  }, [runs, list]);
+    const open = (kind: Tab["kind"]) =>
+      list.filter((tab) => tab.kind === kind).map((tab) => itemTarget(tab.key));
+    runs.keep(open("request").map(({ itemId, ...rest }) => ({ ...rest, requestId: itemId })));
+    automations.keep(open("automation"));
+  }, [runs, automations, list]);
 
   // Le contenu ou l'arbre qui avait le focus a disparu : le rendre à l'onglet actif.
   useEffect(() => {
@@ -127,12 +134,10 @@ export function AppShell({
     } else showCollection(c);
     collections.opened(collectionRef(c.id)).catch(ignore);
   };
-  const openRequest = (collectionId: string, entry: IndexEntry) =>
-    tabs.open({
-      key: `${REQUEST_TAB}${collectionId}:${entry.id}`,
-      kind: "request",
-      title: entry.name,
-    });
+  const openItem = (collectionId: string, entry: IndexEntry) => {
+    const kind = entry.kind === "automation" ? "automation" : "request";
+    tabs.open({ key: `${kind}:${collectionId}:${entry.id}`, kind, title: entry.name });
+  };
 
   // Fenêtre ouverte pour une collection : l'ouvrir dès que la liste est lue.
   const pending = useRef(collection);
@@ -351,11 +356,9 @@ export function AppShell({
                 <TreePane
                   key={current?.id ?? ""}
                   collection={current}
-                  openedId={
-                    active?.kind === "request" ? requestTarget(active.key).requestId : undefined
-                  }
+                  openedId={isItem(active) ? itemTarget(active.key).itemId : undefined}
                   onOpenCollection={openCollection}
-                  onOpenRequest={openRequest}
+                  onOpenItem={openItem}
                 />
               </Panel>
               <PanelHandle orientation="horizontal" aria-label={t("sidebar-resize")} />
@@ -380,24 +383,31 @@ export function AppShell({
                   {active.kind === "start" && <StartView keymap={keymap} onOpen={openCollection} />}
                   {active.kind === "settings" && <SettingsView />}
                   {active.kind === "search" && (
-                    <SearchView collectionId={current?.id} onOpenRequest={openRequest} />
+                    <SearchView collectionId={current?.id} onOpenRequest={openItem} />
                   )}
                   {active.kind === "collection" && (
                     <CollectionView
                       id={collectionOf(active)!}
                       onOpen={openCollection}
-                      onOpenRequest={(entry) => openRequest(collectionOf(active)!, entry)}
+                      onOpenRequest={(entry) => openItem(collectionOf(active)!, entry)}
                       onRemoved={() => tabs.close(active.key)}
                     />
                   )}
                   {active.kind === "request" && (
                     <RequestView
-                      {...requestTarget(active.key)}
+                      collectionId={collectionOf(active)!}
+                      requestId={itemTarget(active.key).itemId}
                       split={split}
                       onSplitToggle={handlers["split.toggle"]}
                       onSplitResize={(size) =>
                         setSplit((s) => (s.size === size ? s : { ...s, size }))
                       }
+                    />
+                  )}
+                  {active.kind === "automation" && (
+                    <AutomationView
+                      collectionId={collectionOf(active)!}
+                      automationId={itemTarget(active.key).itemId}
                     />
                   )}
                 </div>
@@ -448,7 +458,10 @@ function RailButton({
 
 /** Méthode de la requête ouverte, sinon icône du type d'onglet. */
 function TabMarker({ tab }: { tab: Tab }) {
-  if (tab.kind === "request") return <RequestMarker {...requestTarget(tab.key)} />;
+  if (tab.kind === "request") {
+    const { collectionId, itemId } = itemTarget(tab.key);
+    return <RequestMarker collectionId={collectionId} requestId={itemId} />;
+  }
   return <Icon name={TAB_ICONS[tab.kind]} />;
 }
 

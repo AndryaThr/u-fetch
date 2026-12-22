@@ -1,5 +1,8 @@
 import type {
   Added,
+  AutoEvent,
+  AutomationAction,
+  AutomationReport,
   AppInfo,
   CloneProgress,
   CollectionInfo,
@@ -40,6 +43,7 @@ import type {
   ScriptReport,
   ScriptDiagnostic,
   SearchHit,
+  StepResponse,
   TablePage,
   TeamState,
   TemplatePreview,
@@ -343,6 +347,37 @@ export interface Transport {
   runReport(runId: string, format: "cli" | "json" | "junit" | "html"): Promise<string>;
   /** Choisit un fichier de données (CSV ou JSON) et le lit. */
   runPickData(): Promise<RunData | null>;
+
+  // Automatisations (plan 31).
+  automationRead(collectionId: string, path: string): Promise<JsonValue>;
+  automationSave(collectionId: string, path: string, draft: JsonValue): Promise<null>;
+  /** Rejette avec la première erreur du brouillon. */
+  automationCheck(draft: JsonValue): Promise<null>;
+  /**
+   * Exécute le brouillon et rend son rapport à la fin. `fromStep` reprend les
+   * sorties de l'exécution précédente ; `stepByStep` attend avant chaque étape.
+   */
+  automationRun(
+    collectionId: string,
+    draft: JsonValue,
+    inputs: Record<string, string>,
+    fromStep: string | null,
+    stepByStep: boolean,
+    onEvent: (event: AutoEvent) => void,
+  ): Promise<AutomationReport>;
+  automationControl(
+    collectionId: string,
+    automationId: string,
+    action: AutomationAction,
+  ): Promise<void>;
+  /** Dernières exécutions, de la plus récente à la plus ancienne. */
+  automationRuns(collectionId: string, automationId: string): Promise<AutomationReport[]>;
+  /** Dernière réponse d'une étape, secrets masqués. */
+  automationResponse(
+    collectionId: string,
+    automationId: string,
+    step: string,
+  ): Promise<StepResponse | null>;
 
   // Secrets personnels (plan 15) : le trousseau ne renvoie jamais la valeur en clair.
   secretSet(collectionId: string, envId: string, name: string, value: string): Promise<null>;

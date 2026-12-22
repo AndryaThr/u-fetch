@@ -1,0 +1,221 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { AutoEvent, AutomationReport, StepResult } from "../bindings";
+import { axeViolations, entry, fakeTrees } from "../testing";
+import { file, getUser, health, setup, stubLayout, users } from "../testApp";
+import type { Transport } from "../transport";
+import { REQUEST_MIME } from "../tree/TreePane";
+import type { AutomationDraft, StepDraft } from "./model";
+
+stubLayout();
+
+const auto = entry("automation", "Nightly", null, {
+  path: "automations/nightly.auto.yaml",
+  method: null,
+  url: null,
+});
+const draft = (steps: StepDraft[], extra: Partial<AutomationDraft> = {}): AutomationDraft => ({
+  format: 1,
+  id: auto.id,
+  name: "Nightly",
+  steps,
+  ...extra,
+});
+
+async function openAutomation(initial: AutomationDraft, overrides: Partial<Transport> = {}) {
+  let saved = initial;
+  const trees = fakeTrees({ C1: [users, getUser, health, auto] });
+  const context = setup({
+    ...trees.transport,
+    automationRead: async () => structuredClone(initial) as never,
+    automationSave: async (_collection, _path, value) => {
+      saved = value as unknown as AutomationDraft;
+      return null;
+    },
+    ...overrides,
+  });
+  const { user } = context;
+  await user.click((await screen.findAllByRole("button", { name: /Shop/ }))[0]!);
+  const tree = await screen.findByRole("tree", { name: "Items of Shop" });
+  await user.click(within(tree).getByRole("treeitem", { name: /Nightly/ }));
+  await screen.findByRole("heading", { name: "Nightly" });
+  return { ...context, saved: () => saved };
+}
+const list = () => screen.getByRole("list", { name: "Steps" });
+const choose = (step: string) =>
+  within(list()).getByRole("button", { name: new RegExp(`^\\d+.*${step}`) });
+
+const result = (step: string, extra: Partial<StepResult> = {}): StepResult => ({
+  step,
+  name: step,
+  state: "passed",
+  status: 200,
+  durationMs: 12,
+  attempts: 1,
+  rerun: false,
+  extracts: [],
+  tests: [],
+  error: null,
+  ...extra,
+});
+const report = (steps: StepResult[], runId = "RUN"): AutomationReport => ({
+  runId,
+  automationId: auto.id,
+  name: "Nightly",
+  startedAt: 0,
+  durationMs: 1500,
+  outcome: "passed",
+  steps,
+});
+
+describe("éditeur d'automatisation", () => {
+  it("ajoute une requête par le sélecteur et par dépôt depuis l'arbre", async () => {
+    const { user, saved } = await openAutomation(draft([]));
+    await user.click(screen.getByRole("button", { name: "Add a step" }));
+    await user.click(await screen.findByRole("menuitem", { name: /from the collection/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /Health/ }));
+    await waitFor(() => expect(saved().steps).toEqual([{ id: "Health", request: health.id }]));
+
+    fireEvent.drop(within(list()).getByRole("listitem"), {
+      dataTransfer: {
+        types: [REQUEST_MIME],
+        getData: (type: string) => (type === REQUEST_MIME ? getUser.id : ""),
+      },
+    });
+    await waitFor(() => expect(saved().steps.map((s) => s.id)).toEqual(["Get-user", "Health"]));
+  });
+
+  it("n'enregistre que les champs modifiés de la requête référencée", async () => {
+    const { user, saved, requests } = await openAutomation(
+      draft([{ id: "check", request: health.id }]),
+    );
+    await user.click(choose("check"));
+    const url = await screen.findByRole("textbox", { name: "URL" });
+    await user.clear(url);
+    await user.type(url, "/other");
+    await waitFor(() => expect(saved().steps[0]?.override).toMatchObject({ url: "/other" }));
+    expect(Object.keys(saved().steps[0]!.override!)).toEqual(["url"]);
+    // La requête de la collection n'est pas touchée.
+    expect(requests.calls.filter(([name]) => name === "save")).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(url).toHaveProperty("value", "https://example.test/health");
+    await waitFor(() => expect(saved().steps[0]).toEqual({ id: "check", request: health.id }));
+  });
+
+  it("détache la requête puis l'ajoute à la collection", async () => {
+    const { user, saved, requests } = await openAutomation(
+      draft([{ id: "check", request: health.id, override: { method: "PUT" } }]),
+      {
+        requestAuth: async () => ({ kind: "none", config: { type: "none" }, source: null }),
+        itemCreate: async () => "collection/copy.req.yaml",
+        requestRead: async (_c, path) => file(path === health.path ? "Health" : "Copy"),
+      },
+    );
+    await user.click(choose("check"));
+    await user.click(await screen.findByRole("button", { name: "Detach" }));
+    await waitFor(() =>
+      expect(saved().steps[0]).toEqual({
+        id: "check",
+        http: { name: "Health", method: "PUT", url: "https://example.test/health" },
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Add to collection" }));
+    await waitFor(() => expect(saved().steps[0]).toEqual({ id: "check", request: "id-copy" }));
+    const [, , , body] = requests.calls.find(([name]) => name === "save")!;
+    expect(body).toMatchObject({ id: "id-copy", name: "Copy", method: "PUT" });
+  });
+
+  it("réordonne au clavier et renomme une étape avec ses références", async () => {
+    const { user, saved } = await openAutomation(
+      draft([
+        { id: "login", request: health.id },
+        { id: "list", request: health.id, with: { t: "{{steps.login.token}}" } },
+      ]),
+    );
+    choose("list").focus();
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    await waitFor(() => expect(saved().steps.map((s) => s.id)).toEqual(["list", "login"]));
+    await user.click(choose("login"));
+    const id = await screen.findByRole("textbox", { name: /Step ID/ });
+    await user.clear(id);
+    await user.type(id, "auth{Enter}");
+    await waitFor(() => expect(saved().steps[0]?.with).toEqual({ t: "{{steps.auth.token}}" }));
+    expect(saved().steps[1]?.id).toBe("auth");
+  });
+
+  it("montre l'exécution en direct, la pilote et la compare à la précédente", async () => {
+    let emit: (event: AutoEvent) => void = () => {};
+    let finish: (report: AutomationReport) => void = () => {};
+    const past = [report([result("check", { durationMs: 10, status: 500 })], "OLD")];
+    const control = vi.fn(async () => {});
+    const start = vi.fn<Transport["automationRun"]>((_c, _d, _i, _f, _s, onEvent) => {
+      emit = onEvent;
+      return new Promise((resolve) => (finish = resolve));
+    });
+    const { user, container } = await openAutomation(
+      draft([{ id: "check", request: health.id }], { inputs: [{ name: "size", default: "5" }] }),
+      {
+        automationRun: start,
+        automationControl: control,
+        automationRuns: async () => [...past],
+        automationResponse: async () => ({
+          status: 200,
+          headers: [["X-Id", "7"]],
+          body: '{"token":"abc"}',
+          truncated: false,
+        }),
+      },
+    );
+    await user.type(screen.getByRole("textbox", { name: "size" }), "9");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(start.mock.calls[0]?.slice(2, 5)).toEqual([{ size: "9" }, null, false]);
+
+    emit({ event: "waiting", step: "check", until: Date.now() + 60_000, reason: "delay" });
+    expect(await screen.findAllByText(/Starts in (60\.0|59\.\d) s/)).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Pause" }));
+    emit({ event: "paused", step: "check" });
+    await user.click(await screen.findByRole("button", { name: "Next step" }));
+    expect(control.mock.calls).toEqual([
+      ["C1", auto.id, "pause"],
+      ["C1", auto.id, "step"],
+    ]);
+
+    const done = report([
+      result("check", { extracts: [{ name: "token", value: "••••", secret: true }] }),
+    ]);
+    emit({ event: "stepDone", result: done.steps[0]! });
+    past.unshift(done);
+    finish(done);
+    expect(await screen.findByText("Completed in 1.5 s")).toBeDefined();
+    const table = screen.getByRole("table", { name: "Timeline" });
+    expect(within(table).getByText("+2 ms")).toBeDefined();
+    expect(within(table).getByText("Passed 500")).toBeDefined();
+    expect(within(table).getByText(/••••/)).toBeDefined();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("crée un extracteur en choisissant une valeur de la réponse", async () => {
+    const { user, saved } = await openAutomation(draft([{ id: "check", request: health.id }]), {
+      automationResponse: async () => ({
+        status: 200,
+        headers: [["X-Id", "7"]],
+        body: '{"user":{"token":"abc"}}',
+        truncated: false,
+      }),
+    });
+    await user.click(choose("check"));
+    await user.click(screen.getByRole("tab", { name: "Response" }));
+    await user.click(await screen.findByRole("button", { name: /\$\.user\.token/ }));
+    await user.click(screen.getByRole("button", { name: /X-Id/ }));
+    await waitFor(() =>
+      expect(saved().steps[0]?.extract).toEqual({
+        token: { from: "body", path: "$.user.token" },
+        "X-Id": { from: "header", name: "X-Id" },
+      }),
+    );
+    const table = await screen.findByRole("table", { name: "Values to extract" });
+    expect(within(table).getByDisplayValue("$.user.token")).toBeDefined();
+  });
+});

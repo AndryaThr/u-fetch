@@ -1,0 +1,743 @@
+import { useEffect, useState, type DragEvent, type KeyboardEvent } from "react";
+import type { CoreError, IndexEntry } from "../bindings";
+import { useApp } from "../context";
+import { EnvironmentSelect, ProtectedConfirm } from "../environments/EnvironmentSelect";
+import { Icon } from "../icons";
+import { useSignal } from "../reactive";
+import { useItemDraft } from "../request/useRequest";
+import { isRequestKind, REQUEST_MIME } from "../tree/TreePane";
+import { Button } from "../ui/button";
+import { cn } from "../ui/cn";
+import { Dialog, DialogActions } from "../ui/dialog";
+import { Empty } from "../ui/empty";
+import { Input } from "../ui/field";
+import { Menu, MenuItem } from "../ui/menu";
+import { Method } from "../ui/method";
+import { ErrorText } from "../ui/notice";
+import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
+import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
+import { cellInput, NumberField, OnErrorField, RowsTable, TimingFields, useLocal } from "./fields";
+import {
+  compact,
+  moveTo,
+  renameStep,
+  uniqueId,
+  withFields,
+  type AutomationDraft,
+  type ExtractorDraft,
+  type InputDraft,
+  type StepDraft,
+} from "./model";
+import { Countdown, RunPane, stateColor, useDuration } from "./RunPane";
+import type { AutomationRun } from "./runs";
+import { StepEditor } from "./StepEditor";
+
+const STEP_MIME = "application/x-ufetch-step";
+/** Noms de sortie réservés par le cœur (`steps.<id>.status`…). */
+const RESERVED = ["status", "durationMs", "headers", "body"];
+
+/** Automatisation : étapes à gauche, étape choisie et exécution à droite. */
+export function AutomationView({
+  collectionId,
+  automationId,
+}: {
+  collectionId: string;
+  automationId: string;
+}) {
+  const { i18n, transport, trees, automations, environments, settings } = useApp();
+  const { t } = i18n;
+  const { draft, edit, save, saveState, saveError, loadError, missing } =
+    useItemDraft<AutomationDraft>(
+      collectionId,
+      automationId,
+      transport.automationRead,
+      transport.automationSave,
+    );
+  const entries = useSignal(trees.get(collectionId).entries);
+  const run = automations.get(collectionId, automationId);
+  const state = useSignal(run.state);
+  const environment = useSignal(environments.get(collectionId).state)?.environments.find(
+    (env) => env.active,
+  );
+  /** Étape choisie ; aucune : réglages de l'automatisation. */
+  const [selected, setSelected] = useState<string>();
+  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [picking, setPicking] = useState(false);
+  const [confirming, setConfirming] = useState<{ fromStep?: string; stepByStep?: boolean }>();
+  const [error, setError] = useState<CoreError>();
+  const [problem, setProblem] = useState<CoreError>();
+
+  useEffect(() => void run.load().catch(() => {}), [run]);
+
+  // Références, extracteurs et expressions vérifiés par le cœur pendant la frappe.
+  useEffect(() => {
+    if (!draft) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      transport.automationCheck(draft as never).then(
+        () => live && setProblem(undefined),
+        (reason: CoreError) => live && setProblem(reason),
+      );
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [transport, draft]);
+
+  if (!draft) {
+    return (
+      <Pane className="flex-1">
+        {loadError || missing ? (
+          <Empty
+            illustration="load-error"
+            text={loadError ? i18n.error(loadError) : t("automation-missing")}
+          />
+        ) : (
+          <p role="status" className="p-4 text-fg-muted">
+            {t("request-loading")}
+          </p>
+        )}
+      </Pane>
+    );
+  }
+
+  const steps = draft.steps ?? [];
+  const step = steps.find((s) => s.id === selected);
+  const setSteps = (change: (steps: StepDraft[]) => StepDraft[]) =>
+    edit((d) => ({ ...d, steps: change(d.steps ?? []) }));
+  const insert = (added: StepDraft, at = steps.length) => {
+    setSteps((list) => [...list.slice(0, at), added, ...list.slice(at)]);
+    setSelected(added.id);
+  };
+  const ids = steps.map((s) => s.id);
+  const addRequest = (entry: IndexEntry, at?: number) =>
+    insert({ id: uniqueId(entry.name, ids, "step"), request: entry.id }, at);
+  const rename = (from: string, to: string) => {
+    if (ids.includes(to)) {
+      setError({ code: "automation-step-duplicate", args: { step: to } });
+      return;
+    }
+    setError(undefined);
+    edit((d) => renameStep(d, from, to));
+    setSelected(to);
+  };
+
+  const start = (options: { fromStep?: string; stepByStep?: boolean }) => {
+    setConfirming(undefined);
+    setError(undefined);
+    run.start(draft, { ...options, inputs });
+  };
+  const tryStart = (options: { fromStep?: string; stepByStep?: boolean } = {}) => {
+    if (state.running) return;
+    const ask = settings.get<boolean>("general.confirmations.sendProtected") !== false;
+    if (environment?.protected && ask) setConfirming(options);
+    else start(options);
+  };
+  const extract = (wanted: string, extractor: ExtractorDraft) => {
+    if (!step) return;
+    const taken = [...RESERVED, ...Object.keys(step.extract ?? {})];
+    const name = uniqueId(wanted, taken, "value");
+    setSteps((list) =>
+      list.map((s) =>
+        s.id === step.id ? { ...s, extract: { ...s.extract, [name]: extractor } } : s,
+      ),
+    );
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!e.ctrlKey || !e.currentTarget.contains(e.target as Node)) return;
+    if (e.key === "Enter") tryStart();
+    else if (e.key.toLowerCase() === "s") void save();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDown}>
+      <Pane className="shrink-0 gap-2 border-b border-border p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="min-w-0 truncate font-semibold">{draft.name}</h1>
+          <span
+            role="status"
+            className={cn("flex-1 text-fg-muted", saveState === "error" && "text-danger")}
+          >
+            {t(
+              saveState === "saved"
+                ? "request-saved"
+                : saveState === "error"
+                  ? "request-save-error"
+                  : "request-saving",
+            )}
+          </span>
+          <EnvironmentSelect collectionId={collectionId} onError={setError} />
+          <RunControls run={run} disabled={steps.length === 0} onStart={tryStart} />
+        </div>
+        {!!draft.inputs?.length && (
+          <InputValues inputs={draft.inputs} values={inputs} onChange={setInputs} />
+        )}
+        <ErrorText error={error ?? saveError} />
+        {problem && steps.length > 0 && (
+          <p role="status" className="flex items-center gap-1.5 text-warning">
+            <Icon name="status.error" />
+            {i18n.error(problem)}
+          </p>
+        )}
+      </Pane>
+
+      <PanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <Panel
+          id="steps"
+          className="flex"
+          defaultSize={260}
+          minSize={180}
+          groupResizeBehavior="preserve-pixel-size"
+        >
+          <StepList
+            steps={steps}
+            entries={entries}
+            run={run}
+            selected={step?.id}
+            onSelect={setSelected}
+            onChange={setSteps}
+            onDropRequest={(id, at) => {
+              const entry = entries.find((e) => e.id === id);
+              if (entry) addRequest(entry, at);
+            }}
+            onPick={() => setPicking(true)}
+            onNew={() =>
+              insert({
+                id: uniqueId(t("automation-step"), ids, "step"),
+                http: { method: "GET", url: "" },
+              })
+            }
+            onRunFrom={(fromStep) => tryStart({ fromStep })}
+          />
+        </Panel>
+        <PanelHandle orientation="horizontal" aria-label={t("automation-steps-resize")} />
+        <Panel id="editor" minSize={320} className="flex">
+          <PanelGroup orientation="vertical" className="min-h-0 flex-1">
+            <Panel id="step" minSize={140} className="flex">
+              <Pane className="flex-1">
+                {step ? (
+                  <StepEditor
+                    // L'étape renommée garde son éditeur ; une autre étape en a un neuf.
+                    key={`${step.request ?? "http"}:${ids.indexOf(step.id)}:${ids.length}`}
+                    collectionId={collectionId}
+                    automation={draft}
+                    step={step}
+                    entry={entries.find((e) => e.id === step.request)}
+                    onChange={(next) =>
+                      setSteps((list) => list.map((s) => (s.id === step.id ? next : s)))
+                    }
+                    onRename={(id) => rename(step.id, id)}
+                  />
+                ) : (
+                  <AutomationSettings
+                    draft={draft}
+                    onChange={(patch) => edit((d) => withFields(d, patch))}
+                  />
+                )}
+              </Pane>
+            </Panel>
+            <PanelHandle orientation="vertical" aria-label={t("automation-run-resize")} />
+            <Panel
+              id="run"
+              className="flex"
+              defaultSize={260}
+              minSize={120}
+              groupResizeBehavior="preserve-pixel-size"
+            >
+              <Pane className="flex-1">
+                <RunPane
+                  collectionId={collectionId}
+                  automationId={automationId}
+                  run={run}
+                  selected={step?.id}
+                  onSelect={setSelected}
+                  onExtract={extract}
+                />
+              </Pane>
+            </Panel>
+          </PanelGroup>
+        </Panel>
+      </PanelGroup>
+
+      {picking && (
+        <RequestPicker
+          requests={entries.filter((e) => isRequestKind(e.kind))}
+          onPick={(entry) => {
+            setPicking(false);
+            addRequest(entry);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
+      {confirming && (
+        <ProtectedConfirm
+          environment={environment?.name ?? ""}
+          onConfirm={() => start(confirming)}
+          onClose={() => setConfirming(undefined)}
+        />
+      )}
+    </div>
+  );
+}
+
+function RunControls({
+  run,
+  disabled,
+  onStart,
+}: {
+  run: AutomationRun;
+  disabled: boolean;
+  onStart(options?: { stepByStep?: boolean }): void;
+}) {
+  const { t } = useApp().i18n;
+  const { running, pausing, paused } = useSignal(run.state);
+  if (!running) {
+    return (
+      <>
+        <Button disabled={disabled} onClick={() => onStart({ stepByStep: true })}>
+          <Icon name="action.step" />
+          {t("automation-step-by-step")}
+        </Button>
+        <Button
+          variant="primary"
+          disabled={disabled}
+          title={t("automation-start-shortcut")}
+          onClick={() => onStart()}
+        >
+          <Icon name="action.run" />
+          {t("automation-start")}
+        </Button>
+      </>
+    );
+  }
+  return (
+    <>
+      {pausing ? (
+        <>
+          <Button disabled={!paused} onClick={() => run.control("step")}>
+            <Icon name="action.step" />
+            {t("automation-next")}
+          </Button>
+          <Button onClick={() => run.control("resume")}>
+            <Icon name="action.run" />
+            {t("automation-resume")}
+          </Button>
+        </>
+      ) : (
+        <Button onClick={() => run.control("pause")}>
+          <Icon name="action.pause" />
+          {t("automation-pause")}
+        </Button>
+      )}
+      <Button onClick={() => run.control("stop")}>
+        <Icon name="action.stop" />
+        {t("automation-stop")}
+      </Button>
+    </>
+  );
+}
+
+/** Valeurs des entrées pour la prochaine exécution, jamais enregistrées. */
+function InputValues({
+  inputs,
+  values,
+  onChange,
+}: {
+  inputs: readonly InputDraft[];
+  values: Record<string, string>;
+  onChange(values: Record<string, string>): void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-2">
+      {inputs
+        .filter((input) => input.name)
+        .map(({ name, description, default: fallback, secret }) => (
+          <label key={name} className="flex items-center gap-2" title={description}>
+            <span className="text-fg-muted">{name}</span>
+            <Input
+              type={secret ? "password" : "text"}
+              className="w-44"
+              placeholder={secret ? undefined : fallback}
+              value={values[name] ?? ""}
+              onChange={(e) => {
+                const { [name]: _, ...rest } = values;
+                // Vide : la valeur par défaut s'applique.
+                onChange(e.target.value ? { ...rest, [name]: e.target.value } : rest);
+              }}
+            />
+          </label>
+        ))}
+    </div>
+  );
+}
+
+/** Étapes dans l'ordre : dépôt depuis l'arbre, réordonnées à la souris ou par Alt+flèches. */
+function StepList({
+  steps,
+  entries,
+  run,
+  selected,
+  onSelect,
+  onChange,
+  onDropRequest,
+  onPick,
+  onNew,
+  onRunFrom,
+}: {
+  steps: readonly StepDraft[];
+  entries: readonly IndexEntry[];
+  run: AutomationRun;
+  selected?: string;
+  onSelect(step: string | undefined): void;
+  onChange(change: (steps: StepDraft[]) => StepDraft[]): void;
+  onDropRequest(id: string, at: number): void;
+  onPick(): void;
+  onNew(): void;
+  onRunFrom(step: string): void;
+}) {
+  const { t } = useApp().i18n;
+  const state = useSignal(run.state);
+  const duration = useDuration();
+  /** Rang où le dépôt en cours insérerait. */
+  const [target, setTarget] = useState<number>();
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const results = state.running || state.results.length ? state.results : state.past[0]?.steps;
+
+  const move = (from: number, to: number) => {
+    if (0 <= to && to <= steps.length) onChange((list) => moveTo(list, from, to));
+  };
+  const accepts = (e: DragEvent) =>
+    e.dataTransfer.types.some((type) => type === REQUEST_MIME || type === STEP_MIME);
+  const over = (at: number) => (e: DragEvent) => {
+    if (!accepts(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = e.dataTransfer.types.includes(STEP_MIME) ? "move" : "copy";
+    setTarget(at);
+  };
+  const drop = (at: number) => (e: DragEvent) => {
+    if (!accepts(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setTarget(undefined);
+    const from = steps.findIndex((s) => s.id === e.dataTransfer.getData(STEP_MIME));
+    if (from >= 0) move(from, at);
+    else onDropRequest(e.dataTransfer.getData(REQUEST_MIME), at);
+  };
+
+  return (
+    <Pane
+      className="flex-1"
+      onDragOver={over(steps.length)}
+      onDrop={drop(steps.length)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTarget(undefined);
+      }}
+    >
+      <PaneHeader>
+        <PaneTitle>{t("automation-steps")}</PaneTitle>
+        <Menu
+          trigger={
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("automation-add")}
+              title={t("automation-add")}
+            >
+              <Icon name="action.new" />
+            </Button>
+          }
+        >
+          {/* Après la fermeture du menu, qui rend le focus à son bouton. */}
+          <MenuItem onSelect={() => setTimeout(onPick)}>
+            <Icon name="collection.open" />
+            {t("automation-add-request")}
+          </MenuItem>
+          <MenuItem onSelect={onNew}>
+            <Icon name="protocol.http" />
+            {t("automation-add-http")}
+          </MenuItem>
+        </Menu>
+      </PaneHeader>
+      <div className="min-h-0 flex-1 overflow-auto p-1.5">
+        <button
+          type="button"
+          aria-current={!selected}
+          className="flex h-row w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left hover:bg-bg-hover aria-[current=true]:bg-bg-selected"
+          onClick={() => onSelect(undefined)}
+        >
+          <Icon name="app.settings" className="text-fg-muted" />
+          {t("automation-settings")}
+        </button>
+        <hr className="my-1.5 border-border" />
+        {steps.length === 0 && <p className="p-2 text-fg-muted">{t("automation-steps-empty")}</p>}
+        <ol aria-label={t("automation-steps")}>
+          {steps.map((step, index) => {
+            const entry = step.request ? byId.get(step.request) : undefined;
+            const method = String(
+              step.http?.method ?? step.override?.method ?? entry?.method ?? "",
+            );
+            const now = state.running && state.step?.id === step.id ? state.step : undefined;
+            const last = results?.filter((result) => result.step === step.id).at(-1);
+            return (
+              <li
+                key={step.id}
+                className={cn(
+                  "group relative flex items-center rounded-md pr-1 hover:bg-bg-hover",
+                  step.id === selected && "bg-bg-selected hover:bg-bg-selected",
+                  target === index && "border-t-2 border-accent",
+                  target === steps.length &&
+                    index === steps.length - 1 &&
+                    "border-b-2 border-accent",
+                )}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData(STEP_MIME, step.id);
+                }}
+                onDragEnd={() => setTarget(undefined)}
+                onDragOver={over(index)}
+                onDrop={drop(index)}
+              >
+                <button
+                  type="button"
+                  aria-current={step.id === selected}
+                  title={entry?.name ?? step.id}
+                  className="flex min-h-row min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left"
+                  onClick={() => onSelect(step.id)}
+                  onKeyDown={(e) => {
+                    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                    e.preventDefault();
+                    move(index, e.key === "ArrowUp" ? index - 1 : index + 2);
+                  }}
+                >
+                  <span className="w-4 shrink-0 text-right text-fg-muted">{index + 1}</span>
+                  <Method method={method} className="w-10 shrink-0" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{step.id}</span>
+                    <span
+                      className={cn(
+                        "truncate text-[0.85em] empty:hidden",
+                        now ? "text-accent" : last ? stateColor(last.state) : "text-fg-muted",
+                      )}
+                    >
+                      {now ? (
+                        state.waiting ? (
+                          <Countdown waiting={state.waiting} />
+                        ) : (
+                          t(state.paused ? "automation-paused" : "automation-sending", {
+                            attempt: now.attempt,
+                          })
+                        )
+                      ) : (
+                        last &&
+                        `${t(`automation-state-${last.state}`)} · ${duration(last.durationMs)}`
+                      )}
+                    </span>
+                  </span>
+                </button>
+                <Menu
+                  trigger={
+                    <button
+                      type="button"
+                      aria-label={t("automation-step-actions", { step: step.id })}
+                      className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-fg-muted opacity-0 group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 data-[state=open]:opacity-100"
+                    >
+                      <Icon name="action.more" className="size-3.5" />
+                    </button>
+                  }
+                >
+                  <MenuItem disabled={state.running} onSelect={() => onRunFrom(step.id)}>
+                    <Icon name="action.run" />
+                    {t("automation-run-from")}
+                  </MenuItem>
+                  <MenuItem disabled={index === 0} onSelect={() => move(index, index - 1)}>
+                    <Icon name="action.up" />
+                    {t("runner-move-up")}
+                  </MenuItem>
+                  <MenuItem
+                    disabled={index === steps.length - 1}
+                    onSelect={() => move(index, index + 2)}
+                  >
+                    <Icon name="action.down" />
+                    {t("runner-move-down")}
+                  </MenuItem>
+                  <MenuItem
+                    onSelect={() => {
+                      const id = uniqueId(
+                        step.id,
+                        steps.map((s) => s.id),
+                        "step",
+                      );
+                      onChange((list) => [
+                        ...list.slice(0, index + 1),
+                        { ...step, id },
+                        ...list.slice(index + 1),
+                      ]);
+                      onSelect(id);
+                    }}
+                  >
+                    <Icon name="action.duplicate" />
+                    {t("tree-duplicate")}
+                  </MenuItem>
+                  <MenuItem
+                    className="text-danger"
+                    onSelect={() => {
+                      onChange((list) => list.filter((s) => s.id !== step.id));
+                      if (selected === step.id) {
+                        onSelect((steps[index + 1] ?? steps[index - 1])?.id);
+                      }
+                    }}
+                  >
+                    <Icon name="action.delete" />
+                    {t("automation-remove")}
+                  </MenuItem>
+                </Menu>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </Pane>
+  );
+}
+
+function RequestPicker({
+  requests,
+  onPick,
+  onClose,
+}: {
+  requests: readonly IndexEntry[];
+  onPick(entry: IndexEntry): void;
+  onClose(): void;
+}) {
+  const { t } = useApp().i18n;
+  const [query, setQuery] = useState("");
+  const wanted = query.trim().toLowerCase();
+  const shown = requests.filter((e) => `${e.name} ${e.url ?? ""}`.toLowerCase().includes(wanted));
+  return (
+    <Dialog title={t("automation-add-request")} onClose={onClose}>
+      <Input
+        type="search"
+        aria-label={t("tree-filter")}
+        placeholder={t("tree-filter")}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && shown[0]) onPick(shown[0]);
+        }}
+      />
+      {shown.length === 0 && <p className="text-fg-muted">{t("search-empty")}</p>}
+      <ul className="min-h-0 overflow-auto">
+        {shown.map((entry) => (
+          <li key={entry.id}>
+            <button
+              type="button"
+              className="flex h-row w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left hover:bg-bg-hover"
+              onClick={() => onPick(entry)}
+            >
+              <Method method={entry.method ?? "POST"} className="w-10 shrink-0" />
+              <span className="truncate">{entry.name}</span>
+              <span className="min-w-0 flex-1 truncate text-fg-muted">{entry.url}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <DialogActions>
+        <Button onClick={onClose}>{t("collection-cancel")}</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+const inputsOf = (rows: readonly InputDraft[]) => {
+  const named = rows.flatMap((row) => (row.name.trim() ? [compact(row) as InputDraft] : []));
+  return named.length ? named : undefined;
+};
+
+/** Réglages communs : entrées, rythme et erreurs par défaut, durée maximale. */
+function AutomationSettings({
+  draft,
+  onChange,
+}: {
+  draft: AutomationDraft;
+  onChange(patch: Partial<AutomationDraft>): void;
+}) {
+  const { t } = useApp().i18n;
+  const [inputs, setInputs] = useLocal(draft.inputs, (list): InputDraft[] => list ?? [], inputsOf);
+  const setDefaults = (patch: Partial<NonNullable<AutomationDraft["defaults"]>>) =>
+    onChange({ defaults: compact({ ...draft.defaults, ...patch }) });
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-3">
+      <section className="flex flex-col gap-2">
+        <h2 className="font-semibold">{t("automation-inputs")}</h2>
+        <p className="text-fg-muted">{t("automation-inputs-hint")}</p>
+        <RowsTable<InputDraft>
+          label={t("automation-inputs")}
+          columns={[
+            "request-kv-name",
+            "automation-extract-default",
+            "request-kv-description",
+            "automation-extract-secret",
+          ]}
+          rows={inputs}
+          blank={{ name: "" }}
+          onChange={(rows) => {
+            setInputs(rows);
+            onChange({ inputs: inputsOf(rows) });
+          }}
+        >
+          {(row, update, real) => (
+            <>
+              {(
+                [
+                  ["name", "request-kv-name"],
+                  ["default", "automation-extract-default"],
+                  ["description", "request-kv-description"],
+                ] as const
+              ).map(([key, label]) => (
+                <td key={key} className="py-0.5">
+                  <input
+                    className={cellInput}
+                    aria-label={t(label)}
+                    placeholder={real ? undefined : t(label)}
+                    spellCheck={false}
+                    value={row[key] ?? ""}
+                    onChange={(e) => update({ [key]: e.target.value })}
+                  />
+                </td>
+              ))}
+              <td className="text-center">
+                <input
+                  type="checkbox"
+                  className="align-middle"
+                  aria-label={t("automation-extract-secret")}
+                  checked={row.secret === true}
+                  onChange={(e) => update({ secret: e.target.checked || undefined })}
+                />
+              </td>
+            </>
+          )}
+        </RowsTable>
+      </section>
+      <section className="flex max-w-2xl flex-col gap-2">
+        <h2 className="font-semibold">{t("automation-defaults")}</h2>
+        <TimingFields value={draft.defaults ?? {}} onChange={setDefaults} />
+        <OnErrorField
+          value={draft.defaults?.onError}
+          onChange={(onError) => setDefaults({ onError })}
+        />
+        <NumberField
+          label={t("automation-max-duration")}
+          placeholder={t("automation-none")}
+          value={draft.maxDurationMs}
+          onChange={(maxDurationMs) => onChange({ maxDurationMs })}
+        />
+      </section>
+    </div>
+  );
+}
