@@ -1,6 +1,6 @@
 # 28 : Authentification avancée
 
-**Phase** P2 · **Statut** partiel (reste : Negotiate et NTLM contre le conteneur dédié) · **Dépend de** 15, 16
+**Phase** P2 · **Statut** fait · **Dépend de** 15, 16
 
 ## But
 OAuth 2.0 (tous flux, PKCE, refresh), OAuth 1.0a, AWS SigV4, Hawk, EdgeGrid, ASAP, JWT, NTLM, Negotiate, au-dessus du trait `AuthScheme` du plan 16.
@@ -32,7 +32,7 @@ Un module par type, chacun implémente `AuthScheme::apply` après la résolution
 ## Backend de test (`tests/server/src/routes/oauth.js`, `signatures.js`)
 - `/oauth/authorize` (validation automatique, redirection avec `code`), `/oauth/token` (tous les flux, PKCE obligatoire pour `public-client`, jetons à durée `tokenTtlMs`), `/oauth/userinfo`, `/oauth/device/code` + polling, `POST /auth/refresh`.
 - Vérification : `/verify/oauth1`, `/verify/sigv4`, `/verify/hawk`, `/verify/jwt`, `/verify/edgegrid` : le serveur recalcule la signature et renvoie 200, ou 401 avec le détail de l'écart.
-- NTLM/Kerberos : conteneur Docker Samba lancé par `cargo xtask e2e` (hors backend).
+- NTLM/Kerberos : domaine Samba en conteneur (`tests/samba`), lancé par `cargo xtask e2e` (hors backend).
 
 ## Tests
 - Vecteurs officiels en tests unitaires : RFC 5849 (OAuth 1), suite AWS SigV4, RFC 7636 (PKCE), vecteurs Hawk, RFC 7515/7518 (JWT).
@@ -42,12 +42,15 @@ Un module par type, chacun implémente `AuthScheme::apply` après la résolution
 ## Critères d'acceptation
 - [x] Chaque flux OAuth 2 fonctionne de bout en bout contre le backend de test, refresh compris. authorization_code + PKCE, implicite, client_credentials, password et device_code testés ; rotation du refresh token.
 - [x] Chaque signature passe les vecteurs officiels et la vérification du backend. Vecteurs OAuth 1, PKCE, AWS, Hawk (spécification), EdgeGrid (client Akamai, 12 cas sur 13) et RFC 7515 A.1 à A.3 ; ASAP n'a pas de vecteur publié, il partage la signature JWT.
-- [ ] NTLM et Negotiate passent contre le conteneur dédié. libcurl NTLM activé (`CFLAGS`), SPNEGO présent ; démon Docker absent, conteneur non exécuté (Linux à vérifier). En attendant : NTLMv2 vérifié par `/verify/ntlm` du backend, écrit d'après MS-NLMP ; Negotiate a un test contre `HttpListener`, ignoré par défaut car il exige une session Windows qui fournit ses identifiants à SSPI (échec `SEC_E_NO_CREDENTIALS` sur le poste de développement, `curl.exe` compris).
+- [x] NTLM et Negotiate passent contre le conteneur dédié (`cargo xtask e2e`, POST avec corps). NTLMv2 : sous Windows et sous Linux, mauvais mot de passe refusé. Negotiate : sous Linux, avec un ticket Kerberos.
 - [x] Jetons renouvelés avant expiration et après un 401, une seule fois, à l'écran comme dans le runner ; le refus n'est montré que si rien ne le répare.
 - [x] Les 15 types s'éditent dans l'onglet Auth, au clavier et dans les trois langues ; les jetons se demandent, se révoquent et s'oublient depuis cet onglet et depuis le gestionnaire de la collection.
 - [x] Aucun jeton en clair sur disque. AES-256-GCM avec clé dans le trousseau ; test balayant le fichier SQLite.
 
 ## Écarts
+- Negotiate n'accepte que Kerberos : libcurl 8.22 y interdit NTLM (`!ntlm` dans `spnego_sspi.c`), alors que des versions plus anciennes, dont le `curl.exe` 8.16 de Windows, l'acceptent. Un serveur qui ne parle que NTLM demande le type NTLM.
+- Negotiate sous Windows n'est pas vérifié : SSPI n'obtient un ticket que sur une machine reliée au domaine. À essayer sur un tel poste.
+- Sous Linux, Negotiate était absent de libcurl : la feature `spnego` l'ajoute (glibc seulement). Elle demande `libkrb5-dev` à la compilation et `libgssapi-krb5-2` à l'exécution, déjà requis par libsoup 3. Le CLI musl du plan 34 ne l'aura pas.
 - Le serveur de retour est écrit avec la bibliothèque standard (`uf-core::oauth`), sans `tiny_http` ; seules des adresses `http(s)` sont ouvertes dans le navigateur.
 - Un vecteur EdgeGrid publié (« POST inside limit ») est écarté : sa signature ne correspond à aucune troncature du corps, et « Post uses passed-max-body », même requête, est vérifié.
 - OAuth 1 : `addTo` n'est pas proposé, la signature part toujours dans l'en-tête.

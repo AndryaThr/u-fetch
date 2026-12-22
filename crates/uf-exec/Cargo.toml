@@ -22,6 +22,11 @@ time = { version = "0.3", features = ["formatting"] }
 serde.workspace = true
 specta = { workspace = true, optional = true }
 
+# Negotiate : SSPI fait partie de Windows ; sous Linux, libcurl a besoin de la
+# bibliothèque Kerberos du système (paquet `libkrb5-dev` ou `krb5-devel`).
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+curl = { workspace = true, features = ["spnego"] }
+
 [dev-dependencies]
 uf-testkit.workspace = true
 serde_json.workspace = true

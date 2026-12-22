@@ -6,7 +6,7 @@ Merci de votre intérêt ! Ce document décrit l'environnement et les convention
 
 - **Rust** stable (voir `rust-toolchain.toml` ; la cible `wasm32-unknown-unknown` est installée automatiquement).
   - Sous **Windows**, utiliser la chaîne **MSVC** (`x86_64-pc-windows-msvc`) avec les _Build Tools_ de Visual Studio. Si votre chaîne par défaut est GNU : `rustup override set stable-x86_64-pc-windows-msvc` à la racine du dépôt.
-  - Sous **Linux**, les paquets requis par Tauri 2 (WebKitGTK 4.1, etc.) : voir les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/).
+  - Sous **Linux**, les paquets requis par Tauri 2 (WebKitGTK 4.1, etc.) : voir les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/), et les en-têtes Kerberos pour l'authentification Negotiate (`libkrb5-dev` sous Debian et Ubuntu, `krb5-devel` sous Fedora).
 - **Node ≥ 22** avec **Corepack** activé (`corepack enable`) : la version de Yarn est fixée par `package.json`.
 - **cargo-deny** : `cargo install cargo-deny --locked`.
 
@@ -18,6 +18,7 @@ Tout se vérifie en local avec `cargo xtask` :
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `cargo xtask check` | Format, clippy, tests Rust et TS, lint TS, portabilité wasm du cœur, licences et audits. **À passer avant chaque commit.** |
 | `cargo xtask gen`   | Régénère les types TypeScript depuis les types Rust (après toute modification d'une commande ou d'un type exposé à l'UI)   |
+| `cargo xtask e2e`   | NTLM et Negotiate contre un domaine Samba en conteneur (Docker démarré). À passer après une modification de ces schémas.   |
 | `cargo xtask hooks` | Installe les hooks git facultatifs (`pre-commit` : format et lint ; `pre-push` : `check`)                                  |
 
 ## Règles d'architecture

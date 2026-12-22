@@ -19,7 +19,7 @@ Squelette du dépôt : workspace Cargo, app Tauri vide, UI partagée, frontière
 ## Pour étendre
 - Nouvelle crate : dossier `crates/uf-xxx`, entrée dans `[workspace.dependencies]`, `[lints] workspace = true`. Si portable, l'ajouter à la liste wasm32 de `xtask/src/main.rs`.
 - Nouveau contrôle : ajouter une étape à la lane Rust ou TS dans `xtask/src/main.rs` (la lane s'arrête à la première erreur).
-- Commandes prévues par d'autres plans : `cargo xtask e2e` (plan 65 / E2E), `package` (24), `icons` et `screenshots` (08).
+- Commandes prévues par d'autres plans : `cargo xtask e2e` (NTLM et Negotiate faits au plan 28 ; app desktop au plan 65), `package` (24), `icons` et `screenshots` (08).
 
 ## Pièges
 - Windows : toolchain MSVC obligatoire (GNU ne compile pas Tauri).

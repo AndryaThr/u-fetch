@@ -9,6 +9,7 @@ use std::{env, fs, thread};
 
 mod bench;
 mod contrast;
+mod e2e;
 mod i18n;
 mod icons;
 mod offline;
@@ -24,6 +25,7 @@ usage : cargo xtask <commande>
   check     format, lint, tests, portabilité wasm, licences et audits (Rust et TS)
   gen       régénère les fichiers dérivés de Rust (bindings TypeScript, JSON Schemas)
   bench     bancs de performance comparés à la référence (--only <nom>, --save-baseline)
+  e2e       NTLM et Negotiate contre un domaine Samba en conteneur (Docker requis)
   icons     génère icônes et images (ICO, PNG, BMP, favicon, PWA) depuis assets/*.svg
   package [--test]  construit l'archive portable puis vérifie le SHA256 (plan 24, partiel)
   fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
@@ -35,6 +37,7 @@ fn main() -> ExitCode {
         Some("check") => check(),
         Some("gen") => generate(),
         Some("bench") => bench(&args[1..]),
+        Some("e2e") => e2e::e2e(),
         Some("icons") => icons(),
         Some("package") => package::package(&args[1..]),
         Some("fuzz") => fuzz(args.get(1).map(String::as_str)),

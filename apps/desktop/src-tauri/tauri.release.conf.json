@@ -31,7 +31,7 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libwebkit2gtk-4.1-0", "libsoup-3.0-0"],
+        "depends": ["libwebkit2gtk-4.1-0", "libsoup-3.0-0", "libgssapi-krb5-2"],
         "files": {
           "/etc/u-fetch/settings.yaml": "../../../assets/install/settings.default.yaml",
           "/usr/share/doc/u-fetch/NOTICE": "../../../NOTICE",
@@ -39,7 +39,7 @@
         }
       },
       "rpm": {
-        "depends": ["webkit2gtk4.1", "libsoup3"],
+        "depends": ["webkit2gtk4.1", "libsoup3", "krb5-libs"],
         "files": {
           "/etc/u-fetch/settings.yaml": "../../../assets/install/settings.default.yaml",
           "/usr/share/doc/u-fetch/NOTICE": "../../../NOTICE",

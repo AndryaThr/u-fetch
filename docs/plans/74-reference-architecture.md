@@ -109,7 +109,7 @@ Annulation : `cancel(exec_id)` retire le handle du multi, sans attendre le timeo
 | # | Décision | Statut | Preuve / suite |
 |---|---|---|---|
 | 01 | Tauri 2 plutôt qu'Electron ou une UI native | retenu | risque : écarts WebKitGTK → E2E Windows + Linux |
-| 02 | libcurl plutôt que hyper/reqwest | validé sous Windows (8.22 statique, Schannel, nghttp2 1.68, HTTP/2, timings, debug) | NTLM absent du build statique → plan 28 ; Linux (`static-ssl`) à vérifier. `bench/src/spikes/http.rs` |
+| 02 | libcurl plutôt que hyper/reqwest | validé sous Windows (8.22 statique, Schannel, nghttp2 1.68, HTTP/2, timings, debug) | NTLM activé par `CFLAGS`, Negotiate par SSPI (Windows) ou la feature `spnego` (Linux), voir plan 28. `bench/src/spikes/http.rs` |
 | 03 | QuickJS plutôt que V8 | validé (contexte 76 µs, chai+lodash 3,0 ms, timeout et mémoire OK) | `Module::load` `unsafe` : exception locale commentée dans `uf-script`. `bench/src/spikes/js.rs` |
 | 04 | YAML canonique, un fichier par élément, `saphyr-parser` | validé (parse 15 µs, émission 7 µs, 10 000 fichiers 227–275 ms, fuzz 3,4 M entrées) | `crates/uf-store` |
 | 05 | gix pour les lectures, CLI `git` pour réseau et écritures | validé (log 50 commits 6–18 ms sur 100 000, parcours 376–467 ms ; pas de push dans gix) | `bench/src/spikes/git.rs` |
