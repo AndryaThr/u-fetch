@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createSignal, watch, type Accessor } from "../reactive";
 
 /**
  * Schémas de couleurs (plan 10). Un schéma donne les valeurs des jetons
@@ -96,23 +96,26 @@ export interface ThemeSettings {
   accentColor?: string;
 }
 
-/** Mode sombre du système, suivi en direct. */
-function systemDark(): Accessor<boolean> {
+/** Mode sombre du système, suivi en direct ; renvoie aussi l'arrêt du suivi. */
+function systemDark(): [Accessor<boolean>, () => void] {
   const query = window.matchMedia?.("(prefers-color-scheme: dark)");
   const [dark, setDark] = createSignal(query?.matches ?? false);
   const listener = (e: MediaQueryListEvent) => setDark(e.matches);
   query?.addEventListener("change", listener);
-  onCleanup(() => query?.removeEventListener("change", listener));
-  return dark;
+  return [dark, () => query?.removeEventListener("change", listener)];
 }
 
 /**
  * Applique le mode (`system`/`light`/`dark`) et le schéma choisis, sans
  * rechargement. Un schéma inconnu retombe sur le schéma u-fetch du mode.
+ * Renvoie l'arrêt de l'observation (démontage de la fenêtre).
  */
-export function createTheme(root: HTMLElement, settings: Accessor<ThemeSettings | undefined>) {
-  const dark = systemDark();
-  createEffect(() => {
+export function createTheme(
+  root: HTMLElement,
+  settings: Accessor<ThemeSettings | undefined>,
+): () => void {
+  const [dark, stopSystem] = systemDark();
+  const stop = watch([settings, dark], () => {
     const s = settings();
     const mode = s?.theme === "light" || s?.theme === "dark" ? s.theme : dark() ? "dark" : "light";
     const wanted = s?.colorScheme?.[mode] ?? DEFAULT_SCHEMES[mode];
@@ -126,4 +129,8 @@ export function createTheme(root: HTMLElement, settings: Accessor<ThemeSettings 
     root.style.colorScheme = mode;
     applyScheme(root, scheme, s?.accentColor);
   });
+  return () => {
+    stop();
+    stopSystem();
+  };
 }

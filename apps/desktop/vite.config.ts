@@ -1,9 +1,9 @@
-import solid from "vite-plugin-solid";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 // Port fixe attendu par `devUrl` dans src-tauri/tauri.conf.json.
 export default defineConfig({
-  plugins: [solid()],
+  plugins: [react()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   build: { target: "es2022" },

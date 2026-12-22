@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createSignal } from "../reactive";
 import { describe, expect, it } from "vitest";
 import { createFonts, MAX_SIZE, zoneOf, type FontSettings } from "./fonts";
 
@@ -7,19 +7,17 @@ function setup(system: string[] = []) {
   const [systemFonts, setSystemFonts] = createSignal<readonly string[]>(system);
   const [settings, setSettings] = createSignal<FontSettings>({});
   const writes: [string, unknown][] = [];
-  const fonts = createRoot(() =>
-    createFonts(root, settings, systemFonts, {
-      write: (path, value) => {
-        writes.push([path, value]);
-        const [, zone, key] = path.split(".") as [string, keyof FontSettings, string];
-        setSettings((s) => ({ ...s, [zone]: { ...s[zone], [key]: value } }));
-      },
-      reset: (path) => {
-        const zone = path.split(".")[1] as keyof FontSettings;
-        setSettings((s) => ({ ...s, [zone]: undefined }));
-      },
-    }),
-  );
+  const fonts = createFonts(root, settings, systemFonts, {
+    write: (path, value) => {
+      writes.push([path, value]);
+      const [, zone, key] = path.split(".") as [string, keyof FontSettings, string];
+      setSettings((s) => ({ ...s, [zone]: { ...s[zone], [key]: value } }));
+    },
+    reset: (path) => {
+      const zone = path.split(".")[1] as keyof FontSettings;
+      setSettings((s) => ({ ...s, [zone]: undefined }));
+    },
+  });
   const css = (name: string) => root.style.getPropertyValue(name);
   return { fonts, css, setSystemFonts, writes };
 }

@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import type { Transport } from "./transport";
 
@@ -9,5 +9,7 @@ export { App };
 
 /** Monte l'interface dans `root`, branchée sur le transport de l'hôte. */
 export function mount(root: HTMLElement, transport: Transport): () => void {
-  return render(() => <App transport={transport} />, root);
+  const reactRoot = createRoot(root);
+  reactRoot.render(<App transport={transport} />);
+  return () => reactRoot.unmount();
 }

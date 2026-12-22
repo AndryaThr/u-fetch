@@ -1,6 +1,6 @@
 import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
 import { negotiateLanguages } from "@fluent/langneg";
-import { createSignal, type Accessor } from "solid-js";
+import { createSignal, type Accessor } from "./reactive";
 import type { CoreError } from "./bindings";
 
 export const LANGUAGES = ["en", "fr", "es"] as const;

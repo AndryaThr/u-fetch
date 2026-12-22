@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createSignal } from "../reactive";
 import { describe, expect, it } from "vitest";
 import {
   applyScheme,
@@ -64,7 +64,7 @@ describe("schémas de couleurs", () => {
   it("change de mode et de schéma à chaud", () => {
     const root = document.createElement("div");
     const [settings, setSettings] = createSignal<ThemeSettings>({ theme: "light" });
-    createRoot(() => createTheme(root, settings));
+    createTheme(root, settings);
     const bg = () => root.style.getPropertyValue("--uf-color-bg");
     expect(root.dataset.mode).toBe("light");
     expect(bg()).toBe(resolveScheme("u-fetch-light").bg);

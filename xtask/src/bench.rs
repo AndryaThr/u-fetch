@@ -345,7 +345,10 @@ mod tests {
             rows[1].failure.as_ref().unwrap().contains("25.0 %"),
             "{rows:?}"
         );
-        assert!(rows[0].failure.is_none(), "+15 % reste sous le seuil de 20 %");
+        assert!(
+            rows[0].failure.is_none(),
+            "+15 % reste sous le seuil de 20 %"
+        );
     }
 
     #[test]

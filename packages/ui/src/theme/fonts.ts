@@ -1,4 +1,4 @@
-import { createEffect, type Accessor } from "solid-js";
+import { watch, type Accessor } from "../reactive";
 
 /** Zones de l'interface, chacune avec sa police (plan 07). */
 export const ZONES = ["ui", "editor", "output", "console"] as const;
@@ -58,6 +58,8 @@ export interface Fonts {
   reset(zone: Zone): void;
   /** Vrai si la famille choisie n'est ni embarquée ni installée : la zone retombe sur son défaut. */
   missing(zone: Zone): boolean;
+  /** Arrête l'écriture des variables CSS (démontage de la fenêtre). */
+  dispose(): void;
 }
 
 const embedded: readonly string[] = [...EMBEDDED_FONTS.sans, ...EMBEDDED_FONTS.mono];
@@ -82,7 +84,7 @@ export function createFonts(
     return !embedded.includes(family) && !systemFonts().includes(family);
   };
 
-  createEffect(() => {
+  const stop = watch([settings, systemFonts], () => {
     for (const zone of ZONES) {
       const font = get(zone);
       const fallback = DEFAULT_FONTS[zone].family;
@@ -116,6 +118,7 @@ export function createFonts(
     zoom: (zone, delta) => set(zone, { size: get(zone).size + delta }),
     reset: (zone) => storage.reset(`fonts.${zone}`),
     missing,
+    dispose: stop,
   };
 }
 

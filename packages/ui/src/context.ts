@@ -1,7 +1,8 @@
-import { createContext, useContext } from "solid-js";
+import { createContext, useContext } from "react";
 import type { CollectionsStore } from "./collections/store";
 import type { I18n } from "./i18n";
 import type { Settings } from "./settings/settings";
+import type { Accessor } from "./reactive";
 import type { Fonts } from "./theme/fonts";
 import type { Trees } from "./tree/store";
 import type { Transport } from "./transport";
@@ -17,10 +18,10 @@ export interface AppServices {
   /** Arbres des collections ouvertes (plan 12). */
   trees: Trees;
   /** Familles installées (vide tant que le cœur n'a pas répondu). */
-  systemFonts: () => readonly string[];
+  systemFonts: Accessor<readonly string[]>;
 }
 
-export const AppContext = createContext<AppServices>();
+export const AppContext = createContext<AppServices | undefined>(undefined);
 
 export function useApp(): AppServices {
   const services = useContext(AppContext);

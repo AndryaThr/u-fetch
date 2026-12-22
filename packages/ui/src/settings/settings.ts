@@ -1,4 +1,4 @@
-import { createSignal, type Accessor } from "solid-js";
+import { createSignal, type Accessor } from "../reactive";
 import type { CoreError, Effective, Layer } from "../bindings";
 import type { Transport } from "../transport";
 

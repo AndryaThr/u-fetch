@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["oxc", "typescript", "unicorn", "react"],
   "ignorePatterns": ["**/bindings.ts", "**/dist/**"],
   "overrides": [
     {
@@ -14,7 +15,7 @@
                 "message": "L'UI ne parle au cœur que par l'interface Transport (plan 01)."
               },
               {
-                "regex": "^lucide-solid",
+                "regex": "^lucide-react",
                 "message": "Passer par le registre d'icônes : <Icon name=\"…\" /> de packages/ui/src/icons.tsx (plan 07)."
               }
             ]
@@ -36,6 +37,13 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "files": ["packages/ui/**", "apps/desktop/src/**"],
+      "rules": {
+        "react-hooks/rules-of-hooks": "error",
+        "react-hooks/exhaustive-deps": "error"
       }
     }
   ]

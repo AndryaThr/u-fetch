@@ -1,4 +1,4 @@
-import { createSignal, type Accessor } from "solid-js";
+import { createSignal, type Accessor } from "../reactive";
 
 /** Contenu d'un onglet. */
 export type TabKind = "start" | "settings" | "collection" | "search" | "request";
