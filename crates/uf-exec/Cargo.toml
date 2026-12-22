@@ -22,6 +22,21 @@ time = { version = "0.3", features = ["formatting"] }
 serde.workspace = true
 specta = { workspace = true, optional = true }
 
+pem = "3"
+rustls-native-certs = "0.8"
+
+# Certificats client et proxy du système (`identity.rs`, `proxy.rs`).
+[target.'cfg(windows)'.dependencies]
+p12-keystore = { version = "0.4", default-features = false }
+pkcs8 = { version = "0.11", features = ["encryption"] }
+sec1 = "0.8"
+sha2 = "0.10"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Networking_WinHttp",
+  "Win32_Security_Cryptography",
+] }
+
 # Negotiate : SSPI fait partie de Windows ; sous Linux, libcurl a besoin de la
 # bibliothèque Kerberos du système (paquet `libkrb5-dev` ou `krb5-devel`).
 [target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
@@ -32,5 +47,10 @@ uf-testkit.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
 
-[lints]
-workspace = true
+# Celles du workspace, sauf `unsafe`, autorisé localement (API de Windows).
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

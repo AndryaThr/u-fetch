@@ -66,7 +66,8 @@ struct StoredRequest {
     headers: Vec<Header>,
     body: RequestBody,
     settings: Value,
-    ca_file: Option<String>,
+    #[serde(default)]
+    ca_files: Vec<PathBuf>,
     digest: Option<DigestAuth>,
 }
 
@@ -78,10 +79,7 @@ impl StoredRequest {
             headers: request.headers.clone(),
             body: request.body.clone(),
             settings: to_json(&request.settings.to_node()),
-            ca_file: request
-                .ca_file
-                .as_ref()
-                .map(|path| path.to_string_lossy().into_owned()),
+            ca_files: request.ca_files.clone(),
             digest: request.digest.clone(),
         }
     }
@@ -94,7 +92,7 @@ impl StoredRequest {
             headers: self.headers,
             body: self.body,
             settings,
-            ca_file: self.ca_file.map(PathBuf::from),
+            ca_files: self.ca_files,
             digest: self.digest,
             client_cert: None,
             proxy: None,

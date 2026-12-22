@@ -502,6 +502,8 @@ export type ResponseMeta = {
 	compressedSize?: number | null,
 	/**  Tous les `Set-Cookie` reçus, redirections comprises (plan 19). */
 	setCookies: Header[],
+	/**  Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29). */
+	tlsUnverified: boolean,
 };
 
 /**  Jeu de données d'une exécution, déjà lu (CSV ou JSON). */

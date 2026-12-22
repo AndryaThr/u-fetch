@@ -114,7 +114,6 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 - Les icônes ne s'affichaient pas dans l'app lancée alors que Vitest passait (`lucide-solid` + optimiseur de dépendances Vite) : diagnostic et parade au [plan 77](77-refonte-interface.md), §10. Enseignement retenu : une vérification à l'œil dans l'app lancée est exigée, les tests ne la remplacent pas.
 - Les barèmes de performance ont été détendus d'un facteur 1,5 à 2 le 22/12/2026, pour absorber le passage à React et rendre atteignables les deux budgets dépassés (RSS au démarrage, mémoire de la webview sur un body de 500 Mo).
 - NTLM est activé dans libcurl statique (define `CURL_ENABLE_NTLM` via CFLAGS, plan 28), et Negotiate sous Linux par la feature `spnego` ; les deux sont validés contre un domaine Samba par `cargo xtask e2e`. Reste à essayer : Negotiate sous Windows, sur un poste relié à un domaine.
-- Plan 29 partiel : mTLS positif à revalider sous Schannel Windows (`SEC_E_INTERNAL_ERROR`). Les libellés des paramètres CA, certificats client et proxy sont désormais traduits dans les trois langues.
 - Plan 30 partiel : `ufetch run` (plan 34), glisser-déposer de l'ordre dans l'UI, Newman et validation JUnit en CI restent à faire.
 - `yarn npm audit` est vert depuis le 22/12/2026 : `css-what` et `parse5` sont imposés à `cheerio` par `resolutions` (`package.json`), `csv-parse` et `uuid` sont à jour. Seul l'avis « `crypto-js` n'est plus maintenu » est ignoré (`.yarnrc.yml`) : les scripts Postman l'exigent. Une faille publiée ferait échouer l'audit.
 - Webview : +110 à +150 Mo sur un body de 500 Mo (budget relevé à +200, plan 17) : tient désormais dans le budget, à reconfirmer après la refonte (plan 77).
@@ -159,12 +158,12 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 
 ### P2 : scripts, runner, automatisations, CLI
 
-> Point d'étape au 21/12/2026 : **26 et 27 sont faits** (avec les réserves indiquées). **28, 29 et 30 sont partiels** : le travail est commité et leurs critères restants sont notés sur chaque ligne et dans les plans. Le runner (30) est désormais branché sur le cœur et sur l'UI ; il ne lui manque que `ufetch run` (plan 34), Newman et le banc.
+> Point d'étape au 21/12/2026 : **26 et 27 sont faits** (avec les réserves indiquées). **28 et 29 sont finis depuis le 22/12/2026, 30 est partiel** : ses critères restants sont notés sur sa ligne et dans son plan. Le runner (30) est désormais branché sur le cœur et sur l'UI ; il ne lui manque que `ufetch run` (plan 34), Newman et le banc.
 
 - [x] [26 Scripts `pm.*`](26-scripts-pm.md) (Windows ; Linux et app lancée à vérifier ; banc : plan 65)
 - [x] [27 Tests, assertions, snapshots](27-tests-assertions.md) (Windows ; Linux et app lancée à vérifier ; `ufetch run` : plan 34)
 - [x] [28 Authentification avancée](28-auth-avancee.md)
-- [ ] [29 Certificats et proxy](29-certificats-proxy.md) (partiel : erreurs TLS et proxy testés ; mTLS positif à revalider sous Schannel Windows)
+- [x] [29 Certificats et proxy](29-certificats-proxy.md) (WPAD et rejeu : voir écarts)
 - [ ] [30 Collection Runner](30-runner.md) (partiel : boucle, données, contrôles, rapports, intégration au cœur et UI ; CLI, Newman et banc à faire)
 - [ ] [31 Automatisations : étapes](31-automatisations-etapes.md)
 - [ ] [32 Automatisations : boucles](32-automatisations-boucles.md)

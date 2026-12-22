@@ -67,6 +67,8 @@ request-body-add-field = Add field
 
 ## Request settings
 request-settings-hint = An empty field inherits the collection, folder and default value.
+request-tls-unverified = TLS verification is off: the server may be an impostor.
+response-tls-unverified = TLS not verified
 request-settings-inherit = Inherit
 request-settings-yes = Yes
 request-settings-no = No

@@ -346,7 +346,7 @@ fn login_token_then_products_with_a_secret_variable() {
         headers: vec![Header::new("Content-Type", "application/json")],
         body: RequestBody::Bytes(br#"{"username":"demo","password":"demo"}"#.to_vec()),
         settings: defaults,
-        ca_file: None,
+        ca_files: Vec::new(),
         digest: None,
         client_cert: None,
         proxy: None,

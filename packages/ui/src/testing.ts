@@ -405,10 +405,14 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
           { name: "Content-Type", value: null },
         ] satisfies ImplicitHeader[];
       },
+      requestVerifiesTls: async (_collectionId: string, _path: string, request: JsonValue) => {
+        const { settings } = request as { settings?: { verifyTls?: boolean } };
+        return settings?.verifyTls !== false;
+      },
       requestSend: async (
         collectionId: string,
         _path: string,
-        _request: JsonValue,
+        request: JsonValue,
         onEvent: (event: ExecEvent) => void,
       ) => {
         calls.push(["send", collectionId]);
@@ -433,6 +437,8 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
           onDisk: false,
           compressedSize: null,
           setCookies: [],
+          tlsUnverified:
+            (request as { settings?: { verifyTls?: boolean } }).settings?.verifyTls === false,
         };
         queueMicrotask(() => {
           onEvent({ event: "headers", status: 200, version: "HTTP/1.1", headers: [] });

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -21,6 +21,7 @@ use uf_model::CoreError;
 use uf_model::settings::{HttpVersion, IpPreference, RequestDefaults, TlsVersion};
 
 use crate::body::{BodySink, BodyStore};
+use crate::proxy::SystemProxy;
 
 /// Identifiant d'un envoi, unique pour la durée du moteur.
 pub type ExecId = u32;
@@ -84,7 +85,8 @@ pub struct ResolvedRequest {
     /// Réglages fusionnés ; un champ absent prend la valeur de libcurl.
     pub settings: RequestDefaults,
     /// CA supplémentaire (PEM), pour les tests.
-    pub ca_file: Option<PathBuf>,
+    /// Autorités ajoutées à celles du système (PEM).
+    pub ca_files: Vec<PathBuf>,
     /// Identifiants Digest à négocier par libcurl (vide sinon).
     pub digest: Option<crate::auth::DigestAuth>,
     /// Certificat client choisi par motif d'hôte (plan 29).
@@ -138,6 +140,8 @@ pub struct ResponseMeta {
     pub compressed_size: Option<f64>,
     /// Tous les `Set-Cookie` reçus, redirections comprises (plan 19).
     pub set_cookies: Vec<Header>,
+    /// Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29).
+    pub tls_unverified: bool,
 }
 
 /// Événement d'un envoi, dans l'ordre où il survient.
@@ -179,7 +183,7 @@ pub enum ExecEvent {
 type Sink = Box<dyn Fn(ExecEvent) + Send>;
 
 enum Command {
-    Send(ExecId, Box<ResolvedRequest>, Sink),
+    Send(ExecId, Box<ResolvedRequest>, Option<SystemProxy>, Sink),
     Cancel(ExecId),
     Stop,
 }
@@ -243,7 +247,9 @@ impl HttpEngine {
         sink: impl Fn(ExecEvent) + Send + 'static,
     ) -> ExecId {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        self.command(Command::Send(id, Box::new(request), Box::new(sink)));
+        // Ici et non dans le moteur : un script PAC lent retarderait les autres envois.
+        let proxy = system_proxy(&request);
+        self.command(Command::Send(id, Box::new(request), proxy, Box::new(sink)));
         id
     }
 
@@ -256,7 +262,8 @@ impl HttpEngine {
         sink: impl Fn(ExecEvent) + Send + 'static,
     ) {
         self.store.remove(id);
-        self.command(Command::Send(id, Box::new(request), Box::new(sink)));
+        let proxy = system_proxy(&request);
+        self.command(Command::Send(id, Box::new(request), proxy, Box::new(sink)));
     }
 
     /// Interrompt l'envoi `id` (sans effet s'il est terminé).
@@ -289,9 +296,13 @@ struct Transfer {
     /// Phases déjà signalées : 1 DNS, 2 connexion, 3 TLS.
     phase: u8,
     https: bool,
+    verify: bool,
     decompress: bool,
     limit: u64,
     set_cookies: Vec<Header>,
+    /// Certificat client, supprimé de Windows à la fin de l'envoi.
+    #[cfg(windows)]
+    identity: Option<crate::identity::Identity>,
 }
 
 impl Handler for Transfer {
@@ -373,18 +384,21 @@ fn tls_failure_code(e: &curl::Error) -> Option<&'static str> {
     {
         return None;
     }
+    // Fichier local illisible, ou mauvais mot de passe : le serveur n'y est pour rien.
+    if e.is_ssl_certproblem() {
+        return Some("tls-client-cert-invalid");
+    }
     let message = format!(
         "{} {}",
         e.description(),
         e.extra_description().unwrap_or_default()
     )
-    .to_ascii_lowercase();
+    .to_ascii_lowercase()
+    // Codes de Schannel : `SEC_E_UNTRUSTED_ROOT`, `SEC_E_WRONG_PRINCIPAL`…
+    .replace('_', " ");
     if message.contains("expired") || message.contains("not time valid") {
         Some("tls-expired")
-    } else if message.contains("client certificate")
-        || message.contains("certificate required")
-        || message.contains("bad certificate format")
-    {
+    } else if message.contains("client certificate") || message.contains("certificate required") {
         Some("tls-client-cert")
     } else if message.contains("self-signed")
         || message.contains("self signed")
@@ -392,7 +406,10 @@ fn tls_failure_code(e: &curl::Error) -> Option<&'static str> {
         || message.contains("untrusted root")
     {
         Some("tls-self-signed")
-    } else if message.contains("subject name") || message.contains("hostname") {
+    } else if message.contains("subject name")
+        || message.contains("wrong principal")
+        || message.contains("hostname")
+    {
         Some("tls-hostname")
     } else if message.contains("local issuer") || message.contains("unknown ca") {
         Some("tls-unknown-ca")
@@ -467,6 +484,10 @@ fn recycle(mut easy: Easy2<Transfer>, pool: &mut Vec<Easy2<Transfer>>) {
     transfer.upload = None;
     transfer.headers.clear();
     transfer.set_cookies.clear();
+    #[cfg(windows)]
+    {
+        transfer.identity = None;
+    }
     easy.reset();
     if pool.len() < MAX_IDLE_HANDLES {
         pool.push(easy);
@@ -477,6 +498,7 @@ fn recycle(mut easy: Easy2<Transfer>, pool: &mut Vec<Easy2<Transfer>>) {
 fn configure(
     id: ExecId,
     req: ResolvedRequest,
+    proxy: Option<SystemProxy>,
     sink: Sink,
     pool: &mut Vec<Easy2<Transfer>>,
 ) -> Result<Easy2<Transfer>, (CoreError, Sink)> {
@@ -502,9 +524,12 @@ fn configure(
             .url
             .get(..8)
             .is_some_and(|p| p.eq_ignore_ascii_case("https://")),
+        verify: req.settings.verify_tls.unwrap_or(true),
         decompress: req.settings.decompress.unwrap_or(true),
         limit,
         set_cookies: Vec::new(),
+        #[cfg(windows)]
+        identity: None,
     };
     let mut easy = match pool.pop() {
         Some(mut easy) => {
@@ -514,7 +539,7 @@ fn configure(
         }
         None => Easy2::new(transfer),
     };
-    match apply(&mut easy, req) {
+    match apply(&mut easy, req, proxy) {
         Ok(()) => Ok(easy),
         Err(error) => {
             let transfer = easy.get_mut();
@@ -524,7 +549,11 @@ fn configure(
     }
 }
 
-fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreError> {
+fn apply(
+    easy: &mut Easy2<Transfer>,
+    req: ResolvedRequest,
+    system: Option<SystemProxy>,
+) -> Result<(), CoreError> {
     let s = &req.settings;
     if let Some(digest) = &req.digest {
         if !digest.username.is_empty() || digest.kind != crate::auth::CurlAuthKind::Negotiate {
@@ -660,25 +689,23 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
     if let Some(ciphers) = s.tls_ciphers.as_deref().filter(|c| !c.is_empty()) {
         easy.ssl_cipher_list(ciphers).map_err(curl_error)?;
     }
-    if let Some(ca) = &req.ca_file {
-        easy.cainfo(ca).map_err(curl_error)?;
-        // CA locale sans liste de révocation (Schannel la vérifie par défaut).
-        easy.ssl_options(SslOpt::new().no_revoke(true))
+    if !req.ca_files.is_empty() {
+        easy.ssl_cainfo_blob(&crate::trust::bundle(&req.ca_files)?)
+            .map_err(curl_error)?;
+        // Une autorité interne n'a souvent pas de liste de révocation, que
+        // Schannel exige par défaut.
+        easy.ssl_options(SslOpt::new().revoke_best_effort(true))
             .map_err(curl_error)?;
     }
+    #[cfg(windows)]
     if let Some(cert) = &req.client_cert {
-        if cfg!(windows) && cert.pfx.is_none() {
-            let (cert_path, key_path) = match (&cert.cert, &cert.key) {
-                (Some(cert_path), Some(key_path)) => (cert_path, key_path),
-                _ => return Err(CoreError::new("tls-client-cert")),
-            };
-            // Schannel ne lit pas les PEM : OpenSSL (présent sur Windows via Git)
-            // convertit l'identité en PKCS#12 temporaire, que libcurl importe.
-            let pfx = windows_pem_to_p12(cert_path, key_path)?;
-            easy.ssl_cert(&pfx).map_err(curl_error)?;
-            easy.ssl_cert_type("P12").map_err(curl_error)?;
-            easy.key_password("ufetch-pem").map_err(curl_error)?;
-        } else if let Some(pfx) = &cert.pfx {
+        let identity = crate::identity::Identity::load(cert)?;
+        easy.ssl_cert(&identity.location).map_err(curl_error)?;
+        easy.get_mut().identity = Some(identity);
+    }
+    #[cfg(not(windows))]
+    if let Some(cert) = &req.client_cert {
+        if let Some(pfx) = &cert.pfx {
             easy.ssl_cert(pfx).map_err(curl_error)?;
             easy.ssl_cert_type("P12").map_err(curl_error)?;
         } else {
@@ -717,7 +744,9 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
                     }
                 }
                 if !proxy.exclude.is_empty() {
-                    easy.noproxy(&proxy.exclude.join(",")).map_err(curl_error)?;
+                    let list = proxy.exclude.iter().map(String::as_str);
+                    easy.noproxy(&crate::proxy::exclusions(list, &req.url))
+                        .map_err(curl_error)?;
                 }
             }
         }
@@ -727,6 +756,12 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
             Some("none") => easy.noproxy("*").map_err(curl_error)?,
             Some(url) => easy.proxy(url).map_err(curl_error)?,
         }
+    }
+    if let Some(proxy) = system {
+        easy.proxy(&proxy.url).map_err(curl_error)?;
+        let list = proxy.exclude.iter().map(String::as_str);
+        easy.noproxy(&crate::proxy::exclusions(list, &req.url))
+            .map_err(curl_error)?;
     }
     let ip = match s.ip_preference.unwrap_or(IpPreference::Auto) {
         IpPreference::Auto => IpResolve::Any,
@@ -740,43 +775,16 @@ fn apply(easy: &mut Easy2<Transfer>, req: ResolvedRequest) -> Result<(), CoreErr
     Ok(())
 }
 
-#[cfg(windows)]
-fn windows_pem_to_p12(cert: &Path, key: &Path) -> Result<PathBuf, CoreError> {
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_nanos());
-    let pfx =
-        std::env::temp_dir().join(format!("ufetch-client-{}-{unique}.p12", std::process::id()));
-    let status = std::process::Command::new("openssl")
-        .args([
-            "pkcs12",
-            "-export",
-            "-certpbe",
-            "PBE-SHA1-3DES",
-            "-keypbe",
-            "PBE-SHA1-3DES",
-            "-macalg",
-            "sha1",
-            "-passout",
-            "pass:ufetch-pem",
-        ])
-        .arg("-in")
-        .arg(cert)
-        .arg("-inkey")
-        .arg(key)
-        .arg("-out")
-        .arg(&pfx)
-        .status()
-        .map_err(|error| CoreError::new("tls-client-cert").arg("message", error.to_string()))?;
-    if !status.success() {
-        return Err(CoreError::new("tls-client-cert"));
-    }
-    Ok(pfx)
-}
-
-#[cfg(not(windows))]
-fn windows_pem_to_p12(_cert: &Path, _key: &Path) -> Result<PathBuf, CoreError> {
-    Err(CoreError::new("tls-client-cert"))
+/// Proxy des paramètres du système, si la requête les suit ; sinon, ou sans eux,
+/// libcurl lit les variables `*_PROXY`.
+fn system_proxy(request: &ResolvedRequest) -> Option<SystemProxy> {
+    let mode = match &request.proxy {
+        Some(proxy) => proxy.mode.as_str(),
+        None => request.settings.proxy.as_deref().unwrap_or("system"),
+    };
+    (mode == "system")
+        .then(|| crate::proxy::system(&request.url))
+        .flatten()
 }
 
 /// Boucle du thread moteur.
@@ -795,8 +803,8 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, store: BodyStore) {
         };
         for command in first.into_iter().chain(rx.try_iter()) {
             match command {
-                Command::Send(id, request, sink) => {
-                    match configure(id, *request, sink, &mut pool) {
+                Command::Send(id, request, proxy, sink) => {
+                    match configure(id, *request, proxy, sink, &mut pool) {
                         // `add2` n'échoue que sur une poignée déjà ajoutée : impossible ici.
                         Ok(easy) => {
                             if let Ok(mut handle) = multi.add2(easy) {
@@ -962,6 +970,7 @@ fn finish(
                     on_disk,
                     compressed_size,
                     set_cookies: std::mem::take(&mut transfer.set_cookies),
+                    tls_unverified: transfer.https && !transfer.verify,
                 })
             })();
             match outcome {

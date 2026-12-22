@@ -23,7 +23,7 @@ fn post(path: &str, kind: CurlAuthKind, username: &str, password: &str) -> (u16,
             headers: Vec::new(),
             body: RequestBody::Bytes(b"bonjour".to_vec()),
             settings: RequestDefaults::from_node(Node::Map(Map::new()), "").unwrap(),
-            ca_file: None,
+            ca_files: Vec::new(),
             digest: Some(DigestAuth {
                 username: username.into(),
                 password: password.into(),

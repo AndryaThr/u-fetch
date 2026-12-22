@@ -14,7 +14,7 @@ fn request() -> ResolvedRequest {
         headers: vec![Header::new("Authorization", "Bearer super-secret")],
         body: RequestBody::Bytes(b"body super-secret".to_vec()),
         settings: RequestDefaults::from_node(Node::Map(Map::new()), "").unwrap(),
-        ca_file: None,
+        ca_files: Vec::new(),
         digest: None,
         client_cert: None,
         proxy: None,
@@ -42,6 +42,7 @@ fn meta(status: u16) -> ResponseMeta {
         on_disk: false,
         compressed_size: None,
         set_cookies: Vec::new(),
+        tls_unverified: false,
     }
 }
 

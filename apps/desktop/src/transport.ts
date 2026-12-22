@@ -71,6 +71,7 @@ export const tauriTransport: Transport = {
   requestRead: commands.requestRead,
   requestSave: commands.requestSave,
   requestImplicitHeaders: commands.requestImplicitHeaders,
+  requestVerifiesTls: commands.requestVerifiesTls,
   requestSend: (collectionId, path, request, onEvent, onScripts) =>
     commands.requestSend(
       collectionId,

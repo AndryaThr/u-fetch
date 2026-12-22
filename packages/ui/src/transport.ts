@@ -169,6 +169,8 @@ export interface Transport {
     path: string,
     request: JsonValue,
   ): Promise<ImplicitHeader[]>;
+  /** Le brouillon vérifie le certificat du serveur (réglage hérité compris). */
+  requestVerifiesTls(collectionId: string, path: string, request: JsonValue): Promise<boolean>;
   /**
    * Envoie le brouillon ; rend l'identifiant d'envoi aussitôt, les événements
    * arrivent par `onEvent`, les bilans des scripts (pre-request, post-response,

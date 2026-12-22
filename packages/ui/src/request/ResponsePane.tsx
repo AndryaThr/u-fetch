@@ -192,6 +192,15 @@ function Done({
             {`${meta.status} ${meta.reason}`.trim()}
           </strong>
           <span>{facts.join(" · ")}</span>
+          {meta.tlsUnverified && (
+            <span
+              className="flex items-center gap-1 text-warning"
+              title={t("request-tls-unverified")}
+            >
+              <Icon name="status.unverified" />
+              {t("response-tls-unverified")}
+            </span>
+          )}
         </p>
         {execId !== undefined && (
           <>

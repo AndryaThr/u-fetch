@@ -18,7 +18,7 @@ fn get(url: &str) -> ResolvedRequest {
         headers: Vec::new(),
         body: RequestBody::None,
         settings: RequestDefaults::from_node(Node::Map(Default::default()), "").unwrap(),
-        ca_file: None,
+        ca_files: Vec::new(),
         digest: None,
         client_cert: None,
         proxy: None,
@@ -143,6 +143,7 @@ fn response_capture_does_not_keep_dates_or_session_cookies() {
         on_disk: false,
         compressed_size: None,
         set_cookies: Vec::new(),
+        tls_unverified: false,
     };
     let response: SnapshotResponse = snapshot::response(&meta, b"{}");
     assert_eq!(response.headers.len(), 1);

@@ -280,6 +280,7 @@ export function RequestView({
           )}
         </div>
         <UrlVariables collectionId={collectionId} path={path} url={draft.url} />
+        <UnverifiedTls collectionId={collectionId} path={path} draft={draft} />
         {shownError && (
           <p role="alert" className="text-danger">
             {i18n.error(shownError)}
@@ -465,6 +466,41 @@ export function RequestView({
 
 function Count({ value }: { value: number }) {
   return value > 0 ? <span className="text-[0.85em] text-accent">{value}</span> : null;
+}
+
+/** Rappel permanent tant que la requête, ou ce dont elle hérite, ne vérifie pas TLS. */
+function UnverifiedTls({
+  collectionId,
+  path,
+  draft,
+}: {
+  collectionId: string;
+  path: string;
+  draft: AnyRequestDraft;
+}) {
+  const { i18n, transport, settings } = useApp();
+  const defaults = useSignal(settings.effective);
+  const [verified, setVerified] = useState(true);
+  const own = draft.settings?.verifyTls;
+  useEffect(() => {
+    let live = true;
+    transport
+      .requestVerifiesTls(collectionId, path, draft)
+      .then((value) => live && setVerified(value))
+      .catch(ignore);
+    return () => {
+      live = false;
+    };
+    // Seul ce réglage du brouillon change la réponse : inutile d'interroger à chaque frappe.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [transport, collectionId, path, own, defaults]);
+  if (verified) return null;
+  return (
+    <p role="status" className="flex items-center gap-1.5 text-warning">
+      <Icon name="status.unverified" />
+      {i18n.t("request-tls-unverified")}
+    </p>
+  );
 }
 
 /** En-têtes ajoutés par le cœur à l'envoi, recalculés pendant la frappe. */

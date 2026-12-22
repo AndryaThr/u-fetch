@@ -47,6 +47,99 @@ pub struct EffectiveRequest {
     pub proxy: Option<ProxyConfig>,
 }
 
+/// CA, certificats client et proxy d'une requête, valables aussi pour les envois
+/// qu'elle entraîne (`pm.sendRequest`).
+#[derive(Debug, Clone, Default)]
+pub struct Network {
+    pub ca_certificates: Vec<CaCertificate>,
+    pub client_certificates: Vec<ClientCertificate>,
+    pub proxy: Option<ProxyConfig>,
+}
+
+impl Network {
+    /// Lit les mots de passe désignés par un nom de variable secrète. Un secret
+    /// sans valeur n'est une erreur que s'il sert (voir [`Network::apply`]).
+    pub fn read_secrets(&mut self, loaded: &crate::variables::LoadedVariables) {
+        let read = |name: &Option<String>, value: &mut Option<String>| {
+            if let (Some(name), None) = (name, &value) {
+                *value = loaded
+                    .resolver
+                    .resolve(name)
+                    .and_then(|_| render_text(loaded, &format!("{{{{{name}}}}}")).ok());
+            }
+        };
+        for cert in &mut self.client_certificates {
+            read(&cert.passphrase_secret, &mut cert.passphrase);
+        }
+        if let Some(auth) = self.proxy.as_mut().and_then(|proxy| proxy.auth.as_mut()) {
+            let name = Some(auth.password_secret.clone()).filter(|name| !name.is_empty());
+            read(&name, &mut auth.password);
+        }
+    }
+
+    /// Choisit, pour l'hôte de `resolved`, ses autorités, son certificat et son proxy.
+    pub fn apply(&self, resolved: &mut ResolvedRequest, root: &Path) -> Result<(), CoreError> {
+        let host = url::Url::parse(&resolved.url)
+            .ok()
+            .and_then(|parsed| parsed.host_str().map(str::to_owned))
+            .unwrap_or_default();
+        let matches = |hosts: &[String]| {
+            hosts.is_empty() || hosts.iter().any(|pattern| host_matches(pattern, &host))
+        };
+        // `join` garde un chemin absolu tel quel.
+        let path = |value: &String| root.join(value);
+        let missing =
+            |name: &str| CoreError::new("network-secret-missing").arg("name", name.to_owned());
+        resolved.ca_files = self
+            .ca_certificates
+            .iter()
+            .filter(|ca| matches(&ca.hosts))
+            .map(|ca| path(&ca.path))
+            .collect();
+        if resolved.url.starts_with("https:")
+            && let Some(cert) = self
+                .client_certificates
+                .iter()
+                .find(|cert| matches(&cert.hosts))
+        {
+            if let (Some(name), None) = (&cert.passphrase_secret, &cert.passphrase) {
+                return Err(missing(name));
+            }
+            resolved.client_cert = Some(ClientCert {
+                cert: cert.cert.as_ref().map(path),
+                key: cert.key.as_ref().map(path),
+                pfx: cert.pfx.as_ref().map(path),
+                passphrase: cert.passphrase.clone(),
+            });
+        }
+        // Le proxy écrit dans la requête (URL ou `none`) l'emporte.
+        let own = resolved.settings.proxy.as_deref().unwrap_or("system");
+        if own == "system"
+            && let Some(proxy) = &self.proxy
+        {
+            if proxy.mode == "custom"
+                && let Some(auth) = &proxy.auth
+                && auth.password.is_none()
+                && !auth.password_secret.is_empty()
+            {
+                return Err(missing(&auth.password_secret));
+            }
+            resolved.proxy = Some(proxy.clone());
+        }
+        Ok(())
+    }
+}
+
+impl EffectiveRequest {
+    pub fn network(&self) -> Network {
+        Network {
+            ca_certificates: self.ca_certificates.clone(),
+            client_certificates: self.client_certificates.clone(),
+            proxy: self.proxy.clone(),
+        }
+    }
+}
+
 /// Provenance de l'authentification effective.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -714,6 +807,10 @@ pub fn render_variables(
         out.auth = Some(render_auth(auth, loaded)?);
     }
     out.url = apply_query_params(&out.url, &out.params);
+    let mut network = out.network();
+    network.read_secrets(loaded);
+    out.client_certificates = network.client_certificates;
+    out.proxy = network.proxy;
     Ok(out)
 }
 
@@ -866,47 +963,18 @@ pub fn resolve(request: &EffectiveRequest, root: &Path) -> Result<ResolvedReques
     } else {
         request.url.clone()
     };
-    let host = url::Url::parse(&url)
-        .ok()
-        .and_then(|parsed| parsed.host_str().map(str::to_owned))
-        .unwrap_or_default();
-    let matches = |hosts: &[String]| {
-        hosts.is_empty() || hosts.iter().any(|pattern| host_matches(pattern, &host))
-    };
-    let setting_path = |value: &str| {
-        let path = Path::new(value);
-        if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            root.join(path)
-        }
-    };
-    let ca_file = request
-        .ca_certificates
-        .iter()
-        .find(|ca| matches(&ca.hosts))
-        .map(|ca| setting_path(&ca.path));
-    let client_cert = request
-        .client_certificates
-        .iter()
-        .find(|cert| matches(&cert.hosts))
-        .map(|cert| ClientCert {
-            cert: cert.cert.as_deref().map(setting_path),
-            key: cert.key.as_deref().map(setting_path),
-            pfx: cert.pfx.as_deref().map(setting_path),
-            passphrase: cert.passphrase.clone(),
-        });
     let mut resolved = ResolvedRequest {
         method: request.method.clone(),
         url,
         headers,
         body,
         settings: request.settings.clone(),
-        ca_file,
+        ca_files: Vec::new(),
         digest: None,
-        client_cert,
-        proxy: request.proxy.clone(),
+        client_cert: None,
+        proxy: None,
     };
+    request.network().apply(&mut resolved, root)?;
     if let Some(auth) = &request.auth {
         let context = uf_exec::auth::AuthContext {
             item_id: request

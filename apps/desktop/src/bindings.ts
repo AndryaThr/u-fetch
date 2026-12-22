@@ -131,6 +131,8 @@ export const commands = {
 	requestSave: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<null>("request_save", { collectionId, path, request }, options),
 	/** Headers que l'envoi ajoutera à ce brouillon (affichés grisés). */
 	requestImplicitHeaders: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<ImplicitHeader_Serialize[]>("request_implicit_headers", { collectionId, path, request }, options),
+	/** Ce brouillon vérifie-t-il le certificat du serveur ? Réglage hérité compris. */
+	requestVerifiesTls: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("request_verifies_tls", { collectionId, path, request }, options),
 	/**
 	 * Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
 	 * les événements arrivent par `on_event` et le body se lit par `uf://body/{id}`.
@@ -1172,6 +1174,8 @@ export type ResponseMeta_Deserialize = {
 	compressedSize?: number | null,
 	/**  Tous les `Set-Cookie` reçus, redirections comprises (plan 19). */
 	setCookies: Header[],
+	/**  Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29). */
+	tlsUnverified: boolean,
 };
 
 /**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
@@ -1194,6 +1198,8 @@ export type ResponseMeta_Serialize = {
 	compressedSize: number | null,
 	/**  Tous les `Set-Cookie` reçus, redirections comprises (plan 19). */
 	setCookies: Header[],
+	/**  Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29). */
+	tlsUnverified: boolean,
 };
 
 /**  Jeu de données d'une exécution, déjà lu (CSV ou JSON). */

@@ -18,7 +18,7 @@ fn request(method: &str, url: &str) -> ResolvedRequest {
         headers: Vec::new(),
         body: RequestBody::None,
         settings: RequestDefaults::from_node(Node::Map(Map::new()), "").unwrap(),
-        ca_file: None,
+        ca_files: Vec::new(),
         digest: None,
         client_cert: None,
         proxy: None,

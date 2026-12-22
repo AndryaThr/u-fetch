@@ -1,6 +1,6 @@
 # 29 : Certificats et proxy
 
-**Phase** P2 · **Statut** partiel (moteur, réglages, backend et tests proxy/erreurs ; mTLS à revalider sous Schannel) · **Dépend de** 09, 13
+**Phase** P2 · **Statut** fait (voir Écarts) · **Dépend de** 09, 13
 
 ## But
 Certificats client (mTLS) et CA personnalisées par hôte ; proxys HTTP/HTTPS/SOCKS5 avec authentification et exclusions.
@@ -28,9 +28,10 @@ proxy:
 
 ### Moteur (`crates/uf-exec/src/http.rs`)
 - Sélection du certificat client et des CA par motif d'hôte (glob simple `*.domaine`).
-- libcurl : `ssl_cert`/`ssl_key` (PEM), `ssl_cert_type("P12")` (PFX) ; CA : `cainfo` ou `ssl_cainfo_blob` + magasin système (Schannel : `CURLSSLOPT_NATIVE_CA` ; Linux : bundle système). Vérifier ce que supporte le TLS choisi (Schannel sous Windows, OpenSSL vendu sous Linux).
-- Erreurs TLS explicites : `tls-expired`, `tls-self-signed`, `tls-hostname`, `tls-unknown-ca`, `tls-client-cert` (clés Fluent).
-- Proxy : `system` = réglages OS (Windows : WinHTTP/IE + PAC, crate `windows`/`proxy_cfg` ; Linux : variables `*_PROXY` et GNOME/KDE si disponibles) ; `custom` = `proxy`, `proxy_type`, `proxy_username/password`, `noproxy`. Le CLI respecte `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`.
+- Linux : libcurl lit PEM et PKCS#12 (OpenSSL). Windows : Schannel refuse la clé éphémère que libcurl importe, donc `identity.rs` importe l'identité (PEM converti en mémoire) dans un magasin `u-fetch-<pid>-…` de l'utilisateur, supprimé avec sa clé à la fin de l'envoi.
+- CA : celles du système et celles des réglages réunies (`trust.rs`), car libcurl remplace les unes par les autres.
+- Erreurs TLS explicites : `tls-expired`, `tls-self-signed`, `tls-hostname`, `tls-unknown-ca`, `tls-client-cert`, `tls-client-cert-invalid`, `tls-client-key-legacy`, `tls-ca-file`, `network-secret-missing` (clés Fluent).
+- Proxy (`proxy.rs`) : `system` = variables `*_PROXY`, sinon réglages de Windows (proxy fixe ou script PAC, par WinHTTP) ; `custom` = URL, identifiants, exclusions. Un proxy écrit dans la requête (`requestDefaults.proxy`) l'emporte.
 - Vérification TLS désactivée sur une requête : indicateur permanent dans l'éditeur et la réponse.
 
 ## Backend de test
@@ -45,6 +46,15 @@ proxy:
 - Proxy : toutes les requêtes passent par lui (journal) ; hôtes exclus non.
 
 ## Critères d'acceptation
-- [ ] `/mtls` passe avec le bon certificat (PEM et PFX), échoue sans. Moteur, conversion PEM→PKCS#12 Windows et fixtures prêts ; test positif ignoré sous Windows : Schannel renvoie SEC_E_INTERNAL_ERROR dans cet environnement.
+- [x] `/mtls` passe avec le bon certificat (PEM et PFX), échoue sans. Clés PKCS#8, PKCS#8 chiffrée, PKCS#1 et courbe elliptique testées ; aucun magasin ne reste dans Windows.
 - [x] Un certificat expiré est refusé par défaut, avec un message clair. Code `tls-expired` ; autosigné `tls-self-signed`.
 - [x] Toutes les requêtes passent par le proxy authentifié quand il est configuré ; les hôtes exclus non. Testé avec journal `/__admin/proxy-log`.
+- [x] Les mots de passe se lisent par leur nom de secret, et `pm.sendRequest` suit le proxy et les certificats de la requête.
+- [x] Une requête qui ne vérifie pas TLS le signale en permanence, dans l'éditeur et dans la réponse.
+
+## Écarts
+- Proxy `system` : la détection automatique (WPAD) de Windows n'est pas suivie ; GNOME et KDE non plus, sous Linux seules les variables `*_PROXY` comptent. Une exclusion `*.x` couvre aussi `x`.
+- Si l'app est tuée pendant un envoi avec certificat client, le magasin `u-fetch-<pid>-…` et sa clé, chiffrée par Windows, restent dans le profil de l'utilisateur.
+- Sans certificat client en TLS 1.3, le serveur coupe la connexion après la poignée de main sans dire pourquoi : l'erreur reste `http-failed`.
+- Le rejeu « identique » de l'historique ne reprend ni le certificat client ni le proxy de la collection.
+- Une ancienne clé PEM chiffrée (`Proc-Type: 4,ENCRYPTED`) est refusée sous Windows, avec la commande de conversion.

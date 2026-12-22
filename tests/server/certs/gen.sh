@@ -19,6 +19,13 @@ openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 
   -extfile client.ext -out client.crt
 openssl pkcs12 -export -out client.p12 -inkey client.key -in client.crt -certfile ca.crt \
   -passout pass:clientpass -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1
+# Mêmes identités sous les autres formes de clé : PKCS#1, chiffrée (clientpass), courbe elliptique (SEC1).
+openssl rsa -in client.key -traditional -out client-pkcs1.key
+openssl pkcs8 -topk8 -v2 aes-256-cbc -in client.key -passout pass:clientpass -out client-encrypted.key
+openssl ecparam -name prime256v1 -genkey -noout -out client-ec.key
+openssl req -new -key client-ec.key -subj "/CN=ufetch-client-ec" -out client.csr
+openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 3650 \
+  -extfile client.ext -out client-ec.crt
 rm -f client.csr client.ext ca.srl
 
 # Certificats volontairement invalides : expiré (signé par la CA) et auto-signé.

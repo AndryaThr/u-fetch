@@ -383,7 +383,7 @@ pub fn download(engine: &uf_exec::HttpEngine, url: &str) -> Result<Vec<u8>, Core
             let empty = uf_model::node::Node::Map(uf_model::node::Map::new());
             uf_model::settings::RequestDefaults::from_node(empty, "")?
         },
-        ca_file: None,
+        ca_files: Vec::new(),
         digest: None,
         client_cert: None,
         proxy: None,

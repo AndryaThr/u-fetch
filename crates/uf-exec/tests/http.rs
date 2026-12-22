@@ -45,7 +45,7 @@ fn request(s: &TestServer, method: &str, path: &str) -> ResolvedRequest {
         headers: Vec::new(),
         body: RequestBody::None,
         settings: settings(),
-        ca_file: None,
+        ca_files: Vec::new(),
         digest: None,
         client_cert: None,
         proxy: None,
@@ -350,7 +350,7 @@ fn https_negotiates_http2_with_the_test_ca() {
     let base = s.https_url().expect("https");
     let mut req = request(&s, "GET", "/get");
     req.url = format!("{base}/get");
-    req.ca_file = Some(ca_cert());
+    req.ca_files = vec![ca_cert()];
     let (_, events) = send(req.clone());
     assert!(events.iter().any(|e| matches!(e, ExecEvent::Tls { .. })));
     let Some(ExecEvent::Done { meta }) = events.last() else {
@@ -363,10 +363,17 @@ fn https_negotiates_http2_with_the_test_ca() {
     assert_eq!(meta.version, "HTTP/1.1");
 
     // Sans la CA de test : erreur TLS, sauf vérification désactivée.
-    req.ca_file = None;
-    assert_eq!(error_code(req.clone()), "http-tls");
+    req.ca_files.clear();
+    let unknown = if cfg!(windows) {
+        "tls-self-signed"
+    } else {
+        "tls-unknown-ca"
+    };
+    assert_eq!(error_code(req.clone()), unknown);
+    assert!(!meta.tls_unverified);
     req.settings.verify_tls = Some(false);
-    assert_eq!(done(req).1.status, 200);
+    let (_, meta, _) = done(req);
+    assert_eq!((meta.status, meta.tls_unverified), (200, true));
 }
 
 #[test]

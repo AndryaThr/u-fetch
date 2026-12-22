@@ -20,7 +20,7 @@ use uf_store::file::Item;
 use uf_store::storage::Storage;
 use uf_vars::{Resolver, Scope, ScopeKind, Value};
 
-use crate::request::EffectiveRequest;
+use crate::request::{EffectiveRequest, Network};
 use crate::send::Exchange;
 use crate::settings::Resolved;
 use crate::variables::LoadedVariables;
@@ -487,6 +487,7 @@ pub type SendFn = dyn Fn(ResolvedRequest) -> Result<Exchange, CoreError> + Send 
 pub struct Host {
     root: PathBuf,
     defaults: RequestDefaults,
+    network: Network,
     send: std::sync::Arc<SendFn>,
 }
 
@@ -499,11 +500,18 @@ impl std::fmt::Debug for Host {
 }
 
 impl Host {
-    /// `root` : dossier de la collection ; `defaults` : réglages de la requête en cours.
-    pub fn new(root: &Path, defaults: RequestDefaults, send: std::sync::Arc<SendFn>) -> Self {
+    /// `root` : dossier de la collection ; `defaults` et `network` : ceux de la
+    /// requête en cours, repris par `pm.sendRequest`.
+    pub fn new(
+        root: &Path,
+        defaults: RequestDefaults,
+        network: Network,
+        send: std::sync::Arc<SendFn>,
+    ) -> Self {
         Self {
             root: root.to_path_buf(),
             defaults,
+            network,
             send,
         }
     }
@@ -529,7 +537,7 @@ impl ScriptHost for Host {
                 .clone()
                 .map_or(RequestBody::None, |b| RequestBody::Bytes(b.into_bytes()))
         };
-        let resolved = ResolvedRequest {
+        let mut resolved = ResolvedRequest {
             method: request.method.trim().to_uppercase(),
             url: crate::request::encode_url(&request.url),
             headers: request
@@ -539,11 +547,14 @@ impl ScriptHost for Host {
                 .collect(),
             body,
             settings: self.defaults.clone(),
-            ca_file: None,
+            ca_files: Vec::new(),
             digest: None,
             client_cert: None,
             proxy: None,
         };
+        self.network
+            .apply(&mut resolved, &self.root)
+            .map_err(|error| error.code)?;
         (self.send)(resolved)
             .map(|exchange| response_view(&exchange.meta, &exchange.body))
             .map_err(|error| error.code)
@@ -801,6 +812,7 @@ mod tests {
                 let empty = uf_model::node::Node::Map(uf_model::node::Map::new());
                 RequestDefaults::from_node(empty, "").unwrap()
             },
+            Network::default(),
             std::sync::Arc::new(|_| Err(CoreError::new("offline"))),
         );
         assert_eq!(

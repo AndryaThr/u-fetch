@@ -67,6 +67,8 @@ request-body-add-field = Ajouter un champ
 
 ## Réglages de la requête
 request-settings-hint = Un champ vide hérite de la collection, du dossier et de la valeur par défaut.
+request-tls-unverified = Vérification TLS désactivée : le serveur peut être un imposteur.
+response-tls-unverified = TLS non vérifié
 request-settings-inherit = Hériter
 request-settings-yes = Oui
 request-settings-no = Non

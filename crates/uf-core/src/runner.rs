@@ -310,9 +310,12 @@ impl Pipeline<'_> {
                     request_name: Some(name),
                     request_id: Some(id),
                 };
+                let mut network = effective.network();
+                network.read_secrets(&loaded);
                 let host = crate::scripts::Host::new(
                     self.tree.root(),
                     effective.settings.clone(),
+                    network,
                     self.send.clone(),
                 );
                 let mut run = ScriptRun::new(set, limits, info, Arc::new(host));

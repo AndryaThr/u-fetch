@@ -605,6 +605,23 @@ async fn request_save(
     .await
 }
 
+/// Ce brouillon vérifie-t-il le certificat du serveur ? Réglage hérité compris.
+#[tauri::command]
+async fn request_verifies_tls(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<bool, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let item = item_from_json(&path, &request.0)?;
+        let effective = tree.effective(&path, &item, &app.state::<Settings>().store)?;
+        Ok(effective.settings.verify_tls.unwrap_or(true))
+    })
+    .await
+}
+
 /// Headers que l'envoi ajoutera à ce brouillon (affichés grisés).
 #[tauri::command]
 async fn request_implicit_headers(
@@ -2578,6 +2595,7 @@ fn builder() -> Builder<tauri::Wry> {
                 request_read,
                 request_save,
                 request_implicit_headers,
+                request_verifies_tls,
                 request_send,
                 script_lint,
                 assertion_generate,

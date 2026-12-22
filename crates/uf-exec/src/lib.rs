@@ -6,6 +6,10 @@ pub mod auth;
 pub mod body;
 pub mod cookies;
 pub mod http;
+#[cfg(windows)]
+mod identity;
+mod proxy;
+mod trust;
 
 pub use body::BodyStore;
 pub use http::{
