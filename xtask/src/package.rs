@@ -328,6 +328,28 @@ fn stage(root: &Path, staging: &Path, exe: &Path, third_party: &Path) -> crate::
     Ok(())
 }
 
+/// Remplace le contenu de `target` par celui de `staging`, sauf `data/` : les
+/// données de l'utilisateur d'une copie portable déjà lancée.
+fn refresh(staging: &Path, target: &Path) -> crate::Result {
+    fs::create_dir_all(target).map_err(|e| format!("{} : {e}", target.display()))?;
+    for entry in fs::read_dir(target).map_err(|e| format!("{} : {e}", target.display()))? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.file_name().is_some_and(|name| name == "data") {
+            continue;
+        }
+        let removed = if path.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+        removed.map_err(|e| format!("{} : {e} (application ouverte ?)", path.display()))?;
+    }
+    for file in files_under(staging) {
+        copy(&staging.join(&file), &target.join(&file))?;
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Tests d'installation (Windows)
 
@@ -573,8 +595,12 @@ pub fn package(args: &[String]) -> crate::Result {
                 .to_owned()
         })?;
 
-    let staging = output.join(if cfg!(windows) { "portable" } else { "u-fetch" });
+    // Assemblé hors de `dist` : la copie portable qui s'y trouve a pu servir, et ses
+    // données ne doivent être ni effacées ni embarquées dans l'archive.
+    let name = if cfg!(windows) { "portable" } else { "u-fetch" };
+    let staging = root.join("target").join("package").join(name);
     stage(&root, &staging, &exe, &third_party)?;
+    refresh(&staging, &output.join(name))?;
     let archive = output.join(artifact_name(version));
     let _ = fs::remove_file(&archive);
     let mut tar = Command::new("tar");
@@ -735,6 +761,37 @@ mod tests {
         assert_eq!(
             check_layout(&staging, &layout(name).unwrap()),
             Vec::<String>::new()
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn refreshing_the_portable_copy_keeps_its_data() {
+        let dir = std::env::temp_dir().join(format!("uf-refresh-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (staging, target) = (dir.join("staging"), dir.join("portable"));
+        for (path, text) in [
+            (staging.join("u-fetch.exe"), "neuf"),
+            (staging.join("schemas/a.json"), "neuf"),
+            (target.join("u-fetch.exe"), "ancien"),
+            (target.join("schemas/retire.json"), "ancien"),
+            (target.join("data/global.db"), "données"),
+        ] {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        refresh(&staging, &target).unwrap();
+        assert_eq!(
+            files_under(&target).into_iter().collect::<Vec<_>>(),
+            ["data/global.db", "schemas/a.json", "u-fetch.exe"]
+        );
+        assert_eq!(
+            fs::read_to_string(target.join("u-fetch.exe")).unwrap(),
+            "neuf"
+        );
+        assert_eq!(
+            fs::read_to_string(target.join("data/global.db")).unwrap(),
+            "données"
         );
         fs::remove_dir_all(&dir).unwrap();
     }
