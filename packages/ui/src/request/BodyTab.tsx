@@ -1,8 +1,8 @@
+import { lazy, Suspense } from "react";
 import { useApp } from "../context";
 import { Button } from "../ui/button";
 import { Input, Select } from "../ui/field";
 import { Icon } from "../icons";
-import { CodeEditor } from "./CodeEditor";
 import { KeyValueTable } from "./KeyValueTable";
 import {
   BODY_TYPES,
@@ -13,22 +13,50 @@ import {
   type BodyDraft,
   type BodyType,
   type FormFieldDraft,
-  type GraphqlDraft,
   type RequestDraft,
   type SoapDraft,
 } from "./model";
+import { TemplateEditor } from "./TemplateEditor";
+
+/** Éditeur et moteur GraphQL, chargés à la première requête GraphQL. */
+const GraphqlPanel = lazy(() => import("../graphql/GraphqlPanel"));
 
 type Edit = (change: (draft: AnyRequestDraft) => AnyRequestDraft) => void;
+interface BodyProps<Draft> {
+  collectionId: string;
+  path: string;
+  draft: Draft;
+  edit: Edit;
+}
 const bar = "flex flex-wrap items-center gap-2 border-b border-border p-2";
 
 /** Corps de la requête, selon son protocole. */
-export function BodyTab({ draft, edit }: { draft: AnyRequestDraft; edit: Edit }) {
-  if (isSoap(draft)) return <SoapBody draft={draft} edit={edit} />;
-  if (isGraphql(draft)) return <GraphqlBody draft={draft} edit={edit} />;
-  return <HttpBody draft={draft} edit={edit} />;
+export function BodyTab({
+  draft,
+  answeredId,
+  ...props
+}: BodyProps<AnyRequestDraft> & {
+  /** Envoi dont la réponse est complète. */
+  answeredId?: number;
+}) {
+  const { t } = useApp().i18n;
+  if (isSoap(draft)) return <SoapBody {...props} draft={draft} />;
+  if (!isGraphql(draft)) return <HttpBody {...props} draft={draft} />;
+  const { collectionId, path, edit } = props;
+  return (
+    <Suspense fallback={<p className="p-4 text-fg-muted">{t("request-loading")}</p>}>
+      <GraphqlPanel
+        collectionId={collectionId}
+        path={path}
+        draft={draft}
+        answeredId={answeredId}
+        onChange={(patch) => edit((d) => ({ ...d, ...patch }))}
+      />
+    </Suspense>
+  );
 }
 
-function HttpBody({ draft, edit }: { draft: RequestDraft; edit: Edit }) {
+function HttpBody({ collectionId, path, draft, edit }: BodyProps<RequestDraft>) {
   const { t } = useApp().i18n;
   const body: BodyDraft = draft.body ?? { type: "none" };
   const patch = (next: Partial<BodyDraft>) => {
@@ -77,7 +105,9 @@ function HttpBody({ draft, edit }: { draft: RequestDraft; edit: Edit }) {
       )}
       {["json", "xml", "text", "html", "javascript"].includes(body.type) && (
         <div className="min-h-0 flex-1">
-          <CodeEditor
+          <TemplateEditor
+            collectionId={collectionId}
+            path={path}
             label={t("request-body-content")}
             language={bodyLanguage(body.type)}
             value={body.content ?? ""}
@@ -167,7 +197,7 @@ function FormFields({
   );
 }
 
-function SoapBody({ draft, edit }: { draft: SoapDraft; edit: Edit }) {
+function SoapBody({ collectionId, path, draft, edit }: BodyProps<SoapDraft>) {
   const { t } = useApp().i18n;
   return (
     <>
@@ -191,37 +221,13 @@ function SoapBody({ draft, edit }: { draft: SoapDraft; edit: Edit }) {
         />
       </div>
       <div className="min-h-0 flex-1">
-        <CodeEditor
+        <TemplateEditor
+          collectionId={collectionId}
+          path={path}
           label={t("request-soap-envelope")}
           language="xml"
           value={draft.envelope}
           onChange={(envelope) => edit((d) => ({ ...d, envelope }))}
-        />
-      </div>
-    </>
-  );
-}
-
-function GraphqlBody({ draft, edit }: { draft: GraphqlDraft; edit: Edit }) {
-  const { t } = useApp().i18n;
-  const patch = (next: Partial<GraphqlDraft["graphql"]>) =>
-    edit((d) => (isGraphql(d) ? { ...d, graphql: { ...d.graphql, ...next } } : d));
-  return (
-    <>
-      <div className="min-h-0 flex-2">
-        <CodeEditor
-          label={t("graphql-tab-query")}
-          value={draft.graphql.query}
-          onChange={(query) => patch({ query })}
-        />
-      </div>
-      <h2 className="border-y border-border px-3 py-1.5 text-fg-muted">{t("graphql-variables")}</h2>
-      <div className="min-h-0 flex-1">
-        <CodeEditor
-          label={t("graphql-variables")}
-          language="json"
-          value={draft.graphql.variables ?? ""}
-          onChange={(variables) => patch({ variables })}
         />
       </div>
     </>

@@ -278,12 +278,7 @@ export function RequestView({
             </Button>
           )}
         </div>
-        <UrlVariables
-          collectionId={collectionId}
-          path={path}
-          url={draft.url}
-          environments={environments}
-        />
+        <UrlVariables collectionId={collectionId} path={path} url={draft.url} />
         {shownError && (
           <p role="alert" className="text-danger">
             {i18n.error(shownError)}
@@ -342,7 +337,13 @@ export function RequestView({
                 <ImplicitHeaders collectionId={collectionId} path={path} draft={draft} />
               </TabsContent>
               <TabsContent value="body" className="flex flex-col">
-                <BodyTab draft={draft} edit={edit} />
+                <BodyTab
+                  collectionId={collectionId}
+                  path={path}
+                  draft={draft}
+                  answeredId={response.phase === "done" ? execId : undefined}
+                  edit={edit}
+                />
               </TabsContent>
               {!isSoap(draft) && (
                 <TabsContent value="scripts" className="flex flex-col">

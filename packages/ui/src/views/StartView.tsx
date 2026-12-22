@@ -1,8 +1,8 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Added, CollectionInfo, CoreError } from "../bindings";
 import { CloneDialog, CreateDialog } from "../collections/dialogs";
 import { ImportDialog } from "../collections/ImportDialog";
-import { collectionRef } from "../collections/store";
+import { collectionRef, sameItem } from "../collections/store";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
@@ -26,6 +26,9 @@ export function StartView({
   const { i18n, transport, collections } = useApp();
   const { t } = i18n;
   const list = useSignal(collections.list);
+  const favorites = useSignal(collections.favorites);
+  const hintId = useId();
+  const [dragged, setDragged] = useState<CollectionInfo>();
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<"create" | "clone" | "import">();
   const [showArchived, setShowArchived] = useState(false);
@@ -34,9 +37,17 @@ export function StartView({
   const fileInput = useRef<HTMLInputElement>(null);
 
   const wanted = query.trim().toLowerCase();
+  const rankOf = (c: CollectionInfo) => {
+    const rank = favorites.findIndex((f) => sameItem(f, collectionRef(c.id)));
+    return rank < 0 ? Infinity : rank;
+  };
   const visible = list
     .filter((c) => (showArchived || !c.archived) && c.name.toLowerCase().includes(wanted))
-    .sort((a, b) => Number(b.favorite) - Number(a.favorite));
+    .map((c) => ({ c, rank: rankOf(c) }))
+    // Deux collections hors favoris : même rang, l'ordre de la liste reste.
+    .sort((a, b) => (a.rank === b.rank ? 0 : a.rank - b.rank))
+    .map(({ c }) => c);
+  const starred = visible.filter((c) => c.favorite);
 
   const run = (action: () => Promise<unknown>) => {
     setErrors([]);
@@ -45,6 +56,20 @@ export function StartView({
       setStatus("");
       setErrors([reason]);
     });
+  };
+  /** Met un favori à la place d'un autre, tel qu'affiché. */
+  const move = (c: CollectionInfo, target: CollectionInfo | undefined) => {
+    if (!target?.favorite || target.id === c.id) return;
+    run(async () => {
+      await collections.moveFavorite(collectionRef(c.id), rankOf(target));
+      const position = starred.indexOf(target) + 1;
+      setStatus(t("collections-moved", { name: c.name, position }));
+    });
+  };
+  const onCardKey = (e: KeyboardEvent, c: CollectionInfo) => {
+    if (!e.altKey || !c.favorite || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    move(c, starred[starred.indexOf(c) + (e.key === "ArrowUp" ? -1 : 1)]);
   };
   const added = async ({ collection, warnings }: Added) => {
     setDialog(undefined);
@@ -152,6 +177,11 @@ export function StartView({
             onChange={(e) => setQuery(e.target.value)}
           />
         )}
+        {starred.length > 1 && (
+          <p id={hintId} className="text-fg-muted">
+            {t("collections-move-hint")}
+          </p>
+        )}
         <p role="status" className="text-fg-muted empty:hidden">
           {status}
         </p>
@@ -170,11 +200,31 @@ export function StartView({
       ) : (
         <ul className="grid shrink-0 grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
           {visible.map((c) => (
-            <li key={c.id} className="relative flex">
+            <li
+              key={c.id}
+              className={cn("relative flex", dragged?.id === c.id && "opacity-50")}
+              draggable={c.favorite && starred.length > 1}
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", c.name);
+                setDragged(c);
+              }}
+              onDragEnd={() => setDragged(undefined)}
+              onDragOver={(e) => {
+                if (dragged && c.favorite) e.preventDefault();
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragged) move(dragged, c);
+                setDragged(undefined);
+              }}
+            >
               <button
                 type="button"
                 className="flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-lg border border-border bg-bg p-4 text-left transition-colors hover:border-accent"
+                aria-describedby={c.favorite && starred.length > 1 ? hintId : undefined}
                 onClick={() => (c.missing ? relocate(c) : onOpen(c))}
+                onKeyDown={(e) => onCardKey(e, c)}
               >
                 <span
                   className="flex size-9 items-center justify-center rounded-md bg-bg-selected"

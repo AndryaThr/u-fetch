@@ -1,6 +1,23 @@
 import * as Radix from "@radix-ui/react-dialog";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { cn } from "./cn";
+
+/** Où rendre le focus à la fermeture de chaque dialogue ouvert, par ordre de préférence. */
+const returnTargets = new WeakMap<Element, readonly HTMLElement[]>();
+
+/**
+ * Élément actif à l'ouverture. S'il disparaît avec son menu ou son dialogue (la
+ * palette), le focus reviendra à ce qui les avait ouverts.
+ */
+function currentTargets(): readonly HTMLElement[] {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return [];
+  const menu = active.closest('[role="menu"]')?.getAttribute("aria-labelledby");
+  const trigger = menu ? document.getElementById(menu) : null;
+  if (trigger) return [active, trigger];
+  const dialog = active.closest('[role="dialog"]');
+  return [active, ...((dialog && returnTargets.get(dialog)) ?? [])];
+}
 
 /** Dialogue modal : focus piégé puis rendu à l'élément d'origine (Radix). */
 export function Dialog({
@@ -17,6 +34,8 @@ export function Dialog({
   className?: string;
   children: ReactNode;
 }) {
+  // Lu au premier rendu, avant que le contenu ne prenne le focus.
+  const [targets] = useState(currentTargets);
   return (
     <Radix.Root open onOpenChange={(open) => !open && onClose()}>
       <Radix.Portal>
@@ -24,6 +43,14 @@ export function Dialog({
         <Radix.Content
           data-zone="ui"
           aria-describedby={undefined}
+          ref={(content) => {
+            if (content) returnTargets.set(content, targets);
+          }}
+          // Sans `Radix.Trigger`, Radix ne sait pas à qui rendre le focus.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            targets.find((target) => target.isConnected)?.focus();
+          }}
           className={cn(
             "fixed top-[15vh] left-1/2 z-50 flex max-h-[70vh] w-[min(520px,90vw)] -translate-x-1/2 flex-col gap-3 rounded-lg border border-border bg-bg-raised p-4 text-fg shadow-raised",
             className,

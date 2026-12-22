@@ -5,7 +5,14 @@ import { xml } from "@codemirror/lang-xml";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { basicSetup } from "codemirror";
-import { useEffect, useEffectEvent, useRef } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type Ref,
+} from "react";
 import { ufEditorTheme } from "../theme/codemirror";
 
 export type EditorLanguage = "json" | "xml" | "html" | "javascript";
@@ -23,12 +30,18 @@ export function CodeEditor({
   language,
   label,
   readOnly = false,
+  extensions = [],
+  ref,
   onChange,
 }: {
   value: string;
   language?: EditorLanguage;
   label: string;
   readOnly?: boolean;
+  /** Aides propres à l'appelant (complétion, diagnostics…), lues à la création. */
+  extensions?: Extension;
+  /** Vue CodeMirror, pour y envoyer des effets. */
+  ref?: Ref<EditorView>;
   onChange?(value: string): void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -38,8 +51,10 @@ export function CodeEditor({
   const changed = useEffectEvent((text: string) => onChange?.(text));
   const initialDoc = useEffectEvent(() => value);
   const initialMode = useEffectEvent(() => extensionOf(language));
+  const initialExtensions = useEffectEvent(() => extensions);
 
-  useEffect(() => {
+  // Phase layout : la vue existe avant les effets des parents qui passent par `ref`.
+  useLayoutEffect(() => {
     const editor = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -48,6 +63,7 @@ export function CodeEditor({
           basicSetup,
           ufEditorTheme,
           mode.current.of(initialMode()),
+          initialExtensions(),
           EditorState.readOnly.of(readOnly),
           EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "false" }),
           EditorView.updateListener.of((update) => {
@@ -62,6 +78,7 @@ export function CodeEditor({
       view.current = null;
     };
   }, [label, readOnly]);
+  useImperativeHandle(ref, () => view.current!);
 
   useEffect(() => {
     const editor = view.current;

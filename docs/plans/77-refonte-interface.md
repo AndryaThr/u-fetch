@@ -1,6 +1,6 @@
 # 77 : Refonte de l'interface — React + shadcn/ui, design Postman
 
-**Phase** P1 (reprise) · **Statut** en cours (étapes 1 et 2 faites, coque en cartes et écrans principaux faits) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
+**Phase** P1 (reprise) · **Statut** en cours (étapes 1, 2, 5 et 6 faites ; restent la barre d'état et le rail contextuel, le parcours au clavier seul, la comparaison avec Postman et Linux) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
 
 > Ce plan est un dossier de reprise autosuffisant, destiné à être exécuté d'une traite par un agent. Il contient tout ce qu'il faut : décisions déjà arbitrées (à ne pas rouvrir), cible visuelle, pile exacte, configuration, inventaire fichier par fichier, ordre des étapes, tests et critères. Lire aussi le plan 10 (jetons de couleur) et le plan 08 (icônes), qui restent la référence de leurs sujets.
 
@@ -375,12 +375,12 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 
 - [ ] L'app présente les cinq zones du §4.1 (en-tête, rail d'activité, panneau latéral, rail contextuel, barre d'état), redimensionnables et persistées entre deux lancements.
 - [ ] La bande d'onglets, l'éditeur de requête et le panneau de réponse reprennent la disposition, la densité et la grammaire d'interaction du §4.2, **vérifiées côte à côte avec Postman** selon le §4.3, écarts consignés.
-- [ ] Plus aucun fichier n'importe `solid-js` ; `styles.css` est supprimé ; `package.json` ne liste plus aucune dépendance Solid.
+- [x] Plus aucun fichier n'importe `solid-js` ; `styles.css` est supprimé ; `package.json` ne liste plus aucune dépendance Solid.
 - [ ] Tous les jetons du plan 10 sont exposés comme utilitaires Tailwind par un bloc **généré**, et les six schémas intégrés comme le mode système fonctionnent sans que `theme/apply.ts` ait été modifié.
 - [ ] Les quatre zones de police et les deux densités restent réglables, avec effet instantané (critère repris du plan 07).
-- [ ] Les icônes s'affichent **dans l'app lancée**, pas seulement sous Vitest (§10).
-- [ ] `axe-core` ne relève aucune violation sur la coque ni sur aucun écran ; chaque écran s'utilise au clavier seul.
-- [ ] Aucun texte en dur (`cargo xtask check`), y compris dans les composants copiés de `src/ui/`.
+- [x] Les icônes s'affichent **dans l'app lancée**, pas seulement sous Vitest (§10). Windows ; Linux à vérifier.
+- [ ] `axe-core` ne relève aucune violation sur la coque ni sur aucun écran (fait) ; chaque écran s'utilise au clavier seul (à parcourir).
+- [x] Aucun texte en dur (`cargo xtask check`), y compris dans les composants copiés de `src/ui/`.
 - [ ] Aucune requête réseau pour une police, une icône ou une feuille de style (test hors ligne).
 - [ ] `cargo xtask check` est vert ; les 23 suites Vitest réécrites passent.
 - [ ] Relecture visuelle faite sous Windows **et** sous Linux (noter « Linux à vérifier » si seul Windows l'est, comme les autres plans).
@@ -406,7 +406,7 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 
 - **Fait** : en-tête, rail, arbre, onglets, palette, accueil, vue de collection, recherche, paramètres, requête (HTTP, SOAP, GraphQL ; paramètres, en-têtes, corps, scripts, documentation) et réponse (mise en forme, brut, en-têtes, cookies, temps, tests).
 - **Pas de barre d'état ni de rail contextuel.** Leurs outils (variables, Runner, historique, cookies, Git, diagnostics) s'ouvrent en dialogue depuis le rail de gauche et la palette.
-- **Pas encore porté** : schéma GraphQL (chargement, complétion, validation), analyse et complétion des scripts, complétion et aperçu des variables dans les éditeurs, ordre des favoris. Le code SolidJS d'origine se lit avec `git show cf9f743:packages/ui/src/<chemin>`.
+- **Porté ensuite** : voir « Aides à la saisie, favoris et accessibilité » plus bas.
 - **Vérifié à l'œil sous Windows** dans l'app compilée (copie portable, données de démonstration) : clair, sombre, compact, empilé, côte à côte, 640 × 400. Icônes affichées. Linux à vérifier ; comparaison avec Postman pas faite.
 - **La réponse est gardée quand on change d'onglet** (`request/runs.ts`) et oubliée à la fermeture de l'onglet.
 - **À 640 px de large, côte à côte**, les deux cartes sont à l'étroit : la disposition empilée n'est pas imposée automatiquement.
@@ -419,3 +419,15 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **Runner** : le rapport du cœur ne garde que le code d'erreur, pas ses détails ; l'écran affiche « … » à leur place. À compléter côté Rust, hors de ce plan (règle 3 du §3).
 - **`i18n.ts`** : une variable absente d'un message ne fait plus tomber l'écran.
 - **Vérifié à l'œil sous Windows** dans l'app compilée : les outils de la réponse et les dialogues du rail en clair ; clone et Git en sombre. Pas exercés contre un vrai service : clone distant, push/pull, OAuth.
+
+### Aides à la saisie, favoris et accessibilité (fait)
+
+- **Portés** : schéma GraphQL (fichier, introspection, enregistrement, diagnostics du cœur, erreurs de la réponse reliées à leur position), complétion `pm.*` / `uf.*`, analyse et dialecte des scripts, variables colorées et expliquées dans les corps, l'enveloppe SOAP et les variables GraphQL, ordre des favoris de l'accueil (glisser, Alt+Haut/Bas).
+- **Complétion GraphQL réparée, pas seulement portée.** L'éditeur SolidJS passait `autocompletion({ override: [] })` à CodeMirror : une liste vide remplace toutes les sources, donc rien ne s'affichait. Le test interrogeait la source sans passer par l'éditeur et ne pouvait pas le voir ; il passe maintenant par l'éditeur réel.
+- **Complétion des noms de variables après `{{`** : nouvelle, l'ancienne interface ne faisait que colorer et expliquer. Elle ne couvre pas les champs d'une ligne (URL, paramètres, en-têtes).
+- **Le focus revient à son origine** à la fermeture d'un dialogue, y compris ouvert depuis un menu ou la palette. Il se perdait : Radix ne le rend qu'à un `Dialog.Trigger`, que nos dialogues n'ont pas.
+- **`axe-core`** couvre l'accueil, la collection, la recherche, les paramètres, chaque onglet de requête HTTP, SOAP, GraphQL, la palette et les dialogues.
+- **`styles.css` supprimé** : il n'était plus importé. Plus aucune dépendance Solid.
+- **Ligne des erreurs de script** : l'analyse du cœur (`uf-script`) la donnait une ligne trop bas. Corrigé dans la crate, malgré la règle 3 du §3 : l'UI ne pouvait que masquer l'erreur.
+- **Vérifié à l'œil sous Windows** dans l'app compilée, contre le backend de test : favoris déplacés au clavier, introspection, complétion et diagnostics GraphQL, variables d'un corps, scripts ; en clair, sombre, contraste élevé clair et sombre, compact, en/fr/es. Le glisser des favoris n'est vérifié que par test.
+- **Reste** : barre d'état et rail contextuel (§4.1), parcours complet au clavier seul, comparaison avec Postman (§4.3), Linux.
