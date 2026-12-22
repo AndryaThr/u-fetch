@@ -190,7 +190,8 @@ fn locate(stack: &str) -> (Option<usize>, Option<u32>) {
 /// Analyse un script sans l'exécuter : évalue seulement une fonction async qui
 /// contient le texte, ce qui vérifie sa syntaxe et rend un éventuel diagnostic.
 pub(crate) fn lint(code: &str) -> Vec<crate::ScriptDiagnostic> {
-    let source = format!("(async function () {{\n{code}\n}})");
+    // Même ligne que l'ouverture : les numéros de ligne restent ceux du texte édité.
+    let source = format!("(async function () {{{code}\n}})");
     let worker = std::thread::Builder::new()
         .name("uf-script-lint".into())
         .stack_size(crate::STACK_SIZE)

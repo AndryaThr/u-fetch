@@ -339,3 +339,12 @@ fn the_pool_runs_jobs_on_workers() {
         assert_eq!(result.changes[0].value, Some(i.to_string()));
     }
 }
+
+#[test]
+fn lint_reports_the_edited_line() {
+    assert!(lint("const a = 1;\nreturn a;", Dialect::Pm).is_empty());
+    for (code, line) in [("const a = ;", 1), ("let b = 1;\nconst a = ;", 2)] {
+        let diagnostics = lint(code, Dialect::Pm);
+        assert_eq!(diagnostics[0].line, Some(line), "{code}");
+    }
+}
