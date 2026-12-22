@@ -16,6 +16,7 @@ use uf_exec::cookies::CookieJar;
 use uf_exec::{ResolvedRequest, ResponseMeta};
 use uf_model::CoreError;
 use uf_model::expect::Expect;
+use uf_runner::automation::RunContext;
 use uf_script::{Output, Phase, ScriptInfo, ScriptPool, TestResult};
 use uf_store::file::Item;
 use uf_vars::{Scope, ScopeKind, Value};
@@ -38,7 +39,7 @@ pub use uf_runner::{
 /// Ce qu'un envoi doit savoir de son contexte : itération du runner, données,
 /// environnement imposé, scripts et persistance des variables.
 #[derive(Debug, Clone)]
-pub struct SendContext {
+pub struct SendContext<'a> {
     pub iteration: u32,
     pub iteration_count: u32,
     /// Données de l'itération (`pm.iterationData`, portée `data`).
@@ -51,13 +52,14 @@ pub struct SendContext {
     pub persist_variables: bool,
     /// Portées propres à une étape d'automatisation, au-dessus de toutes les autres.
     pub scopes: Vec<Scope>,
-    /// `uf.steps` des scripts (automatisations).
-    pub steps: serde_json::Value,
+    /// Sorties lues par `uf.steps` (automatisations) ; mises en JSON seulement si
+    /// la requête a des scripts.
+    pub steps: Option<&'a RunContext>,
     /// Valeurs à masquer en plus de celles des variables secrètes.
     pub secrets: Vec<String>,
 }
 
-impl Default for SendContext {
+impl Default for SendContext<'_> {
     fn default() -> Self {
         Self {
             iteration: 0,
@@ -67,7 +69,7 @@ impl Default for SendContext {
             scripts: true,
             persist_variables: true,
             scopes: Vec::new(),
-            steps: serde_json::Value::Null,
+            steps: None,
             secrets: Vec::new(),
         }
     }
@@ -275,7 +277,7 @@ impl Pipeline<'_> {
         &self,
         path: &str,
         item: &Item,
-        context: &SendContext,
+        context: &SendContext<'_>,
         report: &mut dyn FnMut(ScriptReport),
     ) -> Result<Prepared, CoreError> {
         let mut effective = self.tree.effective(path, item, self.settings)?;
@@ -333,7 +335,9 @@ impl Pipeline<'_> {
                 );
                 let mut run = ScriptRun::new(set, limits, info, Arc::new(host));
                 run.environment_name = loaded.active_environment.clone();
-                run.steps = context.steps.clone();
+                run.steps = context
+                    .steps
+                    .map_or(serde_json::Value::Null, RunContext::steps_json);
                 run.cookies = crate::scripts::cookies_view(
                     jar.as_ref()
                         .and_then(|j| j.header_for(&effective.url))

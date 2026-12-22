@@ -26,6 +26,15 @@ export type AuthProvenance = {
 export type AutoEvent = { event: "stepStarted"; step: string; name: string; attempt: number; rerun: boolean } | 
 /**  Attente avant `step`, jusqu'à `until` (millisecondes Unix). */
 { event: "waiting"; step: string; until: number | null; reason: WaitReason } | 
+/**  Début d'une itération de la boucle `step`. */
+{ event: "iteration"; step: string; index: number; 
+/**  Nombre d'itérations, s'il est connu d'avance. */
+count?: number | null; 
+/**
+ *  Au-delà de 1, l'itération est rejouée (`onError: retry`) : elle
+ *  remplace les résultats de sa tentative précédente.
+ */
+attempt: number } | 
 /**  En pause avant `step`. */
 { event: "paused"; step: string } | { event: "stepDone"; result: StepResult } | { event: "finished"; report: AutomationReport };
 
@@ -464,6 +473,16 @@ export type LogEntry = {
 	message: string,
 };
 
+/**  Bilan d'une boucle. */
+export type LoopSummary = {
+	/**  Itérations terminées. */
+	iterations: number,
+	/**  Itérations en échec. */
+	failed: number,
+	/**  Éléments cumulés par `collect`. */
+	collected?: number | null,
+};
+
 /**  Un élément retenu par [`fuzzy`]. */
 export type Match = {
 	/**  Position de l'élément dans la liste reçue. */
@@ -672,6 +691,10 @@ export type StepResult = {
 	attempts: number,
 	/**  Étape relancée par `reauth`, hors de l'ordre du fichier. */
 	rerun: boolean,
+	/**  Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus petite. */
+	iteration?: number[],
+	/**  Présent sur le résultat qui clôt une boucle, après ceux de ses itérations. */
+	summary?: LoopSummary | null,
 	extracts: Extracted[],
 	tests: RunnerTest[],
 	error?: CoreError | null,

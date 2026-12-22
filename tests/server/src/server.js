@@ -8,6 +8,7 @@ import { Router } from "./router.js";
 import { adminRoutes } from "./routes/admin.js";
 import { basicRoutes } from "./routes/basics.js";
 import { authRoutes } from "./routes/auth.js";
+import { catalogRoutes } from "./routes/catalog.js";
 import { contentRoutes } from "./routes/content.js";
 import { cookiesRoutes } from "./routes/cookies.js";
 import { graphqlRoutes } from "./routes/graphql.js";
@@ -39,6 +40,7 @@ export function createTestServer(options = {}) {
   cookiesRoutes(router);
   graphqlRoutes(router);
   openapiRoutes(router);
+  catalogRoutes(router);
   productsRoutes(router);
   oauthRoutes(router);
   signatureRoutes(router);

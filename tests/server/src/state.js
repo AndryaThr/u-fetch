@@ -78,6 +78,8 @@ export class State {
     this.oauthRefresh = new Map();
     this.oauthDevices = new Map();
     this.proxyLog = [];
+    // Tâches longues de `/jobs` (plan 32).
+    this.jobs = new Map();
     // Catalogue modifiable des produits (plan 26) : surcharges du catalogue
     // déterministe de secours, suppressions et prochains identifiants.
     this.products = new Map();

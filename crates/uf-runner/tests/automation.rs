@@ -1,5 +1,5 @@
 //! Exécuteur d'automatisations avec un hôte simulé : ordre, sorties, temps,
-//! erreurs, reconnexion, secrets et pilotage (plan 31).
+//! erreurs, reconnexion, secrets et pilotage (plan 31), boucles et groupes (plan 32).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -36,6 +36,7 @@ struct Fake {
     /// Secrets annoncés par `on_response`, par envoi.
     announced: RefCell<Vec<Vec<String>>>,
     outputs: Vec<(String, String)>,
+    files: HashMap<String, String>,
 }
 
 impl Fake {
@@ -126,6 +127,13 @@ impl StepExecutor for Fake {
         _context: &RunContext,
     ) -> Result<Option<Value>, CoreError> {
         Ok(Some(json!(format!("script:{code}"))))
+    }
+
+    fn open(&self, file: &str) -> Result<Box<dyn std::io::Read>, CoreError> {
+        match self.files.get(file) {
+            Some(text) => Ok(Box::new(std::io::Cursor::new(text.clone().into_bytes()))),
+            None => Err(CoreError::new("automation-loop-file-missing").arg("file", file)),
+        }
     }
 
     fn save(&self, name: &str, value: &str, secret: bool) -> Result<(), CoreError> {
@@ -470,4 +478,419 @@ fn refuses_invalid_automations() {
     ] {
         assert_eq!(check(&automation(steps)).unwrap_err().code, code, "{steps}");
     }
+}
+
+// --- Boucles et groupes (plan 32) ---
+
+/// Valeurs injectées par `with` à chaque envoi, jointes par `|`.
+fn injected(fake: &Fake) -> Vec<String> {
+    let sent = fake.sent.borrow();
+    sent.iter().map(|(_, _, values)| values.join("|")).collect()
+}
+
+fn value(context: &RunContext, token: &str) -> String {
+    context.render(token).unwrap().0
+}
+
+fn summary(report: &AutomationReport, step: &str) -> (u32, u32, Option<u32>) {
+    let found = report
+        .steps
+        .iter()
+        .rfind(|r| r.step == step && r.summary.is_some())
+        .unwrap();
+    let summary = found.summary.unwrap();
+    (summary.iterations, summary.failed, summary.collected)
+}
+
+fn error_of<'a>(report: &'a AutomationReport, step: &str) -> &'a str {
+    let found = report.steps.iter().rfind(|r| r.step == step).unwrap();
+    &found.error.as_ref().unwrap().code
+}
+
+#[test]
+fn for_each_reads_outputs_inputs_lists_and_files() {
+    let auto = automation(
+        "inputs:
+  - { name: ids, default: \"7, 8,9\" }
+  - { name: json, default: '[{\"id\":\"x\"}]' }
+steps:
+  - { id: search, http: { method: GET, url: /s }, extract: { ids: { from: body, path: '$.r[*].id' } } }
+  - id: a
+    loop: { forEach: \"{{steps.search.ids}}\", as: id }
+    http: { method: GET, url: /a }
+    with: { v: \"{{loop.id}}/{{loop.index}}/{{loop.count}}\" }
+    collect: $.items[*]
+  - { id: b, loop: { forEach: \"{{steps.search.body.$.r[*]}}\", maxIterations: 1 }, request: X, with: { v: \"{{loop.item.id}}\" } }
+  - { id: c, loop: { forEach: \"{{inputs.ids}}\", as: id }, request: X, with: { v: \"{{loop.id}}\" } }
+  - { id: d, loop: { forEach: \"{{inputs.json}}\", as: o }, request: X, with: { v: \"{{loop.o.id}}\" } }
+  - { id: e, loop: { forEach: [fr, 01], as: l }, request: X, with: { v: \"{{loop.l}}\" } }
+  - { id: f, loop: { forEach: { file: data/c.csv }, as: c }, request: X, with: { v: \"{{loop.c.email}}\" } }
+  - { id: g, loop: { forEach: { file: data/c.json }, as: c }, request: X, with: { v: \"{{loop.c.email}}\" } }
+  - { id: h, loop: { forEach: \"{{steps.search.body.$.none[*]}}\" }, request: X }
+",
+    );
+    let mut fake = Fake::default()
+        .reply("search", |_| {
+            Ok(answer(
+                200,
+                json!({"r": [{"id": 1}, {"id": 2}], "none": []}),
+            ))
+        })
+        .reply("a", |rank| {
+            Ok(answer(200, json!({"items": vec![rank; rank + 2]})))
+        });
+    fake.files = HashMap::from([
+        (
+            "data/c.csv".into(),
+            "id,email\n1,a@x\n2,b@x\n3,c@x\n".into(),
+        ),
+        ("data/c.json".into(), r#"[{"email":"j@x"}]"#.into()),
+    ]);
+    let (report, context, events) = play(&auto, &fake);
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    assert_eq!(
+        injected(&fake)[1..],
+        [
+            "1|0|2", "2|1|2", "1", "7", "8", "9", "x", "fr", "01", "a@x", "b@x", "c@x", "j@x"
+        ]
+    );
+    assert_eq!(summary(&report, "a"), (2, 0, Some(5)));
+    assert_eq!(summary(&report, "h"), (0, 0, None));
+    assert_eq!(value(&context, "steps.a.collected"), "[0,0,1,1,1]");
+    assert_eq!(value(&context, "len(steps.a.iterations)"), "2");
+    assert_eq!(value(&context, "steps.a.iterations[1].status"), "200");
+    let counts: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            AutoEvent::Iteration {
+                step, index, count, ..
+            } if step == "a" || step == "f" => Some((*index, *count)),
+            _ => None,
+        })
+        .collect();
+    // Un fichier lu en flux n'annonce pas son nombre de lignes.
+    assert_eq!(
+        counts,
+        [(0, Some(2)), (1, Some(2)), (0, None), (1, None), (2, None)]
+    );
+}
+
+#[test]
+fn times_while_and_until_stop_where_they_should() {
+    let auto = automation(
+        "defaults: { onError: continue }
+steps:
+  - { id: t, loop: { times: 3 }, request: X }
+  - { id: w, loop: { while: \"{{ loop.index < 2 }}\", maxIterations: 9 }, request: X }
+  - { id: u, loop: { until: \"{{ steps.u.body.$.state == 'done' }}\", maxIterations: 9 }, request: X }
+  - { id: l, loop: { until: \"{{ len(steps.l.collected) >= 4 }}\", maxIterations: 9 }, request: X, collect: $.items }
+  - { id: b, loop: { times: 9, breakWhen: \"{{ loop.index == 1 }}\" }, request: X }
+  - { id: z, loop: { times: 0 }, request: X }
+  - { id: x, loop: { until: \"{{ steps.x.status == 500 }}\", maxIterations: 3 }, request: X }
+  - { id: y, loop: { while: \"{{ true }}\", maxIterations: 2 }, request: X }
+",
+    );
+    let fake = Fake::default()
+        .reply("u", |rank| {
+            Ok(answer(
+                200,
+                json!({"state": if rank == 3 { "done" } else { "running" }}),
+            ))
+        })
+        .reply("l", |_| Ok(answer(200, json!({"items": [1, 2, 3]}))));
+    let (report, _, _) = play(&auto, &fake);
+    let sent = |id: &str| fake.order().iter().filter(|s| *s == id).count();
+    let counts = ["t", "w", "u", "l", "b", "z", "x", "y"].map(sent);
+    assert_eq!(counts, [3, 2, 4, 2, 2, 0, 3, 2]);
+    assert_eq!(error_of(&report, "x"), "automation-loop-exhausted");
+    assert_eq!(error_of(&report, "y"), "automation-loop-exhausted");
+    assert_eq!(summary(&report, "u"), (4, 0, None));
+    assert_eq!(report.outcome, Outcome::Failed);
+    let failed = report.steps.iter().filter(|r| r.state == StepState::Failed);
+    assert_eq!(failed.count(), 2);
+}
+
+#[test]
+fn groups_nest_and_keep_the_detail_of_each_iteration() {
+    let auto = automation(
+        "steps:
+  - id: outer
+    loop: { forEach: [fr, en], as: lang }
+    group:
+      steps:
+        - { id: open, request: X, with: { v: \"{{loop.lang}}\" }, extract: { n: { from: body, path: $.n } } }
+        - id: inner
+          loop: { times: 3 }
+          group:
+            steps:
+              - id: page
+                request: X
+                with: { v: \"{{loop.parent.lang}}{{loop.index}}{{steps.open.n}}\" }
+                collect: $.items[*]
+              - { id: second, if: \"{{ loop.index == 2 }}\", request: X }
+  - { id: after, request: X, with: { v: \"{{steps.outer.iterations[0].open.n}}{{steps.outer.iterations[1].inner.iterations[2].page.collected[1]}}\" } }
+",
+    );
+    let fake = Fake::default()
+        .reply("open", |rank| Ok(answer(200, json!({"n": rank}))))
+        .reply("page", |rank| {
+            Ok(answer(200, json!({"items": ["a", rank]})))
+        });
+    let (report, context, _) = play(&auto, &fake);
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    assert_eq!(
+        injected(&fake),
+        [
+            "fr", "fr|0|0", "fr|1|0", "fr|2|0", "", "en", "en|0|1", "en|1|1", "en|2|1", "", "0|5"
+        ]
+    );
+    // Une étape ignorée ne garde rien de l'itération d'avant.
+    let second = "steps.outer.iterations[1].inner.iterations[1].second";
+    assert_eq!(
+        context.render(second).unwrap_err().code,
+        "automation-value-missing"
+    );
+    let page = report.steps.iter().filter(|r| r.step == "page");
+    let ranks: Vec<_> = page.map(|r| r.iteration.clone()).collect();
+    assert_eq!(ranks[4], [1, 1]);
+    let run = report.to_run_report();
+    // 2 ouvertures, 6 pages, 6 « second » dont 4 ignorées, la dernière étape ;
+    // les bilans de boucle ne comptent pas.
+    assert_eq!((run.summary.requests, run.summary.skipped), (15, 4));
+    assert!(run.results.iter().any(|r| r.name == "PAGE [2.2]"));
+}
+
+#[test]
+fn loop_delays_apply_inside_the_loop_only() {
+    let auto = automation(
+        "defaults: { delayMs: 10 }
+steps:
+  - { id: a, loop: { times: 3, delayMs: 80 }, request: X }
+  - id: g
+    loop: { times: 2, delayMs: 60 }
+    group:
+      steps:
+        - { id: b, request: X }
+        - { id: c, request: X, delayMs: 120 }
+    delayMs: 0
+  - { id: d, request: X }
+",
+    );
+    let fake = Fake::default();
+    let (_, _, _) = play(&auto, &fake);
+    assert_eq!(
+        fake.order(),
+        ["a", "a", "a", "b", "c", "b", "c", "d"].map(String::from)
+    );
+    let gaps: Vec<u128> = (0..7).map(|index| fake.gap(index)).collect();
+    for (gap, expected) in gaps.iter().zip([80, 80, 10, 60, 60, 60, 0]) {
+        assert!((expected..expected + 45).contains(gap), "{gaps:?}");
+    }
+}
+
+#[test]
+fn failed_iterations_stop_skip_or_retry() {
+    let play_with = |on_error: &str, failing: fn(usize) -> bool| {
+        let auto = automation(&format!(
+            "steps:
+  - id: a
+    loop: {{ forEach: [x, y, z], as: v, onError: {on_error} }}
+    request: X
+    with: {{ v: \"{{{{loop.v}}}}\" }}
+    collect: $.id
+  - {{ id: end, request: X }}
+"
+        ));
+        let fake = Fake::default().reply("a", move |rank| {
+            if failing(rank) {
+                Err(CoreError::new("http-connect"))
+            } else {
+                Ok(answer(200, json!({"id": rank})))
+            }
+        });
+        let (report, _, events) = play(&auto, &fake);
+        (report, injected(&fake).join(","), events)
+    };
+    let (report, sent, _) = play_with("stop", |rank| rank == 1);
+    assert_eq!((sent.as_str(), report.outcome), ("x,y", Outcome::Failed));
+    assert_eq!(summary(&report, "a"), (2, 1, Some(1)));
+
+    let (report, sent, _) = play_with("skip", |rank| rank == 1);
+    assert_eq!((sent.as_str(), report.outcome), ("x,y,z,", Outcome::Failed));
+    assert_eq!(summary(&report, "a"), (3, 1, Some(2)));
+
+    let (report, sent, events) = play_with("retry", |rank| rank == 1);
+    assert_eq!(
+        (sent.as_str(), report.outcome),
+        ("x,y,y,z,", Outcome::Passed)
+    );
+    assert_eq!(summary(&report, "a"), (3, 0, Some(3)));
+    assert_eq!(report.steps.len(), 5);
+    assert!(events.iter().any(|event| matches!(
+        event,
+        AutoEvent::Iteration {
+            index: 1,
+            attempt: 2,
+            ..
+        }
+    )));
+
+    // Deux échecs de suite : la boucle s'arrête.
+    let (report, sent, _) = play_with("retry", |rank| rank == 1 || rank == 2);
+    assert_eq!((sent.as_str(), report.outcome), ("x,y,y", Outcome::Failed));
+}
+
+#[test]
+fn a_loop_logs_in_again_and_can_be_stopped() {
+    let auto = automation(&format!(
+        "{LOGIN}  - id: g
+    loop: {{ until: \"{{{{ false }}}}\", maxIterations: 100000 }}
+    group:
+      steps:
+        - {{ id: list, request: X, with: {{ t: \"{{{{steps.login.token}}}}\" }}, reauth: {{ rerun: login }} }}
+"
+    ));
+    let fake = Fake::default()
+        .reply("login", |rank| {
+            Ok(answer(200, json!({"token": format!("t{rank}")})))
+        })
+        .reply("list", |rank| {
+            Ok(answer(if rank == 1 { 401 } else { 200 }, json!({})))
+        });
+    let control = Arc::new(Control::new());
+    let driver = control.clone();
+    let (report, _) = run(&auto, Launch::default(), &fake, &control, &mut |event| {
+        if matches!(event, AutoEvent::Iteration { index: 3, .. }) {
+            driver.stop();
+        }
+    })
+    .unwrap();
+    assert_eq!(report.outcome, Outcome::Stopped);
+    assert_eq!(injected(&fake), ["", "t0", "t0", "", "t1", "t1"]);
+    let last = report.steps.last().unwrap();
+    assert_eq!(
+        (last.step.as_str(), last.state),
+        ("g", StepState::Cancelled)
+    );
+}
+
+#[test]
+fn refuses_invalid_loops_and_groups() {
+    let step = |fields: &str| format!("steps: [{{ id: a, request: X, {fields} }}]");
+    let group = |fields: &str| {
+        format!(
+            "steps: [{{ id: g, group: {{ steps: [{{ id: a, request: X, {fields} }}] }} }}, {{ id: z, request: X }}]"
+        )
+    };
+    for (steps, code) in [
+        (
+            step("loop: { while: '{{ true }}' }"),
+            "automation-loop-unbounded",
+        ),
+        (
+            step("loop: { until: '{{ true }}', maxIterations: 0 }"),
+            "automation-loop-unbounded",
+        ),
+        (step("loop: { delayMs: 1 }"), "automation-loop-form"),
+        (
+            step("loop: { times: 1, forEach: [a] }"),
+            "automation-loop-form",
+        ),
+        (
+            step("loop: { forEach: [a], as: index }"),
+            "automation-loop-name",
+        ),
+        (
+            step("loop: { forEach: ['{{x}}'] }"),
+            "automation-loop-list",
+        ),
+        (
+            step("loop: { forEach: { file: a.xlsx } }"),
+            "automation-loop-file",
+        ),
+        (
+            step("loop: { forEach: '{{ steps.a.body }}' }"),
+            "automation-reference-later",
+        ),
+        (
+            step("loop: { times: 1, breakWhen: '{{ loop.item }}' }"),
+            "automation-reference-unknown",
+        ),
+        (
+            step("with: { v: '{{ loop.index }}' }"),
+            "automation-reference-unknown",
+        ),
+        (
+            step("loop: { times: 2 }, with: { v: '{{ loop.parent.index }}' }"),
+            "automation-reference-unknown",
+        ),
+        (
+            step("with: { v: '{{ steps.a.status }}' }"),
+            "automation-reference-later",
+        ),
+        (step("collect: '$['"), "response-jsonpath-invalid"),
+        (step("group: { steps: [] }"), "automation-step-form"),
+        (
+            "steps: [{ id: g, group: { steps: [] } }]".into(),
+            "automation-group-empty",
+        ),
+        (
+            "steps: [{ id: g, retry: { max: 1 }, group: { steps: [{ id: a, request: X }] } }]"
+                .into(),
+            "automation-group-field",
+        ),
+        (
+            "steps: [{ id: g, group: { steps: [{ id: g, request: X }] } }]".into(),
+            "automation-step-duplicate",
+        ),
+        (
+            group("if: '{{ steps.z.status }}'"),
+            "automation-reference-later",
+        ),
+        (
+            group("paginate: { type: page }"),
+            "automation-unsupported",
+        ),
+        (
+            "steps: [{ id: a, request: X, loop: { times: 2 } }, { id: b, request: X, reauth: { rerun: a } }]"
+                .into(),
+            "automation-reauth-step",
+        ),
+    ] {
+        assert_eq!(check(&automation(&steps)).unwrap_err().code, code, "{steps}");
+    }
+}
+
+#[test]
+fn a_bad_source_fails_the_loop_alone() {
+    let auto = automation(
+        "defaults: { onError: continue }
+steps:
+  - { id: s, request: X }
+  - { id: a, loop: { forEach: \"{{steps.s.body.$.nope}}\" }, request: X }
+  - { id: b, loop: { forEach: \"{{steps.s.status}}\" }, request: X }
+  - { id: c, loop: { forEach: { file: no.csv } }, request: X }
+  - { id: d, loop: { forEach: { file: bad.json } }, request: X }
+  - { id: e, request: X, collect: $.x }
+",
+    );
+    let mut fake = Fake::default().reply("e", |_| {
+        let mut response = answer(200, json!({}));
+        response.body = b"<html>".to_vec();
+        Ok(response)
+    });
+    fake.files = HashMap::from([("bad.json".into(), "[1, oups]".into())]);
+    let (report, ..) = play(&auto, &fake);
+    let codes = ["a", "b", "c", "d", "e"].map(|step| error_of(&report, step));
+    assert_eq!(
+        codes,
+        [
+            "automation-value-missing",
+            "automation-loop-list",
+            "automation-loop-file-missing",
+            "automation-loop-file-invalid",
+            "response-not-json"
+        ]
+    );
+    assert_eq!(fake.order(), ["s", "d", "e"]);
 }

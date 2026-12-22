@@ -342,7 +342,20 @@ impl Parser<'_> {
             return Err(self.error());
         }
         let mut segments = vec![word];
-        while self.rest().starts_with('.') {
+        loop {
+            // `iterations[2]` s'écrit aussi `iterations.2`.
+            if let Some(rest) = self.rest().strip_prefix('[') {
+                let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+                if digits == 0 || !rest[digits..].starts_with(']') {
+                    return Err(self.error());
+                }
+                segments.push(rest[..digits].to_owned());
+                self.at += digits + 2;
+                continue;
+            }
+            if !self.rest().starts_with('.') {
+                break;
+            }
             self.at += 1;
             if self.rest().starts_with('$') {
                 let path = self.json_path()?;
@@ -494,7 +507,10 @@ mod tests {
         fn get(&self, segments: &[String]) -> Option<Value> {
             segments
                 .iter()
-                .try_fold(&self.0, |value, key| value.get(key))
+                .try_fold(&self.0, |value, key| match value {
+                    Value::Array(items) => items.get(key.parse::<usize>().ok()?),
+                    _ => value.get(key),
+                })
                 .cloned()
         }
     }
@@ -506,6 +522,7 @@ mod tests {
                 "list": { "body": r#"{"items":[{"id":1,"ok":true},{"id":2}],"next":null,"a b":[7]}"# },
                 "one": { "body": r#"{"items":[{"id":1,"ok":true}]}"# },
                 "none": { "body": r#"{"items":[]}"# },
+                "all": { "iterations": [{ "one": { "id": 1 } }, { "one": { "id": 2 } }] },
             },
             "inputs": { "max": "10", "flag": "true", "name": "Ada" },
         }))
@@ -542,6 +559,9 @@ mod tests {
             ("null < 3", json!(false)),
             ("steps.list.body.$.items[0].id", json!(1)),
             ("steps.list.body.$['a b'][0] == 7", json!(true)),
+            ("steps.all.iterations[1].one.id", json!(2)),
+            ("steps.all.iterations.0.one.id == 1", json!(true)),
+            ("steps.all.iterations.$[*].one.id", json!([1, 2])),
             ("steps.list.body.$.next == null", json!(true)),
             ("len(steps.list.body.$.items) == 2", json!(true)),
             ("len(steps.list.body.$.items[*])", json!(2)),
@@ -597,6 +617,8 @@ mod tests {
             "steps",
             "steps.",
             "steps.a.$[",
+            "steps.a[x]",
+            "steps.a[1",
             "alert(1)",
             "1 + 1",
             "a && b",

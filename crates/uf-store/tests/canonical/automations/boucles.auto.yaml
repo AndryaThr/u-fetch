@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../schemas/automation.schema.json
+format: 1
+id: 01JFR0AB12CD34EF56GH78JK91
+name: Boucles et groupes
+steps:
+  - id: clients
+    loop:
+      forEach:
+        file: data/clients.csv
+      as: client
+      maxIterations: 500
+      delayMs: 200
+      onError: retry
+    request: 01JFQ5CLIENT00000000000000
+    with:
+      email: "{{loop.client.email}}"
+  - id: parLangue
+    loop:
+      forEach:
+        - fr
+        - en
+      as: lang
+      delayMs:
+        min: 100
+        max: 300
+      breakWhen: "{{ steps.page.status == 404 }}"
+      onError: skip
+    group:
+      steps:
+        - id: page
+          loop:
+            times: 3
+          http:
+            method: GET
+            url: "{{baseUrl}}/{{loop.parent.lang}}/{{loop.index}}"
+          collect: $.items[*]
+        - id: suite
+          loop:
+            while: "{{ loop.index < 2 }}"
+            maxIterations: 5
+          request: 01JFQ5SUITE000000000000000
+  - id: attendreJob
+    loop:
+      until: "{{ steps.attendreJob.body.$.state == 'done' }}"
+      maxIterations: 60
+      delayMs: 5000
+      concurrency: 1
+    request: 01JFQ5JOBSTATUS00000000000

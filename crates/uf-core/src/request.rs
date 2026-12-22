@@ -891,7 +891,7 @@ pub fn add_cookie_header(request: &mut EffectiveRequest, cookie: &str) {
 }
 
 /// Fichier référencé par la collection (`./collection/…`), qui doit y rester.
-fn collection_file(root: &Path, src: &str) -> Result<std::path::PathBuf, CoreError> {
+pub(crate) fn collection_file(root: &Path, src: &str) -> Result<std::path::PathBuf, CoreError> {
     let relative = Path::new(src);
     let mut depth = 0i32;
     for component in relative.components() {

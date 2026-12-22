@@ -97,6 +97,10 @@ pub struct Scope {
     pub kind: ScopeKind,
     pub name: String,
     pub vars: Vec<(String, Value)>,
+    /// Valeurs venues de l'extérieur (réponse d'un serveur, fichier de données) :
+    /// injectées telles quelles. Un `{{secret}}` qu'elles contiennent n'est pas
+    /// développé, sinon un serveur pourrait se faire envoyer nos variables.
+    pub literal: bool,
 }
 
 impl Scope {
@@ -105,6 +109,15 @@ impl Scope {
             kind,
             name: name.into(),
             vars: Vec::new(),
+            literal: false,
+        }
+    }
+
+    /// Portée dont les valeurs ne sont jamais développées.
+    pub fn literal(kind: ScopeKind, name: impl Into<String>) -> Self {
+        Self {
+            literal: true,
+            ..Self::new(kind, name)
         }
     }
 
@@ -236,17 +249,21 @@ impl Resolver {
 
     /// Variable statique de plus haute priorité (valeur non développée).
     pub fn resolve(&self, name: &str) -> Option<Resolved> {
-        for scope in self.scopes.iter().rev() {
-            if let Some(value) = scope.get(name) {
-                return Some(Resolved {
-                    value: value.text.clone(),
-                    scope: scope.kind,
-                    scope_name: scope.name.clone(),
-                    secret: value.secret,
-                });
-            }
-        }
-        None
+        self.lookup(name).map(|(resolved, _)| resolved)
+    }
+
+    /// Comme [`Self::resolve`], avec le caractère littéral de la valeur.
+    fn lookup(&self, name: &str) -> Option<(Resolved, bool)> {
+        self.scopes.iter().rev().find_map(|scope| {
+            let value = scope.get(name)?;
+            let resolved = Resolved {
+                value: value.text.clone(),
+                scope: scope.kind,
+                scope_name: scope.name.clone(),
+                secret: value.secret,
+            };
+            Some((resolved, scope.literal))
+        })
     }
 
     /// Remplace les jetons `{{nom}}` ; un nom inconnu reste tel quel et figure
@@ -287,7 +304,7 @@ impl Resolver {
                 start: token.start,
                 end: token.end,
             };
-            match self.resolve(&token.name) {
+            match self.lookup(&token.name) {
                 None => {
                     text.push_str(&template[token.start..token.end]);
                     refs.push(VarRef {
@@ -296,9 +313,12 @@ impl Resolver {
                         resolved: None,
                     });
                 }
-                Some(resolved) => {
-                    let (value, nested_secret) =
-                        self.expand(&resolved.value, 1, rng, &token.name)?;
+                Some((resolved, literal)) => {
+                    let (value, nested_secret) = if literal {
+                        (resolved.value, false)
+                    } else {
+                        self.expand(&resolved.value, 1, rng, &token.name)?
+                    };
                     text.push_str(&value);
                     refs.push(VarRef {
                         name: token.name,
@@ -343,9 +363,13 @@ impl Resolver {
                 text.push_str(&value);
                 continue;
             }
-            match self.resolve(&token.name) {
+            match self.lookup(&token.name) {
                 None => text.push_str(&template[token.start..token.end]),
-                Some(resolved) => {
+                Some((resolved, true)) => {
+                    secret |= resolved.secret;
+                    text.push_str(&resolved.value);
+                }
+                Some((resolved, false)) => {
                     let (value, nested) = self.expand(&resolved.value, depth + 1, rng, root)?;
                     secret |= resolved.secret || nested;
                     text.push_str(&value);

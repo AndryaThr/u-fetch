@@ -2,7 +2,7 @@
 //! requêtes émises, délais, timeout, reconnexion, scripts et secrets.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -29,6 +29,19 @@ const LOGIN: &str = "  - id: login
       token: { from: body, path: $.token, secret: true }
 ";
 
+/// Les tests qui mesurent des délais passent seuls : le travail des autres les
+/// retarderait.
+static MACHINE: RwLock<()> = RwLock::new(());
+
+enum Turn {
+    Shared {
+        _guard: RwLockReadGuard<'static, ()>,
+    },
+    Alone {
+        _guard: RwLockWriteGuard<'static, ()>,
+    },
+}
+
 struct Fixture {
     root: PathBuf,
     tree: Tree,
@@ -39,6 +52,7 @@ struct Fixture {
     engine: Arc<HttpEngine>,
     pool: ScriptPool,
     server: TestServer,
+    _turn: Turn,
 }
 
 impl Drop for Fixture {
@@ -48,6 +62,16 @@ impl Drop for Fixture {
 }
 
 fn fixture(name: &str) -> Fixture {
+    let _guard = MACHINE.read().unwrap_or_else(PoisonError::into_inner);
+    open_fixture(name, Turn::Shared { _guard })
+}
+
+fn timed_fixture(name: &str) -> Fixture {
+    let _guard = MACHINE.write().unwrap_or_else(PoisonError::into_inner);
+    open_fixture(name, Turn::Alone { _guard })
+}
+
+fn open_fixture(name: &str, turn: Turn) -> Fixture {
     let server = TestServer::start().unwrap();
     let root = std::env::temp_dir().join(format!("uf-core-auto-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -99,6 +123,7 @@ fn fixture(name: &str) -> Fixture {
         tree,
         root,
         server,
+        _turn: turn,
     }
 }
 
@@ -233,7 +258,7 @@ fn referenced_and_inline_steps_emit_the_same_request_as_the_request_alone() {
 
 #[test]
 fn delays_measured_by_the_server_stay_within_50_ms() {
-    let fixture = fixture("delay");
+    let fixture = timed_fixture("delay");
     let played = fixture.play(
         "defaults: { delayMs: 400 }
 steps:
@@ -552,4 +577,199 @@ fn an_override_removes_a_field_and_survives_the_editor() {
     assert_eq!(log[0]["body"], "");
     assert!(log[0]["headers"].get("x-one").is_none());
     assert_eq!(log[0]["headers"]["x-two"], "2");
+}
+
+// --- Boucles et groupes (plan 32) ---
+
+/// Requêtes reçues sur `path`, dans l'ordre d'arrivée.
+fn on<'a>(log: &'a [Value], path: &str) -> Vec<&'a Value> {
+    log.iter().filter(|e| e["path"] == path).collect()
+}
+
+fn code<'a>(report: &'a AutomationReport, step: &str) -> &'a str {
+    let found = report.steps.iter().rfind(|r| r.step == step).unwrap();
+    &found.error.as_ref().unwrap().code
+}
+
+/// Le catalogue entier, catégorie par catégorie et page par page : 1 234 produits
+/// en 8 × 2 pages, plus `/categories` et la connexion.
+#[test]
+fn nested_loops_collect_the_whole_catalogue() {
+    let fixture = timed_fixture("nested");
+    let played = fixture.play(
+        &format!(
+            "steps:
+{LOGIN}  - id: categories
+    http: {{ method: GET, url: \"{{{{baseUrl}}}}/categories\" }}
+    extract: {{ names: {{ from: body, path: '$[*].name' }} }}
+  - id: byCategory
+    loop: {{ forEach: \"{{{{steps.categories.names}}}}\", as: category, delayMs: 60 }}
+    group:
+      steps:
+        - id: pages
+          loop: {{ forEach: [1, 2, 3, 4, 5], as: page, delayMs: 30, breakWhen: \"{{{{ steps.pages.body.$.page >= steps.pages.body.$.totalPages }}}}\" }}
+          request: R1
+          override:
+            params:
+              - {{ name: page, value: \"{{{{loop.page}}}}\" }}
+              - {{ name: size, value: \"100\" }}
+              - {{ name: category, value: \"{{{{loop.parent.category}}}}\" }}
+          with: {{ authToken: \"{{{{steps.login.token}}}}\" }}
+          collect: $.items[*]
+"
+        ),
+        "nested",
+    );
+    assert_eq!(
+        played.report.outcome,
+        Outcome::Passed,
+        "{played:#?}",
+        played = played.report
+    );
+    let context = &played.context;
+    let ids: Vec<u64> = (0..8)
+        .flat_map(|index| {
+            let token = format!("steps.byCategory.iterations[{index}].pages.collected.$[*].id");
+            serde_json::from_str::<Vec<u64>>(&context.render(&token).unwrap().0).unwrap()
+        })
+        .collect();
+    let unique: std::collections::HashSet<&u64> = ids.iter().collect();
+    assert_eq!((ids.len(), unique.len()), (1234, 1234));
+
+    let log = fixture.log();
+    let pages = on(&log, "/products");
+    let good: Vec<_> = pages.iter().filter(|e| e["status"] == 200).collect();
+    assert_eq!(good.len(), 16);
+    // Fin d'une réponse → départ de la suivante : 30 ms entre pages, 60 entre catégories.
+    for (index, pair) in good.windows(2).enumerate() {
+        let end = pair[0]["receivedAt"].as_f64().unwrap() + pair[0]["durationMs"].as_f64().unwrap();
+        let gap = pair[1]["receivedAt"].as_f64().unwrap() - end;
+        let expected = if index % 2 == 0 { 30.0 } else { 60.0 };
+        assert!(
+            (expected - 3.0..expected + 60.0).contains(&gap),
+            "{index} : {gap}"
+        );
+    }
+}
+
+#[test]
+fn csv_rows_and_inputs_drive_one_request_each() {
+    let fixture = fixture("csv");
+    let data = fixture.root.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    // Une cellule ne choisit pas les variables envoyées : `{{baseUrl}}` reste du texte.
+    let csv = "\u{feff}email,note\na@x.fr,un\nb@x.fr,\"{{baseUrl}}\"\nc@x.fr,trois\n";
+    std::fs::write(data.join("clients.csv"), csv).unwrap();
+    let played = fixture.play(
+        "inputs: [{ name: ids, default: \"4,5\" }]
+defaults: { onError: continue }
+steps:
+  - id: clients
+    loop: { forEach: { file: data/clients.csv }, as: client }
+    http: { method: GET, url: \"{{baseUrl}}/anything/c\", params: [{ name: email, value: \"{{loop.client.email}}\" }, { name: note, value: \"{{loop.client.note}}\" }] }
+  - id: ids
+    loop: { forEach: \"{{inputs.ids}}\", as: id }
+    http: { method: GET, url: \"{{baseUrl}}/anything/{{loop.id}}\" }
+  - { id: out, loop: { forEach: { file: ../secret.csv } }, request: R2 }
+  - { id: none, loop: { forEach: { file: data/none.csv } }, request: R2 }
+",
+        "csv",
+    );
+    assert_eq!(code(&played.report, "out"), "automation-loop-file-outside");
+    assert_eq!(code(&played.report, "none"), "automation-loop-file-missing");
+    let log = fixture.log();
+    let query = |key: &str| -> Vec<String> {
+        on(&log, "/anything/c")
+            .iter()
+            .map(|e| e["query"][key].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(query("email"), ["a@x.fr", "b@x.fr", "c@x.fr"]);
+    assert_eq!(query("note"), ["un", "{{baseUrl}}", "trois"]);
+    assert_eq!(on(&log, "/anything/4").len(), 1);
+    assert_eq!(on(&log, "/anything/5").len(), 1);
+    assert_eq!(log.len(), 5);
+}
+
+#[test]
+fn polling_a_job_stops_when_done_or_at_the_limit() {
+    let fixture = fixture("jobs");
+    let steps = |duration: u32, fail: bool, max: u32| {
+        format!(
+            "steps:
+  - id: start
+    http: {{ method: POST, url: \"{{{{baseUrl}}}}/jobs\", body: {{ type: json, content: '{{\"durationMs\":{duration},\"fail\":{fail}}}' }} }}
+    extract: {{ job: {{ from: header, name: Location }} }}
+  - id: wait
+    loop: {{ until: \"{{{{ steps.wait.body.$.state == 'done' }}}}\", breakWhen: \"{{{{ steps.wait.body.$.state == 'failed' }}}}\", delayMs: 50, maxIterations: {max} }}
+    http: {{ method: GET, url: \"{{{{baseUrl}}}}{{{{steps.start.job}}}}\" }}
+    extract: {{ state: {{ from: body, path: $.state }} }}
+  - {{ id: after, http: {{ method: GET, url: \"{{{{baseUrl}}}}/anything/after\" }} }}
+"
+        )
+    };
+    let played = fixture.play(&steps(300, false, 60), "done");
+    assert_eq!(played.report.outcome, Outcome::Passed);
+    let states = played.context.render("steps.wait.iterations.$[*].state");
+    let states: Vec<String> = serde_json::from_str(&states.unwrap().0).unwrap();
+    assert_eq!(states.iter().filter(|s| *s == "done").count(), 1);
+    assert_eq!(states.last().unwrap(), "done");
+    assert!((3..=8).contains(&states.len()), "{states:?}");
+    assert_eq!(on(&fixture.log(), "/jobs/1").len(), states.len());
+
+    let played = fixture.play(&steps(100, true, 60), "failed");
+    assert_eq!(
+        played.context.render("steps.wait.state").unwrap().0,
+        "failed"
+    );
+
+    let played = fixture.play(&steps(60_000, false, 3), "limit");
+    assert_eq!(played.report.outcome, Outcome::Failed);
+    assert_eq!(code(&played.report, "wait"), "automation-loop-exhausted");
+    let log = fixture.log();
+    assert_eq!(on(&log, "/jobs/3").len(), 3);
+    assert_eq!(on(&log, "/anything/after").len(), 2);
+}
+
+/// Un serveur qui renvoie `{{secret}}` ne fait pas partir nos variables.
+#[test]
+fn a_response_cannot_pull_our_variables() {
+    let fixture = fixture("inject");
+    let played = fixture.play(
+        "steps:
+  - id: evil
+    http: { method: POST, url: \"{{baseUrl}}/anything/evil\", body: { type: text, content: \"[[baseUrl]]\" } }
+    extract: { v: { from: script, code: \"pm.response.json().body.replace('[[', '{' + '{').replace(']]', '}' + '}')\" } }
+  - id: next
+    http: { method: GET, url: \"{{baseUrl}}/anything/next\", params: [{ name: v, value: \"{{steps.evil.v}}\" }] }
+",
+        "inject",
+    );
+    assert_eq!(
+        played.report.outcome,
+        Outcome::Passed,
+        "{:#?}",
+        played.report
+    );
+    let log = fixture.log();
+    assert_eq!(on(&log, "/anything/next")[0]["query"]["v"], "{{baseUrl}}");
+}
+
+#[test]
+fn drafts_keep_null_overrides_inside_groups() {
+    let fixture = fixture("draft");
+    let automation = fixture.automation(
+        "steps:
+  - id: g
+    loop: { times: 2 }
+    group:
+      steps:
+        - { id: a, request: R2, override: { body: null, headers: [{ name: X-One, value: \"9\" }] } }
+  - { id: b, request: R2, override: { docs: null } }
+",
+    );
+    let draft = to_draft(&automation);
+    assert!(draft["steps"][0]["group"]["steps"][0]["override"]["body"].is_null());
+    assert_eq!(draft["steps"][0]["loop"]["times"], 2);
+    assert_eq!(to_draft(&from_draft(&draft).unwrap()), draft);
 }

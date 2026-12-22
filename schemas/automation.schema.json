@@ -150,7 +150,7 @@
       ]
     },
     "Step": {
-      "description": "Étape : une requête de la collection (`request`) ou intégrée (`http`).",
+      "description": "Étape : une requête de la collection (`request`), une requête intégrée\n(`http`) ou un groupe d'étapes (`group`).",
       "type": "object",
       "properties": {
         "id": {
@@ -159,6 +159,13 @@
         "if": {
           "description": "Condition `{{ … }}` : fausse, l'étape est ignorée.",
           "type": "string"
+        },
+        "loop": {
+          "description": "Répétition de l'étape ou du groupe.",
+          "$ref": "#/$defs/Loop"
+        },
+        "group": {
+          "$ref": "#/$defs/Group"
         },
         "request": {
           "description": "Identifiant d'une requête de la collection.",
@@ -218,11 +225,107 @@
         },
         "onError": {
           "$ref": "#/$defs/OnError"
+        },
+        "collect": {
+          "description": "JSONPath des éléments à cumuler dans `steps.<id>.collected`.",
+          "type": "string"
         }
       },
       "required": [
         "id"
       ]
+    },
+    "Loop": {
+      "description": "Boucle d'une étape ou d'un groupe : un seul de `forEach`, `times`,\n`while` et `until`.",
+      "type": "object",
+      "properties": {
+        "forEach": {
+          "$ref": "#/$defs/LoopSource"
+        },
+        "as": {
+          "description": "Nom de l'élément : `{{loop.<as>}}` (par défaut `item`).",
+          "type": "string"
+        },
+        "times": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "while": {
+          "description": "Condition lue avant chaque itération.",
+          "type": "string"
+        },
+        "until": {
+          "description": "Condition lue après chaque itération.",
+          "type": "string"
+        },
+        "maxIterations": {
+          "description": "Obligatoire avec `while` et `until`, qui échouent s'il est atteint.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "delayMs": {
+          "description": "Attente entre deux itérations et entre deux requêtes d'un groupe.",
+          "$ref": "#/$defs/Delay"
+        },
+        "breakWhen": {
+          "description": "Condition lue après chaque itération : vraie, la boucle se termine.",
+          "type": "string"
+        },
+        "onError": {
+          "$ref": "#/$defs/LoopError"
+        },
+        "concurrency": {
+          "description": "Itérations simultanées (plan 58) ; séquentiel jusque-là.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "LoopSource": {
+      "description": "Expression `{{ … }}`, liste écrite, ou fichier CSV/JSON de la collection.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      ]
+    },
+    "LoopError": {
+      "description": "Suite donnée à l'échec d'une itération. `retry` la rejoue une fois, puis\narrête la boucle si elle échoue encore.",
+      "type": "string",
+      "enum": [
+        "stop",
+        "skip",
+        "retry"
+      ]
+    },
+    "Group": {
+      "description": "Étapes répétées ou exécutées ensemble.",
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Step"
+          }
+        }
+      }
     },
     "RequestPatch": {
       "description": "Requête HTTP `*.req.yaml`. `method` est libre (PURGE, PROPFIND…).",

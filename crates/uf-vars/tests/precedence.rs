@@ -237,3 +237,22 @@ fn an_empty_template_and_literals_are_untouched() {
     let value = Value::new("x");
     assert_eq!(value.text, "x");
 }
+
+#[test]
+fn literal_scopes_are_never_expanded() {
+    let mut answers = Scope::literal(ScopeKind::Local, "steps").with("steps.a.body", "x {{key}}");
+    answers = answers.with("steps.b", "{{steps.a.body}}");
+    let resolver = Resolver::new(vec![
+        Scope::new(ScopeKind::Environment, "env").with_secret("key", "s3cret"),
+        Scope::new(ScopeKind::Local, "with").with("v", "<{{steps.a.body}}>"),
+        answers,
+    ]);
+    for (template, expected) in [
+        ("{{steps.a.body}}", "x {{key}}"),
+        ("{{v}}", "<x {{key}}>"),
+        ("{{steps.b}}", "{{steps.a.body}}"),
+        ("{{key}}", "s3cret"),
+    ] {
+        assert_eq!(resolver.render(template).unwrap().text, expected);
+    }
+}

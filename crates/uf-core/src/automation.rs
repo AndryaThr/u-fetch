@@ -1,7 +1,8 @@
-//! Automatisations (plan 31) branchées sur l'envoi complet de [`Pipeline`] :
+//! Automatisations (plans 31 et 32) branchées sur l'envoi complet de [`Pipeline`] :
 //! requête d'une étape (référence et `override`, ou `http:`), références
 //! `{{steps.…}}`, scripts, environnement, historique et rapports.
 
+use std::io::Read;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -16,12 +17,13 @@ use uf_store::file::{Item, Kind};
 use uf_vars::{Scope, ScopeKind};
 
 pub use uf_runner::automation::{
-    AutoEvent, AutomationReport, Call, Control, Extracted, Launch, Outcome, RunContext, StepOutput,
-    StepResult, StepState, WaitReason, check,
+    AutoEvent, AutomationReport, Call, Control, Extracted, Launch, LoopSummary, Outcome,
+    RunContext, StepOutput, StepResult, StepState, WaitReason, check,
 };
 
 use uf_runner::automation::{Attempt, StepExecutor, references};
 use uf_runner::extract::Response;
+use uf_runner::validate::node_references;
 
 use crate::history::HistoryPolicy;
 use crate::runner::{Completion, Pipeline, SendContext, complete, identity, runner_test};
@@ -38,31 +40,54 @@ pub fn from_draft(value: &Value) -> Result<Automation, CoreError> {
     let mut draft = value.clone();
     // Dans un `override`, `null` retire un champ : le JSON habituel de l'UI le
     // rendrait comme un texte vide.
-    let overrides: Vec<Option<Value>> = draft["steps"]
-        .as_array_mut()
-        .into_iter()
-        .flatten()
-        .map(|step| step.as_object_mut()?.remove("override"))
-        .collect();
+    let mut overrides = Vec::new();
+    take_overrides(&mut draft["steps"], &mut overrides);
     let mut automation = Automation::from_node(from_json(&draft), "")?;
-    for (step, value) in automation.steps.iter_mut().zip(overrides) {
-        step.overrides = match value.map(|value| patch_node(&value)) {
+    put_overrides(&mut automation.steps, &mut overrides.into_iter());
+    Ok(automation)
+}
+
+/// Retire l'`override` de chaque étape, groupes compris, dans l'ordre du fichier.
+fn take_overrides(steps: &mut Value, out: &mut Vec<Option<Value>>) {
+    for step in steps.as_array_mut().into_iter().flatten() {
+        out.push(
+            step.as_object_mut()
+                .and_then(|step| step.remove("override")),
+        );
+        if let Some(inner) = step.pointer_mut("/group/steps") {
+            take_overrides(inner, out);
+        }
+    }
+}
+
+fn put_overrides(steps: &mut [Step], overrides: &mut impl Iterator<Item = Option<Value>>) {
+    for step in steps {
+        step.overrides = match overrides.next().flatten().map(|value| patch_node(&value)) {
             Some(Node::Map(map)) if !map.is_empty() => Some(Patch(map)),
             _ => None,
         };
+        if let Some(group) = &mut step.group {
+            put_overrides(&mut group.steps, overrides);
+        }
     }
-    Ok(automation)
 }
 
 /// Brouillon JSON d'une automatisation (même forme que le fichier).
 pub fn to_draft(automation: &Automation) -> Value {
     let mut draft = to_json(&automation.to_node());
-    for (index, step) in automation.steps.iter().enumerate() {
+    show_overrides(&automation.steps, &mut draft["steps"]);
+    draft
+}
+
+fn show_overrides(steps: &[Step], draft: &mut Value) {
+    for (index, step) in steps.iter().enumerate() {
         if let Some(Patch(map)) = &step.overrides {
-            draft["steps"][index]["override"] = patch_json(&Node::Map(map.clone()));
+            draft[index]["override"] = patch_json(&Node::Map(map.clone()));
+        }
+        if let Some(group) = &step.group {
+            show_overrides(&group.steps, &mut draft[index]["group"]["steps"]);
         }
     }
-    draft
 }
 
 fn patch_node(value: &Value) -> Node {
@@ -168,22 +193,10 @@ pub fn step_request(
     })
 }
 
-/// Références `{{steps.…}}` et `{{inputs.…}}` de tous les textes d'une requête.
-fn collect_references(node: &Node, out: &mut Vec<String>) {
-    match node {
-        Node::Scalar(scalar) => out.extend(references(&scalar.text)),
-        Node::Seq(items) => items.iter().for_each(|item| collect_references(item, out)),
-        Node::Map(map) => map
-            .0
-            .iter()
-            .for_each(|(_, value)| collect_references(value, out)),
-    }
-}
-
 /// Portées d'une étape : ses références résolues, puis ses variables `with`.
 fn step_scopes(item: &Item, step: &Step, context: &RunContext) -> Result<Vec<Scope>, CoreError> {
     let mut tokens = Vec::new();
-    collect_references(&item.to_node(), &mut tokens);
+    node_references(&item.to_node(), &mut tokens);
     let mut with = Scope::new(ScopeKind::Local, "with");
     for (name, template) in &step.with.0 {
         tokens.extend(references(template));
@@ -191,16 +204,17 @@ fn step_scopes(item: &Item, step: &Step, context: &RunContext) -> Result<Vec<Sco
     }
     tokens.sort();
     tokens.dedup();
-    let mut steps = Scope::new(ScopeKind::Local, STEPS_SCOPE);
+    let mut inputs = Scope::new(ScopeKind::Local, STEPS_SCOPE);
+    // Une réponse ou un fichier de données ne choisit pas les variables envoyées.
+    let mut received = Scope::literal(ScopeKind::Local, STEPS_SCOPE);
     for token in tokens {
         let (text, secret) = context.render(&token)?;
-        steps = if secret {
-            steps.with_secret(token, text)
-        } else {
-            steps.with(token, text)
-        };
+        let value = uf_vars::Value { text, secret };
+        let trusted = token.starts_with("inputs.");
+        let scope = if trusted { &mut inputs } else { &mut received };
+        scope.vars.push((token, value));
     }
-    Ok(vec![steps, with])
+    Ok(vec![inputs, received, with])
 }
 
 fn script_error(failure: &ScriptFailure) -> CoreError {
@@ -238,7 +252,7 @@ impl Host<'_> {
             // `saveTo: environment` est le seul moyen d'écrire dans l'environnement.
             persist_variables: false,
             scopes: step_scopes(&request.item, call.step, call.context)?,
-            steps: call.context.steps_json(),
+            steps: Some(call.context),
             secrets: call.context.secrets().to_vec(),
             ..SendContext::default()
         };
@@ -390,6 +404,15 @@ impl StepExecutor for Host<'_> {
             .filter(|value| !value.is_null()))
     }
 
+    fn open(&self, file: &str) -> Result<Box<dyn Read>, CoreError> {
+        let root = self.pipeline.tree.root();
+        let path = crate::request::collection_file(root, file)
+            .map_err(|_| CoreError::new("automation-loop-file-outside").arg("file", file))?;
+        let source = std::fs::File::open(path)
+            .map_err(|_| CoreError::new("automation-loop-file-missing").arg("file", file))?;
+        Ok(Box::new(source))
+    }
+
     fn save(&self, name: &str, value: &str, secret: bool) -> Result<(), CoreError> {
         crate::variables::save_to_environment(
             self.pipeline.tree.storage(),
@@ -466,7 +489,7 @@ pub struct StepResponse {
 }
 
 pub fn step_response(context: &RunContext, step: &str) -> Option<StepResponse> {
-    let response = &context.step(step)?.response;
+    let response = context.step(step)?.response.as_ref()?;
     let secrets = context.secrets();
     let shown = &response.body[..response.body.len().min(SHOWN_BODY)];
     Some(StepResponse {

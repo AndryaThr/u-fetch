@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
-import { badRequest, intParam, sendJson } from "../http.js";
+import { badRequest, sendJson } from "../http.js";
 
 /** Utilisateurs de test (plan 04). */
 const USERS = { demo: "demo", ada: "lovelace" };
 export const API_TOKEN = "test-token";
 export const API_KEY = "test-api-key";
-const CATEGORIES = [
+export const CATEGORIES = [
   "Books",
   "Movies",
   "Electronics",
@@ -68,7 +68,7 @@ export function userOf(ctx) {
   return tokenUser(ctx, cookieOf(ctx.req.headers.cookie, "session"));
 }
 
-function unauthorized(ctx, challenge) {
+export function unauthorized(ctx, challenge) {
   const headers = challenge ? { "WWW-Authenticate": challenge } : {};
   sendJson(ctx.res, 401, { code: "unauthorized", message: "Authentification requise" }, headers);
 }
@@ -129,23 +129,6 @@ export function authRoutes(router) {
       const username = userOf(ctx);
       if (!username) return unauthorized(ctx, 'Bearer realm="u-fetch"');
       sendJson(ctx.res, 200, { username });
-    })
-    .add("GET", "/products", "Catalogue paginé protégé (?page=&size=)", (ctx) => {
-      if (!userOf(ctx)) return unauthorized(ctx, 'Bearer realm="u-fetch"');
-      const q = ctx.url.searchParams;
-      const page = q.has("page") ? intParam("page", q.get("page"), 1, 1_000_000) : 1;
-      const size = q.has("size") ? intParam("size", q.get("size"), 1, 100) : 10;
-      const total = ctx.state.config.productCount;
-      const start = (page - 1) * size + 1;
-      const items = [];
-      for (let id = start; id < start + size && id <= total; id++) items.push(product(id));
-      sendJson(ctx.res, 200, {
-        page,
-        size,
-        total,
-        totalPages: Math.ceil(total / size),
-        items,
-      });
     })
     .add("GET", "/basic-auth/:user/:pass", "HTTP Basic : identifiants dans le chemin", (ctx) => {
       const expected = `Basic ${Buffer.from(`${ctx.params.user}:${ctx.params.pass}`).toString("base64")}`;

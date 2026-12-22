@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 pub mod automation;
 pub mod expr;
 pub mod extract;
+pub mod items;
 pub mod report;
+pub mod validate;
 
 pub type ItemId = String;
 

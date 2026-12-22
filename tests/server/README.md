@@ -29,15 +29,17 @@ Une clé inconnue ou une valeur invalide donne un 400.
 
 `GET /` liste toutes les routes avec leur description.
 
-| Route                              | Effet                                                                                  |
-| ---------------------------------- | -------------------------------------------------------------------------------------- |
-| `GET /health`                      | `{"status":"ok"}`                                                                      |
-| `ANY /anything`, `ANY /anything/*` | Echo : méthode, URL, query, headers, cookies, body (texte, ou base64 s'il est binaire) |
-| `ANY /status/:code`                | Répond avec ce statut (200 à 599)                                                      |
-| `ANY /delay/:ms`                   | Attend `ms` (≤ 60 000) puis renvoie l'echo                                             |
-| `GET /bytes/:n?seed=`              | `n` octets déterministes (≤ 100 Mo)                                                    |
-| `GET /json/large?items=`           | Tableau JSON produit en flux (≤ 10 000 000 éléments, défaut 1 000)                     |
-| `GET /openapi.json`                | Spécification OpenAPI 3.1 des routes publiques (serveur = origine de la requête)       |
+| Route                                        | Effet                                                                                                      |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                | `{"status":"ok"}`                                                                                          |
+| `ANY /anything`, `ANY /anything/*`           | Echo : méthode, URL, query, headers, cookies, body (texte, ou base64 s'il est binaire)                     |
+| `ANY /status/:code`                          | Répond avec ce statut (200 à 599)                                                                          |
+| `ANY /delay/:ms`                             | Attend `ms` (≤ 60 000) puis renvoie l'echo                                                                 |
+| `GET /bytes/:n?seed=`                        | `n` octets déterministes (≤ 100 Mo)                                                                        |
+| `GET /json/large?items=`                     | Tableau JSON produit en flux (≤ 10 000 000 éléments, défaut 1 000)                                         |
+| `GET /openapi.json`                          | Spécification OpenAPI 3.1 des routes publiques (serveur = origine de la requête)                           |
+| `GET /categories`, `GET /products?category=` | Les 8 catégories ; catalogue paginé (Bearer requis), entier ou d'une catégorie                             |
+| `POST /jobs`, `GET /jobs/:id`                | Tâche longue : `{"durationMs","fail"}` → 202 + `Location`, puis `pending` → `running` → `done` ou `failed` |
 
 ### Administration
 

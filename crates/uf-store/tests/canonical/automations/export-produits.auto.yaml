@@ -73,11 +73,11 @@ steps:
       onStatus:
         - 401
       rerun: login
+    collect: $.items[*]
     paginate:
       type: page
       param: page
       maxPages: 500
-    collect: $.items[*]
 outputs:
   - from: steps.products.collected
     file: exports/produits.csv

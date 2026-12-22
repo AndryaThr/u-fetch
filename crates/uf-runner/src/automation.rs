@@ -1,40 +1,33 @@
-//! Exécution d'une automatisation (plan 31) : étapes dans l'ordre du fichier,
-//! passage des sorties, attentes annulables, tentatives, reconnexion.
+//! Exécution d'une automatisation (plans 31 et 32) : étapes dans l'ordre du
+//! fichier, boucles et groupes, passage des sorties, attentes annulables,
+//! tentatives, reconnexion.
 //!
 //! L'hôte fournit un [`StepExecutor`] (envoi complet : variables, scripts,
 //! historique) et pilote l'exécution par un [`Control`]. Aucune valeur secrète
 //! ne sort d'ici en clair : ni dans les événements, ni dans le rapport.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
+use std::io::Read;
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uf_model::automation::{
-    Automation, Delay, ExtractFrom, Input, OnError, RateLimit, Reauth, SaveTo, Step,
+    Automation, Delay, ExtractFrom, Input, Loop, LoopError, LoopSource, OnError, RateLimit, Reauth,
+    SaveTo, Step,
 };
+use uf_model::node::Node;
 use uf_model::{CoreError, ErrorArg};
 use uf_vars::dynamic::Rng;
 use uf_vars::mask;
 
-use crate::expr::{Expr, Names, Reference, is_reference, text_of};
+use crate::expr::{self, Expr, Names, is_reference, text_of};
 use crate::extract::{self, Response};
+use crate::items::{self, Format, Items};
+pub use crate::validate::check;
+use crate::validate::{DEFAULT_ITEM, RESERVED, fail, find};
 use crate::{ItemResult, IterationSummary, RunReport, RunSummary, RunnerTest};
-
-/// Sorties propres à toute étape, qu'un extracteur ne peut pas remplacer.
-const RESERVED: [&str; 7] = [
-    "status",
-    "durationMs",
-    "headers",
-    "body",
-    "page",
-    "collected",
-    "iterations",
-];
-
-/// Clés du format prévues par les plans 32 et 33, pas encore exécutées.
-const PLANNED: [&str; 6] = ["group", "loop", "paginate", "collect", "outputs", "saveTo"];
 
 /// Longueur affichée d'une valeur extraite.
 const SHOWN_VALUE: usize = 200;
@@ -42,94 +35,95 @@ const SHOWN_VALUE: usize = 200;
 /// Statuts qui déclenchent `reauth` si `onStatus` est absent.
 const REAUTH_STATUS: u16 = 401;
 
-// --- Validation ---
-
-fn fail(code: &str, step: &str) -> CoreError {
-    CoreError::new(code).arg("step", step)
-}
-
-/// Vérifie une automatisation avant de l'exécuter : identifiants, formes
-/// d'étape, expressions, extracteurs et références.
-pub fn check(automation: &Automation) -> Result<(), CoreError> {
-    if automation.steps.is_empty() {
-        return Err(CoreError::new("automation-empty"));
-    }
-    let planned = |extra: &uf_model::node::Map| {
-        PLANNED
-            .into_iter()
-            .find(|key| extra.get(key).is_some())
-            .map_or(Ok(()), |key| {
-                Err(CoreError::new("automation-unsupported").arg("field", key))
-            })
-    };
-    planned(&automation.extra)?;
-    let all: HashSet<&str> = automation.steps.iter().map(|s| s.id.as_str()).collect();
-    let mut known: HashSet<&str> = HashSet::new();
-    let inputs: HashSet<&str> = automation.inputs.iter().map(|i| i.name.as_str()).collect();
-    for step in &automation.steps {
-        let id = step.id.as_str();
-        let named = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
-        if id.is_empty() || !id.chars().all(named) {
-            return Err(fail("automation-step-id-invalid", id));
-        }
-        if known.contains(id) {
-            return Err(fail("automation-step-duplicate", id));
-        }
-        planned(&step.extra)?;
-        if step.request.is_some() == step.http.is_some() {
-            return Err(fail("automation-step-form", id));
-        }
-        if step.overrides.is_some() && step.request.is_none() {
-            return Err(fail("automation-override-orphan", id));
-        }
-        if let Some(condition) = &step.condition {
-            for reference in Expr::parse(condition)?.references() {
-                check_reference(reference, id, &all, &known, &inputs)?;
-            }
-        }
-        for (name, extractor) in &step.extract.0 {
-            if name.is_empty() || !name.chars().all(named) || RESERVED.contains(&name.as_str()) {
-                return Err(fail("automation-extract-name", id).arg("name", name.as_str()));
-            }
-            extract::check(extractor).map_err(|error| error.arg("step", id))?;
-        }
-        if let Some(reauth) = &step.reauth
-            && !known.contains(reauth.rerun.as_str())
-        {
-            return Err(fail("automation-reauth-step", id).arg("rerun", reauth.rerun.as_str()));
-        }
-        known.insert(id);
-    }
-    Ok(())
-}
-
-fn check_reference(
-    reference: &Reference,
-    step: &str,
-    all: &HashSet<&str>,
-    known: &HashSet<&str>,
-    inputs: &HashSet<&str>,
-) -> Result<(), CoreError> {
-    let name = reference.segments.join(".");
-    let target = reference.segments.get(1).map_or("", String::as_str);
-    let unknown = || fail("automation-reference-unknown", step).arg("name", name.as_str());
-    match reference.segments[0].as_str() {
-        "steps" if known.contains(target) => Ok(()),
-        "steps" if all.contains(target) => {
-            Err(fail("automation-reference-later", step).arg("name", name.as_str()))
-        }
-        "inputs" if inputs.contains(target) => Ok(()),
-        _ => Err(unknown()),
-    }
-}
-
 // --- Contexte ---
 
-/// Sorties d'une étape exécutée.
+/// Sorties d'une étape exécutée. Celles d'une étape répétée sont de sa dernière
+/// itération, sauf `collected` et `iterations` qui couvrent toute la boucle.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StepOutput {
-    pub response: Response,
+    /// Dernière réponse ; absente pour un groupe.
+    pub response: Option<Response>,
     pub extracts: Vec<(String, Value)>,
+    /// Tableau des éléments de `collect`.
+    collected: Option<Value>,
+    /// Tableau des sorties de chaque itération, sans les bodies.
+    iterations: Option<Value>,
+}
+
+impl StepOutput {
+    fn get(&self, segments: &[String]) -> Option<Value> {
+        let (output, rest) = segments.split_first()?;
+        let response = self.response.as_ref();
+        let value = match output.as_str() {
+            "status" => Value::from(response?.status),
+            "durationMs" => Value::from(response?.duration_ms),
+            "body" => Value::from(response?.text()),
+            "headers" => {
+                let [header] = rest else { return None };
+                return response?.header(header).map(Value::from);
+            }
+            "collected" => return descend(self.collected.as_ref()?, rest),
+            "iterations" => return descend(self.iterations.as_ref()?, rest),
+            name => {
+                let (_, value) = self.extracts.iter().find(|(key, _)| key == name)?;
+                return descend(value, rest);
+            }
+        };
+        descend(&value, rest)
+    }
+
+    /// Statut, durée et extraits : ce que retient le détail d'une itération.
+    fn brief(&self) -> Map<String, Value> {
+        let mut out = Map::new();
+        if let Some(response) = &self.response {
+            out.insert("status".into(), response.status.into());
+            out.insert("durationMs".into(), response.duration_ms.into());
+        }
+        out.extend(self.extracts.iter().cloned());
+        out
+    }
+
+    /// `brief`, avec ce qu'une boucle a cumulé.
+    fn summary(&self) -> Map<String, Value> {
+        let mut out = self.brief();
+        for (key, list) in [
+            ("collected", &self.collected),
+            ("iterations", &self.iterations),
+        ] {
+            if let Some(list) = list {
+                out.insert(key.into(), list.clone());
+            }
+        }
+        out
+    }
+}
+
+/// `steps.login.user.name` descend dans une valeur structurée.
+fn descend(value: &Value, path: &[String]) -> Option<Value> {
+    path.iter()
+        .try_fold(value, |value, key| match value {
+            Value::Object(map) => map.get(key),
+            Value::Array(items) => items.get(key.parse::<usize>().ok()?),
+            _ => None,
+        })
+        .cloned()
+}
+
+/// Ajoute à une liste du contexte, créée au besoin.
+fn push(list: &mut Option<Value>, items: impl IntoIterator<Item = Value>) {
+    if let Value::Array(list) = list.get_or_insert_with(|| Value::Array(Vec::new())) {
+        list.extend(items);
+    }
+}
+
+/// Itération en cours d'une boucle.
+#[derive(Debug, Clone)]
+struct Frame {
+    /// Nom de l'élément ; `None` hors de `forEach`.
+    name: Option<String>,
+    item: Value,
+    index: u32,
+    count: Option<u32>,
 }
 
 /// Entrées et sorties accumulées. Contient des secrets en clair : reste en
@@ -138,6 +132,8 @@ pub struct StepOutput {
 pub struct RunContext {
     inputs: Vec<(String, String)>,
     steps: Vec<(String, StepOutput)>,
+    /// Boucles ouvertes, de la plus grande à la plus petite.
+    loops: Vec<Frame>,
     secrets: Vec<String>,
 }
 
@@ -165,14 +161,72 @@ impl RunContext {
         }
     }
 
-    fn set_step(&mut self, id: &str, output: StepOutput) {
-        match self.steps.iter_mut().find(|(key, _)| key == id) {
-            Some((_, current)) => *current = output,
-            None => self.steps.push((id.to_owned(), output)),
+    /// Sorties de l'étape, créées au besoin.
+    fn output(&mut self, id: &str) -> &mut StepOutput {
+        let index = self
+            .steps
+            .iter()
+            .position(|(key, _)| key == id)
+            .unwrap_or_else(|| {
+                self.steps.push((id.to_owned(), StepOutput::default()));
+                self.steps.len() - 1
+            });
+        &mut self.steps[index].1
+    }
+
+    /// Oublie les sorties d'une étape et de ses sous-étapes.
+    fn forget(&mut self, step: &Step) {
+        self.steps.retain(|(key, _)| key != &step.id);
+        for inner in step.group.iter().flat_map(|group| &group.steps) {
+            self.forget(inner);
         }
     }
 
-    /// Texte d'une référence `{{steps.…}}` ou `{{inputs.…}}` d'une requête, et
+    /// Oublie l'itération précédente, sans toucher à ce que la boucle a cumulé.
+    fn forget_iteration(&mut self, step: &Step) {
+        let output = self.output(&step.id);
+        output.response = None;
+        output.extracts.clear();
+        for inner in step.group.iter().flat_map(|group| &group.steps) {
+            self.forget(inner);
+        }
+    }
+
+    /// Sorties des étapes d'un groupe, par identifiant.
+    fn members(&self, steps: &[Step]) -> Value {
+        let members = steps.iter().filter_map(|step| {
+            let value = match (&step.group, &step.looping) {
+                (Some(group), None) => self.members(&group.steps),
+                _ => Value::Object(self.step(&step.id)?.summary()),
+            };
+            Some((step.id.clone(), value))
+        });
+        Value::Object(members.collect())
+    }
+
+    /// Ajoute l'itération qui se termine à `steps.<id>.iterations`.
+    fn record_iteration(&mut self, step: &Step) {
+        let record = match &step.group {
+            Some(group) => self.members(&group.steps),
+            None => Value::Object(self.output(&step.id).brief()),
+        };
+        push(&mut self.output(&step.id).iterations, [record]);
+    }
+
+    /// `loop.index`, `loop.count`, `loop.<as>…` et leurs `loop.parent.…`.
+    fn loop_value(&self, segments: &[String]) -> Option<Value> {
+        let up = segments.iter().take_while(|s| *s == "parent").count();
+        let frame = self.loops.iter().rev().nth(up)?;
+        let (name, rest) = segments[up..].split_first()?;
+        match name.as_str() {
+            "index" => Some(frame.index.into()),
+            "count" => frame.count.map(Value::from),
+            name if frame.name.as_deref() == Some(name) => descend(&frame.item, rest),
+            _ => None,
+        }
+    }
+
+    /// Texte d'une référence `{{steps.…}}`, `{{inputs.…}}` ou `{{loop.…}}`, et
     /// s'il contient un secret. Une valeur absente est une erreur : l'envoyer
     /// vide masquerait la faute.
     pub fn render(&self, token: &str) -> Result<(String, bool), CoreError> {
@@ -188,17 +242,15 @@ impl RunContext {
     /// `uf.steps` des scripts.
     pub fn steps_json(&self) -> Value {
         let steps = self.steps.iter().map(|(id, step)| {
-            let mut out = Map::new();
-            let response = &step.response;
-            out.insert("status".into(), response.status.into());
-            out.insert("durationMs".into(), response.duration_ms.into());
-            let headers = response.headers.iter().cloned();
-            out.insert(
-                "headers".into(),
-                headers.map(|(k, v)| (k, Value::from(v))).collect(),
-            );
-            out.insert("body".into(), response.text().into());
-            out.extend(step.extracts.iter().cloned());
+            let mut out = step.summary();
+            if let Some(response) = &step.response {
+                let headers = response.headers.iter().cloned();
+                out.insert(
+                    "headers".into(),
+                    headers.map(|(k, v)| (k, Value::from(v))).collect(),
+                );
+                out.insert("body".into(), response.text().into());
+            }
             (id.clone(), Value::Object(out))
         });
         Value::Object(steps.collect())
@@ -207,39 +259,21 @@ impl RunContext {
 
 impl Names for RunContext {
     fn get(&self, segments: &[String]) -> Option<Value> {
-        let [root, name, rest @ ..] = segments else {
+        let [root, rest @ ..] = segments else {
             return None;
         };
-        let (value, rest) = match (root.as_str(), rest) {
-            ("inputs", rest) => {
+        if root == "loop" {
+            return self.loop_value(rest);
+        }
+        let (name, rest) = rest.split_first()?;
+        match root.as_str() {
+            "inputs" if rest.is_empty() => {
                 let (_, value) = self.inputs.iter().find(|(key, _)| key == name)?;
-                (Value::from(value.as_str()), rest)
+                Some(Value::from(value.as_str()))
             }
-            ("steps", [output, rest @ ..]) => {
-                let step = self.step(name)?;
-                let value = match (output.as_str(), rest) {
-                    ("status", _) => step.response.status.into(),
-                    ("durationMs", _) => step.response.duration_ms.into(),
-                    ("body", _) => step.response.text().into(),
-                    ("headers", [header]) => {
-                        return step.response.header(header).map(Value::from);
-                    }
-                    _ => step
-                        .extracts
-                        .iter()
-                        .find(|(key, _)| key == output)
-                        .map(|(_, value)| value.clone())?,
-                };
-                (value, rest)
-            }
-            _ => return None,
-        };
-        // `steps.login.user.name` descend dans une valeur extraite structurée.
-        rest.iter().try_fold(value, |value, key| match &value {
-            Value::Object(map) => map.get(key).cloned(),
-            Value::Array(items) => items.get(key.parse::<usize>().ok()?).cloned(),
+            "steps" => self.step(name)?.get(rest),
             _ => None,
-        })
+        }
     }
 }
 
@@ -408,6 +442,9 @@ pub trait StepExecutor {
         context: &RunContext,
     ) -> Result<Option<Value>, CoreError>;
 
+    /// Ouvre un fichier de données de la collection (`forEach: { file }`).
+    fn open(&self, file: &str) -> Result<Box<dyn Read>, CoreError>;
+
     /// Écrit une valeur dans l'environnement actif (`saveTo: environment`).
     fn save(&self, name: &str, value: &str, secret: bool) -> Result<(), CoreError>;
 }
@@ -443,6 +480,19 @@ pub struct Extracted {
     pub secret: bool,
 }
 
+/// Bilan d'une boucle.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct LoopSummary {
+    /// Itérations terminées.
+    pub iterations: u32,
+    /// Itérations en échec.
+    pub failed: u32,
+    /// Éléments cumulés par `collect`.
+    pub collected: Option<u32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -456,9 +506,26 @@ pub struct StepResult {
     pub attempts: u32,
     /// Étape relancée par `reauth`, hors de l'ordre du fichier.
     pub rerun: bool,
+    /// Rang (depuis 0) dans chaque boucle ouverte, de la plus grande à la plus petite.
+    #[serde(default)]
+    pub iteration: Vec<u32>,
+    /// Présent sur le résultat qui clôt une boucle, après ceux de ses itérations.
+    #[serde(default)]
+    pub summary: Option<LoopSummary>,
     pub extracts: Vec<Extracted>,
     pub tests: Vec<RunnerTest>,
     pub error: Option<CoreError>,
+}
+
+impl StepResult {
+    /// Nom suivi du rang dans les boucles, compté depuis 1 : `Produits [2.1]`.
+    fn full_name(&self) -> String {
+        if self.iteration.is_empty() {
+            return self.name.clone();
+        }
+        let ranks: Vec<String> = self.iteration.iter().map(|i| (i + 1).to_string()).collect();
+        format!("{} [{}]", self.name, ranks.join("."))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -490,24 +557,29 @@ pub struct AutomationReport {
 
 impl AutomationReport {
     /// Même rapport au format du Collection Runner : une étape = un cas de test,
-    /// pour les sorties `cli`, `json`, `junit` et `html`.
+    /// pour les sorties `cli`, `json`, `junit` et `html`. Le bilan d'une boucle
+    /// n'est un cas que s'il porte sa propre erreur.
     pub fn to_run_report(&self) -> RunReport {
-        let results: Vec<ItemResult> = self
+        let steps: Vec<&StepResult> = self
             .steps
+            .iter()
+            .filter(|step| step.summary.is_none() || step.error.is_some())
+            .collect();
+        let results: Vec<ItemResult> = steps
             .iter()
             .enumerate()
             .map(|(index, step)| ItemResult {
                 iteration: 0,
                 index: index as u32,
                 id: step.step.clone(),
-                name: step.name.clone(),
+                name: step.full_name(),
                 skipped: matches!(step.state, StepState::Skipped | StepState::Cancelled),
                 tests: step.tests.clone(),
                 error: step.error.as_ref().map(|error| error.code.clone()),
             })
             .collect();
         let count = |wanted: &dyn Fn(StepState) -> bool| {
-            self.steps.iter().filter(|s| wanted(s.state)).count() as u32
+            steps.iter().filter(|s| wanted(s.state)).count() as u32
         };
         let iteration = IterationSummary {
             iteration: 0,
@@ -515,7 +587,7 @@ impl AutomationReport {
             failed: count(&StepState::failed),
             skipped: count(&|s| matches!(s, StepState::Skipped | StepState::Cancelled)),
         };
-        let tests = || self.steps.iter().flat_map(|step| &step.tests);
+        let tests = || steps.iter().flat_map(|step| &step.tests);
         RunReport {
             summary: RunSummary {
                 iterations: 1,
@@ -559,6 +631,16 @@ pub enum AutoEvent {
         step: String,
         until: f64,
         reason: WaitReason,
+    },
+    /// Début d'une itération de la boucle `step`.
+    Iteration {
+        step: String,
+        index: u32,
+        /// Nombre d'itérations, s'il est connu d'avance.
+        count: Option<u32>,
+        /// Au-delà de 1, l'itération est rejouée (`onError: retry`) : elle
+        /// remplace les résultats de sa tentative précédente.
+        attempt: u32,
     },
     /// En pause avant `step`.
     Paused {
@@ -636,6 +718,37 @@ enum Halt {
     Expired,
 }
 
+/// Fin anticipée d'une boucle.
+enum Broken {
+    Halt(Halt),
+    /// Une itération a échoué : son résultat porte déjà l'erreur.
+    Iteration,
+    /// La boucle elle-même est en faute.
+    Failed(CoreError),
+}
+
+impl From<Halt> for Broken {
+    fn from(halt: Halt) -> Self {
+        Broken::Halt(halt)
+    }
+}
+
+impl From<CoreError> for Broken {
+    fn from(error: CoreError) -> Self {
+        Broken::Failed(error)
+    }
+}
+
+/// Fin de la dernière requête : base du délai avant la suivante.
+#[derive(Clone, Copy)]
+struct Ended {
+    at: Instant,
+    /// `Retry-After` du serveur.
+    asked: Duration,
+    /// `delayMs` propre à l'étape.
+    own: Option<Delay>,
+}
+
 struct Runner<'a> {
     automation: &'a Automation,
     executor: &'a dyn StepExecutor,
@@ -647,6 +760,12 @@ struct Runner<'a> {
     sent: HashMap<String, VecDeque<Instant>>,
     /// Départ au plus tôt de l'étape suivante.
     next_at: Option<Instant>,
+    /// Arrivée de la réponse en cours de traitement.
+    received_at: Option<Instant>,
+    /// Dernière requête terminée de l'itération ou du groupe en cours.
+    ended: Option<Ended>,
+    /// `delayMs` des boucles ouvertes.
+    loop_delays: Vec<Delay>,
     rng: Rng,
     results: Vec<StepResult>,
 }
@@ -679,6 +798,7 @@ pub fn run(
         .map(|(_, (_, value))| value.clone())
         .collect();
     context.add_secrets(secret_inputs);
+    context.loops.clear();
 
     let started_at = unix_ms();
     let start = Instant::now();
@@ -693,6 +813,9 @@ pub fn run(
             .map(|ms| start + Duration::from_millis(ms)),
         sent: HashMap::new(),
         next_at: None,
+        received_at: None,
+        ended: None,
+        loop_delays: Vec::new(),
         rng: Rng::new(started_at.to_bits()),
         results: Vec::new(),
     };
@@ -700,8 +823,8 @@ pub fn run(
     let outcome = match halted {
         Err(Halt::Stopped) => Outcome::Stopped,
         Err(Halt::Expired) => Outcome::Expired,
-        Ok(()) if runner.results.iter().any(|r| r.state.failed()) => Outcome::Failed,
-        Ok(()) => Outcome::Passed,
+        Ok(_) if runner.results.iter().any(|r| r.state.failed()) => Outcome::Failed,
+        Ok(_) => Outcome::Passed,
     };
     let report = AutomationReport {
         run_id: launch.run_id,
@@ -733,40 +856,226 @@ impl Runner<'_> {
         }
     }
 
-    fn steps(&mut self, steps: &[Step]) -> Result<(), Halt> {
+    /// Exécute des étapes à la suite ; vrai si l'échec de l'une a interrompu la suite.
+    fn steps(&mut self, steps: &[Step]) -> Result<bool, Halt> {
         for step in steps {
             self.halted()?;
-            match self.condition(step) {
-                Ok(true) => {}
-                Ok(false) => {
+            let failed = match step.condition.as_deref().map(|c| self.test(c)) {
+                Some(Ok(false)) => {
                     let result = self.result(step, StepState::Skipped, false);
                     self.done(result);
                     continue;
                 }
-                Err(error) => {
+                Some(Err(error)) => {
                     let mut result = self.result(step, StepState::Failed, false);
                     result.error = Some(error);
                     self.done(result);
-                    if self.on_error(step) == OnError::Stop {
-                        return Ok(());
+                    true
+                }
+                None | Some(Ok(true)) => {
+                    if let Some(ms) = step.delay_before_ms.filter(|&ms| ms > 0) {
+                        let base = self.next_at.unwrap_or_else(Instant::now);
+                        self.next_at = Some(base + Duration::from_millis(ms));
                     }
-                    continue;
+                    match &step.looping {
+                        Some(looping) => self.repeat(step, looping)?,
+                        None => self.once(step)?,
+                    }
+                }
+            };
+            if failed && self.on_error(step) == OnError::Stop {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Exécute une fois l'étape, ou les étapes de son groupe ; vrai si elle échoue.
+    fn once(&mut self, step: &Step) -> Result<bool, Halt> {
+        if let Some(group) = &step.group {
+            self.ended = None;
+            let failed = self.steps(&group.steps)?;
+            self.close(step);
+            return Ok(failed);
+        }
+        let single = matches!(self.gate(step)?, Gate::Single);
+        let at = self.next_at.take().unwrap_or_else(Instant::now);
+        self.wait(step, at, WaitReason::Delay)?;
+        if !single {
+            // Une pause demandée pendant l'attente vaut avant cette étape.
+            self.gate(step)?;
+        }
+        self.step(step, false)
+    }
+
+    /// Exécute une boucle et publie son bilan ; vrai si elle échoue.
+    fn repeat(&mut self, step: &Step, looping: &Loop) -> Result<bool, Halt> {
+        let start = Instant::now();
+        let mut summary = LoopSummary::default();
+        self.context.forget(step);
+        let output = self.context.output(&step.id);
+        push(&mut output.iterations, []);
+        if step.collect.is_some() {
+            push(&mut output.collected, []);
+        }
+        self.ended = None;
+        let (loops, delays) = (self.context.loops.len(), self.loop_delays.len());
+        self.loop_delays.extend(looping.delay_ms);
+        let ran = self.iterate(step, looping, &mut summary);
+        self.context.loops.truncate(loops);
+        self.loop_delays.truncate(delays);
+        self.close(step);
+
+        let output = self.context.output(&step.id);
+        summary.collected = output
+            .collected
+            .as_ref()
+            .and_then(Value::as_array)
+            .map(|items| items.len() as u32);
+        let mut result = self.result(step, StepState::Passed, false);
+        result.duration_ms = start.elapsed().as_secs_f64() * 1000.0;
+        result.summary = Some(summary);
+        result.state = match &ran {
+            Ok(()) => StepState::Passed,
+            Err(Broken::Halt(_)) => StepState::Cancelled,
+            Err(_) => StepState::Failed,
+        };
+        let failed = result.state.failed();
+        let halt = match ran {
+            Err(Broken::Halt(halt)) => Some(halt),
+            Err(Broken::Failed(error)) => {
+                result.error = Some(error);
+                None
+            }
+            _ => None,
+        };
+        self.done(result);
+        halt.map_or(Ok(failed), Err)
+    }
+
+    fn iterate(
+        &mut self,
+        step: &Step,
+        looping: &Loop,
+        summary: &mut LoopSummary,
+    ) -> Result<(), Broken> {
+        let (mut items, count) = self.items(looping)?;
+        let conditional = looping.while_.is_some() || looping.until.is_some();
+        let max = looping.max_iterations.unwrap_or(u32::MAX);
+        let count = count.map(|count| count.min(max));
+        let name = looping.name.as_deref().unwrap_or(DEFAULT_ITEM);
+        let depth = self.context.loops.len();
+        self.context.loops.push(Frame {
+            name: looping.for_each.as_ref().map(|_| name.to_owned()),
+            item: Value::Null,
+            index: 0,
+            count,
+        });
+        for index in 0.. {
+            self.halted()?;
+            self.context.loops[depth].index = index;
+            if let Some(condition) = &looping.while_
+                && !self.test(condition)?
+            {
+                break;
+            }
+            if index >= max {
+                if conditional {
+                    return Err(fail("automation-loop-exhausted", &step.id)
+                        .arg("max", max)
+                        .into());
+                }
+                break;
+            }
+            let Some(item) = items.next() else { break };
+            self.context.loops[depth].item = item?;
+            if index > 0 {
+                self.between(looping);
+            }
+            let failed = self.iteration(step, looping, index, count)?;
+            summary.iterations += 1;
+            if failed {
+                summary.failed += 1;
+                if looping.on_error != Some(LoopError::Skip) {
+                    return Err(Broken::Iteration);
                 }
             }
-            let single = matches!(self.gate(step)?, Gate::Single);
-            let extra = Duration::from_millis(step.delay_before_ms.unwrap_or(0));
-            let base = self.next_at.take().unwrap_or_else(Instant::now);
-            self.wait(step, base + extra, WaitReason::Delay)?;
-            if !single {
-                // Une pause demandée pendant l'attente vaut avant cette étape.
-                self.gate(step)?;
-            }
-            let failed = self.step(step, false)?;
-            if failed && self.on_error(step) == OnError::Stop {
-                return Ok(());
+            let ends = [&looping.break_when, &looping.until];
+            for condition in ends.into_iter().flatten() {
+                if self.test(condition)? {
+                    return Ok(());
+                }
             }
         }
         Ok(())
+    }
+
+    /// Une itération, rejouée une fois avec `onError: retry` ; vrai si elle échoue.
+    fn iteration(
+        &mut self,
+        step: &Step,
+        looping: &Loop,
+        index: u32,
+        count: Option<u32>,
+    ) -> Result<bool, Halt> {
+        let kept = self.results.len();
+        let mut attempt = 1;
+        let failed = loop {
+            self.context.forget_iteration(step);
+            self.ended = None;
+            self.emit(AutoEvent::Iteration {
+                step: step.id.clone(),
+                index,
+                count,
+                attempt,
+            });
+            let failed = self.once(step)?;
+            if !failed || attempt > 1 || looping.on_error != Some(LoopError::Retry) {
+                break failed;
+            }
+            attempt += 1;
+            self.results.truncate(kept);
+            self.between(looping);
+        };
+        self.context.record_iteration(step);
+        Ok(failed)
+    }
+
+    /// Éléments d'une boucle, et leur nombre s'il est connu.
+    fn items(&self, looping: &Loop) -> Result<(Items, Option<u32>), CoreError> {
+        let listed = |items: Vec<Value>| -> (Items, Option<u32>) {
+            let count = items.len() as u32;
+            (Box::new(items.into_iter().map(Ok)), Some(count))
+        };
+        match (&looping.for_each, looping.times) {
+            (Some(LoopSource::Expression(text)), _) => {
+                let value = Expr::parse(text)?.eval(&self.context);
+                if value.is_null() {
+                    let name = text.trim().trim_matches(['{', '}']).trim();
+                    return Err(CoreError::new("automation-value-missing").arg("name", name));
+                }
+                items::list(value).map(listed)
+            }
+            (Some(LoopSource::List(nodes)), _) => {
+                Ok(listed(nodes.iter().map(node_value).collect()))
+            }
+            (Some(LoopSource::File(file)), _) => {
+                let format = Format::of(file)
+                    .ok_or_else(|| CoreError::new("automation-loop-file").arg("file", &**file))?;
+                Ok((items::read(file, format, self.executor.open(file)?)?, None))
+            }
+            (None, times) => Ok((
+                Box::new(std::iter::repeat_with(|| Ok(Value::Null)).take(
+                    // `while` et `until` n'ont de borne que `maxIterations`.
+                    times.map_or(usize::MAX, |times| times as usize),
+                )),
+                times,
+            )),
+        }
+    }
+
+    fn test(&self, condition: &str) -> Result<bool, CoreError> {
+        Ok(Expr::parse(condition)?.test(&self.context))
     }
 
     fn on_error(&self, step: &Step) -> OnError {
@@ -774,13 +1083,6 @@ impl Runner<'_> {
         step.on_error
             .or(default.and_then(|d| d.on_error))
             .unwrap_or(OnError::Stop)
-    }
-
-    fn condition(&self, step: &Step) -> Result<bool, CoreError> {
-        match &step.condition {
-            Some(condition) => Ok(Expr::parse(condition)?.test(&self.context)),
-            None => Ok(true),
-        }
     }
 
     fn gate(&mut self, step: &Step) -> Result<Gate, Halt> {
@@ -846,6 +1148,8 @@ impl Runner<'_> {
             duration_ms: 0.0,
             attempts: 0,
             rerun,
+            iteration: self.context.loops.iter().map(|frame| frame.index).collect(),
+            summary: None,
             extracts: Vec::new(),
             tests: Vec::new(),
             error: None,
@@ -884,6 +1188,9 @@ impl Runner<'_> {
     /// Exécute une étape, tentatives et reconnexion comprises ; vrai si elle échoue.
     fn step(&mut self, step: &Step, rerun: bool) -> Result<bool, Halt> {
         let mut result = self.result(step, StepState::Passed, rerun);
+        if step.looping.is_none() && step.collect.is_some() {
+            self.context.output(&step.id).collected = Some(Value::Array(Vec::new()));
+        }
         let mut retries = 0u32;
         // La reconnexion ne sert qu'une fois par requête, et jamais à l'étape de connexion.
         let mut reauth = step.reauth.as_ref().filter(|_| !rerun);
@@ -920,8 +1227,7 @@ impl Runner<'_> {
                 && rejected(rule, status)
             {
                 reauth = None;
-                let login = self.automation.steps.iter().find(|s| s.id == rule.rerun);
-                if let Some(login) = login
+                if let Some(login) = find(&self.automation.steps, &rule.rerun)
                     && !self.step(login, true)?
                 {
                     continue;
@@ -958,6 +1264,11 @@ impl Runner<'_> {
                 result.state = StepState::Timeout;
             } else if result.error.is_some() || failed_test {
                 result.state = StepState::Failed;
+            } else if let Some(path) = &step.collect
+                && let Err(error) = self.collect(step, path)
+            {
+                result.error = Some(error.arg("step", step.id.as_str()));
+                result.state = StepState::Failed;
             }
             if !rerun {
                 self.schedule(step, asked);
@@ -968,10 +1279,63 @@ impl Runner<'_> {
         }
     }
 
+    /// Cumule dans `steps.<id>.collected` les éléments de la réponse. Une liste
+    /// apporte ses éléments, une valeur seule s'ajoute telle quelle.
+    fn collect(&mut self, step: &Step, path: &str) -> Result<(), CoreError> {
+        let output = self.context.output(&step.id);
+        let Some(response) = &output.response else {
+            return Ok(());
+        };
+        let body: Value = serde_json::from_slice(&response.body).map_err(|error| {
+            CoreError::new("response-not-json").arg("message", error.to_string())
+        })?;
+        match expr::jsonpath(path, &body)? {
+            None | Some(Value::Null) => {}
+            Some(Value::Array(items)) => push(&mut output.collected, items),
+            Some(value) => push(&mut output.collected, [value]),
+        }
+        Ok(())
+    }
+
     /// Prévoit le départ de l'étape suivante d'après la fin de celle-ci.
     fn schedule(&mut self, step: &Step, asked: Option<Duration>) {
+        let ended = Ended {
+            at: self.received_at.take().unwrap_or_else(Instant::now),
+            asked: asked.unwrap_or_default(),
+            own: step.delay_ms,
+        };
+        self.ended = Some(ended);
+        self.delay(ended, step.delay_ms);
+    }
+
+    /// Prévoit le départ de l'itération suivante. Sans requête dans celle qui se
+    /// termine, l'attente part de maintenant : une boucle ne tourne pas à vide.
+    fn between(&mut self, looping: &Loop) {
+        if looping.delay_ms.is_some() {
+            let ended = self.ended.unwrap_or_else(|| Ended {
+                at: Instant::now(),
+                asked: Duration::ZERO,
+                own: None,
+            });
+            self.delay(ended, looping.delay_ms);
+        }
+    }
+
+    /// Fin d'une boucle ou d'un groupe : l'étape suivante n'attend plus leur
+    /// `delayMs` intérieur, mais celui de l'étape qui les porte.
+    fn close(&mut self, step: &Step) {
+        if let Some(ended) = self.ended {
+            self.delay(ended, step.delay_ms.or(ended.own));
+        }
+    }
+
+    /// Départ suivant : `delay`, sinon celui de la boucle la plus proche, sinon
+    /// celui de l'automatisation, et jamais avant ce que demande le serveur.
+    fn delay(&mut self, ended: Ended, delay: Option<Delay>) {
         let default = self.automation.defaults.as_ref();
-        let delay = step.delay_ms.or(default.and_then(|d| d.delay_ms));
+        let delay = delay
+            .or(self.loop_delays.last().copied())
+            .or(default.and_then(|d| d.delay_ms));
         let delay = Duration::from_millis(match delay {
             None => 0,
             Some(Delay::Fixed(ms)) => ms,
@@ -979,8 +1343,7 @@ impl Runner<'_> {
                 min + self.rng.next_u64() % (max - min).saturating_add(1)
             }
         });
-        let ended = self.next_at.take().unwrap_or_else(Instant::now);
-        self.next_at = Some(ended + delay.max(asked.unwrap_or_default()));
+        self.next_at = Some(ended.at + delay.max(ended.asked));
     }
 
     /// Un envoi complet et l'extraction de sa réponse.
@@ -1053,9 +1416,9 @@ impl Runner<'_> {
                 .collect();
             self.context.add_secrets(values);
             // Le délai suivant part de la réponse, pas de la fin des scripts et de l'historique.
-            self.next_at = Some(received.at);
+            self.received_at = Some(received.at);
         } else {
-            self.next_at = None;
+            self.received_at = None;
         }
         (attempt, received)
     }
@@ -1110,13 +1473,23 @@ impl Runner<'_> {
                 result.error.get_or_insert(error);
             }
         }
-        self.context.set_step(
-            &step.id,
-            StepOutput {
-                response: received.response,
-                extracts,
-            },
-        );
+        let output = self.context.output(&step.id);
+        output.response = Some(received.response);
+        output.extracts = extracts;
+    }
+}
+
+/// Élément écrit dans l'automatisation : ses textes restent tels qu'écrits (`01`).
+fn node_value(node: &Node) -> Value {
+    match node {
+        Node::Scalar(scalar) => Value::from(scalar.text.as_str()),
+        Node::Seq(items) => items.iter().map(node_value).collect(),
+        Node::Map(map) => Value::Object(
+            map.0
+                .iter()
+                .map(|(key, value)| (key.clone(), node_value(value)))
+                .collect(),
+        ),
     }
 }
 

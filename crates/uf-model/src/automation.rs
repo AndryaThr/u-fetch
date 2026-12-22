@@ -1,9 +1,8 @@
-//! Automatisations `automations/*.auto.yaml` (plan 31) : étapes séquentielles,
-//! passage des sorties, temps et erreurs.
+//! Automatisations `automations/*.auto.yaml` (plans 31 et 32) : étapes
+//! séquentielles, passage des sorties, temps, erreurs, boucles et groupes.
 //!
-//! Les clés des plans 32 et 33 (`group`, `loop`, `paginate`, `collect`,
-//! `outputs`) restent dans `extra` : elles survivent à une réécriture, et
-//! l'exécuteur refuse de les ignorer en silence.
+//! Les clés du plan 33 (`paginate`, `outputs`) restent dans `extra` : elles
+//! survivent à une réécriture, et l'exécuteur refuse de les ignorer en silence.
 
 use std::borrow::Cow;
 
@@ -133,12 +132,54 @@ record! {
     }
 }
 
+string_enum! {
+    /// Suite donnée à l'échec d'une itération. `retry` la rejoue une fois, puis
+    /// arrête la boucle si elle échoue encore.
+    pub enum LoopError { Stop = "stop", Skip = "skip", Retry = "retry" }
+}
+
 record! {
-    /// Étape : une requête de la collection (`request`) ou intégrée (`http`).
+    /// Boucle d'une étape ou d'un groupe : un seul de `forEach`, `times`,
+    /// `while` et `until`.
+    pub struct Loop {
+        opt for_each: Option<LoopSource> = "forEach",
+        /// Nom de l'élément : `{{loop.<as>}}` (par défaut `item`).
+        opt name: Option<String> = "as",
+        opt times: Option<u32> = "times",
+        /// Condition lue avant chaque itération.
+        opt while_: Option<String> = "while",
+        /// Condition lue après chaque itération.
+        opt until: Option<String> = "until",
+        /// Obligatoire avec `while` et `until`, qui échouent s'il est atteint.
+        opt max_iterations: Option<u32> = "maxIterations",
+        /// Attente entre deux itérations et entre deux requêtes d'un groupe.
+        opt delay_ms: Option<Delay> = "delayMs",
+        /// Condition lue après chaque itération : vraie, la boucle se termine.
+        opt break_when: Option<String> = "breakWhen",
+        opt on_error: Option<LoopError> = "onError",
+        /// Itérations simultanées (plan 58) ; séquentiel jusque-là.
+        opt concurrency: Option<u32> = "concurrency",
+    }
+}
+
+record! {
+    /// Étapes répétées ou exécutées ensemble.
+    pub struct Group {
+        #[schemars(default)]
+        list steps: Vec<Step> = "steps",
+    }
+}
+
+record! {
+    /// Étape : une requête de la collection (`request`), une requête intégrée
+    /// (`http`) ou un groupe d'étapes (`group`).
     pub struct Step {
         req id: String = "id",
         /// Condition `{{ … }}` : fausse, l'étape est ignorée.
         opt condition: Option<String> = "if",
+        /// Répétition de l'étape ou du groupe.
+        opt looping: Option<Loop> = "loop",
+        opt group: Option<Group> = "group",
         /// Identifiant d'une requête de la collection.
         opt request: Option<String> = "request",
         /// Champs remplacés dans la requête référencée ; les listes sont
@@ -161,6 +202,70 @@ record! {
         opt retry: Option<Retry> = "retry",
         opt reauth: Option<Reauth> = "reauth",
         opt on_error: Option<OnError> = "onError",
+        /// JSONPath des éléments à cumuler dans `steps.<id>.collected`.
+        opt collect: Option<String> = "collect",
+    }
+}
+
+/// Liste parcourue par `forEach`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LoopSource {
+    /// Expression `{{ … }}` : sortie d'étape ou entrée.
+    Expression(String),
+    /// Éléments écrits dans l'automatisation.
+    List(Vec<Node>),
+    /// Fichier `.csv` ou `.json` de la collection, un objet par ligne.
+    File(String),
+}
+
+impl FromNode for LoopSource {
+    fn from_node(node: Node, field: &str) -> Result<Self, CoreError> {
+        match node {
+            Node::Seq(items) => Ok(LoopSource::List(items)),
+            Node::Map(mut map) => {
+                let path = child(field, "file");
+                let file = map
+                    .take("file")
+                    .ok_or_else(|| crate::record::missing(&path))?;
+                String::from_node(file, &path).map(LoopSource::File)
+            }
+            scalar => String::from_node(scalar, field).map(LoopSource::Expression),
+        }
+    }
+}
+
+impl ToNode for LoopSource {
+    fn to_node(&self) -> Node {
+        match self {
+            LoopSource::Expression(text) => text.to_node(),
+            LoopSource::List(items) => Node::Seq(items.clone()),
+            LoopSource::File(file) => {
+                let mut map = Map::new();
+                map.push("file", file.to_node());
+                Node::Map(map)
+            }
+        }
+    }
+}
+
+impl JsonSchema for LoopSource {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("LoopSource")
+    }
+
+    fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "description": "Expression `{{ … }}`, liste écrite, ou fichier CSV/JSON de la collection.",
+            "anyOf": [
+                { "type": "string" },
+                { "type": "array" },
+                {
+                    "type": "object",
+                    "properties": { "file": { "type": "string" } },
+                    "required": ["file"]
+                }
+            ]
+        })
     }
 }
 
