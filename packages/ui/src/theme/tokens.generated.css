@@ -1,0 +1,55 @@
+/* Généré par `cargo xtask gen` depuis theme/schemes/*.yaml (plan 77, §7).
+ * Ne pas modifier à la main : `cargo xtask check` échoue si ce fichier diverge.
+ * Un jeton de couleur du plan 10 devient ici l'utilitaire Tailwind de même nom
+ * (`text-method-get`, `bg-status-2xx`…). */
+
+@theme inline {
+  --color-accent: var(--uf-color-accent);
+  --color-accent-fg: var(--uf-color-accent-fg);
+  --color-backdrop: var(--uf-color-backdrop);
+  --color-bg: var(--uf-color-bg);
+  --color-bg-hover: var(--uf-color-bg-hover);
+  --color-bg-raised: var(--uf-color-bg-raised);
+  --color-bg-selected: var(--uf-color-bg-selected);
+  --color-bg-subtle: var(--uf-color-bg-subtle);
+  --color-border: var(--uf-color-border);
+  --color-danger: var(--uf-color-danger);
+  --color-diff-added: var(--uf-color-diff-added);
+  --color-diff-added-bg: var(--uf-color-diff-added-bg);
+  --color-diff-removed: var(--uf-color-diff-removed);
+  --color-diff-removed-bg: var(--uf-color-diff-removed-bg);
+  --color-fg: var(--uf-color-fg);
+  --color-fg-muted: var(--uf-color-fg-muted);
+  --color-focus: var(--uf-color-focus);
+  --color-git-added: var(--uf-color-git-added);
+  --color-git-conflict: var(--uf-color-git-conflict);
+  --color-git-deleted: var(--uf-color-git-deleted);
+  --color-git-modified: var(--uf-color-git-modified);
+  --color-graph-1: var(--uf-color-graph-1);
+  --color-graph-2: var(--uf-color-graph-2);
+  --color-graph-3: var(--uf-color-graph-3);
+  --color-graph-4: var(--uf-color-graph-4);
+  --color-log-received: var(--uf-color-log-received);
+  --color-log-sent: var(--uf-color-log-sent);
+  --color-log-system: var(--uf-color-log-system);
+  --color-mark: var(--uf-color-mark);
+  --color-method-delete: var(--uf-color-method-delete);
+  --color-method-get: var(--uf-color-method-get);
+  --color-method-head: var(--uf-color-method-head);
+  --color-method-options: var(--uf-color-method-options);
+  --color-method-patch: var(--uf-color-method-patch);
+  --color-method-post: var(--uf-color-method-post);
+  --color-method-put: var(--uf-color-method-put);
+  --color-status-1xx: var(--uf-color-status-1xx);
+  --color-status-2xx: var(--uf-color-status-2xx);
+  --color-status-3xx: var(--uf-color-status-3xx);
+  --color-status-4xx: var(--uf-color-status-4xx);
+  --color-status-5xx: var(--uf-color-status-5xx);
+  --color-success: var(--uf-color-success);
+  --color-timing-connect: var(--uf-color-timing-connect);
+  --color-timing-dns: var(--uf-color-timing-dns);
+  --color-timing-download: var(--uf-color-timing-download);
+  --color-timing-tls: var(--uf-color-timing-tls);
+  --color-timing-wait: var(--uf-color-timing-wait);
+  --color-warning: var(--uf-color-warning);
+}

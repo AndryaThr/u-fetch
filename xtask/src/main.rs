@@ -13,6 +13,7 @@ mod i18n;
 mod icons;
 mod offline;
 mod package;
+mod tokens;
 
 /// Crates du cœur portable : elles doivent compiler en `wasm32-unknown-unknown` (version web).
 const PORTABLE_CRATES: &[&str] = &["uf-model", "uf-store", "uf-vars", "uf-convert"];
@@ -382,8 +383,12 @@ fn generate() -> Result {
     if !bundled.success() {
         return Err("le regroupement des bibliothèques de scripts a échoué".into());
     }
+    // Pont des jetons de couleur vers Tailwind (plan 77, §7).
+    let tokens = tokens::write(&root())?;
     println!(
-        "régénérés : bindings TypeScript (apps/desktop, packages/ui), schemas/*.schema.json et bibliothèques de scripts (crates/uf-script/js/dist)"
+        "régénérés : bindings TypeScript (apps/desktop, packages/ui), schemas/*.schema.json, bibliothèques de scripts (crates/uf-script/js/dist) et {} ({})",
+        tokens::GENERATED,
+        if tokens { "modifié" } else { "inchangé" }
     );
     Ok(())
 }

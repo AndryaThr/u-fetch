@@ -1,6 +1,6 @@
 # 77 : Refonte de l'interface — React + shadcn/ui, design Postman
 
-**Phase** P1 (reprise) · **Statut** à faire · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
+**Phase** P1 (reprise) · **Statut** en cours (étapes 1 et 2 faites) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
 
 > Ce plan est un dossier de reprise autosuffisant, destiné à être exécuté d'une traite par un agent. Il contient tout ce qu'il faut : décisions déjà arbitrées (à ne pas rouvrir), cible visuelle, pile exacte, configuration, inventaire fichier par fichier, ordre des étapes, tests et critères. Lire aussi le plan 10 (jetons de couleur) et le plan 08 (icônes), qui restent la référence de leurs sujets.
 
@@ -333,8 +333,8 @@ Ce sont des stores sans dépendance au rendu. Garder la logique, remplacer l'API
 
 Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo xtask check` vert et un commit** (Conventional Commits en français, `git commit -s`, ligne `Co-Authored-By`). Ne jamais pousser sans demande.
 
-1. **Socle.** Dépendances (§5), `tsconfig` (§6.1), les deux configs Vite (§6.2, §6.3), oxlint (§6.4). React monte un composant vide dans `apps/desktop`. `styles.css` est encore là mais n'est plus importé.
-2. **Jetons.** `theme/tailwind.css` (§7) + génération du bloc par `cargo xtask gen` + les deux densités. Vérifier que les six schémas et le mode système écrivent toujours leurs variables (test `theme/apply.test.ts` inchangé, doit passer).
+1. ~~**Socle.**~~ **Fait** (`c74e20b`). Dépendances (§5), `tsconfig` (§6.1), les deux configs Vite (§6.2, §6.3), oxlint (§6.4). React monte un composant vide dans `apps/desktop`. `styles.css` est encore là mais n'est plus importé.
+2. ~~**Jetons.**~~ **Fait.** `theme/tailwind.css` (§7) + génération du bloc par `cargo xtask gen` + les deux densités. Vérifier que les six schémas et le mode système écrivent toujours leurs variables (test `theme/apply.test.ts` inchangé, doit passer).
 3. **Primitives.** Les 33 composants de `src/ui/` (§8.1), copiés, redensifiés, libellés traduits. Une page de galerie montée sous Vitest pour les relire tous d'un coup.
 4. **Coque.** Les cinq zones du §4.1, la bande d'onglets, la palette, les raccourcis, la disposition persistée dans `ui_state`.
 5. **Écrans**, dans cet ordre (du plus structurant au plus isolé) : requête et réponse → arbre et collections → variables et secrets → paramètres → historique → cookies → git → GraphQL → runner → recherche → accueil.
@@ -355,6 +355,7 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 - **Double instance de graphql-js.** Le bloc `resolve.alias` de `vitest.config.ts` doit être recopié à l'identique : sans lui, `cm6-graphql` charge la version CommonJS et les `instanceof` échouent. Rien à voir avec React, mais c'est une heure perdue si on l'omet.
 - **Tailwind 4 se configure en CSS.** Ne pas recréer de `tailwind.config.js`, ne pas dupliquer de couleur dans `@theme` (§7).
 - **`yarn npm audit` est déjà rouge** sur les bibliothèques de scripts embarquées (plan 26 : `crypto-js` déprécié, `cheerio` → `css-what` < 8.1). Ne pas le prendre pour une régression de ce plan ; il se traite au plan 65.
+- **Tailwind ne scanne que le dossier de sa feuille.** `@import "tailwindcss"` détecte seul les sources voisines de `theme/tailwind.css` : sans `@source "../"` et `@source "../../../../apps/desktop/src/"`, le build réussit et ne produit **aucun** utilitaire. Le symptôme ressemble à celui des icônes invisibles : tout compile, rien ne s'affiche.
 - **Ne pas tester les chaînes Tailwind.** Les tests portent sur le comportement et les rôles ARIA. Un instantané de classes casse à chaque retouche visuelle et ne prouve rien.
 
 ---
@@ -386,4 +387,17 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 
 ## 13. Écarts
 
-À remplir pendant l'exécution : ce qui a été volontairement laissé de côté, et pourquoi. (Vide à l'ouverture du plan.)
+Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, et pourquoi.
+
+### Étape 1 — socle (fait)
+
+- **Retrait de la couche de rendu en un bloc.** Le §8.2 parle de « réécrire » les fichiers, mais un `cargo xtask check` vert à la fin de chaque étape (§9) est incompatible avec des fichiers SolidJS laissés dans l'arbre après le passage de `tsconfig` à `react-jsx`. Les 55 composants et leurs 14 suites de rendu sont donc supprimés dès l'étape 1, conformément à D2 ; l'historique git (commit `cf9f743` et avant) sert de référence pour la réécriture des étapes 3 à 5. Les parties sans rendu de `settings.test.tsx` et `tree.test.tsx` ont été extraites plutôt que perdues.
+- **`i18n.ts` et `theme/apply.ts` ne pouvaient pas rester intacts** comme l'annonce le §8.4 : tous deux importaient `solid-js` (`createSignal`, `createEffect`, `onCleanup`). Leur logique est inchangée — schémas, `extends`, mode système, négociation Fluent, écriture des jetons — seule la primitive réactive a changé de fournisseur.
+- **Nouveau module `src/reactive.ts`**, non prévu au plan. Le §8.3 demande `useSyncExternalStore` ; plutôt que de répandre des hooks dans douze stores, un accesseur abonnable (même signature que l'`Accessor` de Solid, plus `subscribe`) garde les stores sans dépendance au framework, et `useSignal` fait le pont vers React. Pas de suivi automatique des dépendances : `watch` et `derive` prennent leurs sources explicitement. Conséquence : `createTheme` et `createFonts` rendent l'arrêt de l'observation, faute de propriétaire réactif implicite.
+
+### Étape 2 — jetons (fait)
+
+- **La source du bloc généré n'est pas `uf-model`.** Le §7 dit « généré depuis la liste de `uf-model` » ; aucune liste de jetons n'y existe, et le cœur n'en a pas besoin. La source unique réelle est `packages/ui/src/theme/schemes/*.yaml` — celle que lisent déjà `theme/apply.ts` et le contrôle de contraste WCAG. `xtask/src/tokens.rs` en dérive `theme/tokens.generated.css` ; le même module vérifie au passage que les six schémas définissent bien les mêmes jetons.
+- **`--color-accent` n'est pas aliasé vers `bg-hover`.** Le §7 reprenait la convention shadcn, où `accent` désigne la surface de survol — alors que c'est la couleur d'accent d'u-fetch (D3). Deux sens pour un nom est un piège durable : le bloc généré donne à `--color-accent` le sens du plan 10, et les primitives copiées écrivent `bg-hover` là où l'amont écrit `bg-accent`. `--color-border` n'est pas réécrit non plus : le jeton généré a déjà le sens attendu par shadcn.
+- **Deux densités, pas trois.** Le §4.2 décrit une densité de base (ligne 28 px, contrôle 32 px) encadrée par `compact` (24/28) et `comfortable` (32/36), mais `uf_model::settings::Density` n'offre que `compact` et `comfortable`, `comfortable` par défaut. En ajouter une troisième imposerait de toucher une crate Rust, le schéma de paramètres et les traductions — exclu par la règle 3 du §3. `comfortable` porte donc la grammaire de base (28/32) et `compact` descend à 24/28.
+

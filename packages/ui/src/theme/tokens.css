@@ -13,7 +13,9 @@
   --uf-space-5: 16px;
   --uf-space-6: 24px;
 
-  --uf-radius-sm: 3px;
+  /* §4.2 du plan 77 : 4 px contrôles, 6 px cartes et surfaces flottantes ;
+   * les onglets et les barres restent à angles droits (aucun rayon). */
+  --uf-radius-sm: 4px;
   --uf-radius-md: 6px;
   --uf-radius-lg: 10px;
 
@@ -39,13 +41,17 @@
   --uf-font-console-weight: 400;
   --uf-font-console-ligatures: none;
 
+  /* Densité (plan 77, §4.2). `comfortable` est la densité par défaut du cœur
+   * (uf_model::settings) : ses valeurs sont donc celles de :root. */
   --uf-icon-size: 16px;
-  --uf-control-height: 26px;
+  --uf-control-height: 32px;
+  --uf-row-height: 28px;
 }
 
-:root[data-density="comfortable"] {
-  --uf-icon-size: 20px;
-  --uf-control-height: 32px;
+:root[data-density="compact"] {
+  --uf-icon-size: 14px;
+  --uf-control-height: 28px;
+  --uf-row-height: 24px;
 }
 
 :root[data-mode="dark"] {

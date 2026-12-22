@@ -1,0 +1,70 @@
+/* Feuille unique de l'interface (plan 77, §7). Tailwind 4 se configure en CSS :
+ * il n'y a pas de tailwind.config.js.
+ *
+ * Les couleurs restent celles du plan 10 : `theme/apply.ts` écrit les jetons
+ * `--uf-color-*` sur <html> depuis le schéma actif, et Tailwind les consomme.
+ * Rien ici ne définit de couleur, pour que le contrôle de contraste WCAG de
+ * `cargo xtask check` couvre bien ce qui est affiché. */
+
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./tokens.generated.css";
+
+/* Tailwind ne détecte seul que le dossier de cette feuille : les écrans vivent
+ * un niveau au-dessus, et l'hôte Tauri a son propre point d'entrée. */
+@source "../";
+@source "../../../../apps/desktop/src/";
+
+/* Noms attendus par les primitives shadcn (src/ui/), rendus aux jetons
+ * u-fetch. `tokens.generated.css` expose déjà chaque jeton du plan 10 sous son
+ * propre nom (`--color-bg`, `--color-border`, `--color-method-get`…) ; seuls
+ * les noms propres à shadcn qui n'ont pas d'équivalent sont définis ici.
+ *
+ * `accent` n'y figure pas volontairement : shadcn s'en sert pour la surface de
+ * survol, alors que c'est la couleur d'accent d'u-fetch. Les primitives
+ * copiées emploient donc `bg-hover` là où l'amont écrit `bg-accent`. */
+@theme inline {
+  --color-background: var(--uf-color-bg);
+  --color-foreground: var(--uf-color-fg);
+  --color-muted: var(--uf-color-bg-subtle);
+  --color-muted-foreground: var(--uf-color-fg-muted);
+  --color-card: var(--uf-color-bg-raised);
+  --color-card-foreground: var(--uf-color-fg);
+  --color-popover: var(--uf-color-bg-raised);
+  --color-popover-foreground: var(--uf-color-fg);
+  --color-primary: var(--uf-color-accent);
+  --color-primary-foreground: var(--uf-color-accent-fg);
+  --color-secondary: var(--uf-color-bg-subtle);
+  --color-secondary-foreground: var(--uf-color-fg);
+  --color-destructive: var(--uf-color-danger);
+  --color-input: var(--uf-color-border);
+  --color-ring: var(--uf-color-focus);
+
+  /* Polices par zone (plan 07) : `font-ui`, `font-editor`… */
+  --font-ui: var(--uf-font-ui-family);
+  --font-editor: var(--uf-font-editor-family);
+  --font-output: var(--uf-font-output-family);
+  --font-console: var(--uf-font-console-family);
+
+  /* Rayons (§4.2) : 4 px contrôles, 6 px cartes et surfaces flottantes. Les
+   * onglets et les barres sont à angles droits, sans rayon. */
+  --radius-sm: var(--uf-radius-sm);
+  --radius-md: var(--uf-radius-md);
+  --radius-lg: var(--uf-radius-lg);
+
+  /* Densité (§4.2) : `h-control`, `h-row`, `size-icon`. Les valeurs suivent
+   * `data-density` sur <html>, donc un changement de densité est immédiat. */
+  --spacing-control: var(--uf-control-height);
+  --spacing-row: var(--uf-row-height);
+  --spacing-icon: var(--uf-icon-size);
+
+  --shadow-raised: var(--uf-shadow-raised);
+}
+
+/* Racine de l'application : la fenêtre entière, sans défilement propre. */
+.uf-root {
+  block-size: 100vh;
+  overflow: hidden;
+  background-color: var(--uf-color-bg);
+  color: var(--uf-color-fg);
+}
