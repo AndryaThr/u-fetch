@@ -3,10 +3,13 @@
 //!
 //! - `measure http [n]` : n requêtes (10 000 par défaut) vers le backend de test,
 //!   libcurl (handle réutilisé) contre `curl` en ligne de commande ; p50 de chacun.
+//! - `measure cli <ufetch>` : taille du binaire, mémoire d'un export d'un million
+//!   d'éléments (écart avec un export de 1 000).
 //! - `measure startup <binaire> [runs]` : lancement jusqu'à `UF_UI_READY`, puis somme
 //!   des RSS de l'arbre de process 2 s après.
 
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -132,6 +135,104 @@ fn startup(binary: &str, runs: usize) {
     emit("startup/rss_idle", median(rss), "bytes");
 }
 
+/// Collection avec une automatisation qui exporte `/products` page par page.
+fn export_collection(dir: &Path, url: &str) {
+    let files = [
+        ("ufetch.yaml", "format: 1\nid: S\nname: Bench\n".to_owned()),
+        (
+            "collection/_folder.yaml",
+            format!("format: 1\nid: R\nvariables:\n  - name: baseUrl\n    value: {url}\n"),
+        ),
+        ("automations/export.auto.yaml", EXPORT.to_owned()),
+    ];
+    for (name, text) in files {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+const EXPORT: &str = r#"format: 1
+id: A
+name: Export
+steps:
+  - id: login
+    http: { method: POST, url: "{{baseUrl}}/auth/login", body: { type: json, content: '{"username":"demo","password":"demo"}' } }
+    extract: { token: { from: body, path: $.token, secret: true } }
+  - id: products
+    http: { method: GET, url: "{{baseUrl}}/products/offset", headers: [{ name: Authorization, value: "Bearer {{steps.login.token}}" }] }
+    paginate: { type: offset, param: offset, limitParam: limit, limit: 100 }
+    collect: $.items[*]
+outputs:
+  - { from: steps.products.collected, file: products.jsonl }
+"#;
+
+/// RSS maximale d'un export de `elements` éléments par le CLI, en octets.
+fn export_rss(binary: &str, dir: &Path, server: &TestServer, format: &str, elements: u32) -> u64 {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let config = format!("{{\"productCount\":{elements},\"tokenTtlMs\":3600000}}");
+    let set = server.admin("PATCH", "/config", Some(&config)).unwrap();
+    assert_eq!(set.status, 200, "configuration du backend : {}", set.body);
+    let output = dir.join(format!("out-{elements}.{format}"));
+    let mut child = Command::new(binary)
+        .args(["run", "--quiet", "--output"])
+        .arg(&output)
+        .arg(dir.join("automations/export.auto.yaml"))
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("lancement de ufetch");
+    let pid = Pid::from_u32(child.id());
+    let mut sys = System::new().unwrap();
+    let mut peak = 0;
+    let status = loop {
+        let kind = ProcessRefreshKind::nothing().with_memory();
+        sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, kind);
+        peak = peak.max(sys.process(pid).map_or(0, |p| p.memory()));
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(status.success(), "ufetch run : {status}");
+    let file = BufReader::new(std::fs::File::open(&output).unwrap());
+    let header = u32::from(format == "csv");
+    assert_eq!(file.lines().count() as u32, elements + header);
+    std::fs::remove_file(output).unwrap();
+    peak
+}
+
+/// Taille du binaire, puis mémoire ajoutée par l'export d'un million d'éléments.
+fn cli(binary: &str) {
+    let size = std::fs::metadata(binary).expect("binaire de ufetch").len();
+    emit("cli/binary_size", size as f64, "bytes");
+    // Un processus, un dossier et un backend par format : les mesures ne se
+    // gênent pas et durent deux fois moins.
+    let measured: Vec<_> = ["jsonl", "csv"]
+        .map(|format| {
+            let binary = binary.to_owned();
+            std::thread::spawn(move || {
+                let server = TestServer::start().expect("backend de test");
+                let name = format!("uf-bench-cli-{format}-{}", std::process::id());
+                let dir = std::env::temp_dir().join(name);
+                export_collection(&dir, server.url());
+                let small = export_rss(&binary, &dir, &server, format, 1_000);
+                let large = export_rss(&binary, &dir, &server, format, 1_000_000);
+                let _ = std::fs::remove_dir_all(dir);
+                (format, large.saturating_sub(small))
+            })
+        })
+        .into_iter()
+        .map(|thread| thread.join().expect("mesure d'un export"))
+        .collect();
+    for (format, rss) in measured {
+        emit(
+            &format!("automation/export_1m_{format}_rss"),
+            rss as f64,
+            "bytes",
+        );
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
@@ -140,8 +241,11 @@ fn main() {
             args.get(1).expect("chemin du binaire"),
             args.get(2).and_then(|n| n.parse().ok()).unwrap_or(3),
         ),
+        Some("cli") => cli(args.get(1).expect("chemin de ufetch")),
         _ => {
-            eprintln!("usage : measure http [n] | measure startup <binaire> [runs]");
+            eprintln!(
+                "usage : measure http [n] | measure startup <binaire> [runs] | measure cli <ufetch>"
+            );
             std::process::exit(2);
         }
     }

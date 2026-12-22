@@ -14,7 +14,13 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
-const USAGE: &str = "usage : cargo xtask package [--test] [--skip-build] [--help]";
+const USAGE: &str =
+    "usage : cargo xtask package [--cli] [--docker] [--test] [--skip-build] [--help]
+
+--cli     seulement l'archive de `ufetch`
+--docker  construit `ufetch` pour Linux dans un conteneur (apps/cli/Dockerfile)";
+/// Cible statique de `ufetch` sous Linux.
+const MUSL: &str = "x86_64-unknown-linux-musl";
 /// Taille maximale d'un installeur (critère du plan 24).
 const MAX_INSTALLER: u64 = 25 * 1024 * 1024;
 /// Configuration Tauri de release, fusionnée à `tauri.conf.json`.
@@ -34,6 +40,14 @@ fn setup_name(version: &str) -> String {
 
 fn msi_name(version: &str) -> String {
     format!("u-fetch-{version}.msi")
+}
+
+fn cli_name(version: &str, windows: bool) -> String {
+    if windows {
+        format!("ufetch-cli-{version}-windows-x64.zip")
+    } else {
+        format!("ufetch-cli-{version}-linux-x64-musl.tar.gz")
+    }
 }
 
 fn hex_sha256(bytes: &[u8]) -> String {
@@ -240,6 +254,14 @@ fn matches(pattern: &str, path: &str) -> bool {
     }
 }
 
+/// `path` relatif à `root`, avec des `/`.
+fn relative(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
 /// Compare les fichiers de `dir` à la liste attendue (`?` facultatif, `*` motif) ;
 /// renvoie la liste des écarts.
 pub fn check_layout(dir: &Path, expected: &str) -> Vec<String> {
@@ -299,11 +321,12 @@ fn resources(root: &Path, third_party: &Path) -> Vec<(PathBuf, String)> {
 }
 
 /// Copie portable (Windows) ou arborescence du tar.gz (Linux).
-fn stage(root: &Path, staging: &Path, exe: &Path, third_party: &Path) -> crate::Result {
+fn stage(root: &Path, staging: &Path, exe: &Path, cli: &Path, third_party: &Path) -> crate::Result {
     let _ = fs::remove_dir_all(staging);
     fs::create_dir_all(staging).map_err(|e| format!("staging : {e}"))?;
     if cfg!(windows) {
         copy(exe, &staging.join("u-fetch.exe"))?;
+        copy(cli, &staging.join("ufetch.exe"))?;
         for (from, to) in resources(root, third_party) {
             copy(&from, &staging.join(to))?;
         }
@@ -314,6 +337,7 @@ fn stage(root: &Path, staging: &Path, exe: &Path, third_party: &Path) -> crate::
         .map_err(|e| format!("marqueur portable : {e}"))?;
     } else {
         copy(exe, &staging.join("bin/u-fetch"))?;
+        copy(cli, &staging.join("bin/ufetch"))?;
         for (from, to) in resources(root, third_party) {
             let to = if let Some(rest) = to.strip_prefix("licenses/") {
                 format!("share/doc/u-fetch/{rest}")
@@ -326,6 +350,127 @@ fn stage(root: &Path, staging: &Path, exe: &Path, third_party: &Path) -> crate::
         }
     }
     Ok(())
+}
+
+/// Binaire `ufetch` de cette plateforme (profil `release-cli`), statique sous Linux.
+fn build_cli(root: &Path, skip_build: bool) -> Result<PathBuf, String> {
+    let mut args = vec!["build", "--profile", "release-cli", "-p", "ufetch"];
+    let mut dir =
+        std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
+    if !cfg!(windows) {
+        args.extend(["--target", MUSL]);
+        dir.push(MUSL);
+    }
+    if !skip_build {
+        println!("package : build de ufetch");
+        crate::run_status("cargo", &args)?;
+    }
+    let exe = dir
+        .join("release-cli")
+        .join(format!("ufetch{}", std::env::consts::EXE_SUFFIX));
+    if exe.is_file() {
+        Ok(exe)
+    } else {
+        Err(format!("{} introuvable", exe.display()))
+    }
+}
+
+/// `ufetch` pour Linux, construit dans un conteneur et copié dans `target/package`.
+fn docker_cli(root: &Path) -> Result<PathBuf, String> {
+    println!("package : build de ufetch dans un conteneur");
+    let out = root.join("target").join("package").join("musl");
+    crate::run_status(
+        "docker",
+        &[
+            "build",
+            "--file",
+            "apps/cli/Dockerfile",
+            "--target",
+            "export",
+            "--output",
+            &out.to_string_lossy(),
+            ".",
+        ],
+    )?;
+    Ok(out.join("ufetch"))
+}
+
+/// Archive du CLI seul : le binaire, le schéma des profils et les licences.
+fn cli_archive(
+    root: &Path,
+    output: &Path,
+    exe: &Path,
+    third_party: &Path,
+) -> Result<PathBuf, String> {
+    let windows = exe.extension().is_some_and(|ext| ext == "exe");
+    let staging =
+        root.join("target")
+            .join("package")
+            .join(if windows { "cli-windows" } else { "cli-linux" });
+    let _ = fs::remove_dir_all(&staging);
+    copy(exe, &staging.join(exe.file_name().unwrap_or_default()))?;
+    copy(
+        &root.join("schemas/profile.schema.json"),
+        &staging.join("profile.schema.json"),
+    )?;
+    for name in ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE"] {
+        copy(&root.join(name), &staging.join("licenses").join(name))?;
+    }
+    copy(third_party, &staging.join("licenses/THIRD-PARTY.txt"))?;
+    let expected = format!(
+        "{}\nprofile.schema.json\nlicenses/*\n",
+        if windows { "ufetch.exe" } else { "ufetch" }
+    );
+    let problems = check_layout(&staging, &expected);
+    if !problems.is_empty() {
+        return Err(format!("archive du CLI :\n  {}", problems.join("\n  ")));
+    }
+    let archive = output.join(cli_name(env!("CARGO_PKG_VERSION"), windows));
+    archive_dir(&staging, &archive)?;
+    Ok(archive)
+}
+
+/// Zip ou tar.gz du contenu de `dir`, selon l'extension de `archive`.
+fn archive_dir(dir: &Path, archive: &Path) -> crate::Result {
+    let _ = fs::remove_file(archive);
+    let zip = archive.extension().is_some_and(|ext| ext == "zip");
+    // Le `tar` de Windows (bsdtar) sait écrire un zip ; celui de Git Bash, non.
+    let tar = match std::env::var_os("SystemRoot") {
+        Some(system) if cfg!(windows) => Path::new(&system).join("System32").join("tar.exe"),
+        _ => PathBuf::from("tar"),
+    };
+    let status = Command::new(tar)
+        .args(if zip { ["-a", "-cf"] } else { ["-z", "-cf"] })
+        .arg(archive)
+        .arg("-C")
+        .arg(dir)
+        .arg(".")
+        .status()
+        .map_err(|e| format!("tar : {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{} : archive échouée", archive.display()))
+    }
+}
+
+/// `SHA256SUMS` de tous les paquets présents dans `output`.
+fn checksums(output: &Path) -> crate::Result {
+    let mut names: Vec<String> = fs::read_dir(output)
+        .map_err(|e| format!("dist : {e}"))?
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name != "SHA256SUMS")
+        .collect();
+    names.sort();
+    let mut sums = String::new();
+    for name in names {
+        let bytes = fs::read(output.join(&name)).map_err(|e| format!("lecture : {e}"))?;
+        sums.push_str(&format!("{}  {name}\n", hex_sha256(&bytes)));
+        println!("package : {name} ({} octets)", bytes.len());
+    }
+    fs::write(output.join("SHA256SUMS"), &sums).map_err(|e| format!("SHA256SUMS : {e}"))
 }
 
 /// Remplace le contenu de `target` par celui de `staging`, sauf `data/` : les
@@ -546,6 +691,15 @@ pub fn package(args: &[String]) -> crate::Result {
     fs::create_dir_all(&output).map_err(|e| format!("dist : {e}"))?;
 
     let third_party = third_party(&root)?;
+    if args.iter().any(|a| a == "--docker") {
+        cli_archive(&root, &output, &docker_cli(&root)?, &third_party)?;
+        return checksums(&output);
+    }
+    let cli = build_cli(&root, skip_build)?;
+    cli_archive(&root, &output, &cli, &third_party)?;
+    if args.iter().any(|a| a == "--cli") {
+        return checksums(&output);
+    }
     if !skip_build {
         if !root.join("assets/generated/nsis/header.bmp").is_file() {
             crate::icons()?;
@@ -564,11 +718,23 @@ pub fn package(args: &[String]) -> crate::Result {
         if !status.success() {
             return Err("build UI échoué".to_owned());
         }
+        // `ufetch` accompagne l'application installée.
+        let source = format!("../../../{}", relative(&root, &cli));
+        let with_cli = if cfg!(windows) {
+            serde_json::json!({ "bundle": { "resources": { source: "ufetch.exe" } } })
+        } else {
+            serde_json::json!({ "bundle": { "linux": {
+                "deb": { "files": { "/usr/bin/ufetch": source } },
+                "rpm": { "files": { "/usr/bin/ufetch": source } },
+            } } })
+        };
         let mut tauri_args: Vec<String> = vec![
             "tauri".into(),
             "build".into(),
             "--config".into(),
             RELEASE_CONFIG.into(),
+            "--config".into(),
+            with_cli.to_string(),
             "--bundles".into(),
         ];
         if cfg!(windows) {
@@ -599,28 +765,11 @@ pub fn package(args: &[String]) -> crate::Result {
     // données ne doivent être ni effacées ni embarquées dans l'archive.
     let name = if cfg!(windows) { "portable" } else { "u-fetch" };
     let staging = root.join("target").join("package").join(name);
-    stage(&root, &staging, &exe, &third_party)?;
+    stage(&root, &staging, &exe, &cli, &third_party)?;
     refresh(&staging, &output.join(name))?;
     let archive = output.join(artifact_name(version));
-    let _ = fs::remove_file(&archive);
-    let mut tar = Command::new("tar");
-    if cfg!(windows) {
-        tar.arg("-a").arg("-c").arg("-f");
-    } else {
-        tar.arg("-czf");
-    }
-    let status = tar
-        .arg(&archive)
-        .arg("-C")
-        .arg(&staging)
-        .arg(".")
-        .status()
-        .map_err(|e| format!("tar : {e}"))?;
-    if !status.success() {
-        return Err("archive portable échouée".to_owned());
-    }
+    archive_dir(&staging, &archive)?;
 
-    let mut artifacts = vec![archive];
     let bundle = root.join("target").join("release").join("bundle");
     let installers: Vec<(&str, &str, String)> = if cfg!(windows) {
         vec![
@@ -645,22 +794,10 @@ pub fn package(args: &[String]) -> crate::Result {
         if size > MAX_INSTALLER {
             return Err(format!("{name} : {size} octets, plus de 25 Mo"));
         }
-        let destination = output.join(name);
-        copy(&source, &destination)?;
-        artifacts.push(destination);
+        copy(&source, &output.join(name))?;
     }
 
-    let mut sums = String::new();
-    for artifact in &artifacts {
-        let bytes = fs::read(artifact).map_err(|e| format!("lecture : {e}"))?;
-        let name = artifact
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("artifact");
-        sums.push_str(&format!("{}  {name}\n", hex_sha256(&bytes)));
-        println!("package : {name} ({} octets)", bytes.len());
-    }
-    fs::write(output.join("SHA256SUMS"), &sums).map_err(|e| format!("SHA256SUMS : {e}"))?;
+    checksums(&output)?;
 
     if test {
         let expected = if cfg!(windows) {
@@ -752,7 +889,7 @@ mod tests {
         let third = dir.join("THIRD-PARTY.txt");
         fs::write(&third, "").unwrap();
         let staging = dir.join("staging");
-        stage(&root, &staging, &exe, &third).unwrap();
+        stage(&root, &staging, &exe, &exe, &third).unwrap();
         let name = if cfg!(windows) {
             "install-layout-windows-portable.txt"
         } else {

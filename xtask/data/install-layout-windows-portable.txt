@@ -2,7 +2,7 @@
 # avec le marqueur `portable` (données dans `data/`). `?` facultatif, `*` motif.
 u-fetch.exe
 portable
-ufetch.exe?
+ufetch.exe
 ufetch-askpass.exe?
 config/settings.default.yaml
 schemas/*.schema.json

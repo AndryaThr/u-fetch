@@ -27,7 +27,7 @@ usage : cargo xtask <commande>
   bench     bancs de performance comparés à la référence (--only <nom>, --save-baseline)
   e2e       NTLM et Negotiate contre un domaine Samba en conteneur (Docker requis)
   icons     génère icônes et images (ICO, PNG, BMP, favicon, PWA) depuis assets/*.svg
-  package [--test]  construit l'archive portable puis vérifie le SHA256 (plan 24, partiel)
+  package [--test] [--cli] [--docker]  construit les paquets et leurs SHA256 (--cli : le CLI seul)
   fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
   hooks     installe les hooks git facultatifs (pre-commit, pre-push)";
 
@@ -373,6 +373,10 @@ fn generate() -> Result {
         "uf-model",
         "--test",
         "schemas",
+        "-p",
+        "ufetch",
+        "--test",
+        "generated",
     ]
     .iter()
     .map(|a| a.to_string())
@@ -395,7 +399,7 @@ fn generate() -> Result {
     // Pont des jetons de couleur vers Tailwind (plan 77, §7).
     let tokens = tokens::write(&root())?;
     println!(
-        "régénérés : bindings TypeScript (apps/desktop, packages/ui), schemas/*.schema.json, bibliothèques de scripts (crates/uf-script/js/dist) et {} ({})",
+        "régénérés : bindings TypeScript (apps/desktop, packages/ui), schemas/*.schema.json, options du CLI (apps/docs), bibliothèques de scripts (crates/uf-script/js/dist) et {} ({})",
         tokens::GENERATED,
         if tokens { "modifié" } else { "inchangé" }
     );
@@ -498,6 +502,17 @@ fn bench(args: &[String]) -> Result {
             .join("target/release")
             .join(format!("uf-desktop{}", std::env::consts::EXE_SUFFIX));
         measures.extend(run_measure(&["startup", &exe.to_string_lossy(), "3"])?);
+    }
+    if wants("cli") || wants("automation") {
+        println!("cargo xtask bench : ufetch (build release-cli)");
+        run_status(
+            "cargo",
+            &["build", "-q", "--profile", "release-cli", "-p", "ufetch"],
+        )?;
+        let exe = root()
+            .join("target/release-cli")
+            .join(format!("ufetch{}", std::env::consts::EXE_SUFFIX));
+        measures.extend(run_measure(&["cli", &exe.to_string_lossy()])?);
     }
     if measures.is_empty() {
         return Err(format!("aucune mesure pour {only:?}"));
