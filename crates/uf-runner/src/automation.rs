@@ -519,7 +519,7 @@ pub enum StepState {
 }
 
 impl StepState {
-    fn failed(self) -> bool {
+    pub fn failed(self) -> bool {
         matches!(self, StepState::Failed | StepState::Timeout)
     }
 }
@@ -583,6 +583,21 @@ impl StepResult {
         let ranks: Vec<String> = self.iteration.iter().map(|i| (i + 1).to_string()).collect();
         format!("{} [{}]", self.name, ranks.join("."))
     }
+
+    /// Même résultat au format du Collection Runner.
+    pub fn to_item(&self, index: u32) -> ItemResult {
+        ItemResult {
+            iteration: 0,
+            index,
+            id: self.step.clone(),
+            name: self.full_name(),
+            skipped: matches!(self.state, StepState::Skipped | StepState::Cancelled),
+            tests: self.tests.clone(),
+            error: self.error.clone(),
+            status: self.status,
+            duration_ms: Some(self.duration_ms),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -638,17 +653,7 @@ impl AutomationReport {
         let mut results: Vec<ItemResult> = steps
             .iter()
             .enumerate()
-            .map(|(index, step)| ItemResult {
-                iteration: 0,
-                index: index as u32,
-                id: step.step.clone(),
-                name: step.full_name(),
-                skipped: matches!(step.state, StepState::Skipped | StepState::Cancelled),
-                tests: step.tests.clone(),
-                error: step.error.clone(),
-                status: step.status,
-                duration_ms: Some(step.duration_ms),
-            })
+            .map(|(index, step)| step.to_item(index as u32))
             .collect();
         let unwritten = self.outputs.iter().filter(|output| output.error.is_some());
         for output in unwritten.clone() {

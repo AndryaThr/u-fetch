@@ -39,6 +39,7 @@ pub use uf_model::{CoreError, ErrorArg};
 pub use uf_script as script;
 pub use uf_store::file::Item;
 pub use uf_store::index::{EntryKind, IndexEntry};
+pub use uf_vars as vars;
 
 /// Identité de l'application, telle que l'affiche l'UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

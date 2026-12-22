@@ -150,7 +150,16 @@ fn merged_folder(current: Folder, imported: &Folder, name: Option<String>) -> Fo
 /// Crée une collection dans `dir` (absent ou vide) avec le contenu importé,
 /// puis la valide dans git.
 pub fn apply_new(import: &Import, dir: &Path) -> Result<Inspected, CoreError> {
-    collections::create(dir, &import.name)?;
+    materialize(import, dir)?;
+    uf_git::init(dir)?;
+    uf_git::commit_all(dir, &format!("chore: import from {}", import.format.code()))?;
+    collections::inspect(dir)
+}
+
+/// Fichiers de l'import dans `dir` (absent ou vide), sans dépôt git : exécution
+/// directe d'une collection Postman (plan 34).
+pub fn materialize(import: &Import, dir: &Path) -> Result<(), CoreError> {
+    collections::scaffold(dir, &import.name)?;
     let storage = FsStorage::new(dir);
     let root_path = join(ROOT, FOLDER_FILE);
     let Item::Folder(current) = read_file(&storage, &root_path)?.item else {
@@ -162,9 +171,48 @@ pub fn apply_new(import: &Import, dir: &Path) -> Result<Inspected, CoreError> {
         Item::Folder(merged_folder(current, &import.root, None)),
     )?;
     write_items(&storage, ROOT, &import.items)?;
-    write_extras(&storage, import)?;
-    uf_git::commit_all(dir, &format!("chore: import from {}", import.format.code()))?;
-    collections::inspect(dir)
+    write_extras(&storage, import)
+}
+
+/// Lit `path` et ses voisins JSON/YAML de moins de 5 Mo (`$ref` externes d'OpenAPI).
+pub fn read_input(path: &Path) -> Result<Input, CoreError> {
+    const MAX_FILE: u64 = 5 * 1024 * 1024;
+    let read = |path: &Path| {
+        std::fs::read(path).map_err(|e| {
+            CoreError::new("io")
+                .arg("path", path.display().to_string())
+                .arg("message", e.to_string())
+        })
+    };
+    let name = |path: &Path| {
+        path.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let mut input = Input::new(name(path), read(path)?);
+    let neighbours = path.parent().and_then(|dir| {
+        let dir = if dir.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            dir
+        };
+        std::fs::read_dir(dir).ok()
+    });
+    for entry in neighbours.into_iter().flatten().flatten().take(256) {
+        let file = entry.path();
+        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let small = entry
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE);
+        if name(&file) != input.name
+            && small
+            && matches!(ext, "json" | "yaml" | "yml")
+            && let Ok(bytes) = read(&file)
+        {
+            input.files.insert(name(&file), bytes);
+        }
+    }
+    Ok(input)
 }
 
 /// Ajoute l'import à une collection ouverte : un nouveau dossier sous `parent`

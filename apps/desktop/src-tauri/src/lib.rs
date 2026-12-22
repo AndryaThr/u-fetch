@@ -730,6 +730,7 @@ fn dispatch(
         uf_core::runner::complete(
             Completion {
                 root: &root,
+                db: None,
                 collections: Some(&handle.state::<CollectionsState>().inner().collections),
                 pool: &handle.state::<Scripting>().inner().pool,
                 policy,
@@ -2590,35 +2591,6 @@ fn import_preview(
     Ok(summary)
 }
 
-/// Fichiers voisins (`$ref` externes d'OpenAPI) : JSON/YAML de moins de 5 Mo.
-fn neighbour_files(path: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
-    const MAX_FILE: u64 = 5 * 1024 * 1024;
-    let mut out = std::collections::BTreeMap::new();
-    let Some(dir) = path.parent() else {
-        return out;
-    };
-    for entry in std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .take(256)
-    {
-        let file = entry.path();
-        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
-        let small = entry
-            .metadata()
-            .is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE);
-        if file != path
-            && small
-            && matches!(ext, "json" | "yaml" | "yml")
-            && let (Some(name), Ok(bytes)) = (file.file_name(), std::fs::read(&file))
-        {
-            out.insert(name.to_string_lossy().into_owned(), bytes);
-        }
-    }
-    out
-}
-
 /// Choisit un fichier à importer et en renvoie l'aperçu ; `None` si annulé.
 #[tauri::command]
 async fn import_pick_file(app: tauri::AppHandle) -> Result<Option<ImportSummary>, CoreError> {
@@ -2631,18 +2603,7 @@ async fn import_pick_file(app: tauri::AppHandle) -> Result<Option<ImportSummary>
         else {
             return Ok(None);
         };
-        let bytes = std::fs::read(&path).map_err(|e| {
-            CoreError::new("io")
-                .arg("path", path.display().to_string())
-                .arg("message", e.to_string())
-        })?;
-        let mut input = uf_core::convert::Input::new(
-            path.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            bytes,
-        );
-        input.files = neighbour_files(&path);
+        let input = uf_core::import::read_input(&path)?;
         import_preview(&app, &input).map(Some)
     })
     .await

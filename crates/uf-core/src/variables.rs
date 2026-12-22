@@ -611,6 +611,36 @@ pub struct LoadedVariables {
     pub missing_secrets: Vec<MissingSecret>,
 }
 
+/// Portée `kind` lue d'un fichier d'environnement : le nôtre, ou celui d'un autre
+/// outil (Postman, Newman `-e` et `-g`).
+pub fn scope_from_file(kind: ScopeKind, path: &std::path::Path) -> Result<Scope, CoreError> {
+    let input = crate::import::read_input(path)?;
+    let native = uf_store::file::read(uf_store::file::Kind::Environment, &input.text());
+    let (env, values) = match native.map(|file| file.item) {
+        Ok(Item::Environment(env)) => (env, Vec::new()),
+        _ => {
+            let import = crate::import::preview(&input)?;
+            let env = import.environments.into_iter().next().ok_or_else(|| {
+                CoreError::new("environment-file-invalid").arg("path", path.display().to_string())
+            })?;
+            (env, import.secrets)
+        }
+    };
+    let mut scope = Scope::new(kind, env.name);
+    for variable in env.variables.into_iter().filter(|v| v.enabled) {
+        let secret = values.iter().find(|secret| secret.name == variable.name);
+        let text = secret.map(|s| s.value.clone()).or(variable.value);
+        if let Some(text) = text {
+            let value = Value {
+                text,
+                secret: variable.secret,
+            };
+            scope.vars.push((variable.name, value));
+        }
+    }
+    Ok(scope)
+}
+
 /// Surcharges CI (`UFETCH_VAR_*`) du processus courant, portée la plus forte.
 pub fn ci_from_env() -> Option<Scope> {
     uf_vars::ci_scope(std::env::vars())

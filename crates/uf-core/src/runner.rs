@@ -193,6 +193,9 @@ pub struct Overrides {
     pub trust: bool,
     /// Remplacer les snapshots au lieu de les comparer.
     pub update_snapshots: bool,
+    /// Fichier de sortie choisi par l'utilisateur : permis hors de la collection,
+    /// même si elle n'est pas approuvée.
+    pub output: Option<String>,
 }
 
 impl std::fmt::Debug for Pipeline<'_> {
@@ -256,6 +259,40 @@ impl Pipeline<'_> {
             .ok()
             .and_then(|db| db.cookies_load().ok().flatten())
             .map(|json| CookieJar::from_json(&json))
+    }
+
+    /// Variables de l'environnement après une exécution : fichier, valeurs
+    /// courantes, ligne de commande, puis celles des scripts (`--export-environment`).
+    pub fn environment_after(
+        &self,
+        environment: Option<&str>,
+        kept: &Kept,
+    ) -> Result<(String, Vec<(String, Value)>), CoreError> {
+        let mut loaded = crate::variables::load_variables_in(
+            self.tree.storage(),
+            "collection/_folder.yaml",
+            &self.globals()?,
+            self.secrets,
+            &self.collection_id,
+            self.extra_scopes(),
+            environment,
+        )?;
+        kept.apply(&mut loaded);
+        let mut name = loaded.active_environment.unwrap_or_default();
+        let mut out: Vec<(String, Value)> = Vec::new();
+        for scope in loaded.resolver.scopes() {
+            if scope.kind != ScopeKind::Environment {
+                continue;
+            }
+            if name.is_empty() {
+                name.clone_from(&scope.name);
+            }
+            for (key, value) in &scope.vars {
+                out.retain(|(known, _)| known != key);
+                out.push((key.clone(), value.clone()));
+            }
+        }
+        Ok((name, out))
     }
 
     /// Session du jeton enregistré sous `key` : l'auth de la requête ou du dossier
@@ -476,7 +513,7 @@ impl Pipeline<'_> {
 }
 
 /// Identifiant et nom d'un fichier de requête.
-pub(crate) fn identity(item: &Item) -> (String, String) {
+pub fn identity(item: &Item) -> (String, String) {
     match item {
         Item::Request(r) => (r.id.clone(), r.name.clone()),
         Item::Graphql(g) => (g.id.clone(), g.name.clone()),
@@ -489,6 +526,9 @@ pub(crate) fn identity(item: &Item) -> (String, String) {
 pub struct Completion<'a> {
     /// Dossier de la collection.
     pub root: &'a Path,
+    /// Base locale gardée ouverte d'un envoi à l'autre : la première écriture
+    /// d'une connexion coûte plusieurs millisecondes. `None` : ouverte ici.
+    pub db: Option<&'a LocalDb>,
     pub collections: Option<&'a Collections>,
     pub pool: &'a ScriptPool,
     pub policy: HistoryPolicy,
@@ -518,6 +558,7 @@ pub struct Completed {
 pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> Completed {
     let Completion {
         root,
+        db,
         collections,
         pool,
         policy,
@@ -586,7 +627,11 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
             report(bilan);
         }
     }
-    let Ok(db) = LocalDb::open(&root.join(".ufetch").join("local.db")) else {
+    let opened = match db {
+        Some(_) => None,
+        None => LocalDb::open(&root.join(".ufetch").join("local.db")).ok(),
+    };
+    let Some(db) = db.or(opened.as_ref()) else {
         return out;
     };
     if tail.cookies_enabled && !meta.set_cookies.is_empty() {
@@ -607,7 +652,7 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
         }
     }
     let _ = crate::history::record(
-        &db,
+        db,
         &HistoryRecord {
             exec_id,
             collection_id,
@@ -631,6 +676,7 @@ pub struct CollectionExecutor<'a> {
     run_id: String,
     cancel: Arc<AtomicBool>,
     kept: Arc<Kept>,
+    db: Option<LocalDb>,
 }
 
 impl<'a> CollectionExecutor<'a> {
@@ -647,6 +693,7 @@ impl<'a> CollectionExecutor<'a> {
             run_id: run_id.into(),
             cancel: Arc::new(AtomicBool::new(false)),
             kept: Arc::default(),
+            db: LocalDb::open(&pipeline.tree.root().join(".ufetch").join("local.db")).ok(),
         }
     }
 
@@ -708,6 +755,7 @@ impl<'a> CollectionExecutor<'a> {
         let completed = complete(
             Completion {
                 root: self.pipeline.tree.root(),
+                db: self.db.as_ref(),
                 collections: self.pipeline.collections,
                 pool: self.pipeline.pool,
                 policy: self.policy,

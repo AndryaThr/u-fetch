@@ -73,6 +73,32 @@ pub fn parse(text: &str) -> Result<Document, CoreError> {
     }
 }
 
+/// Ligne (depuis 1) de chaque clé du premier niveau. Un JSON se lit aussi.
+pub fn key_lines(text: &str) -> Vec<(String, usize)> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut depth = 0usize;
+    let mut is_key = true;
+    let mut lines = Vec::new();
+    for (event, span) in Parser::new_from_str(text).map_while(Result::ok) {
+        match event {
+            Event::MappingStart(..) | Event::SequenceStart(..) => depth += 1,
+            Event::MappingEnd | Event::SequenceEnd => {
+                depth = depth.saturating_sub(1);
+                // La valeur qui se termine laisse la place à la clé suivante.
+                is_key |= depth == 1;
+            }
+            Event::Scalar(name, ..) if depth == 1 => {
+                if is_key {
+                    lines.push((name.into_owned(), span.start.line()));
+                }
+                is_key = !is_key;
+            }
+            _ => {}
+        }
+    }
+    lines
+}
+
 fn node<'a>(
     next: &mut impl FnMut() -> Result<(Event<'a>, Span), CoreError>,
 ) -> Result<Node, CoreError> {
@@ -335,6 +361,17 @@ mod tests {
     fn roundtrip(text: &str) {
         let doc = parse(text).unwrap();
         assert_eq!(emit(&doc), text);
+    }
+
+    #[test]
+    fn key_lines_cover_yaml_and_json() {
+        let keys = |text: &str| key_lines(text);
+        let yaml = "# x\na: 1\nb:\n  c: 2\n  d: [1, 2]\ne:\n  - f\ng: h\n";
+        let want = [("a", 2), ("b", 3), ("e", 6), ("g", 8)].map(|(k, l)| (k.to_owned(), l));
+        assert_eq!(keys(yaml), want);
+        let json = "{\n  \"a\": {\"b\": 1},\n  \"c\": [\n    1\n  ],\n  \"d\": 2\n}";
+        let want = [("a", 2), ("c", 3), ("d", 6)].map(|(k, l)| (k.to_owned(), l));
+        assert_eq!(keys(json), want);
     }
 
     #[test]

@@ -394,6 +394,7 @@ impl Host<'_> {
             let completed = complete(
                 Completion {
                     root: self.pipeline.tree.root(),
+                    db: self.db.as_ref(),
                     collections: self.pipeline.collections,
                     pool: self.pipeline.pool,
                     policy: self.policy,
@@ -535,7 +536,13 @@ impl StepExecutor for Host<'_> {
 
     fn create(&self, opening: &Opening<'_>) -> Result<(String, Box<dyn OutputFile>), CoreError> {
         let root = self.pipeline.tree.root();
-        crate::output::create(root, opening, self.pipeline.trusted(), &self.stamp)
+        let chosen = self.pipeline.overrides.output.as_deref() == Some(opening.file);
+        crate::output::create(
+            root,
+            opening,
+            chosen || self.pipeline.trusted(),
+            &self.stamp,
+        )
     }
 
     fn scripts_read_collected(&self, automation: &Automation) -> bool {

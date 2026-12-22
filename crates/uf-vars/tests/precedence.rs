@@ -193,7 +193,7 @@ fn nested_secret_marks_the_outer_value_as_secret() {
 }
 
 #[test]
-fn ci_and_cli_overrides_are_the_strongest_scope() {
+fn ci_overrides_are_the_strongest_scope_and_cli_ones_follow_their_kind() {
     let from_ci = ci_scope([
         ("UFETCH_VAR_baseUrl".to_owned(), "https://ci".to_owned()),
         ("OTHER".to_owned(), "ignore".to_owned()),
@@ -213,13 +213,13 @@ fn ci_and_cli_overrides_are_the_strongest_scope() {
     );
     assert_eq!(resolver.resolve("baseUrl").unwrap().value, "https://ci");
 
-    let from_cli = cli_scope(["a=1", "b=x=y"]).unwrap().unwrap();
-    assert_eq!(from_cli.kind, ScopeKind::Local);
-    let resolver = Resolver::with_seed(vec![from_cli], 1);
+    let kind = ScopeKind::Environment;
+    let from_cli = cli_scope(kind, ["a=1", "b=x=y"]).unwrap().unwrap();
+    let resolver = Resolver::with_seed(vec![scope(kind, "prod", &[("a", "0")]), from_cli], 1);
     assert_eq!(resolver.resolve("a").unwrap().value, "1");
     assert_eq!(resolver.resolve("b").unwrap().value, "x=y");
     assert_eq!(
-        cli_scope(["sans Egal"]).unwrap_err().code,
+        cli_scope(kind, ["sans Egal"]).unwrap_err().code,
         "vars-override-invalid"
     );
     assert!(ci_scope(std::iter::empty::<(String, String)>()).is_none());

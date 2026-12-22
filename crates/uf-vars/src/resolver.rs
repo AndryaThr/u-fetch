@@ -401,13 +401,14 @@ where
     (!scope.vars.is_empty()).then_some(scope)
 }
 
-/// Surcharges `--env-var nom=valeur` (plan 34), portée la plus forte.
-pub fn cli_scope<I, S>(pairs: I) -> Result<Option<Scope>, CoreError>
+/// Surcharges `--env-var nom=valeur` et `--global-var` (plan 34) : dernière portée
+/// de `kind`, comme avec Newman. Un script peut donc les modifier.
+pub fn cli_scope<I, S>(kind: ScopeKind, pairs: I) -> Result<Option<Scope>, CoreError>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    let mut scope = Scope::new(ScopeKind::Local, "cli");
+    let mut scope = Scope::new(kind, "cli");
     for pair in pairs {
         let pair = pair.as_ref();
         let Some((name, value)) = pair.split_once('=') else {

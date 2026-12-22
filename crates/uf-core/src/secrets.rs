@@ -20,6 +20,73 @@ pub fn secret_key(collection_id: &str, scope_id: &str, name: &str) -> String {
     format!("ufetch/{collection_id}/{scope_id}/{name}")
 }
 
+/// Vrai si `text` ressemble à un secret : préfixe d'un fournisseur connu, jeton
+/// JWT, clé privée, identifiants dans une URL, ou longue suite aléatoire.
+pub fn resembles_secret(text: &str) -> bool {
+    const PREFIXES: [&str; 17] = [
+        "ghp_",
+        "gho_",
+        "ghs_",
+        "github_pat_",
+        "glpat-",
+        "xoxb-",
+        "xoxp-",
+        "xapp-",
+        "sk-",
+        "sk_live_",
+        "rk_live_",
+        "AIza",
+        "AKIA",
+        "ASIA",
+        "npm_",
+        "pypi-",
+        "AGE-SECRET-KEY-",
+    ];
+    if text.contains("-----BEGIN ") && text.contains("PRIVATE KEY") {
+        return true;
+    }
+    text.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';'))
+        .filter(|word| !word.contains("{{"))
+        .any(|word| {
+            let known = PREFIXES
+                .iter()
+                .any(|p| word.strip_prefix(p).is_some_and(|rest| rest.len() >= 12));
+            let jwt = word.starts_with("eyJ") && word.matches('.').count() == 2;
+            let in_url = word.split_once("://").is_some_and(|(_, rest)| {
+                let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+                authority
+                    .rsplit_once('@')
+                    .and_then(|(user, _)| user.split_once(':'))
+                    .is_some_and(|(_, password)| !password.is_empty())
+            });
+            known || jwt || in_url || random(word)
+        })
+}
+
+/// Longue suite de lettres et de chiffres trop variée pour être un mot. Un
+/// identifiant d'élément (ULID) ou un UUID n'en est pas une.
+fn random(word: &str) -> bool {
+    let token = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=' | '_' | '-');
+    let lower = word.chars().any(|c| c.is_ascii_lowercase());
+    let upper = word.chars().any(|c| c.is_ascii_uppercase());
+    let digit = word.chars().any(|c| c.is_ascii_digit());
+    if word.len() < 24 || !word.chars().all(token) || !(lower && upper && digit) {
+        return false;
+    }
+    let mut counts = [0u32; 128];
+    word.bytes().for_each(|b| counts[usize::from(b)] += 1);
+    let len = word.len() as f64;
+    let entropy: f64 = counts
+        .iter()
+        .filter(|&&n| n > 0)
+        .map(|&n| {
+            let p = f64::from(n) / len;
+            -p * p.log2()
+        })
+        .sum();
+    entropy > 3.9
+}
+
 /// Secrets en mémoire (tests, ou repli si le trousseau est indisponible).
 #[derive(Debug, Default)]
 pub struct MemSecretStore {
@@ -98,6 +165,30 @@ impl SecretStore for KeyringStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn secrets_are_told_from_ordinary_values() {
+        let github = format!("ghp_{}", "a1B2".repeat(9));
+        let url = format!("https://user:{}@example.test/", "pass");
+        for text in [
+            &github,
+            &url,
+            "eyJhbGciOi.eyJzdWIi.c2ln",
+            "x9Kq2LmZ8vRt4WnB7yPc3HsD",
+        ] {
+            assert!(resembles_secret(text), "{text}");
+        }
+        for text in [
+            "staging",
+            "https://example.test/users?page=1",
+            "{{token}}",
+            "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "123e4567-e89b-12d3-a456-426614174000",
+            "Une phrase tout à fait ordinaire, avec 3 chiffres.",
+        ] {
+            assert!(!resembles_secret(text), "{text}");
+        }
+    }
 
     #[test]
     fn memory_store_roundtrips_and_masks() {

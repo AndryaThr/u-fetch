@@ -1131,9 +1131,13 @@ pub struct LocalDb {
 
 impl LocalDb {
     pub fn open(path: &Path) -> Result<LocalDb, CoreError> {
-        Ok(LocalDb {
-            conn: init(open_file(path)?, LOCAL_MIGRATIONS)?,
-        })
+        let conn = init(open_file(path)?, LOCAL_MIGRATIONS)?;
+        // Chaque envoi écrit ici : en WAL, sans attendre le disque à chaque
+        // transaction, la base reste cohérente ; une coupure de courant ne
+        // perdrait que les dernières lignes d'historique.
+        conn.pragma_update(None, "synchronous", "NORMAL")
+            .map_err(db_error)?;
+        Ok(LocalDb { conn })
     }
 
     pub fn open_in_memory() -> Result<LocalDb, CoreError> {

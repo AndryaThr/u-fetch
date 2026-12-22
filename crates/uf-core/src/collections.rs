@@ -164,9 +164,18 @@ fn write_item(storage: &FsStorage, path: &str, item: Item) -> Result<(), CoreErr
     )
 }
 
-/// Crée une collection dans `dir` (absent ou vide) : manifeste, dossier racine,
-/// `environments/`, `.gitignore`, `git init` et commit initial.
+/// Crée une collection dans `dir` (absent ou vide), avec son dépôt git et son
+/// commit initial.
 pub fn create(dir: &Path, name: &str) -> Result<Inspected, CoreError> {
+    scaffold(dir, name)?;
+    uf_git::init(dir)?;
+    uf_git::commit_all(dir, INITIAL_COMMIT)?;
+    inspect(dir)
+}
+
+/// Fichiers d'une collection vide : manifeste, dossier racine, `environments/`
+/// et `.gitignore`.
+pub fn scaffold(dir: &Path, name: &str) -> Result<(), CoreError> {
     let occupied = std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some());
     if occupied {
         return Err(CoreError::new("collection-dir-not-empty").arg("path", path_text(dir)));
@@ -206,10 +215,7 @@ pub fn create(dir: &Path, name: &str) -> Result<Inspected, CoreError> {
     let environments = dir.join("environments");
     std::fs::create_dir_all(&environments).map_err(|e| io_error(&environments, e))?;
     let gitignore = dir.join(".gitignore");
-    std::fs::write(&gitignore, GITIGNORE).map_err(|e| io_error(&gitignore, e))?;
-    uf_git::init(dir)?;
-    uf_git::commit_all(dir, INITIAL_COMMIT)?;
-    inspect(dir)
+    std::fs::write(&gitignore, GITIGNORE).map_err(|e| io_error(&gitignore, e))
 }
 
 /// Collection de la liste, telle que l'affiche l'écran d'accueil.
