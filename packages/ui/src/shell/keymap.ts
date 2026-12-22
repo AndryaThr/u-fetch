@@ -38,7 +38,7 @@ export const DEFAULT_KEYMAP: Record<Action, string | undefined> = {
   "window.new": "Ctrl+Shift+N",
   "settings.open": "Ctrl+,",
   "search.open": "Ctrl+Shift+F",
-  "split.toggle": undefined,
+  "split.toggle": "Ctrl+Alt+L",
 };
 
 /** Raccourci remappé dans les paramètres (`shortcuts`). */

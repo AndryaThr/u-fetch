@@ -106,6 +106,12 @@ export function AppShell({
     runs.keep(list.filter((tab) => tab.kind === "request").map((tab) => requestTarget(tab.key)));
   }, [runs, list]);
 
+  // Le contenu ou l'arbre qui avait le focus a disparu : le rendre à l'onglet actif.
+  useEffect(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    document.getElementById(tabId(activeKey ?? ""))?.focus();
+  }, [activeKey, sidebar.visible]);
+
   const active = list.find((tab) => tab.key === activeKey);
   // L'arbre reste sur la dernière collection vue quand l'onglet actif n'en a pas.
   const ofTab = collectionOf(active);
@@ -211,13 +217,17 @@ export function AppShell({
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
     const action = actionOf(e, keymap);
+    // Derrière un dialogue, seuls le zoom et la fermeture de la palette agissent.
+    const modal = document.querySelector('[role="dialog"]') !== null;
     if (action) {
       e.preventDefault();
+      const allowed = action.startsWith("zoom.") || (action === "palette.open" && paletteOpen);
+      if (modal && !allowed) return;
       handlers[action]();
       return;
     }
     // `Ctrl+1…9` : collection favorite de ce rang.
-    if (!e.ctrlKey || e.altKey || e.shiftKey || !/^[1-9]$/.test(e.key)) return;
+    if (modal || !e.ctrlKey || e.altKey || e.shiftKey || !/^[1-9]$/.test(e.key)) return;
     const c = collections.favoriteCollections()[Number(e.key) - 1];
     if (!c || c.missing) return;
     e.preventDefault();

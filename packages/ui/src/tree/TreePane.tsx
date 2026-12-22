@@ -198,9 +198,17 @@ function Tree({
     if (!wanted || wanted === entry.name) return;
     run(async () => setActive(await transport.itemRename(collection.id, entry.path, wanted)));
   };
+  const deleteItem = (entry: IndexEntry) =>
+    run(async () => {
+      await transport.itemDelete(collection.id, entry.path);
+      // La sélection passe à l'élément suivant du même dossier, sinon au précédent, sinon au dossier.
+      const list = siblings(entry.parent ?? null);
+      const at = list.findIndex((e) => e.path === entry.path);
+      setActive((list[at + 1] ?? list[at - 1])?.path ?? entry.parent ?? undefined);
+    });
   const remove = (entry: IndexEntry) => {
     if (settings.get<boolean>("general.confirmations.deleteItem") === false) {
-      run(() => transport.itemDelete(collection.id, entry.path));
+      deleteItem(entry);
     } else setConfirm(entry);
   };
 
@@ -427,6 +435,7 @@ function Tree({
                     <Menu
                       open={menu === entry.path}
                       onOpenChange={(value) => setMenu(value ? entry.path : undefined)}
+                      returnFocus={() => container.current?.focus()}
                       trigger={
                         <button
                           type="button"
@@ -450,7 +459,7 @@ function Tree({
                           </MenuItem>
                         </>
                       )}
-                      {/* Après la fermeture du menu, qui rend le focus à son bouton. */}
+                      {/* Après la fermeture du menu, qui rend le focus à l'arbre. */}
                       <MenuItem onSelect={() => setTimeout(() => setRenaming(entry.path))}>
                         <Icon name="action.edit" />
                         {t("tree-rename")}
@@ -469,7 +478,10 @@ function Tree({
                         <Icon name="action.duplicate" />
                         {t("tree-duplicate")}
                       </MenuItem>
-                      <MenuItem className="text-danger" onSelect={() => remove(entry)}>
+                      <MenuItem
+                        className="text-danger"
+                        onSelect={() => setTimeout(() => remove(entry))}
+                      >
                         <Icon name="action.delete" />
                         {t("tree-delete")}
                       </MenuItem>
@@ -493,7 +505,7 @@ function Tree({
               variant="danger"
               onClick={() => {
                 setConfirm(undefined);
-                run(() => transport.itemDelete(collection.id, confirm.path));
+                deleteItem(confirm);
               }}
             >
               {t("tree-delete")}

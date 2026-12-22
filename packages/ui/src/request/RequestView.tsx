@@ -150,7 +150,8 @@ export function RequestView({
       .catch((reason: CoreError) => setError(reason));
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!e.ctrlKey) return;
+    // React fait aussi remonter les touches des dialogues ouverts d'ici.
+    if (!e.ctrlKey || !e.currentTarget.contains(e.target as Node)) return;
     if (e.key === "Enter") trySend();
     else if (e.key.toLowerCase() === "s") void save();
     else return;
@@ -395,6 +396,9 @@ export function RequestView({
           className="flex"
           defaultSize={split.size}
           minSize={140}
+          // Enregistrée en pixels : en proportion, elle rétrécirait à chaque ouverture, quand
+          // les variables de l'URL s'affichent au-dessus.
+          groupResizeBehavior="preserve-pixel-size"
           onResize={({ inPixels }) => {
             if (inPixels > 0) onSplitResize(Math.round(inPixels));
           }}

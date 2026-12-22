@@ -68,7 +68,7 @@ describe("accessibilité des écrans", () => {
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it("rend le focus au bouton d'un menu dont une entrée ouvre un dialogue", async () => {
+  it("rend le focus à l'arbre après un dialogue ouvert par le menu d'une ligne", async () => {
     const context = setup();
     const { user } = context;
     await user.click((await screen.findAllByRole("button", { name: /Shop/ }))[0]!);
@@ -78,7 +78,7 @@ describe("accessibilité des écrans", () => {
     await user.click(await screen.findByRole("menuitem", { name: /Delete/ }));
     await screen.findByRole("dialog");
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(document.activeElement).toBe(more));
+    await waitFor(() => expect(document.activeElement).toBe(tree));
   });
 });
 

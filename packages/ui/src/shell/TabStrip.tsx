@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, type KeyboardEvent, type ReactNode } from "react";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
@@ -29,6 +29,13 @@ export function TabStrip({
   const { t } = useApp().i18n;
   const list = useSignal(tabs.tabs);
   const active = useSignal(tabs.active);
+
+  // `Ctrl+Tab` ou la palette : l'onglet actif peut être hors de la bande visible.
+  useEffect(() => {
+    document
+      .getElementById(tabId(active ?? ""))
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active]);
 
   const focusActive = () =>
     requestAnimationFrame(() => document.getElementById(tabId(tabs.active() ?? ""))?.focus());

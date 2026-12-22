@@ -1,6 +1,6 @@
 # 77 : Refonte de l'interface — React + shadcn/ui, design Postman
 
-**Phase** P1 (reprise) · **Statut** en cours (étapes 1, 2, 5 et 6 faites ; restent le parcours au clavier seul, la comparaison avec Postman et Linux) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
+**Phase** P1 (reprise) · **Statut** en cours (étapes 1, 2, 5 et 6 faites ; restent la comparaison avec Postman et Linux) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
 
 > Ce plan est un dossier de reprise autosuffisant, destiné à être exécuté d'une traite par un agent. Il contient tout ce qu'il faut : décisions déjà arbitrées (à ne pas rouvrir), cible visuelle, pile exacte, configuration, inventaire fichier par fichier, ordre des étapes, tests et critères. Lire aussi le plan 10 (jetons de couleur) et le plan 08 (icônes), qui restent la référence de leurs sujets.
 
@@ -369,15 +369,15 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 
 ## 12. Critères d'acceptation
 
-- [ ] L'app présente les quatre zones du §4.1 (en-tête, rail d'activité, panneau latéral, contenu), redimensionnables et persistées entre deux lancements.
+- [x] L'app présente les quatre zones du §4.1 (en-tête, rail d'activité, panneau latéral, contenu), redimensionnables et persistées entre deux lancements.
 - [ ] La bande d'onglets, l'éditeur de requête et le panneau de réponse reprennent la disposition, la densité et la grammaire d'interaction du §4.2, **vérifiées côte à côte avec Postman** selon le §4.3, écarts consignés.
 - [x] Plus aucun fichier n'importe `solid-js` ; `styles.css` est supprimé ; `package.json` ne liste plus aucune dépendance Solid.
-- [ ] Tous les jetons du plan 10 sont exposés comme utilitaires Tailwind par un bloc **généré**, et les six schémas intégrés comme le mode système fonctionnent sans que `theme/apply.ts` ait été modifié.
-- [ ] Les quatre zones de police et les deux densités restent réglables, avec effet instantané (critère repris du plan 07).
+- [x] Tous les jetons du plan 10 sont exposés comme utilitaires Tailwind par un bloc **généré**, et les six schémas intégrés comme le mode système fonctionnent sans que `theme/apply.ts` ait été modifié. Seule exception : ses appels à la réactivité de SolidJS, remplacés à l'étape 1.
+- [x] Les quatre zones de police et les deux densités restent réglables, avec effet instantané (critère repris du plan 07).
 - [x] Les icônes s'affichent **dans l'app lancée**, pas seulement sous Vitest (§10). Windows ; Linux à vérifier.
-- [ ] `axe-core` ne relève aucune violation sur la coque ni sur aucun écran (fait) ; chaque écran s'utilise au clavier seul (à parcourir).
+- [x] `axe-core` ne relève aucune violation sur la coque ni sur aucun écran ; chaque écran s'utilise au clavier seul. Une exception, l'aperçu HTML : voir « Clavier seul ».
 - [x] Aucun texte en dur (`cargo xtask check`), y compris dans les composants copiés de `src/ui/`.
-- [ ] Aucune requête réseau pour une police, une icône ou une feuille de style (test hors ligne).
+- [x] Aucune requête réseau pour une police, une icône ou une feuille de style (test hors ligne).
 - [ ] `cargo xtask check` est vert ; les 23 suites Vitest réécrites passent.
 - [ ] Relecture visuelle faite sous Windows **et** sous Linux (noter « Linux à vérifier » si seul Windows l'est, comme les autres plans).
 - [ ] Installeur sous 40 Mo, démarrage à froid sous 800 ms. perf : plan 65.
@@ -426,9 +426,19 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **`styles.css` supprimé** : il n'était plus importé. Plus aucune dépendance Solid.
 - **Ligne des erreurs de script** : l'analyse du cœur (`uf-script`) la donnait une ligne trop bas. Corrigé dans la crate, malgré la règle 3 du §3 : l'UI ne pouvait que masquer l'erreur.
 - **Vérifié à l'œil sous Windows** dans l'app compilée, contre le backend de test : favoris déplacés au clavier, introspection, complétion et diagnostics GraphQL, variables d'un corps, scripts ; en clair, sombre, contraste élevé clair et sombre, compact, en/fr/es. Le glisser des favoris n'est vérifié que par test.
-- **Reste** : parcours complet au clavier seul, comparaison avec Postman (§4.3), Linux.
+- **Reste** : comparaison avec Postman (§4.3), Linux.
 
 ### Retrait des cartes (fait)
 
 - Coque, écrans et dialogues à plat ; l'accueil et la vue de collection gardent leur grille, en cases séparées par des traits. `ui/card.tsx` devient `ui/pane.tsx`.
 - **Vérifié à l'œil sous Windows** dans l'app compilée, en clair et en sombre : accueil, collection, requête et réponse, paramètres, variables, Runner, historique, cookies, Git ; poignée de l'arbre saisie à la souris.
+
+### Clavier seul (fait)
+
+- **Parcours fait dans l'app compilée, sous Windows**, par de vraies frappes : accueil, collection, arbre, chaque onglet de la requête et de la réponse, les six outils du rail, recherche, paramètres. Tab atteint tous les contrôles visibles, sans piège, et le focus se voit partout. `keyboard.test.tsx` garde les cas corrigés. Le dialogue Git n'a été parcouru que sur une collection sans dépôt.
+- **Corrigé** : focus perdu quand l'onglet ou l'arbre disparaît sous lui ; menu d'une ligne de l'arbre qui rendait le focus à un bouton hors tabulation ; sélection perdue après une suppression ; recherche ouverte par la palette, qui perdait le focus de son champ ; `Ctrl+W`, `Ctrl+T` et `Ctrl+Entrée` qui agissaient derrière un dialogue ouvert ; onglet actif hors de la bande visible après `Ctrl+Tab`.
+- **`Ctrl+Alt+L`** bascule la disposition, comme prévu au §4.1.
+- **`Ctrl+1`…`Ctrl+6` n'ouvrent pas le rail** : `Ctrl+1`…`Ctrl+9` ouvrent déjà les collections favorites. Les outils du rail passent par Tab ou par la palette.
+- **L'aperçu HTML d'une réponse ne défile pas au clavier** s'il ne contient aucun lien : WebView2 saute le cadre isolé, même avec `tabindex`. Le contenu se lit au clavier dans « Joli » et « Brut ».
+- **Volet de réponse** : il rétrécissait d'environ 15 px à chaque retour sur l'onglet. Sa taille est maintenant conservée en pixels, comme celle de l'arbre.
+- **Vérifié au passage** : disposition restaurée au redémarrage, six schémas et mode système, taille des quatre zones de police et deux densités à effet immédiat, aucune ressource chargée hors de l'app ; recherche et mode compact relus à l'œil.

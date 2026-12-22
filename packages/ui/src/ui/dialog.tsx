@@ -49,6 +49,8 @@ export function Dialog({
           // Sans `Radix.Trigger`, Radix ne sait pas à qui rendre le focus.
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            // L'action qui a fermé le dialogue a pu déjà placer le focus (recherche).
+            if (document.activeElement && document.activeElement !== document.body) return;
             targets.find((target) => target.isConnected)?.focus();
           }}
           className={cn(

@@ -126,7 +126,16 @@ export function KeyValueTable({
                         className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-fg-muted opacity-0 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100"
                         aria-label={t("request-kv-remove")}
                         title={t("request-kv-remove")}
-                        onClick={() => onChange(rows.filter((_, i) => i !== index))}
+                        onClick={(e) => {
+                          // Dernière ligne : ce bouton disparaît, le focus passe à la ligne d'ajout.
+                          if (index === rows.length - 1) {
+                            e.currentTarget
+                              .closest("tr")
+                              ?.querySelector<HTMLElement>('input[type="text"]')
+                              ?.focus();
+                          }
+                          onChange(rows.filter((_, i) => i !== index));
+                        }}
                       >
                         <Icon name="action.delete" className="size-3.5" />
                       </button>
