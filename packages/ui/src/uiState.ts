@@ -16,7 +16,7 @@ export interface UiState {
 export const DEFAULT_UI_STATE: UiState = {
   tabs: { tabs: [{ key: "start-1", kind: "start", pinned: false, preview: false }] },
   sidebar: { visible: true, width: 260 },
-  requestSplit: { orientation: "vertical", size: 420 },
+  requestSplit: { orientation: "horizontal", size: 340 },
 };
 
 /** Clé de l'état de la coque dans la table `ui_state` de la base globale (plan 11). */

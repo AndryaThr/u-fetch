@@ -1,0 +1,425 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { CollectionInfo, CoreError, EntryKind, IndexEntry } from "../bindings";
+import { useApp } from "../context";
+import { Icon, type IconName } from "../icons";
+import { useSignal } from "../reactive";
+import { Button } from "../ui/button";
+import { Card, CardHeader, CardTitle } from "../ui/card";
+import { cn } from "../ui/cn";
+import { Dialog, DialogActions } from "../ui/dialog";
+import { Empty } from "../ui/empty";
+import { Input } from "../ui/field";
+import { Menu, MenuItem } from "../ui/menu";
+import { Method } from "../ui/method";
+import { visibleRows, type Row } from "./store";
+
+/** Éléments qui s'ouvrent dans l'éditeur de requête. */
+export const isRequestKind = (kind: EntryKind) =>
+  kind === "request" || kind === "soap" || kind === "graphql";
+
+/** Carte latérale : l'arbre de la collection courante, sinon la liste des collections. */
+export function TreeCard({
+  collection,
+  onOpenCollection,
+  onOpenRequest,
+}: {
+  collection?: CollectionInfo;
+  onOpenCollection(collection: CollectionInfo): void;
+  onOpenRequest(collectionId: string, entry: IndexEntry): void;
+}) {
+  const { i18n, collections } = useApp();
+  const { t } = i18n;
+  const list = useSignal(collections.list).filter((c) => !c.archived && !c.missing);
+
+  if (collection) {
+    return (
+      <Tree
+        collection={collection}
+        onOpenRequest={(entry) => onOpenRequest(collection.id, entry)}
+      />
+    );
+  }
+  return (
+    <Card className="flex-1">
+      <CardHeader>
+        <CardTitle>{t("collections-title")}</CardTitle>
+      </CardHeader>
+      {list.length === 0 ? (
+        <Empty illustration="no-collection" text={t("sidebar-empty")} />
+      ) : (
+        <ul className="min-h-0 flex-1 overflow-auto p-1.5">
+          {list.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                className="flex h-row w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left hover:bg-bg-hover"
+                onClick={() => onOpenCollection(c)}
+              >
+                <Icon name="collection.open" className="text-fg-muted" />
+                <span className="truncate">{c.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Lignes retenues par le filtre, avec leurs dossiers parents. */
+function filtered(entries: readonly IndexEntry[], query: string): readonly IndexEntry[] {
+  const wanted = query.trim().toLowerCase();
+  if (!wanted) return entries;
+  const byPath = new Map(entries.map((e) => [e.path, e]));
+  const keep = new Set<string>();
+  for (const entry of entries) {
+    if (!`${entry.name} ${entry.url ?? ""}`.toLowerCase().includes(wanted)) continue;
+    let node: IndexEntry | undefined = entry;
+    while (node && !keep.has(node.path)) {
+      keep.add(node.path);
+      node = node.parent ? byPath.get(node.parent) : undefined;
+    }
+  }
+  return entries.filter((e) => keep.has(e.path));
+}
+
+const iconOf = (kind: EntryKind, open: boolean): IconName => {
+  if (kind === "folder") return open ? "tree.folder-open" : "tree.folder";
+  if (kind === "soap") return "protocol.soap";
+  if (kind === "graphql") return "protocol.graphql";
+  return kind === "example" ? "tree.example" : "protocol.http";
+};
+
+/**
+ * Arbre virtualisé : flèches, Entrée, F2 pour renommer, Suppr, Maj+F10 pour le
+ * menu. Les opérations passent par le cœur ; l'arbre revient par l'abonnement.
+ */
+function Tree({
+  collection,
+  onOpenRequest,
+}: {
+  collection: CollectionInfo;
+  onOpenRequest(entry: IndexEntry): void;
+}) {
+  const { i18n, transport, trees, settings } = useApp();
+  const { t } = i18n;
+  const tree = trees.get(collection.id);
+  const entries = useSignal(tree.entries);
+  const issues = useSignal(tree.issues);
+  const loaded = useSignal(tree.loaded);
+  const loadError = useSignal(tree.error);
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [active, setActive] = useState<string>();
+  const [renaming, setRenaming] = useState<string>();
+  const [menu, setMenu] = useState<string>();
+  const [confirm, setConfirm] = useState<IndexEntry>();
+  const [error, setError] = useState<CoreError>();
+  const container = useRef<HTMLDivElement>(null);
+
+  const kept = filtered(entries, query);
+  // Pendant un filtre, tout est déplié : les résultats doivent être visibles.
+  const open = query.trim() ? new Set(kept.map((e) => e.path)) : expanded;
+  const rows = visibleRows(kept, open);
+  const activeIndex = rows.findIndex((r) => r.entry.path === active);
+  const compact = settings.get<string>("general.density") === "compact";
+  const rowHeight = compact ? 24 : 28;
+  // oxlint-disable-next-line react/incompatible-library -- React Compiler n'est pas utilisé.
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => container.current,
+    estimateSize: () => rowHeight,
+    overscan: 12,
+  });
+  useEffect(() => virtualizer.measure(), [virtualizer, rowHeight]);
+
+  const run = (action: () => Promise<unknown>) => {
+    setError(undefined);
+    action().catch((reason: CoreError) => setError(reason));
+  };
+  const setOpen = (path: string, value: boolean) =>
+    setExpanded((set) => {
+      const next = new Set(set);
+      if (value) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+  const select = (index: number) => {
+    const row = rows[index];
+    if (!row) return;
+    setActive(row.entry.path);
+    virtualizer.scrollToIndex(index);
+  };
+  const activate = (row: Row) => {
+    setActive(row.entry.path);
+    if (row.entry.kind === "folder") setOpen(row.entry.path, !open.has(row.entry.path));
+    else if (isRequestKind(row.entry.kind)) onOpenRequest(row.entry);
+  };
+  const create = (kind: "request" | "folder" | "graphql", parent: string | null) =>
+    run(async () => {
+      const name = t(`tree-new-${kind}-name`);
+      const path = await transport.itemCreate(collection.id, kind, parent, name);
+      if (parent) setOpen(parent, true);
+      setQuery("");
+      setActive(path);
+      setRenaming(path);
+    });
+  const rename = (entry: IndexEntry, name: string) => {
+    setRenaming(undefined);
+    container.current?.focus();
+    const wanted = name.trim();
+    if (!wanted || wanted === entry.name) return;
+    run(async () => setActive(await transport.itemRename(collection.id, entry.path, wanted)));
+  };
+  const remove = (entry: IndexEntry) => {
+    if (settings.get<boolean>("general.confirmations.deleteItem") === false) {
+      run(() => transport.itemDelete(collection.id, entry.path));
+    } else setConfirm(entry);
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.target !== container.current) return;
+    const row = rows[activeIndex];
+    const isFolder = row?.entry.kind === "folder";
+    const isOpen = row ? open.has(row.entry.path) : false;
+    if (e.key === "ArrowDown") select(Math.min(activeIndex + 1, rows.length - 1));
+    else if (e.key === "ArrowUp") select(Math.max(activeIndex - 1, 0));
+    else if (e.key === "Home") select(0);
+    else if (e.key === "End") select(rows.length - 1);
+    else if (!row) return;
+    else if (e.key === "ArrowRight" && isFolder && !isOpen) setOpen(row.entry.path, true);
+    else if (e.key === "ArrowRight" && isFolder) select(activeIndex + 1);
+    else if (e.key === "ArrowLeft" && isFolder && isOpen) setOpen(row.entry.path, false);
+    else if (e.key === "ArrowLeft")
+      select(rows.findIndex((r) => r.entry.path === row.entry.parent));
+    else if (e.key === "Enter" || e.key === " ") activate(row);
+    else if (e.key === "F2") setRenaming(row.entry.path);
+    else if (e.key === "Delete") remove(row.entry);
+    else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) setMenu(row.entry.path);
+    else return;
+    e.preventDefault();
+  };
+
+  const domId = `uf-tree-${collection.id}`;
+  const shownError = error ?? loadError;
+
+  return (
+    <Card className="flex-1">
+      <CardHeader>
+        <CardTitle title={collection.path}>{collection.name}</CardTitle>
+        <Menu
+          trigger={
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("tree-new-request")}
+              title={t("tree-new-request")}
+            >
+              <Icon name="action.new" />
+            </Button>
+          }
+        >
+          <MenuItem onSelect={() => create("request", null)}>
+            <Icon name="protocol.http" />
+            {t("tree-new-request")}
+          </MenuItem>
+          <MenuItem onSelect={() => create("graphql", null)}>
+            <Icon name="protocol.graphql" />
+            {t("tree-new-graphql")}
+          </MenuItem>
+          <MenuItem onSelect={() => create("folder", null)}>
+            <Icon name="tree.new-folder" />
+            {t("tree-new-folder")}
+          </MenuItem>
+        </Menu>
+      </CardHeader>
+      <div className="p-2 pb-1">
+        <Input
+          type="search"
+          className="w-full"
+          aria-label={t("tree-filter")}
+          placeholder={t("tree-filter")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+      {shownError && (
+        <p role="alert" className="px-3 py-1 text-danger">
+          {i18n.error(shownError)}
+        </p>
+      )}
+      {issues.length > 0 && (
+        <p
+          className="px-3 py-1 text-warning"
+          title={issues.map((issue) => `${issue.path} : ${i18n.error(issue.error)}`).join("\n")}
+        >
+          {t("tree-issues", { count: issues.length })}
+        </p>
+      )}
+      {loaded && rows.length === 0 ? (
+        <Empty
+          illustration={entries.length ? "empty-search" : "empty-collection"}
+          text={t(entries.length ? "search-empty" : "tree-empty")}
+        />
+      ) : (
+        <div
+          ref={container}
+          role="tree"
+          tabIndex={0}
+          aria-label={t("tree-label", { name: collection.name })}
+          aria-activedescendant={activeIndex >= 0 ? `${domId}-${activeIndex}` : undefined}
+          className="min-h-0 flex-1 overflow-auto px-1.5 pb-1.5"
+          onKeyDown={onKeyDown}
+          onFocus={(e) => {
+            if (e.target === e.currentTarget && activeIndex < 0) select(0);
+          }}
+        >
+          <div
+            role="presentation"
+            className="relative"
+            style={{ height: virtualizer.getTotalSize() }}
+          >
+            {virtualizer.getVirtualItems().map(({ index, start }) => {
+              const row = rows[index];
+              if (!row) return null;
+              const { entry } = row;
+              const isOpen = open.has(entry.path);
+              return (
+                <div
+                  key={entry.path}
+                  id={`${domId}-${index}`}
+                  role="treeitem"
+                  aria-level={row.depth + 1}
+                  aria-posinset={row.position}
+                  aria-setsize={row.siblings}
+                  aria-expanded={entry.kind === "folder" ? isOpen : undefined}
+                  aria-selected={index === activeIndex}
+                  title={entry.url ?? entry.name}
+                  className={cn(
+                    "group absolute inset-x-0 top-0 flex h-row cursor-pointer items-center gap-1.5 rounded-md pr-1 hover:bg-bg-hover",
+                    index === activeIndex && "bg-bg-selected hover:bg-bg-selected",
+                  )}
+                  style={{
+                    transform: `translateY(${start}px)`,
+                    paddingLeft: 6 + row.depth * 14,
+                  }}
+                  onClick={() => activate(row)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setActive(entry.path);
+                    setMenu(entry.path);
+                  }}
+                >
+                  {entry.kind === "folder" ? (
+                    <Icon
+                      name={isOpen ? "tree.collapse" : "tree.expand"}
+                      className="size-3.5 text-fg-muted"
+                    />
+                  ) : (
+                    <span className="w-3.5" />
+                  )}
+                  {entry.kind === "request" && entry.method ? (
+                    <Method method={entry.method} className="w-10" />
+                  ) : (
+                    <Icon name={iconOf(entry.kind, isOpen)} className="text-fg-muted" />
+                  )}
+                  {renaming === entry.path ? (
+                    <input
+                      autoFocus
+                      aria-label={t("tree-rename")}
+                      className="h-5 min-w-0 flex-1 rounded-sm border border-focus bg-bg px-1"
+                      defaultValue={entry.name}
+                      onFocus={(e) => e.target.select()}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={(e) => rename(entry, e.target.value)}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === "Escape") e.currentTarget.value = entry.name;
+                        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+                      }}
+                    />
+                  ) : (
+                    <span className="flex-1 truncate">{entry.name}</span>
+                  )}
+                  <span onClick={(e) => e.stopPropagation()}>
+                    <Menu
+                      open={menu === entry.path}
+                      onOpenChange={(value) => setMenu(value ? entry.path : undefined)}
+                      trigger={
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          aria-label={entry.name}
+                          className="flex size-5 cursor-pointer items-center justify-center rounded-sm text-fg-muted opacity-0 group-hover:opacity-100 hover:text-fg data-[state=open]:opacity-100"
+                        >
+                          <Icon name="action.more" className="size-3.5" />
+                        </button>
+                      }
+                    >
+                      {entry.kind === "folder" && (
+                        <>
+                          <MenuItem onSelect={() => create("request", entry.path)}>
+                            <Icon name="action.new" />
+                            {t("tree-new-request")}
+                          </MenuItem>
+                          <MenuItem onSelect={() => create("folder", entry.path)}>
+                            <Icon name="tree.new-folder" />
+                            {t("tree-new-folder")}
+                          </MenuItem>
+                        </>
+                      )}
+                      {/* Après la fermeture du menu, qui rend le focus à son bouton. */}
+                      <MenuItem onSelect={() => setTimeout(() => setRenaming(entry.path))}>
+                        <Icon name="action.edit" />
+                        {t("tree-rename")}
+                      </MenuItem>
+                      <MenuItem
+                        onSelect={() =>
+                          run(() =>
+                            transport.itemDuplicate(
+                              collection.id,
+                              entry.path,
+                              t("tree-copy-name", { name: entry.name }),
+                            ),
+                          )
+                        }
+                      >
+                        <Icon name="action.duplicate" />
+                        {t("tree-duplicate")}
+                      </MenuItem>
+                      <MenuItem className="text-danger" onSelect={() => remove(entry)}>
+                        <Icon name="action.delete" />
+                        {t("tree-delete")}
+                      </MenuItem>
+                    </Menu>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {confirm && (
+        <Dialog
+          title={t("tree-delete-title", { name: confirm.name })}
+          onClose={() => setConfirm(undefined)}
+        >
+          <p>{t(confirm.kind === "folder" ? "tree-delete-folder" : "tree-delete-item")}</p>
+          <DialogActions>
+            <Button onClick={() => setConfirm(undefined)}>{t("collection-cancel")}</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setConfirm(undefined);
+                run(() => transport.itemDelete(collection.id, confirm.path));
+              }}
+            >
+              {t("tree-delete")}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
+    </Card>
+  );
+}

@@ -1,0 +1,418 @@
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { AppInfo, CollectionInfo, CoreError, IndexEntry } from "../bindings";
+import { collectionRef } from "../collections/store";
+import { useApp } from "../context";
+import { Icon, type IconName } from "../icons";
+import { useSignal } from "../reactive";
+import { RequestView } from "../request/RequestView";
+import { SettingsView } from "../settings/SettingsView";
+import { zoneOf } from "../theme/fonts";
+import { TreeCard } from "../tree/TreeCard";
+import { Button } from "../ui/button";
+import { Card } from "../ui/card";
+import { Empty } from "../ui/empty";
+import { Method } from "../ui/method";
+import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
+import { UI_STATE_KEY, type UiState } from "../uiState";
+import { CollectionView } from "../views/CollectionView";
+import { SearchView } from "../views/SearchView";
+import { StartView } from "../views/StartView";
+import { CommandPalette, type PaletteEntry } from "./CommandPalette";
+import { ACTIONS, actionOf, keymapWith, type Action, type KeyBinding } from "./keymap";
+import { createTabs, type Tab } from "./tabs";
+import { panelId, tabId, TabStrip } from "./TabStrip";
+
+const ACTION_ICONS: Partial<Record<Action, IconName>> = {
+  "tab.new": "action.new",
+  "tab.close": "action.close",
+  "tab.reopen": "action.reopen",
+  "tab.pin": "action.pin",
+  "sidebar.toggle": "app.sidebar",
+  "density.toggle": "app.density",
+  "settings.open": "app.settings",
+  "search.open": "action.search",
+  "split.toggle": "layout.columns",
+};
+
+const TAB_ICONS: Record<Tab["kind"], IconName> = {
+  start: "app.home",
+  settings: "app.settings",
+  collection: "collection.open",
+  search: "action.search",
+  request: "protocol.http",
+};
+
+const COLLECTION_TAB = "collection:";
+const REQUEST_TAB = "request:";
+const ignore = () => {};
+
+/** Clé d'onglet `request:<collection>:<id>` → identifiants. */
+function requestTarget(key: string) {
+  const [collectionId = "", ...id] = key.slice(REQUEST_TAB.length).split(":");
+  return { collectionId, requestId: id.join(":") };
+}
+
+/** Collection d'un onglet, s'il en désigne une. */
+function collectionOf(tab: Tab | undefined): string | undefined {
+  if (tab?.kind === "collection") return tab.key.slice(COLLECTION_TAB.length);
+  if (tab?.kind === "request") return requestTarget(tab.key).collectionId;
+  return undefined;
+}
+
+/**
+ * Coque en cartes (plan 77, D5) : en-tête posé sur le fond, puis rail, arbre et
+ * contenu, chacun dans sa carte. `initial` : état restauré, réenregistré à
+ * chaque changement si `persist`. `collection` : collection à ouvrir au
+ * démarrage (fenêtre ouverte pour elle).
+ */
+export function AppShell({
+  info,
+  initial,
+  persist,
+  collection,
+}: {
+  info?: AppInfo;
+  initial: UiState;
+  persist: boolean;
+  collection?: string;
+}) {
+  const { i18n, transport, fonts, settings, collections } = useApp();
+  const { t } = i18n;
+  const [tabs] = useState(() => createTabs(initial.tabs));
+  const list = useSignal(tabs.tabs);
+  const activeKey = useSignal(tabs.active);
+  const known = useSignal(collections.list);
+  const collectionsError = useSignal(collections.error);
+  useSignal(settings.effective);
+  const [sidebar, setSidebar] = useState(initial.sidebar);
+  const [split, setSplit] = useState(initial.requestSplit);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [notice, setNotice] = useState<CoreError>();
+
+  useEffect(() => {
+    if (!persist) return;
+    const state: UiState = {
+      tabs: { tabs: [...list], active: activeKey },
+      sidebar,
+      requestSplit: split,
+    };
+    transport.uiStateSet(UI_STATE_KEY, JSON.stringify(state)).catch(ignore);
+  }, [persist, transport, list, activeKey, sidebar, split]);
+
+  const active = list.find((tab) => tab.key === activeKey);
+  // L'arbre reste sur la dernière collection vue quand l'onglet actif n'en a pas.
+  const ofTab = collectionOf(active);
+  const [last, setLast] = useState(ofTab);
+  if (ofTab && ofTab !== last) setLast(ofTab);
+  const current = known.find((c) => c.id === (ofTab ?? last));
+
+  const showCollection = (c: CollectionInfo) =>
+    tabs.open({ key: `${COLLECTION_TAB}${c.id}`, kind: "collection", title: c.name });
+  const openCollection = (c: CollectionInfo) => {
+    if (settings.get<string>("general.collections.openIn") === "new-window") {
+      transport.openWindow(c.id).catch((error: CoreError) => setNotice(error));
+    } else showCollection(c);
+    collections.opened(collectionRef(c.id)).catch(ignore);
+  };
+  const openRequest = (collectionId: string, entry: IndexEntry) =>
+    tabs.open({
+      key: `${REQUEST_TAB}${collectionId}:${entry.id}`,
+      kind: "request",
+      title: entry.name,
+    });
+
+  // Fenêtre ouverte pour une collection : l'ouvrir dès que la liste est lue.
+  const pending = useRef(collection);
+  const openPending = useEffectEvent(() => {
+    const c = known.find((item) => item.id === pending.current);
+    if (!c) return;
+    pending.current = undefined;
+    showCollection(c);
+  });
+  useEffect(() => openPending(), [known]);
+
+  const openStart = () => {
+    const start = list.find((tab) => tab.kind === "start");
+    if (start) tabs.activate(start.key);
+    else newTab();
+  };
+  const newTab = () => tabs.open({ key: `start-${crypto.randomUUID()}`, kind: "start" });
+  const withActive = (run: (key: string) => void) => () => {
+    if (activeKey) run(activeKey);
+  };
+  // Zone qui a le focus ; `0` : taille par défaut.
+  const zoom = (delta: number) => () => {
+    const zone = zoneOf(document.activeElement);
+    if (delta === 0) void settings.reset(`fonts.${zone}.size`).catch(ignore);
+    else fonts.zoom(zone, delta);
+  };
+  const toggleSetting = (path: string, value: string) =>
+    void settings.set(path, value).catch((error: CoreError) => setNotice(error));
+
+  const handlers: Record<Action, () => void> = {
+    "palette.open": () => setPaletteOpen((open) => !open),
+    "tab.new": newTab,
+    "tab.close": withActive(tabs.close),
+    "tab.close-others": withActive(tabs.closeOthers),
+    "tab.reopen": tabs.reopen,
+    "tab.pin": withActive(tabs.togglePin),
+    "tab.next": () => tabs.cycle(1),
+    "tab.previous": () => tabs.cycle(-1),
+    "sidebar.toggle": () => setSidebar((s) => ({ ...s, visible: !s.visible })),
+    "density.toggle": () =>
+      toggleSetting(
+        "general.density",
+        settings.get<string>("general.density") === "compact" ? "comfortable" : "compact",
+      ),
+    "zoom.in": zoom(1),
+    "zoom.out": zoom(-1),
+    "zoom.reset": zoom(0),
+    "window.new": () => {
+      transport.openWindow(null).catch((error: CoreError) => setNotice(error));
+    },
+    "settings.open": () => tabs.open({ key: "settings", kind: "settings" }),
+    "search.open": () => tabs.open({ key: "search", kind: "search" }),
+    "split.toggle": () =>
+      setSplit((s) => ({
+        // La taille vaut pour l'autre axe : repartir d'une valeur sûre.
+        size: 360,
+        orientation: s.orientation === "horizontal" ? "vertical" : "horizontal",
+      })),
+  };
+
+  const keymap = keymapWith(settings.get<KeyBinding[]>("shortcuts"));
+  const label = (action: Action) => t(`action-${action.replace(".", "-")}`);
+  const hint = (action: Action) =>
+    keymap[action] ? `${label(action)} (${keymap[action]})` : label(action);
+  const entries: PaletteEntry[] = ACTIONS.filter((action) => action !== "palette.open").map(
+    (action) => ({
+      id: action,
+      label: label(action),
+      shortcut: keymap[action],
+      icon: ACTION_ICONS[action],
+      run: handlers[action],
+    }),
+  );
+
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    const action = actionOf(e, keymap);
+    if (action) {
+      e.preventDefault();
+      handlers[action]();
+      return;
+    }
+    // `Ctrl+1…9` : collection favorite de ce rang.
+    if (!e.ctrlKey || e.altKey || e.shiftKey || !/^[1-9]$/.test(e.key)) return;
+    const c = collections.favoriteCollections()[Number(e.key) - 1];
+    if (!c || c.missing) return;
+    e.preventDefault();
+    openCollection(c);
+  });
+  // Ctrl+molette : zoome la zone sous le pointeur, pas toute la page.
+  const onWheel = useEffectEvent((e: WheelEvent) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    fonts.zoom(zoneOf(e.target as Element), e.deltaY < 0 ? 1 : -1);
+  });
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => onKeyDown(e);
+    const wheel = (e: WheelEvent) => onWheel(e);
+    window.addEventListener("keydown", key);
+    window.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("wheel", wheel);
+    };
+  }, []);
+
+  const dark = document.documentElement.dataset.mode === "dark";
+  const error = notice ?? collectionsError;
+
+  return (
+    <div className="flex h-full flex-col gap-2 p-2">
+      <header className="flex shrink-0 items-center gap-3 px-1">
+        <p className="flex flex-1 items-center gap-2 truncate font-semibold">
+          {info?.name}
+          {current && (
+            <span className="truncate font-normal text-fg-muted">{` / ${current.name}`}</span>
+          )}
+        </p>
+        <button
+          type="button"
+          className="flex h-control w-[min(420px,40vw)] cursor-pointer items-center gap-2 rounded-full border border-border bg-bg px-3 text-fg-muted hover:border-fg-muted"
+          onClick={handlers["palette.open"]}
+        >
+          <Icon name="action.search" />
+          <span className="flex-1 truncate text-left">{label("palette.open")}</span>
+          {keymap["palette.open"] && <kbd>{keymap["palette.open"]}</kbd>}
+        </button>
+        <div className="flex flex-1 justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("setting-general-theme")}
+            title={t("setting-general-theme")}
+            onClick={() => toggleSetting("general.theme", dark ? "light" : "dark")}
+          >
+            <Icon name={dark ? "app.theme-light" : "app.theme-dark"} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={label("density.toggle")}
+            title={hint("density.toggle")}
+            onClick={handlers["density.toggle"]}
+          >
+            <Icon name="app.density" />
+          </Button>
+        </div>
+      </header>
+
+      {error && (
+        <p role="alert" className="flex items-center gap-2 px-2 text-danger">
+          <Icon name="status.error" />
+          {i18n.error(error)}
+        </p>
+      )}
+
+      <div className="flex min-h-0 flex-1 gap-2">
+        <nav aria-label={t("sidebar-label")} className="flex">
+          <Card className="items-center gap-1 p-1.5">
+            <RailButton icon="app.home" label={t("tab-start")} onClick={openStart} />
+            <RailButton
+              icon="app.collections"
+              label={hint("sidebar.toggle")}
+              pressed={sidebar.visible}
+              onClick={handlers["sidebar.toggle"]}
+            />
+            <RailButton
+              icon="action.search"
+              label={hint("search.open")}
+              onClick={handlers["search.open"]}
+            />
+            <span className="flex-1" />
+            <RailButton
+              icon="app.settings"
+              label={hint("settings.open")}
+              onClick={handlers["settings.open"]}
+            />
+          </Card>
+        </nav>
+
+        <PanelGroup orientation="horizontal" className="min-w-0 flex-1">
+          {sidebar.visible && (
+            <>
+              <Panel
+                id="tree"
+                className="flex"
+                defaultSize={sidebar.width}
+                minSize={180}
+                maxSize={600}
+                groupResizeBehavior="preserve-pixel-size"
+                onResize={({ inPixels }) => {
+                  const width = Math.round(inPixels);
+                  if (!width) return;
+                  setSidebar((s) => (s.width === width ? s : { ...s, width }));
+                }}
+              >
+                <TreeCard
+                  key={current?.id ?? ""}
+                  collection={current}
+                  onOpenCollection={openCollection}
+                  onOpenRequest={openRequest}
+                />
+              </Panel>
+              <PanelHandle orientation="horizontal" aria-label={t("sidebar-resize")} />
+            </>
+          )}
+          <Panel id="content" minSize={320} className="flex">
+            <main className="flex min-w-0 flex-1 flex-col gap-2">
+              <TabStrip
+                tabs={tabs}
+                title={(tab) => tab.title ?? t(`tab-${tab.kind}`)}
+                marker={(tab) => <TabMarker tab={tab} />}
+                onNew={newTab}
+              />
+              {active ? (
+                <div
+                  key={active.key}
+                  role="tabpanel"
+                  id={panelId(active.key)}
+                  aria-labelledby={tabId(active.key)}
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  {active.kind === "start" && <StartView keymap={keymap} onOpen={openCollection} />}
+                  {active.kind === "settings" && <SettingsView />}
+                  {active.kind === "search" && (
+                    <SearchView collectionId={current?.id} onOpenRequest={openRequest} />
+                  )}
+                  {active.kind === "collection" && (
+                    <CollectionView
+                      id={collectionOf(active)!}
+                      onOpenRequest={(entry) => openRequest(collectionOf(active)!, entry)}
+                    />
+                  )}
+                  {active.kind === "request" && (
+                    <RequestView
+                      {...requestTarget(active.key)}
+                      split={split}
+                      onSplitToggle={handlers["split.toggle"]}
+                      onSplitResize={(size) =>
+                        setSplit((s) => (s.size === size ? s : { ...s, size }))
+                      }
+                    />
+                  )}
+                </div>
+              ) : (
+                <Card className="flex-1">
+                  <Empty
+                    illustration="welcome"
+                    text={t("tabs-empty", { shortcut: keymap["tab.new"] ?? "" })}
+                  />
+                </Card>
+              )}
+            </main>
+          </Panel>
+        </PanelGroup>
+      </div>
+      {paletteOpen && <CommandPalette entries={entries} onClose={() => setPaletteOpen(false)} />}
+    </div>
+  );
+}
+
+function RailButton({
+  icon,
+  label,
+  pressed,
+  onClick,
+}: {
+  icon: IconName;
+  label: string;
+  pressed?: boolean;
+  onClick(): void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
+      <Icon name={icon} />
+    </Button>
+  );
+}
+
+/** Méthode de la requête ouverte, sinon icône du type d'onglet. */
+function TabMarker({ tab }: { tab: Tab }) {
+  if (tab.kind === "request") return <RequestMarker {...requestTarget(tab.key)} />;
+  return <Icon name={TAB_ICONS[tab.kind]} />;
+}
+
+function RequestMarker({ collectionId, requestId }: { collectionId: string; requestId: string }) {
+  const entries = useSignal(useApp().trees.get(collectionId).entries);
+  const method = entries.find((e) => e.id === requestId)?.method;
+  return method ? <Method method={method} /> : <Icon name="protocol.http" />;
+}

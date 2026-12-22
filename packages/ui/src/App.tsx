@@ -1,19 +1,111 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import type { AppInfo } from "./bindings";
+import { createCollections } from "./collections/store";
+import { AppContext, type AppServices } from "./context";
+import { createI18n, negotiate } from "./i18n";
+import { createSignal, derive, useSignal, watch, type Setter } from "./reactive";
+import { createSettings } from "./settings/settings";
+import { AppShell } from "./shell/AppShell";
+import { createTheme, type ThemeSettings } from "./theme/apply";
+import { createFonts, type FontSettings } from "./theme/fonts";
 import type { Transport } from "./transport";
+import { createTrees } from "./tree/store";
+import { parseUiState, UI_STATE_KEY, type UiState } from "./uiState";
 
-/**
- * Racine de l'interface.
- *
- * Étape 1 du plan 77 (socle React) : la coque, les services partagés et les
- * écrans sont remontés aux étapes 4 et 5. Seul le signal de démarrage
- * (`ui_ready`, mesure `startup/ui_ready` du plan 05) est déjà branché, pour que
- * le banc et le test de lancement de `cargo xtask package` restent valables.
- */
+const ignore = () => {};
+
+interface Runtime extends Omit<AppServices, "language"> {
+  setSystemFonts: Setter<readonly string[]>;
+  setSystemLanguage: Setter<string | undefined>;
+  dispose(): void;
+}
+
+/** Services de la fenêtre, créés une fois ; thème, polices, langue et densité suivent les paramètres. */
+function createRuntime(transport: Transport): Runtime {
+  const root = document.documentElement;
+  const i18n = createI18n(negotiate(navigator.languages));
+  const settings = createSettings(transport);
+  const [systemFonts, setSystemFonts] = createSignal<readonly string[]>([]);
+  const [systemLanguage, setSystemLanguage] = createSignal<string>();
+  const stopTheme = createTheme(
+    root,
+    derive([settings.effective], () => settings.get<ThemeSettings>("general")),
+  );
+  const fonts = createFonts(
+    root,
+    derive([settings.effective], () => settings.get<FontSettings>("fonts")),
+    systemFonts,
+    {
+      write: (path, value) => void settings.set(path, value).catch(ignore),
+      reset: (path) => void settings.reset(path).catch(ignore),
+    },
+  );
+  const stopGeneral = watch([settings.effective, systemLanguage], () => {
+    const wanted = settings.get<string>("general.language");
+    const language = wanted && wanted !== "system" ? wanted : systemLanguage();
+    if (language) i18n.setLanguage(negotiate([language]));
+    root.lang = i18n.language();
+    root.dataset.density = settings.get<string>("general.density") ?? "comfortable";
+  });
+  return {
+    i18n,
+    transport,
+    fonts,
+    settings,
+    systemFonts,
+    setSystemFonts,
+    setSystemLanguage,
+    collections: createCollections(transport),
+    trees: createTrees(transport),
+    dispose() {
+      stopTheme();
+      stopGeneral();
+      fonts.dispose();
+    },
+  };
+}
+
 export function App({ transport }: { transport: Transport }) {
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => void transport.uiReady());
-    return () => cancelAnimationFrame(frame);
-  }, [transport]);
+  const [runtime] = useState(() => createRuntime(transport));
+  // Fenêtre ouverte pour une collection (`?collection=<id>`) : son état n'est pas
+  // enregistré, pour ne pas écraser celui de la fenêtre principale.
+  const [collection] = useState(
+    () => new URLSearchParams(location.search).get("collection") ?? undefined,
+  );
+  const [initial, setInitial] = useState<UiState>();
+  const [info, setInfo] = useState<AppInfo>();
+  // Un nouvel objet de contexte à chaque langue : tous les textes se réaffichent.
+  const language = useSignal(runtime.i18n.language);
 
-  return <div className="uf-root" />;
+  useEffect(() => runtime.dispose, [runtime]);
+
+  useEffect(() => {
+    const read = collection ? Promise.resolve(null) : transport.uiStateGet(UI_STATE_KEY);
+    void read.catch(() => null).then((text) => setInitial(parseUiState(text)));
+    transport.appInfo().then((value) => {
+      setInfo(value);
+      runtime.setSystemLanguage(value.systemLanguage);
+    }, ignore);
+  }, [transport, runtime, collection]);
+
+  const shown = initial !== undefined;
+  useEffect(() => {
+    if (!shown) return;
+    const frame = requestAnimationFrame(() => {
+      void transport.uiReady();
+      // Après le premier affichage : ne retarde pas le démarrage.
+      transport.systemFonts().then(runtime.setSystemFonts, ignore);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shown, transport, runtime]);
+
+  return (
+    <AppContext.Provider value={{ ...runtime, language }}>
+      <div className="uf-root" data-zone="ui" lang={language}>
+        {initial && (
+          <AppShell info={info} initial={initial} persist={!collection} collection={collection} />
+        )}
+      </div>
+    </AppContext.Provider>
+  );
 }

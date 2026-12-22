@@ -62,6 +62,7 @@ collection-empty = Los elementos de esta colección aparecen en la barra lateral
 ## Árbol de la colección (plan 12)
 tree-label = Elementos de { $name }
 tree-root = Colección
+tree-filter = Filtrar solicitudes
 tree-new-request = Nueva petición
 tree-new-folder = Nueva carpeta
 tree-new-request-name = Nueva petición

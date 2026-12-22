@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { CollectionsStore } from "./collections/store";
-import type { I18n } from "./i18n";
+import type { I18n, Language } from "./i18n";
 import type { Settings } from "./settings/settings";
 import type { Accessor } from "./reactive";
 import type { Fonts } from "./theme/fonts";
@@ -10,6 +10,8 @@ import type { Transport } from "./transport";
 /** Services partagés par tous les écrans, fournis par `App`. */
 export interface AppServices {
   i18n: I18n;
+  /** Langue affichée : en changer réaffiche tous les consommateurs du contexte. */
+  language: Language;
   transport: Transport;
   fonts: Fonts;
   settings: Settings;

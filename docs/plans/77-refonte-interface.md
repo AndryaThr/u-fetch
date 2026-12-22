@@ -1,6 +1,6 @@
 # 77 : Refonte de l'interface — React + shadcn/ui, design Postman
 
-**Phase** P1 (reprise) · **Statut** en cours (étapes 1 et 2 faites) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
+**Phase** P1 (reprise) · **Statut** en cours (étapes 1 et 2 faites, coque en cartes et écrans principaux faits) · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
 
 > Ce plan est un dossier de reprise autosuffisant, destiné à être exécuté d'une traite par un agent. Il contient tout ce qu'il faut : décisions déjà arbitrées (à ne pas rouvrir), cible visuelle, pile exacte, configuration, inventaire fichier par fichier, ordre des étapes, tests et critères. Lire aussi le plan 10 (jetons de couleur) et le plan 08 (icônes), qui restent la référence de leurs sujets.
 
@@ -24,6 +24,7 @@ Le plan 76 engage la parité de **comportement** avec Postman. Ce plan ajoute la
 | D2 | **Refonte intégrale en un bloc.** Les 55 composants et `styles.css` sont réécrits dans le même chantier, pas écran par écran. | Un système de design mi-posé est pire que pas de système : deux grammaires visuelles cohabiteraient. Conséquence assumée : **l'app n'est pas lançable entre l'étape 1 et l'étape 6**. |
 | D3 | **L'accent reste celui d'u-fetch** (`#7aa0f5` en sombre, `#3b5bdb` en clair). On copie la disposition, la densité, l'architecture d'information et la grammaire d'interaction de Postman — **pas** sa couleur de marque `#FF6C37`, pas son logo, pas ses illustrations. | Parité d'ergonomie sans imitation de marque. L'identité du plan 07 (logo, illustrations, `assets/brand/`) est conservée telle quelle. |
 | D4 | **Les jetons `--uf-color-*` du plan 10 restent la source unique des couleurs.** Tailwind les consomme, ne les redéfinit pas. | Préserve sans modification : les six schémas YAML, la résolution d'`extends`, le mode système, l'écran des paramètres, l'import de thèmes VS Code (lot 2) et le contrôle de contraste WCAG de `cargo xtask check`. |
+| D5 | **La disposition est faite de cartes** (22/12/2026, demandée après la première version). Fond de l'app en `bg-subtle` ; rail, arbre, requête, réponse et chaque écran sont des cartes en `bg`, bordure 1 px, rayon 10 px, écart de 8 px. Les écarts servent de poignées de redimensionnement ; les onglets sont des pastilles. | Prime sur la grille à cinq zones collées du §4.1 et sur le rayon 0 des onglets et barres du §4.2. Le texte reste sur `bg`, surface contrôlée en contraste. |
 
 ## 3. Règles du dépôt qui s'appliquent ici
 
@@ -401,3 +402,12 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **`--color-accent` n'est pas aliasé vers `bg-hover`.** Le §7 reprenait la convention shadcn, où `accent` désigne la surface de survol — alors que c'est la couleur d'accent d'u-fetch (D3). Deux sens pour un nom est un piège durable : le bloc généré donne à `--color-accent` le sens du plan 10, et les primitives copiées écrivent `bg-hover` là où l'amont écrit `bg-accent`. `--color-border` n'est pas réécrit non plus : le jeton généré a déjà le sens attendu par shadcn.
 - **Deux densités, pas trois.** Le §4.2 décrit une densité de base (ligne 28 px, contrôle 32 px) encadrée par `compact` (24/28) et `comfortable` (32/36), mais `uf_model::settings::Density` n'offre que `compact` et `comfortable`, `comfortable` par défaut. En ajouter une troisième imposerait de toucher une crate Rust, le schéma de paramètres et les traductions — exclu par la règle 3 du §3. `comfortable` porte donc la grammaire de base (28/32) et `compact` descend à 24/28.
 
+### Coque en cartes et écrans principaux (partiel)
+
+- **Fait** : en-tête, rail, arbre, onglets, palette, accueil, vue de collection, recherche, paramètres, requête (HTTP, SOAP, GraphQL ; paramètres, en-têtes, corps, scripts, documentation) et réponse (mise en forme, brut, en-têtes, cookies, temps, tests).
+- **Pas de barre d'état ni de rail contextuel** pour l'instant : leur contenu (Git, console, Runner, code, cookies, historique) dépend d'écrans pas encore portés.
+- **Écrans pas encore portés** : authentification, réglages de requête, environnements et variables, saisie des secrets, génération de code, historique, gestion des cookies, Git, Runner, import/export et clone, diagnostics. Dans l'arbre : déplacement par glisser et repérage de la requête ouverte. Dans la réponse : JSONPath, tableau, hexadécimal, aperçu, instantanés, assertions. Dans l'éditeur : schéma GraphQL, aperçu des variables, analyse et complétion des scripts. Dans les collections : modifier et retirer. Le code SolidJS d'origine se lit avec `git show cf9f743:packages/ui/src/<chemin>`.
+- **Vérifié à l'œil sous Windows** dans l'app compilée (copie portable, données de démonstration) : clair, sombre, compact, empilé, côte à côte, 640 × 400. Icônes affichées. Linux à vérifier ; comparaison avec Postman pas faite.
+- **Une réponse disparaît quand on change d'onglet** : l'écran inactif est démonté, comme dans la version SolidJS. Postman la garde ; à traiter avec les écrans restants.
+- **À 640 px de large, côte à côte**, les deux cartes sont à l'étroit : la disposition empilée n'est pas imposée automatiquement.
+- **`formatSize` et `formatMs`** écrivent « ko » et la virgule décimale quelle que soit la langue (défaut antérieur à la refonte).

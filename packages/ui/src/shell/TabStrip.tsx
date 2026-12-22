@@ -1,0 +1,112 @@
+import type { KeyboardEvent, ReactNode } from "react";
+import { useApp } from "../context";
+import { Icon } from "../icons";
+import { useSignal } from "../reactive";
+import { Button } from "../ui/button";
+import { cn } from "../ui/cn";
+import type { Tab, Tabs } from "./tabs";
+
+export const tabId = (key: string) => `uf-tab-${key}`;
+export const panelId = (key: string) => `uf-panel-${key}`;
+
+/**
+ * Onglets ouverts (motif ARIA `tablist`, activation automatique) : flèches,
+ * Début/Fin pour se déplacer, Suppr pour fermer, double-clic pour garder un
+ * aperçu, clic du milieu pour fermer.
+ */
+export function TabStrip({
+  tabs,
+  title,
+  marker,
+  onNew,
+}: {
+  tabs: Tabs;
+  title(tab: Tab): string;
+  /** Repère à gauche du titre : icône ou méthode HTTP. */
+  marker(tab: Tab): ReactNode;
+  onNew(): void;
+}) {
+  const { t } = useApp().i18n;
+  const list = useSignal(tabs.tabs);
+  const active = useSignal(tabs.active);
+
+  const focusActive = () =>
+    requestAnimationFrame(() => document.getElementById(tabId(tabs.active() ?? ""))?.focus());
+  const onKeyDown = (e: KeyboardEvent) => {
+    const index = list.findIndex((tab) => tab.key === active);
+    const target = {
+      ArrowRight: list[(index + 1) % list.length],
+      ArrowLeft: list[(index - 1 + list.length) % list.length],
+      Home: list[0],
+      End: list.at(-1),
+    }[e.key];
+    if (e.key === "Delete" && active) tabs.close(active);
+    else if (target) tabs.activate(target.key);
+    else return;
+    e.preventDefault();
+    focusActive();
+  };
+
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <div
+        role="tablist"
+        aria-label={t("tabs-label")}
+        className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
+        onKeyDown={onKeyDown}
+      >
+        {list.map((tab) => {
+          const selected = tab.key === active;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              id={tabId(tab.key)}
+              aria-selected={selected}
+              aria-controls={selected ? panelId(tab.key) : undefined}
+              tabIndex={selected ? 0 : -1}
+              className={cn(
+                "group flex h-control max-w-56 min-w-24 cursor-pointer items-center gap-2 rounded-md border border-transparent pr-1.5 pl-2.5",
+                selected ? "border-border bg-bg" : "text-fg-muted hover:bg-bg-hover hover:text-fg",
+              )}
+              onClick={() => tabs.activate(tab.key)}
+              onDoubleClick={() => tabs.keep(tab.key)}
+              onAuxClick={(e) => e.button === 1 && tabs.close(tab.key)}
+            >
+              {marker(tab)}
+              <span className={cn("flex-1 truncate text-left", tab.preview && "italic")}>
+                {title(tab)}
+              </span>
+              {tab.pinned && <Icon name="action.pin" label={t("tab-pinned")} className="size-3" />}
+              {tab.preview && <span className="sr-only">{t("tab-preview")}</span>}
+              {/* Fermeture à la souris ; au clavier : Suppr ou Ctrl+W. */}
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "rounded-sm p-0.5 hover:bg-bg-hover",
+                  !selected && "opacity-0 group-hover:opacity-100",
+                )}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  tabs.close(tab.key);
+                }}
+              >
+                <Icon name="action.close" className="size-3.5" />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t("action-tab-new")}
+        title={t("action-tab-new")}
+        onClick={onNew}
+      >
+        <Icon name="action.new" />
+      </Button>
+    </div>
+  );
+}

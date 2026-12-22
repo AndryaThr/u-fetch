@@ -61,10 +61,45 @@
   --shadow-raised: var(--uf-shadow-raised);
 }
 
-/* Racine de l'application : la fenêtre entière, sans défilement propre. */
+/* Racine de l'application : la fenêtre entière, sans défilement propre. Le fond
+ * est `bg-subtle` ; les cartes (src/ui/card.tsx) se détachent en `bg`. */
 .uf-root {
   block-size: 100vh;
   overflow: hidden;
-  background-color: var(--uf-color-bg);
+  background-color: var(--uf-color-bg-subtle);
   color: var(--uf-color-fg);
+}
+
+@layer base {
+  body {
+    overflow: hidden;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--uf-color-border) transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--uf-color-focus);
+    outline-offset: -1px;
+  }
+  input[type="checkbox"] {
+    accent-color: var(--uf-color-accent);
+  }
+  select option {
+    background-color: var(--uf-color-bg-raised);
+    color: var(--uf-color-fg);
+  }
+  kbd {
+    border: 1px solid var(--uf-color-border);
+    border-radius: var(--uf-radius-sm);
+    padding: 0 5px;
+    font-family: inherit;
+    font-size: 0.85em;
+    color: var(--uf-color-fg-muted);
+  }
+  mark {
+    background: none;
+    color: var(--uf-color-accent);
+    font-weight: 600;
+  }
 }

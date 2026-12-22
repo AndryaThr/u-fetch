@@ -1,0 +1,143 @@
+import { useEffect, useState } from "react";
+import type { CoreError, IndexEntry, SearchHit } from "../bindings";
+import { useApp } from "../context";
+import { useSignal } from "../reactive";
+import { Card } from "../ui/card";
+import { Empty } from "../ui/empty";
+import { Input, Select } from "../ui/field";
+
+const MAX_HITS = 500;
+
+interface Results {
+  key: string;
+  hits: SearchHit[];
+  total?: number;
+  error?: CoreError;
+}
+
+/** Recherche dans les noms et le contenu des collections, par le cœur. */
+export function SearchView({
+  collectionId,
+  onOpenRequest,
+}: {
+  collectionId?: string;
+  onOpenRequest(collectionId: string, entry: IndexEntry): void;
+}) {
+  const { i18n, transport, collections, trees } = useApp();
+  const { t } = i18n;
+  const list = useSignal(collections.list);
+  const [scope, setScope] = useState(collectionId ?? "");
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Results>();
+  const wanted = query.trim();
+  const key = `${scope}\n${wanted}`;
+
+  useEffect(() => {
+    if (!wanted) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      const hits: SearchHit[] = [];
+      transport
+        .search(wanted, scope || null, (hit) => {
+          if (hits.length < MAX_HITS) hits.push(hit);
+        })
+        .then((total) => current && setResults({ key, hits, total }))
+        .catch((error: CoreError) => current && setResults({ key, hits: [], error }));
+    }, 200);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+      void transport.searchCancel();
+    };
+  }, [transport, wanted, scope, key]);
+
+  const shown = wanted && results?.key === key ? results : undefined;
+  const open = (hit: SearchHit) => {
+    const entry = trees
+      .get(hit.collectionId)
+      .entries()
+      .find((e) => e.path === hit.path);
+    if (entry) onOpenRequest(hit.collectionId, entry);
+    // Collection pas encore ouverte : l'arbre arrive, l'identifiant suffit à l'éditeur.
+    else if (hit.itemId) {
+      const name = hit.path.split("/").at(-1) ?? hit.path;
+      onOpenRequest(hit.collectionId, {
+        id: hit.itemId,
+        path: hit.path,
+        kind: "request",
+        name,
+      });
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <Card className="shrink-0 flex-row flex-wrap items-center gap-2 p-3">
+        <Input
+          type="search"
+          autoFocus
+          className="min-w-48 flex-1"
+          aria-label={t("search-query")}
+          placeholder={t("search-query")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <Select
+          aria-label={t("search-scope")}
+          value={scope}
+          onChange={(e) => setScope(e.target.value)}
+        >
+          <option value="">{t("search-scope-all")}</option>
+          {list.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
+      </Card>
+      <Card className="flex-1">
+        <p role="status" className="px-4 pt-3 text-fg-muted empty:hidden">
+          {wanted && !shown && t("search-running")}
+          {shown?.total !== undefined &&
+            shown.total > 0 &&
+            t("search-count", { count: shown.total })}
+          {shown &&
+            shown.hits.length === MAX_HITS &&
+            ` ${t("search-truncated", { max: MAX_HITS })}`}
+        </p>
+        {shown?.error && (
+          <p role="alert" className="p-4 text-danger">
+            {i18n.error(shown.error)}
+          </p>
+        )}
+        {shown?.hits.length ? (
+          <ul className="min-h-0 flex-1 overflow-auto p-2">
+            {shown.hits.map((hit, index) => (
+              <li key={index}>
+                <button
+                  type="button"
+                  className="flex w-full cursor-pointer flex-col rounded-md px-2 py-1.5 text-left hover:bg-bg-hover"
+                  onClick={() => open(hit)}
+                >
+                  <span className="w-full truncate font-editor">{hit.preview}</span>
+                  <span className="w-full truncate text-fg-muted">
+                    {t("search-location", {
+                      collection: list.find((c) => c.id === hit.collectionId)?.name ?? "",
+                      path: hit.path,
+                      line: hit.line,
+                      column: hit.column,
+                    })}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          !shown?.error && (
+            <Empty illustration="empty-search" text={t(shown ? "search-empty" : "search-query")} />
+          )
+        )}
+      </Card>
+    </div>
+  );
+}

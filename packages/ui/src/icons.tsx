@@ -1,0 +1,128 @@
+import type { ComponentType } from "react";
+// Seul fichier autorisé à importer Lucide (règle oxlint).
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Columns2,
+  Command,
+  Copy,
+  Download,
+  Ellipsis,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  GitBranch,
+  House,
+  Layers,
+  Moon,
+  Network,
+  PanelLeft,
+  Pencil,
+  Pin,
+  Plus,
+  RotateCcw,
+  Rows2,
+  Search,
+  Send,
+  Settings,
+  ShieldCheck,
+  Star,
+  Sun,
+  Trash2,
+  X,
+} from "lucide-react";
+import { cn } from "./ui/cn";
+
+type IconComponent = ComponentType<{ className?: string }>;
+
+// Icônes maison (protocoles sans équivalent Lucide) : source unique dans
+// assets/protocols/*.svg, même style que Lucide (grille 24, trait 2, currentColor).
+const custom = import.meta.glob<string>("../../../assets/protocols/*.svg", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+function svgIcon(name: string): IconComponent {
+  const svg = custom[`../../../assets/protocols/${name}.svg`];
+  if (svg === undefined) throw new Error(`assets/protocols/${name}.svg manquant`);
+  // Contenu local, figé au build : aucune donnée externe n'est injectée.
+  return function CustomIcon({ className }) {
+    return (
+      <span
+        className={cn("inline-block [&>svg]:size-full", className)}
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+    );
+  };
+}
+
+/** Registre des icônes par rôle : les écrans nomment un rôle, jamais une icône Lucide. */
+export const icons = {
+  "action.send": Send,
+  "action.search": Search,
+  "action.close": X,
+  "action.new": Plus,
+  "action.pin": Pin,
+  "action.reopen": RotateCcw,
+  "action.edit": Pencil,
+  "action.delete": Trash2,
+  "action.duplicate": Copy,
+  "action.favorite": Star,
+  "action.export": Download,
+  "action.more": Ellipsis,
+  "collection.open": FolderOpen,
+  "tree.folder": Folder,
+  "tree.folder-open": FolderOpen,
+  "tree.new-folder": FolderPlus,
+  "tree.example": FileText,
+  "tree.expand": ChevronRight,
+  "tree.collapse": ChevronDown,
+  "app.home": House,
+  "app.collections": Layers,
+  "app.command": Command,
+  "app.sidebar": PanelLeft,
+  "app.settings": Settings,
+  "app.density": Rows2,
+  "app.theme-light": Sun,
+  "app.theme-dark": Moon,
+  "layout.stacked": Rows2,
+  "layout.columns": Columns2,
+  "protocol.http": Network,
+  "protocol.graphql": svgIcon("graphql"),
+  "protocol.soap": svgIcon("soap"),
+  "git.branch": GitBranch,
+  "status.error": CircleAlert,
+  "env.protected": ShieldCheck,
+} satisfies Record<string, IconComponent>;
+
+export type IconName = keyof typeof icons;
+
+/**
+ * Icône du registre, à la taille `--uf-icon-size` (densité). Sans `label`, elle
+ * est décorative ; avec, `label` (déjà traduit) devient son nom accessible.
+ */
+export function Icon({
+  name,
+  label,
+  className,
+}: {
+  name: IconName;
+  label?: string;
+  className?: string;
+}) {
+  const Svg = icons[name];
+  return (
+    <span
+      className={cn("inline-flex size-icon shrink-0", className)}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : "true"}
+      title={label}
+    >
+      <Svg className="size-full" />
+    </span>
+  );
+}

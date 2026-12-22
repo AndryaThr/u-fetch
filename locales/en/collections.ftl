@@ -62,6 +62,7 @@ collection-empty = The items of this collection are listed in the sidebar.
 ## Collection tree (plan 12)
 tree-label = Items of { $name }
 tree-root = Collection
+tree-filter = Filter requests
 tree-new-request = New request
 tree-new-folder = New folder
 tree-new-request-name = New request
