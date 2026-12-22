@@ -22,6 +22,7 @@ use uf_vars::{Scope, ScopeKind, Value};
 
 use crate::collections::Collections;
 use crate::history::{HistoryPolicy, HistoryRecord};
+use crate::oauth::Session;
 use crate::scripts::{ScriptReport, ScriptRun, SendFn};
 use crate::secrets::SecretStore;
 use crate::settings::SettingsStore;
@@ -104,6 +105,24 @@ pub struct Prepared {
     pub skip: bool,
     /// `setNextRequest` demandé par le script pre-request (runner).
     pub next_request: Option<Option<String>>,
+    /// Jeton OAuth 2 joint à la requête, renouvelable après un 401 (plan 28).
+    pub oauth: Option<AttachedToken>,
+}
+
+/// Jeton OAuth 2 avec lequel une requête est partie.
+#[derive(Debug)]
+pub struct AttachedToken {
+    session: Session,
+    token: String,
+}
+
+impl AttachedToken {
+    /// Requête à renvoyer après un 401, et le nouveau jeton (à masquer).
+    /// `None` : rien à renouveler, la réponse reçue est la bonne.
+    pub fn renewed(&self, secrets: &dyn SecretStore) -> Option<(ResolvedRequest, String)> {
+        let token = self.session.renew(secrets, &self.token).ok().flatten()?;
+        Some((self.session.resolve(&token).ok()?, token))
+    }
 }
 
 /// Dépendances d'un envoi complet : collection ouverte, paramètres, scripts et
@@ -160,6 +179,37 @@ impl Pipeline<'_> {
             .ok()
             .and_then(|db| db.cookies_load().ok().flatten())
             .map(|json| CookieJar::from_json(&json))
+    }
+
+    /// Session OAuth 2 du brouillon `item`, sans envoi ni script (onglet Auth).
+    /// `None` si son auth effective n'est pas OAuth 2.
+    pub fn oauth_session(&self, path: &str, item: &Item) -> Result<Option<Session>, CoreError> {
+        let effective = self.tree.effective(path, item, self.settings)?;
+        let loaded = crate::variables::load_variables(
+            self.tree.storage(),
+            path,
+            &self.globals()?,
+            self.secrets,
+            &self.collection_id,
+            crate::variables::ci_from_env().into_iter().collect(),
+        )?;
+        // Seuls l'auth et le réseau comptent : une URL ou un corps incomplets
+        // n'empêchent pas d'obtenir un jeton.
+        let request = crate::request::EffectiveRequest {
+            url: String::new(),
+            headers: Vec::new(),
+            params: Vec::new(),
+            path_params: Vec::new(),
+            body: None,
+            ..effective
+        };
+        let rendered = crate::request::render_variables(&request, &loaded)?;
+        Session::new(
+            self.tree.root(),
+            &self.collection_id,
+            &rendered,
+            self.send.clone(),
+        )
     }
 
     /// Requête résolue du brouillon `item` (fichier `path`) : variables,
@@ -254,11 +304,28 @@ impl Pipeline<'_> {
         {
             crate::request::add_cookie_header(&mut rendered, &cookie);
         }
-        let resolved = crate::request::resolve(&rendered, self.tree.root())?;
+        let session = Session::new(
+            self.tree.root(),
+            &self.collection_id,
+            &rendered,
+            self.send.clone(),
+        )?;
+        let mut secret_values = crate::variables::secret_values(&loaded);
+        let (resolved, oauth) = match session {
+            Some(session) if !skip => {
+                let token = session.authorize(self.secrets)?;
+                secret_values.push(token.clone());
+                (
+                    session.resolve(&token)?,
+                    Some(AttachedToken { session, token }),
+                )
+            }
+            _ => (crate::request::resolve(&rendered, self.tree.root())?, None),
+        };
         Ok(Prepared {
             resolved,
             tail: Tail {
-                secret_values: crate::variables::secret_values(&loaded),
+                secret_values,
                 cookies_enabled,
                 post,
                 expect: crate::request::expectation(item).cloned(),
@@ -266,6 +333,7 @@ impl Pipeline<'_> {
             },
             skip,
             next_request,
+            oauth,
         })
     }
 }
@@ -457,7 +525,7 @@ impl<'a> CollectionExecutor<'a> {
             persist_variables: context.persist_variables,
         };
         let mut tests: Vec<TestResult> = Vec::new();
-        let prepared = {
+        let mut prepared = {
             let mut collect = |report: ScriptReport| tests.extend(report.tests);
             self.pipeline
                 .prepare(&path, &file, &send_context, &mut collect)?
@@ -471,7 +539,15 @@ impl<'a> CollectionExecutor<'a> {
             });
         }
         let (item_id, _) = identity(&file);
-        let exchange = (self.pipeline.send)(prepared.resolved.clone())?;
+        let mut exchange = (self.pipeline.send)(prepared.resolved.clone())?;
+        if exchange.meta.status == 401
+            && let Some(attached) = &prepared.oauth
+            && let Some((resolved, token)) = attached.renewed(self.pipeline.secrets)
+        {
+            exchange = (self.pipeline.send)(resolved.clone())?;
+            prepared.resolved = resolved;
+            prepared.tail.secret_values.push(token);
+        }
         let completed = complete(
             Completion {
                 root: self.pipeline.tree.root(),

@@ -6,6 +6,7 @@ const CLIENTS = {
   "public-client": { secret: null, pkce: true },
   "demo-client": { secret: "demo-secret", pkce: false },
 };
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"; // RFC 8628
 const USERS = { demo: "demo", ada: "lovelace" };
 
 function error(ctx, status, code, message) {
@@ -27,6 +28,16 @@ function client(ctx, id, secret) {
     return undefined;
   }
   return known;
+}
+
+/** Identifiants du client : formulaire, ou en-tête Basic (RFC 6749 §2.3.1). */
+function credentials(ctx, body) {
+  const [, encoded] = /^Basic (.+)$/i.exec(ctx.req.headers.authorization ?? "") ?? [];
+  if (!encoded) return [body.get("client_id") ?? "", body.get("client_secret") ?? undefined];
+  const pair = Buffer.from(encoded, "base64").toString("utf8");
+  const decode = (text) => decodeURIComponent(text.replaceAll("+", " "));
+  const at = pair.indexOf(":");
+  return [decode(pair.slice(0, at)), decode(pair.slice(at + 1)) || undefined];
 }
 
 function issueTokens(ctx, username, scope, clientId, refresh = true) {
@@ -86,8 +97,8 @@ function authorize(ctx) {
 function token(ctx) {
   const body = form(ctx);
   const grant = body.get("grant_type") ?? "";
-  const clientId = body.get("client_id") ?? "";
-  const known = client(ctx, clientId, body.get("client_secret") ?? undefined);
+  const [clientId, clientSecret] = credentials(ctx, body);
+  const known = client(ctx, clientId, clientSecret);
   if (!known) return;
   let username = "demo";
   let scope = body.get("scope") ?? "";
@@ -130,10 +141,14 @@ function token(ctx) {
     scope = record.scope;
     sendJson(ctx.res, 200, issueTokens(ctx, username, scope, clientId, true));
     return;
-  } else if (grant === "device_code") {
+  } else if (grant === DEVICE_GRANT) {
     const deviceCode = body.get("device_code") ?? "";
     const record = ctx.state.oauthDevices.get(deviceCode);
     if (!record) return error(ctx, 400, "invalid_grant", "device_code inconnu");
+    if (record.pending > 0) {
+      record.pending -= 1;
+      return error(ctx, 400, "authorization_pending", "en attente de l'utilisateur");
+    }
     ctx.state.oauthDevices.delete(deviceCode);
     username = record.username;
     scope = record.scope;
@@ -168,6 +183,8 @@ function deviceCode(ctx) {
     username: "demo",
     scope: body.get("scope") ?? "",
     clientId,
+    // Portée `pending` : l'utilisateur ne valide qu'après deux interrogations.
+    pending: (body.get("scope") ?? "").split(" ").includes("pending") ? 2 : 0,
   });
   sendJson(ctx.res, 200, {
     device_code: device,
@@ -176,6 +193,17 @@ function deviceCode(ctx) {
     expires_in: 600,
     interval: 0,
   });
+}
+
+/** Révocation (RFC 7009) : 200 même si le jeton est inconnu. */
+function revoke(ctx) {
+  const body = form(ctx);
+  const [clientId, clientSecret] = credentials(ctx, body);
+  if (!client(ctx, clientId, clientSecret)) return;
+  const value = body.get("token") ?? "";
+  ctx.state.tokens.delete(value);
+  ctx.state.oauthRefresh.delete(value);
+  sendJson(ctx.res, 200, {});
 }
 
 /** OAuth 2.0 : autorisation automatique, jetons, refresh, userinfo, appareil. */
@@ -188,6 +216,7 @@ export function oauthRoutes(router) {
       authorize,
     )
     .add("POST", "/oauth/token", "Échange de jeton (tous les flux)", token)
+    .add("POST", "/oauth/revoke", "Révoque un jeton (RFC 7009)", revoke)
     .add("POST", "/auth/refresh", "Rafraîchit un jeton OAuth 2", refreshToken)
     .add("GET", "/oauth/userinfo", "Profil porté par le jeton d'accès", (ctx) => {
       const username = userOf(ctx);

@@ -15,10 +15,10 @@ pub mod oauth2;
 use uf_model::CoreError;
 use uf_model::node::{Map, Node};
 
-/// Champ texte d'une configuration `auth` typée `Map`.
+/// Champ texte d'une configuration `auth` typée `Map` ; vide = absent.
 pub fn text(map: &Map, key: &str) -> Option<String> {
     match map.get(key) {
-        Some(Node::Scalar(scalar)) => Some(scalar.text.clone()),
+        Some(Node::Scalar(scalar)) if !scalar.text.is_empty() => Some(scalar.text.clone()),
         _ => None,
     }
 }

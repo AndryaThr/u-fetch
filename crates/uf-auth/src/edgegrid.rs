@@ -10,6 +10,9 @@ use uf_model::node::Map;
 
 use crate::{required, text};
 
+/// Taille maximale du corps haché, celle des clients officiels.
+const MAX_BODY: usize = 131_072;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EdgeGridConfig {
     pub client_token: String,
@@ -45,6 +48,7 @@ fn hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
     Mac::finalize(mac).into_bytes().to_vec()
 }
 
+/// En-têtes signés, dans l'ordre configuré (il fait partie du contrat de l'API).
 fn canonical_headers(headers: &[(String, String)], names: &[String]) -> String {
     let mut selected: Vec<(&str, &str)> = Vec::new();
     for name in names {
@@ -57,24 +61,31 @@ fn canonical_headers(headers: &[(String, String)], names: &[String]) -> String {
             selected.push((actual, value));
         }
     }
-    selected.sort_by_key(|(name, _)| name.to_ascii_lowercase());
-    let mut out = String::new();
-    for (name, value) in selected {
-        out.push_str(&name.to_ascii_lowercase());
-        out.push(':');
-        let collapsed = value
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase();
-        out.push_str(&collapsed);
-        out.push('\t');
-    }
-    out
+    selected
+        .into_iter()
+        .map(|(name, value)| {
+            let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+            format!("{}:{value}", name.to_ascii_lowercase())
+        })
+        .collect::<Vec<_>>()
+        .join("\t")
 }
 
 /// En-tête `Authorization` EdgeGrid.
 pub fn header(
+    config: &EdgeGridConfig,
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    timestamp: u64,
+    nonce: &str,
+) -> Result<String, CoreError> {
+    let body = &body[..body.len().min(MAX_BODY)];
+    sign(config, method, url, headers, body, timestamp, nonce)
+}
+
+fn sign(
     config: &EdgeGridConfig,
     method: &str,
     url: &str,
@@ -126,4 +137,72 @@ pub fn header(
     let signing_key = STANDARD.encode(hmac(config.client_secret.as_bytes(), stamp.as_bytes()));
     let signature = STANDARD.encode(hmac(signing_key.as_bytes(), data.as_bytes()));
     Ok(format!("{prefix}signature={signature}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    /// Vecteurs du client officiel d'Akamai.
+    #[test]
+    fn official_akamai_vectors() {
+        let data: Value =
+            serde_json::from_str(include_str!("../tests/vectors/edgegrid.json")).unwrap();
+        let string = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        let config = EdgeGridConfig {
+            client_token: string(&data["client_token"]),
+            client_secret: string(&data["client_secret"]),
+            access_token: string(&data["access_token"]),
+            base_url: None,
+            headers_to_sign: data["headers_to_sign"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(string)
+                .collect(),
+        };
+        let max = data["max_body"].as_u64().unwrap() as usize;
+        let base = string(&data["base_url"]);
+        let mut checked = 0;
+        for case in data["tests"].as_array().unwrap() {
+            let name = string(&case["testName"]);
+            // Signature publiée incohérente : « Post uses passed-max-body » a
+            // la même requête et une autre signature, qui, elle, est vérifiée.
+            if name == "POST inside limit" {
+                continue;
+            }
+            let request = &case["request"];
+            let headers: Vec<(String, String)> = request["headers"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|entry| entry.as_object().unwrap())
+                .map(|(name, value)| (name.clone(), string(value)))
+                .collect();
+            let body = string(&request["data"]).into_bytes();
+            let signed = sign(
+                &config,
+                &string(&request["method"]),
+                &format!("{}{}", base.trim_end_matches('/'), string(&request["path"])),
+                &headers,
+                &body[..body.len().min(max)],
+                1_395_430_461, // 20140321T19:34:21+0000
+                &string(&data["nonce"]),
+            )
+            .unwrap();
+            assert_eq!(signed, string(&case["expectedAuthorization"]), "{name}");
+            checked += 1;
+        }
+        assert_eq!(checked, 12);
+    }
+
+    #[test]
+    fn only_the_first_128_kib_are_hashed() {
+        let config = EdgeGridConfig::default();
+        let sign =
+            |body: &[u8]| header(&config, "POST", "https://a.test/", &[], body, 0, "n").unwrap();
+        assert_eq!(sign(&[b'd'; MAX_BODY]), sign(&[b'd'; MAX_BODY + 1]));
+        assert_ne!(sign(&[b'd'; MAX_BODY]), sign(&[b'd'; MAX_BODY - 1]));
+    }
 }

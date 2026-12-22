@@ -30,7 +30,7 @@ impl OAuth1Config {
     pub fn from_map(map: &Map) -> Result<Self, CoreError> {
         Ok(Self {
             consumer_key: required(map, "consumerKey")?,
-            consumer_secret: required(map, "consumerSecret")?,
+            consumer_secret: text(map, "consumerSecret").unwrap_or_default(),
             token: text(map, "token"),
             token_secret: text(map, "tokenSecret"),
             signature_method: text(map, "signatureMethod").unwrap_or_else(|| "HMAC-SHA1".into()),

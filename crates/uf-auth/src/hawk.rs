@@ -65,7 +65,10 @@ pub fn header(
     let hash = if body.is_empty() {
         String::new()
     } else {
-        let payload = format!("hawk.1.payload\n{}\n", content_type.unwrap_or(""));
+        // Type seul, en minuscules, sans `charset` ni `boundary`.
+        let media = content_type.unwrap_or("").split(';').next().unwrap_or("");
+        let media = media.trim().to_ascii_lowercase();
+        let payload = format!("hawk.1.payload\n{media}\n");
         let mut payload = payload.into_bytes();
         payload.extend_from_slice(body);
         payload.push(b'\n');
@@ -74,10 +77,16 @@ pub fn header(
     let mut normalized = format!(
         "hawk.1.header\n{timestamp}\n{nonce}\n{}\n{resource}\n{host}\n{port}\n{hash}\n{}\n",
         method.to_uppercase(),
-        config.ext.as_deref().unwrap_or("")
+        config
+            .ext
+            .as_deref()
+            .unwrap_or("")
+            .replace('\\', "\\\\")
+            .replace('\n', "\\n")
     );
-    if config.app.is_some() || config.dlg.is_some() {
-        normalized.push_str(config.app.as_deref().unwrap_or(""));
+    // `dlg` n'a de sens qu'avec `app` : sans elle, Hawk ne le signe pas.
+    if let Some(app) = &config.app {
+        normalized.push_str(app);
         normalized.push('\n');
         normalized.push_str(config.dlg.as_deref().unwrap_or(""));
         normalized.push('\n');
@@ -91,13 +100,65 @@ pub fn header(
         header.push_str(&format!(", hash=\"{hash}\""));
     }
     if let Some(ext) = &config.ext {
-        header.push_str(&format!(", ext=\"{}\"", ext.replace('"', "\\\"")));
+        header.push_str(&format!(
+            ", ext=\"{}\"",
+            ext.replace('\\', "\\\\").replace('"', "\\\"")
+        ));
     }
     if let Some(app) = &config.app {
         header.push_str(&format!(", app=\"{app}\""));
-    }
-    if let Some(dlg) = &config.dlg {
-        header.push_str(&format!(", dlg=\"{dlg}\""));
+        if let Some(dlg) = &config.dlg {
+            header.push_str(&format!(", dlg=\"{dlg}\""));
+        }
     }
     Ok(header)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Exemples de la spécification (mozilla/hawk, API.md).
+    fn specified(method: &str, content_type: Option<&str>, body: &[u8]) -> String {
+        let config = HawkConfig {
+            id: "dh37fgj492je".into(),
+            key: "werxhqb98rpaxn39848xrunpaw3489ruxnpa98w4rxn".into(),
+            algorithm: "sha256".into(),
+            ext: Some("some-app-ext-data".into()),
+            ..HawkConfig::default()
+        };
+        let url = "http://example.com:8000/resource/1?b=1&a=2";
+        header(
+            &config,
+            method,
+            url,
+            content_type,
+            body,
+            1_353_832_234,
+            "j4h3g2",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn official_request_vector() {
+        let header = specified("GET", None, b"");
+        assert!(
+            header.contains("mac=\"6R4rV5iE+NPoym+WwjeHzjAGXUtLNIxmo1vpMofpLAE=\""),
+            "{header}"
+        );
+        assert!(!header.contains("hash="));
+    }
+
+    #[test]
+    fn official_payload_vector_ignores_content_type_parameters() {
+        for content_type in ["text/plain", "Text/Plain; charset=utf-8"] {
+            let header = specified("POST", Some(content_type), b"Thank you for flying Hawk");
+            assert!(
+                header.contains("hash=\"Yi9LfIIFRtBEPt74PVmbTF/xVAwPn7ub15ePICfgnuY=\"")
+                    && header.contains("mac=\"aSe1DERmZuRl3pI36/9BdZmnErTw3sNzOOAUlfeKjVw=\""),
+                "{header}"
+            );
+        }
+    }
 }

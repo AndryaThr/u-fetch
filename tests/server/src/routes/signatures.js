@@ -175,7 +175,8 @@ function verifyHawk(ctx) {
   const port = full.port || (full.protocol === "https:" ? "443" : "80");
   let hash = "";
   if (ctx.body.length > 0) {
-    const payload = `hawk.1.payload\n${ctx.req.headers["content-type"] ?? ""}\n${ctx.body.toString("utf8")}\n`;
+    const media = (ctx.req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+    const payload = `hawk.1.payload\n${media}\n${ctx.body.toString("utf8")}\n`;
     hash = digest("sha256", payload).toString("base64");
   }
   const normalized = `hawk.1.header\n${f.ts}\n${f.nonce}\n${ctx.req.method.toUpperCase()}\n${ctx.url.pathname}${ctx.url.search}\n${host}\n${port}\n${hash}\n${f.ext ?? ""}\n`;
@@ -186,13 +187,13 @@ function verifyHawk(ctx) {
 }
 
 function edgeCanonicalHeaders(ctx) {
-  let out = "";
+  const out = [];
   for (const name of EDGEGRID.headers) {
     const raw = ctx.req.headers[name];
     if (!raw || !raw.trim()) continue;
-    out += `${name}:${raw.trim().replace(/\s+/g, " ").toLowerCase()}\t`;
+    out.push(`${name}:${raw.trim().replace(/\s+/g, " ")}`);
   }
-  return out;
+  return out.join("\t");
 }
 
 function verifyEdgeGrid(ctx) {
@@ -209,7 +210,7 @@ function verifyEdgeGrid(ctx) {
   const host = ctx.req.headers.host;
   const contentHash =
     ctx.req.method === "POST" && ctx.body.length
-      ? digest("sha256", ctx.body).toString("base64")
+      ? digest("sha256", ctx.body.subarray(0, 131072)).toString("base64")
       : "";
   const data = [
     ctx.req.method.toUpperCase(),

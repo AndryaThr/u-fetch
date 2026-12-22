@@ -1,7 +1,7 @@
 //! OAuth 2.0 : URL d'autorisation, formulaires de jetons, PKCE et réponse de jeton.
 
 use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 use uf_model::CoreError;
 use uf_model::node::Map;
@@ -26,7 +26,14 @@ pub struct OAuth2Config {
     pub device_url: Option<String>,
     pub refresh_token: Option<String>,
     pub access_token: Option<String>,
+    pub revocation_url: Option<String>,
+    /// Identifiants du client dans l'en-tête `Authorization: Basic` (RFC 6749 §2.3.1)
+    /// au lieu du formulaire.
+    pub client_in_header: bool,
 }
+
+/// `grant_type` du flux appareil (RFC 8628 §3.4).
+pub const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 impl OAuth2Config {
     pub fn from_map(map: &Map) -> Result<Self, CoreError> {
@@ -47,7 +54,63 @@ impl OAuth2Config {
             device_url: text(map, "deviceUrl"),
             refresh_token: text(map, "refreshToken"),
             access_token: text(map, "accessToken"),
+            revocation_url: text(map, "revocationUrl"),
+            client_in_header: text(map, "clientAuth").as_deref() == Some("header"),
         })
+    }
+
+    /// Empreinte de ce qui rend un jeton utilisable : un autre serveur, client,
+    /// compte ou périmètre (donc un autre environnement) a ses propres jetons.
+    pub fn fingerprint(&self) -> String {
+        let mut hash = Sha256::new();
+        for part in [
+            Some(&self.grant),
+            self.auth_url.as_ref(),
+            self.token_url.as_ref(),
+            Some(&self.client_id),
+            self.scope.as_ref(),
+            self.audience.as_ref(),
+            self.username.as_ref(),
+        ] {
+            let part = part.map_or("", String::as_str);
+            hash.update((part.len() as u64).to_le_bytes());
+            hash.update(part);
+        }
+        hash.finalize()[..8]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    /// Flux qui n'a besoin de personne : un jeton s'obtient pendant l'envoi.
+    pub fn is_unattended(&self) -> bool {
+        matches!(self.grant.as_str(), "client_credentials" | "password")
+    }
+
+    /// En-tête `Authorization` du client, si la configuration le demande.
+    pub fn client_authorization(&self) -> Option<String> {
+        if !self.client_in_header {
+            return None;
+        }
+        let encode = |value: &str| {
+            url::form_urlencoded::byte_serialize(value.as_bytes()).collect::<String>()
+        };
+        let pair = format!(
+            "{}:{}",
+            encode(&self.client_id),
+            encode(self.client_secret.as_deref().unwrap_or_default())
+        );
+        Some(format!("Basic {}", STANDARD.encode(pair)))
+    }
+
+    /// Formulaire de révocation (RFC 7009).
+    pub fn revoke_form(&self, token: &str, hint: &str) -> Vec<(String, String)> {
+        let mut form = vec![
+            ("token".into(), token.to_owned()),
+            ("token_type_hint".into(), hint.to_owned()),
+        ];
+        self.with_common(&mut form);
+        form
     }
 
     pub fn is_implicit(&self) -> bool {
@@ -55,6 +118,9 @@ impl OAuth2Config {
     }
 
     fn with_common(&self, form: &mut Vec<(String, String)>) {
+        if self.client_in_header {
+            return;
+        }
         form.push(("client_id".into(), self.client_id.clone()));
         if let Some(secret) = &self.client_secret {
             form.push(("client_secret".into(), secret.clone()));
@@ -107,7 +173,11 @@ impl OAuth2Config {
         device_code: Option<&str>,
     ) -> Result<Vec<(String, String)>, CoreError> {
         let mut form = Vec::new();
-        form.push(("grant_type".into(), self.grant.clone()));
+        let grant = match self.grant.as_str() {
+            "device_code" => DEVICE_GRANT,
+            other => other,
+        };
+        form.push(("grant_type".into(), grant.to_owned()));
         self.with_common(&mut form);
         if let Some(redirect_uri) = &self.redirect_uri {
             form.push(("redirect_uri".into(), redirect_uri.clone()));
@@ -183,6 +253,13 @@ pub struct Tokens {
 pub fn parse_tokens(body: &[u8], now_ms: u64) -> Result<Tokens, CoreError> {
     let value: serde_json::Value = serde_json::from_slice(body)
         .map_err(|error| CoreError::new("auth-oauth2-token").arg("message", error.to_string()))?;
+    // RFC 6749 §5.2 ; certains serveurs répondent l'erreur avec un statut 200.
+    if let Some(code) = value.get("error").and_then(|v| v.as_str()) {
+        let detail = value.get("error_description").and_then(|v| v.as_str());
+        return Err(CoreError::new("auth-oauth2-refused")
+            .arg("reason", code.to_owned())
+            .arg("message", detail.unwrap_or_default().to_owned()));
+    }
     let access_token = value
         .get("access_token")
         .and_then(|v| v.as_str())
@@ -201,13 +278,26 @@ pub fn parse_tokens(body: &[u8], now_ms: u64) -> Result<Tokens, CoreError> {
             .to_owned(),
         expires_at: value
             .get("expires_in")
-            .and_then(|v| v.as_u64())
+            // Quelques serveurs l'envoient en texte ou en décimal.
+            .and_then(|v| v.as_f64().or_else(|| v.as_str()?.trim().parse().ok()))
+            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+            .map(|seconds| seconds.min(1e12) as u64)
             .map(|seconds| now_ms + seconds * 1000),
         scope: value
             .get("scope")
             .and_then(|v| v.as_str())
             .map(str::to_owned),
     })
+}
+
+/// Contenu lisible d'un jeton JWT, sans vérifier sa signature (affichage seul).
+pub fn claims(token: &str) -> Option<serde_json::Value> {
+    let mut parts = token.split('.');
+    let (_, payload, _) = (parts.next()?, parts.next()?, parts.next()?);
+    let bytes = URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
+    serde_json::from_slice(&bytes)
+        .ok()
+        .filter(serde_json::Value::is_object)
 }
 
 impl Tokens {
@@ -271,5 +361,38 @@ mod tests {
         .unwrap();
         assert_eq!(tokens.expires_at, Some(61_000));
         assert!(!tokens.expires_soon(1000));
+        let text = parse_tokens(br#"{"access_token":"a","expires_in":"60"}"#, 0).unwrap();
+        assert_eq!(text.expires_at, Some(60_000));
+        let refused = parse_tokens(br#"{"error":"invalid_grant"}"#, 0).unwrap_err();
+        assert_eq!(refused.code, "auth-oauth2-refused");
+    }
+
+    #[test]
+    fn client_credentials_can_go_in_the_header() {
+        let mut config = OAuth2Config {
+            grant: "client_credentials".into(),
+            client_id: "a b".into(),
+            client_secret: Some("s:1".into()),
+            client_in_header: true,
+            ..OAuth2Config::default()
+        };
+        // « a+b:s%3A1 » en base64.
+        assert_eq!(
+            config.client_authorization().as_deref(),
+            Some("Basic YStiOnMlM0Ex")
+        );
+        let form = config.token_form(None, None, None, None).unwrap();
+        assert!(!form.iter().any(|(name, _)| name.starts_with("client_")));
+        let before = config.fingerprint();
+        config.client_id = "autre".into();
+        assert_ne!(before, config.fingerprint());
+    }
+
+    #[test]
+    fn reads_jwt_claims_only() {
+        // Jeton de la RFC 7515, annexe A.1.
+        let token = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        assert_eq!(claims(token).unwrap()["iss"], "joe");
+        assert!(claims("opaque").is_none());
     }
 }

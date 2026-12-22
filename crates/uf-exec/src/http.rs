@@ -247,6 +247,18 @@ impl HttpEngine {
         id
     }
 
+    /// Renvoie sous l'identifiant d'un envoi terminé : sa réponse est remplacée.
+    /// Sert au renvoi unique après un 401 (plan 28).
+    pub fn resend(
+        &self,
+        id: ExecId,
+        request: ResolvedRequest,
+        sink: impl Fn(ExecEvent) + Send + 'static,
+    ) {
+        self.store.remove(id);
+        self.command(Command::Send(id, Box::new(request), Box::new(sink)));
+    }
+
     /// Interrompt l'envoi `id` (sans effet s'il est terminé).
     pub fn cancel(&self, id: ExecId) {
         self.command(Command::Cancel(id));
