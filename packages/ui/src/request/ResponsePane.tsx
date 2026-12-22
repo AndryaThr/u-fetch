@@ -3,7 +3,7 @@ import type { CoreError, LinesInfo, ResponseMeta, ScriptReport } from "../bindin
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { Button } from "../ui/button";
-import { Card, CardHeader } from "../ui/card";
+import { Pane, PaneHeader } from "../ui/pane";
 import { cn } from "../ui/cn";
 import { Empty } from "../ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
@@ -43,7 +43,7 @@ interface ResponseActions {
 }
 
 /** Dernière réponse : état de l'envoi, puis corps, en-têtes, cookies, temps et tests. */
-export function ResponseCard({
+export function ResponsePane({
   state,
   execId,
   reports,
@@ -57,7 +57,7 @@ export function ResponseCard({
   const { t, error } = useApp().i18n;
   const blocked = reports.some((report) => report.blocked);
   return (
-    <Card className="flex-1" aria-label={t("request-response")}>
+    <Pane className="flex-1" aria-label={t("request-response")}>
       {blocked && <p className="px-3 pt-2 text-warning">{t("scripts-blocked")}</p>}
       {state.phase === "idle" && (
         <Empty illustration="no-response" text={t("request-response-empty")} />
@@ -81,7 +81,7 @@ export function ResponseCard({
           onSnapshot={onSnapshot}
         />
       )}
-    </Card>
+    </Pane>
   );
 }
 
@@ -153,7 +153,7 @@ function Done({
 
   return (
     <Tabs defaultValue="pretty">
-      <CardHeader className="flex-wrap py-1.5">
+      <PaneHeader className="flex-wrap gap-y-0 pl-1">
         <TabsList aria-label={t("request-response")}>
           <TabsTrigger value="pretty">{t("viewer-tab-pretty")}</TabsTrigger>
           <TabsTrigger value="raw">{t("viewer-tab-raw")}</TabsTrigger>
@@ -225,7 +225,7 @@ function Done({
         >
           <Icon name="action.export" />
         </Button>
-      </CardHeader>
+      </PaneHeader>
       {saveError && (
         <p role="alert" className="px-3 py-2 text-danger">
           {i18n.error(saveError)}

@@ -7,7 +7,7 @@ import { UI_STATE_KEY } from "./uiState";
 
 stubLayout();
 
-describe("coque en cartes", () => {
+describe("coque", () => {
   it("s'affiche sans violation d'accessibilité et signale ui_ready", async () => {
     const uiReady = vi.fn(async () => {});
     const { container } = setup({ uiReady });
@@ -16,7 +16,7 @@ describe("coque en cartes", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
-  it("replie la carte latérale et enregistre la disposition", async () => {
+  it("replie le panneau latéral et enregistre la disposition", async () => {
     const { user, collections } = setup();
     const separator = await screen.findByRole("separator", { name: "Resize sidebar" });
     await user.keyboard("{Control>}b{/Control}");

@@ -13,11 +13,10 @@
   --uf-space-5: 16px;
   --uf-space-6: 24px;
 
-  /* §4.2 du plan 77 : 4 px contrôles, 6 px cartes et surfaces flottantes ;
+  /* §4.2 du plan 77 : 4 px contrôles, 6 px surfaces flottantes ;
    * les onglets et les barres restent à angles droits (aucun rayon). */
   --uf-radius-sm: 4px;
   --uf-radius-md: 6px;
-  --uf-radius-lg: 10px;
 
   /* Polices par zone : valeurs par défaut, réécrites par theme/fonts.ts. */
   --uf-font-ui-family: "Inter", system-ui, sans-serif;

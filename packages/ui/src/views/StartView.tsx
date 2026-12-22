@@ -8,14 +8,14 @@ import { Icon } from "../icons";
 import { useSignal } from "../reactive";
 import { ACTIONS, type Action } from "../shell/keymap";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
+import { Pane } from "../ui/pane";
 import { cn } from "../ui/cn";
 import { Empty } from "../ui/empty";
 import { Input } from "../ui/field";
 import { Menu, MenuItem } from "../ui/menu";
 import { ErrorText } from "../ui/notice";
 
-/** Accueil : une carte par collection, favoris d'abord, puis les raccourcis. */
+/** Accueil : une case par collection, favoris d'abord, puis les raccourcis. */
 export function StartView({
   keymap,
   onOpen,
@@ -66,7 +66,7 @@ export function StartView({
       setStatus(t("collections-moved", { name: c.name, position }));
     });
   };
-  const onCardKey = (e: KeyboardEvent, c: CollectionInfo) => {
+  const onTileKey = (e: KeyboardEvent, c: CollectionInfo) => {
     if (!e.altKey || !c.favorite || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
     move(c, starred[starred.indexOf(c) + (e.key === "ArrowUp" ? -1 : 1)]);
@@ -111,8 +111,8 @@ export function StartView({
     });
 
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
-      <Card className="shrink-0 gap-4 p-5">
+    <div className="@container flex min-h-0 flex-1 flex-col overflow-auto">
+      <Pane className="shrink-0 gap-4 border-b border-border p-5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-48 flex-1">
             <h1 className="text-[1.5em] font-semibold">{t("collections-title")}</h1>
@@ -188,21 +188,24 @@ export function StartView({
         {errors.map((error, index) => (
           <ErrorText key={index} error={error} />
         ))}
-      </Card>
+      </Pane>
 
       {visible.length === 0 ? (
-        <Card className="min-h-56 shrink-0">
+        <Pane className="min-h-56 shrink-0 border-b border-border">
           <Empty
             illustration={list.length ? "empty-search" : "no-collection"}
             text={t(list.length ? "collections-no-match" : "collections-empty")}
           />
-        </Card>
+        </Pane>
       ) : (
-        <ul className="grid shrink-0 grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
+        <ul className="grid shrink-0 grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
           {visible.map((c) => (
             <li
               key={c.id}
-              className={cn("relative flex", dragged?.id === c.id && "opacity-50")}
+              className={cn(
+                "relative flex border-r border-b border-border",
+                dragged?.id === c.id && "opacity-50",
+              )}
               draggable={c.favorite && starred.length > 1}
               onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = "move";
@@ -221,10 +224,10 @@ export function StartView({
             >
               <button
                 type="button"
-                className="flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-lg border border-border bg-bg p-4 text-left transition-colors hover:border-accent"
+                className="flex min-w-0 flex-1 cursor-pointer flex-col gap-3 p-4 text-left hover:bg-bg-hover"
                 aria-describedby={c.favorite && starred.length > 1 ? hintId : undefined}
                 onClick={() => (c.missing ? relocate(c) : onOpen(c))}
-                onKeyDown={(e) => onCardKey(e, c)}
+                onKeyDown={(e) => onTileKey(e, c)}
               >
                 <span
                   className="flex size-9 items-center justify-center rounded-md bg-bg-selected"
@@ -268,7 +271,7 @@ export function StartView({
         </ul>
       )}
 
-      <Card className="shrink-0 gap-3 p-5">
+      <Pane className="shrink-0 gap-3 p-5">
         <h2 className="font-semibold">{t("start-shortcuts")}</h2>
         <dl className="grid grid-cols-1 gap-x-8 gap-y-2 @2xl:grid-cols-2">
           {ACTIONS.filter((action) => keymap[action]).map((action) => (
@@ -280,7 +283,7 @@ export function StartView({
             </div>
           ))}
         </dl>
-      </Card>
+      </Pane>
 
       {dialog === "create" && <CreateDialog onDone={added} onClose={() => setDialog(undefined)} />}
       {dialog === "clone" && <CloneDialog onDone={added} onClose={() => setDialog(undefined)} />}

@@ -4,7 +4,7 @@ import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
+import { Pane } from "../ui/pane";
 import { cn } from "../ui/cn";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Empty } from "../ui/empty";
@@ -30,7 +30,7 @@ import {
   type AnyRequestDraft,
   type RequestDraft,
 } from "./model";
-import { ResponseCard } from "./ResponseCard";
+import { ResponsePane } from "./ResponsePane";
 import { ScriptsTab } from "./ScriptsTab";
 import { SettingsTab } from "./SettingsTab";
 import { UrlVariables } from "./UrlVariables";
@@ -51,7 +51,7 @@ const tabsOf = (draft: AnyRequestDraft): readonly TabName[] => {
 const count = (rows: { name: string; enabled?: boolean }[] | undefined) =>
   rows?.filter((row) => row.enabled !== false && row.name !== "").length ?? 0;
 
-/** Requête et réponse, chacune dans sa carte, avec une poignée entre les deux. */
+/** Requête, puis réponse, avec une poignée entre les deux. */
 export function RequestView({
   collectionId,
   requestId,
@@ -86,7 +86,7 @@ export function RequestView({
   if (!draft || !path) {
     const failed = loadError !== undefined || missing;
     return (
-      <Card className="flex-1">
+      <Pane className="flex-1">
         {failed ? (
           <Empty
             illustration="load-error"
@@ -97,7 +97,7 @@ export function RequestView({
             {t("request-loading")}
           </p>
         )}
-      </Card>
+      </Pane>
     );
   }
 
@@ -163,8 +163,8 @@ export function RequestView({
   const fixedMethod = isGraphql(draft) && draft.transport === "get" ? "GET" : "POST";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2" onKeyDownCapture={onKeyDown}>
-      <Card className="shrink-0 gap-2 p-3">
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDown}>
+      <Pane className="shrink-0 gap-2 border-b border-border p-3">
         <div className="flex items-center gap-2">
           <h1 className="min-w-0 truncate font-semibold">{draft.name}</h1>
           <span
@@ -284,7 +284,7 @@ export function RequestView({
             {i18n.error(shownError)}
           </p>
         )}
-      </Card>
+      </Pane>
 
       <PanelGroup
         key={split.orientation}
@@ -292,9 +292,9 @@ export function RequestView({
         className="min-h-0 flex-1"
       >
         <Panel id="request" minSize={140} className="flex">
-          <Card className="flex-1">
+          <Pane className="flex-1">
             <Tabs defaultValue={tabsOf(draft)[0]}>
-              <TabsList aria-label={t("request-tabs")} className="border-b border-border p-2">
+              <TabsList aria-label={t("request-tabs")} className="border-b border-border px-1">
                 {tabsOf(draft).map((name) => (
                   <TabsTrigger key={name} value={name}>
                     {name === "body" && isGraphql(draft)
@@ -384,7 +384,7 @@ export function RequestView({
                 />
               </TabsContent>
             </Tabs>
-          </Card>
+          </Pane>
         </Panel>
         <PanelHandle
           orientation={stacked ? "vertical" : "horizontal"}
@@ -399,7 +399,7 @@ export function RequestView({
             if (inPixels > 0) onSplitResize(Math.round(inPixels));
           }}
         >
-          <ResponseCard
+          <ResponsePane
             state={response}
             execId={execId}
             reports={reports}

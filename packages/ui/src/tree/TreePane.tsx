@@ -5,7 +5,7 @@ import { useApp } from "../context";
 import { Icon, type IconName } from "../icons";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
-import { Card, CardHeader, CardTitle } from "../ui/card";
+import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
 import { cn } from "../ui/cn";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Empty } from "../ui/empty";
@@ -22,7 +22,7 @@ export const isRequestKind = (kind: EntryKind) =>
   kind === "request" || kind === "soap" || kind === "graphql";
 
 /** Carte latérale : l'arbre de la collection courante, sinon la liste des collections. */
-export function TreeCard({
+export function TreePane({
   collection,
   openedId,
   onOpenCollection,
@@ -48,10 +48,10 @@ export function TreeCard({
     );
   }
   return (
-    <Card className="flex-1">
-      <CardHeader>
-        <CardTitle>{t("collections-title")}</CardTitle>
-      </CardHeader>
+    <Pane className="flex-1">
+      <PaneHeader>
+        <PaneTitle>{t("collections-title")}</PaneTitle>
+      </PaneHeader>
       {list.length === 0 ? (
         <Empty illustration="no-collection" text={t("sidebar-empty")} />
       ) : (
@@ -70,7 +70,7 @@ export function TreeCard({
           ))}
         </ul>
       )}
-    </Card>
+    </Pane>
   );
 }
 
@@ -267,9 +267,9 @@ function Tree({
   const shownError = error ?? loadError;
 
   return (
-    <Card className="flex-1">
-      <CardHeader>
-        <CardTitle title={collection.path}>{collection.name}</CardTitle>
+    <Pane className="flex-1">
+      <PaneHeader>
+        <PaneTitle title={collection.path}>{collection.name}</PaneTitle>
         <Menu
           trigger={
             <Button
@@ -295,7 +295,7 @@ function Tree({
             {t("tree-new-folder")}
           </MenuItem>
         </Menu>
-      </CardHeader>
+      </PaneHeader>
       <div className="p-2 pb-1">
         <Input
           type="search"
@@ -501,6 +501,6 @@ function Tree({
           </DialogActions>
         </Dialog>
       )}
-    </Card>
+    </Pane>
   );
 }

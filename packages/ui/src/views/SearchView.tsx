@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { CoreError, IndexEntry, SearchHit } from "../bindings";
 import { useApp } from "../context";
 import { useSignal } from "../reactive";
-import { Card } from "../ui/card";
+import { Pane } from "../ui/pane";
 import { Empty } from "../ui/empty";
 import { Input, Select } from "../ui/field";
 
@@ -71,8 +71,8 @@ export function SearchView({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <Card className="shrink-0 flex-row flex-wrap items-center gap-2 p-3">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <Pane className="shrink-0 flex-row flex-wrap items-center gap-2 border-b border-border p-3">
         <Input
           type="search"
           autoFocus
@@ -94,8 +94,8 @@ export function SearchView({
             </option>
           ))}
         </Select>
-      </Card>
-      <Card className="flex-1">
+      </Pane>
+      <Pane className="flex-1">
         <p role="status" className="px-4 pt-3 text-fg-muted empty:hidden">
           {wanted && !shown && t("search-running")}
           {shown?.total !== undefined &&
@@ -137,7 +137,7 @@ export function SearchView({
             <Empty illustration="empty-search" text={t(shown ? "search-empty" : "search-query")} />
           )
         )}
-      </Card>
+      </Pane>
     </div>
   );
 }

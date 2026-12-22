@@ -16,7 +16,7 @@ export function Menu({
           data-zone="ui"
           align="start"
           sideOffset={4}
-          className="z-50 min-w-44 rounded-lg border border-border bg-bg-raised p-1 text-fg shadow-raised"
+          className="z-50 min-w-44 rounded-md border border-border bg-bg-raised p-1 text-fg shadow-raised"
         >
           {children}
         </Radix.Content>

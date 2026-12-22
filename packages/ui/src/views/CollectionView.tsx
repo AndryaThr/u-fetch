@@ -5,18 +5,18 @@ import { ImportDialog } from "../collections/ImportDialog";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
-import { isRequestKind } from "../tree/TreeCard";
+import { isRequestKind } from "../tree/TreePane";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
+import { Pane } from "../ui/pane";
 import { Empty } from "../ui/empty";
 import { Method } from "../ui/method";
 import { ErrorText } from "../ui/notice";
 import { useTask } from "../ui/useTask";
 
 /** Au-delà, la liste ne s'affiche qu'en partie : l'arbre et la recherche prennent le relais. */
-const MAX_CARDS = 60;
+const MAX_SHOWN = 60;
 
-/** Vue d'ensemble d'une collection : son identité, puis une carte par requête. */
+/** Vue d'ensemble d'une collection : son identité, puis une case par requête. */
 export function CollectionView({
   id,
   onOpen,
@@ -39,14 +39,14 @@ export function CollectionView({
 
   if (!collection) {
     return (
-      <Card className="flex-1">
+      <Pane className="flex-1">
         <Empty illustration="collection-missing" text={t("collection-unknown")} />
-      </Card>
+      </Pane>
     );
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
-      <Card className="shrink-0 gap-1 p-5">
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      <Pane className="shrink-0 gap-1 border-b border-border p-5">
         <h1 className="text-[1.5em] font-semibold">{collection.name}</h1>
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-fg-muted">
           <span className="truncate">{collection.path}</span>
@@ -90,7 +90,7 @@ export function CollectionView({
         <p role="status" className="text-fg-muted empty:hidden">
           {status}
         </p>
-      </Card>
+      </Pane>
       {dialog === "edit" && (
         <EditDialog
           collection={collection}
@@ -123,16 +123,16 @@ export function CollectionView({
         />
       )}
       {requests.length === 0 ? (
-        <Card className="flex-1">
+        <Pane className="flex-1">
           <Empty illustration="empty-collection" text={t("tree-empty")} />
-        </Card>
+        </Pane>
       ) : (
-        <ul className="grid shrink-0 grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
-          {requests.slice(0, MAX_CARDS).map((entry) => (
-            <li key={entry.path} className="flex">
+        <ul className="grid shrink-0 grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
+          {requests.slice(0, MAX_SHOWN).map((entry) => (
+            <li key={entry.path} className="flex border-r border-b border-border">
               <button
                 type="button"
-                className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 rounded-lg border border-border bg-bg p-3 text-left transition-colors hover:border-accent"
+                className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 p-3 text-left hover:bg-bg-hover"
                 onClick={() => onOpenRequest(entry)}
               >
                 <span className="flex w-full items-center gap-2">

@@ -22,7 +22,7 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof Radix
   return (
     <Radix.Trigger
       className={cn(
-        "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-fg-muted hover:bg-bg-hover hover:text-fg data-[state=active]:bg-bg-selected data-[state=active]:text-fg",
+        "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 text-fg-muted hover:text-fg data-[state=active]:border-accent data-[state=active]:text-fg",
         className,
       )}
       {...props}

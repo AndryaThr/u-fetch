@@ -52,7 +52,7 @@ export function Dialog({
             targets.find((target) => target.isConnected)?.focus();
           }}
           className={cn(
-            "fixed top-[15vh] left-1/2 z-50 flex max-h-[70vh] w-[min(520px,90vw)] -translate-x-1/2 flex-col gap-3 rounded-lg border border-border bg-bg-raised p-4 text-fg shadow-raised",
+            "fixed top-[15vh] left-1/2 z-50 flex max-h-[70vh] w-[min(520px,90vw)] -translate-x-1/2 flex-col gap-3 rounded-md border border-border bg-bg p-4 text-fg shadow-raised",
             className,
           )}
         >

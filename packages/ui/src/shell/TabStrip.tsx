@@ -48,11 +48,11 @@ export function TabStrip({
   };
 
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border">
       <div
         role="tablist"
         aria-label={t("tabs-label")}
-        className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]"
+        className="flex h-full min-w-0 overflow-x-auto [scrollbar-width:none]"
         onKeyDown={onKeyDown}
       >
         {list.map((tab) => {
@@ -67,8 +67,8 @@ export function TabStrip({
               aria-controls={selected ? panelId(tab.key) : undefined}
               tabIndex={selected ? 0 : -1}
               className={cn(
-                "group flex h-control max-w-56 min-w-24 cursor-pointer items-center gap-2 rounded-md border border-transparent pr-1.5 pl-2.5",
-                selected ? "border-border bg-bg" : "text-fg-muted hover:bg-bg-hover hover:text-fg",
+                "group flex h-full max-w-56 min-w-24 cursor-pointer items-center gap-2 border-t-2 border-r border-t-transparent border-r-border pr-1.5 pl-2.5",
+                selected ? "border-t-accent" : "text-fg-muted hover:bg-bg-hover hover:text-fg",
               )}
               onClick={() => tabs.activate(tab.key)}
               onDoubleClick={() => tabs.keep(tab.key)}

@@ -24,7 +24,7 @@ Le plan 76 engage la parité de **comportement** avec Postman. Ce plan ajoute la
 | D2 | **Refonte intégrale en un bloc.** Les 55 composants et `styles.css` sont réécrits dans le même chantier, pas écran par écran. | Un système de design mi-posé est pire que pas de système : deux grammaires visuelles cohabiteraient. Conséquence assumée : **l'app n'est pas lançable entre l'étape 1 et l'étape 6**. |
 | D3 | **L'accent reste celui d'u-fetch** (`#7aa0f5` en sombre, `#3b5bdb` en clair). On copie la disposition, la densité, l'architecture d'information et la grammaire d'interaction de Postman — **pas** sa couleur de marque `#FF6C37`, pas son logo, pas ses illustrations. | Parité d'ergonomie sans imitation de marque. L'identité du plan 07 (logo, illustrations, `assets/brand/`) est conservée telle quelle. |
 | D4 | **Les jetons `--uf-color-*` du plan 10 restent la source unique des couleurs.** Tailwind les consomme, ne les redéfinit pas. | Préserve sans modification : les six schémas YAML, la résolution d'`extends`, le mode système, l'écran des paramètres, l'import de thèmes VS Code (lot 2) et le contrôle de contraste WCAG de `cargo xtask check`. |
-| D5 | **La disposition est faite de cartes** (22/12/2026, demandée après la première version). Fond de l'app en `bg-subtle` ; rail, arbre, requête, réponse et chaque écran sont des cartes en `bg`, bordure 1 px, rayon 10 px, écart de 8 px. Les écarts servent de poignées de redimensionnement ; les onglets sont des pastilles. | Prime sur la grille à cinq zones collées du §4.1 et sur le rayon 0 des onglets et barres du §4.2. Le texte reste sur `bg`, surface contrôlée en contraste. |
+| D5 | **Pas de cartes** (22/12/2026). La disposition en cartes, essayée le même jour, est annulée ; l'emplacement des zones qu'elle avait fixé est gardé : en-tête, rail, arbre, onglets, requête, réponse. | Les zones se touchent, séparées par un trait de 1 px qui sert de poignée, et la grammaire du §4.2 s'applique telle quelle : angles droits, onglets à liseré d'accent, rayon de 6 px pour les seules surfaces flottantes. Le contenu reste sur `bg`, où le contraste des couleurs sémantiques est contrôlé ; en-tête et rail sont sur `bg-subtle`. |
 
 ## 3. Règles du dépôt qui s'appliquent ici
 
@@ -80,7 +80,7 @@ Le séparateur requête/réponse bascule côte à côte / empilé (`Ctrl+Alt+L`)
 ### 4.2 Grammaire visuelle
 
 - **Densité** — c'est le premier écart avec l'existant, et le plus visible. Ligne d'arbre 28 px, contrôle 32 px, police d'interface 13 px / 1,4, police d'éditeur 13 px / 1,5. `[data-density="compact"]` descend à 24 / 28 px ; `comfortable` monte à 32 / 36 px.
-- **Bordures et reliefs** : 1 px partout, jamais d'ombre sauf sur les surfaces flottantes (popover, menu, dialogue, infobulle). Rayons : 4 px contrôles, 6 px cartes et surfaces flottantes, **0 pour les onglets et les barres**.
+- **Bordures et reliefs** : 1 px partout, jamais d'ombre sauf sur les surfaces flottantes (popover, menu, dialogue, infobulle). Rayons : 4 px contrôles, 6 px surfaces flottantes, **0 pour les onglets et les barres**.
 - **Onglets** (bande principale, onglets de requête, onglets de réponse) : angles droits ; l'onglet actif se signale par un liseré d'accent de 2 px et le fond de la surface, **jamais** par une pastille arrondie. Un onglet de requête porte : méthode en 11 px majuscules colorée (`text-method-*`), titre en 13 px, pastille « modifié » de 6 px, croix qui n'apparaît qu'au survol ou sur l'onglet actif.
 - **Couleur** : tout est gris, sauf l'accent (action primaire, sélection, focus) et les familles sémantiques déjà définies au plan 10 — méthodes, statuts, diff, journal temps réel, badges git, cascade des timings.
 - **Tableaux clé/valeur** : pas de bordure extérieure, séparateurs 1 px, colonne de cases à cocher de 32 px, champs qui ressemblent à du texte brut tant qu'ils n'ont pas le focus, ligne vide permanente en fin de tableau pour l'ajout, bascule « Édition groupée », compteur dans le libellé d'onglet (`Headers 8`).
@@ -402,14 +402,14 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **`--color-accent` n'est pas aliasé vers `bg-hover`.** Le §7 reprenait la convention shadcn, où `accent` désigne la surface de survol — alors que c'est la couleur d'accent d'u-fetch (D3). Deux sens pour un nom est un piège durable : le bloc généré donne à `--color-accent` le sens du plan 10, et les primitives copiées écrivent `bg-hover` là où l'amont écrit `bg-accent`. `--color-border` n'est pas réécrit non plus : le jeton généré a déjà le sens attendu par shadcn.
 - **Deux densités, pas trois.** Le §4.2 décrit une densité de base (ligne 28 px, contrôle 32 px) encadrée par `compact` (24/28) et `comfortable` (32/36), mais `uf_model::settings::Density` n'offre que `compact` et `comfortable`, `comfortable` par défaut. En ajouter une troisième imposerait de toucher une crate Rust, le schéma de paramètres et les traductions — exclu par la règle 3 du §3. `comfortable` porte donc la grammaire de base (28/32) et `compact` descend à 24/28.
 
-### Coque en cartes et écrans principaux (partiel)
+### Coque et écrans principaux (partiel)
 
 - **Fait** : en-tête, rail, arbre, onglets, palette, accueil, vue de collection, recherche, paramètres, requête (HTTP, SOAP, GraphQL ; paramètres, en-têtes, corps, scripts, documentation) et réponse (mise en forme, brut, en-têtes, cookies, temps, tests).
 - **Pas de barre d'état ni de rail contextuel.** Leurs outils (variables, Runner, historique, cookies, Git, diagnostics) s'ouvrent en dialogue depuis le rail de gauche et la palette.
 - **Porté ensuite** : voir « Aides à la saisie, favoris et accessibilité » plus bas.
 - **Vérifié à l'œil sous Windows** dans l'app compilée (copie portable, données de démonstration) : clair, sombre, compact, empilé, côte à côte, 640 × 400. Icônes affichées. Linux à vérifier ; comparaison avec Postman pas faite.
 - **La réponse est gardée quand on change d'onglet** (`request/runs.ts`) et oubliée à la fermeture de l'onglet.
-- **À 640 px de large, côte à côte**, les deux cartes sont à l'étroit : la disposition empilée n'est pas imposée automatiquement.
+- **À 640 px de large, côte à côte**, les deux zones sont à l'étroit : la disposition empilée n'est pas imposée automatiquement.
 - **`formatSize` et `formatMs`** suivent maintenant la langue : « 2,57 ko » en français, « 2.57 kB » ailleurs.
 
 ### Écrans restants (fait, sauf la liste ci-dessus)
@@ -431,3 +431,8 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **Ligne des erreurs de script** : l'analyse du cœur (`uf-script`) la donnait une ligne trop bas. Corrigé dans la crate, malgré la règle 3 du §3 : l'UI ne pouvait que masquer l'erreur.
 - **Vérifié à l'œil sous Windows** dans l'app compilée, contre le backend de test : favoris déplacés au clavier, introspection, complétion et diagnostics GraphQL, variables d'un corps, scripts ; en clair, sombre, contraste élevé clair et sombre, compact, en/fr/es. Le glisser des favoris n'est vérifié que par test.
 - **Reste** : barre d'état et rail contextuel (§4.1), parcours complet au clavier seul, comparaison avec Postman (§4.3), Linux.
+
+### Retrait des cartes (fait)
+
+- Coque, écrans et dialogues à plat ; l'accueil et la vue de collection gardent leur grille, en cases séparées par des traits. `ui/card.tsx` devient `ui/pane.tsx`.
+- **Vérifié à l'œil sous Windows** dans l'app compilée, en clair et en sombre : accueil, collection, requête et réponse, paramètres, variables, Runner, historique, cookies, Git ; poignée de l'arbre saisie à la souris.

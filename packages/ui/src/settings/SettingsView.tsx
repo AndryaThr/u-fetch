@@ -5,12 +5,12 @@ import { useSignal } from "../reactive";
 import { SCHEMES, schemeName } from "../theme/apply";
 import { EMBEDDED_FONTS } from "../theme/fonts";
 import { Button } from "../ui/button";
-import { Card, CardHeader, CardTitle } from "../ui/card";
+import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
 import { Input, Select, Textarea } from "../ui/field";
 import { fields, labelId, type Field } from "./settings";
 
 /**
- * Paramètres, générés depuis le JSON Schema : une carte par catégorie, un
+ * Paramètres, générés depuis le JSON Schema : une section par catégorie, un
  * widget par type, provenance de chaque valeur et retour à la valeur héritée.
  * Les modifications vont dans la couche utilisateur.
  */
@@ -34,8 +34,8 @@ export function SettingsView() {
   const categories = [...new Set(visible.map((field) => field.category))];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
-      <Card className="shrink-0 gap-3 p-5">
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      <Pane className="shrink-0 gap-3 border-b border-border p-5">
         <h1 className="text-[1.5em] font-semibold">{t("settings-title")}</h1>
         <Input
           type="search"
@@ -55,22 +55,26 @@ export function SettingsView() {
           </p>
         ))}
         {all && visible.length === 0 && <p className="text-fg-muted">{t("settings-empty")}</p>}
-      </Card>
+      </Pane>
       {categories.map((category) => (
-        <Card key={category} className="shrink-0" aria-labelledby={`uf-settings-${category}`}>
-          <CardHeader>
-            <CardTitle id={`uf-settings-${category}`}>
+        <Pane
+          key={category}
+          className="shrink-0 border-b border-border"
+          aria-labelledby={`uf-settings-${category}`}
+        >
+          <PaneHeader className="px-5">
+            <PaneTitle id={`uf-settings-${category}`}>
               {t(`settings-category-${category}`)}
-            </CardTitle>
-          </CardHeader>
-          <div className="divide-y divide-border px-4">
+            </PaneTitle>
+          </PaneHeader>
+          <div className="divide-y divide-border px-5">
             {visible
               .filter((field) => field.category === category)
               .map((field) => (
                 <SettingRow key={field.path} field={field} />
               ))}
           </div>
-        </Card>
+        </Pane>
       ))}
     </div>
   );

@@ -11,7 +11,8 @@ import { useTask } from "../ui/useTask";
 import { GraphCell } from "./GitGraph";
 
 const PAGE = 100;
-const card = "flex flex-col gap-2 rounded-lg border border-border bg-bg p-3";
+const section =
+  "flex flex-col gap-2 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0";
 
 interface Snapshot {
   overview: GitOverview;
@@ -68,10 +69,10 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
       onClose={onClose}
     >
       <ErrorText error={error} />
-      <div className="flex min-h-0 flex-1 gap-2">
-        <div className="flex w-80 shrink-0 flex-col gap-2 overflow-auto">
+      <div className="flex min-h-0 flex-1 gap-3">
+        <div className="flex w-80 shrink-0 flex-col overflow-auto border-r border-border pr-3">
           {overview && (
-            <section className={card}>
+            <section className={section}>
               <p className="flex items-center gap-2 font-semibold">
                 <Icon name="git.branch" label={t("git-branch")} />
                 {[overview.branch ?? "—", overview.upstream].filter(Boolean).join(" → ")}
@@ -98,7 +99,7 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
               </div>
             </section>
           )}
-          <section className={card}>
+          <section className={section}>
             <h3 className="font-semibold">{t("git-files")}</h3>
             {state && files.length === 0 && <p className="text-fg-muted">{t("git-no-changes")}</p>}
             <ul className="max-h-60 overflow-auto">
@@ -145,7 +146,7 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
               {button("git-stash-pop", () => transport.gitStashPop(collectionId))}
             </div>
           </section>
-          <section className={card}>
+          <section className={section}>
             <h3 className="font-semibold">{t("git-branches")}</h3>
             <ul>
               {branches.map((branch) => (
@@ -161,8 +162,8 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
             </ul>
           </section>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <section className={cn(card, "min-h-0 flex-1")}>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <section className={cn(section, "min-h-0 flex-1")}>
             <h3 className="font-semibold">{t("git-history")}</h3>
             {state && commits.length === 0 && (
               <p className="text-fg-muted">{t("git-no-commits")}</p>
@@ -228,7 +229,7 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
           {diff && (
             <section
               aria-label={t("git-diff")}
-              className={cn(card, "min-h-0 flex-1 overflow-auto")}
+              className={cn(section, "min-h-0 flex-1 overflow-auto")}
             >
               {diff.length === 0 && <p className="text-fg-muted">{t("git-diff-empty")}</p>}
               {diff.map((file) => (

@@ -62,7 +62,7 @@ export function CookieDialog({ collectionId, onClose }: { collectionId: string; 
         </Button>
       </div>
       <ErrorText error={error} />
-      <div className="min-h-24 shrink-0 overflow-x-auto rounded-lg border border-border bg-bg">
+      <div className="min-h-24 shrink-0 overflow-x-auto border-y border-border">
         {shown?.length === 0 && <p className="p-3 text-fg-muted">{t("cookies-empty")}</p>}
         {!!shown?.length && (
           <DataTable
@@ -125,7 +125,7 @@ export function CookieDialog({ collectionId, onClose }: { collectionId: string; 
         )}
       </div>
       <form
-        className="flex shrink-0 flex-col gap-2 rounded-lg border border-border bg-bg p-3"
+        className="flex shrink-0 flex-col gap-2 border-b border-border pb-3"
         onSubmit={(e) => {
           e.preventDefault();
           void change(async () => {
@@ -162,7 +162,7 @@ export function CookieDialog({ collectionId, onClose }: { collectionId: string; 
           </Button>
         </div>
       </form>
-      <div className="flex shrink-0 flex-col gap-2 rounded-lg border border-border bg-bg p-3">
+      <div className="flex shrink-0 flex-col gap-2">
         <h3 className="font-semibold">{t("cookies-netscape")}</h3>
         <Textarea
           rows={4}

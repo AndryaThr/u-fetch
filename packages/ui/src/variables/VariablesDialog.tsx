@@ -115,7 +115,7 @@ export function VariablesDialog({
         <div className="flex min-h-0 flex-1 gap-2">
           <nav
             aria-label={t("variables-scopes")}
-            className="w-52 shrink-0 overflow-auto rounded-lg border border-border bg-bg p-1.5"
+            className="w-52 shrink-0 overflow-auto border-r border-border pr-2"
           >
             {state.environments.map((env) =>
               scope(
@@ -149,7 +149,7 @@ export function VariablesDialog({
             {scope(GLOBALS, t("variables-globals"))}
             {scope(TEAM, t("team-title"))}
           </nav>
-          <div className="min-w-0 flex-1 overflow-auto rounded-lg border border-border bg-bg p-3">
+          <div className="min-w-0 flex-1 overflow-auto pl-1">
             {(environment || selected === NEW) && (
               <EnvironmentEditor
                 // Remonté après un enregistrement : repart de ce qui est écrit.

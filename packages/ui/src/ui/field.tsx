@@ -25,7 +25,7 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
   return <select className={cn(field, "h-control cursor-pointer pr-1", className)} {...props} />;
 }
 
-/** Libellé à gauche, champ à droite ; empilés quand la carte est étroite. */
+/** Libellé à gauche, champ à droite ; empilés quand la zone est étroite. */
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] items-center gap-x-3 gap-y-1">

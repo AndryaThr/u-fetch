@@ -7,9 +7,9 @@ import { useSignal } from "../reactive";
 import { RequestView } from "../request/RequestView";
 import { SettingsView } from "../settings/SettingsView";
 import { zoneOf } from "../theme/fonts";
-import { TreeCard } from "../tree/TreeCard";
+import { TreePane } from "../tree/TreePane";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
+import { Pane } from "../ui/pane";
 import { Empty } from "../ui/empty";
 import { Method } from "../ui/method";
 import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
@@ -61,8 +61,8 @@ function collectionOf(tab: Tab | undefined): string | undefined {
 }
 
 /**
- * Coque en cartes (plan 77, D5) : en-tête posé sur le fond, puis rail, arbre et
- * contenu, chacun dans sa carte. `initial` : état restauré, réenregistré à
+ * Coque (plan 77, §4.1) : en-tête, puis rail, arbre et contenu, jointifs et
+ * séparés par un trait. `initial` : état restauré, réenregistré à
  * chaque changement si `persist`. `collection` : collection à ouvrir au
  * démarrage (fenêtre ouverte pour elle).
  */
@@ -244,8 +244,8 @@ export function AppShell({
   const error = notice ?? collectionsError;
 
   return (
-    <div className="flex h-full flex-col gap-2 p-2">
-      <header className="flex shrink-0 items-center gap-3 px-1">
+    <div className="flex h-full flex-col">
+      <header className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3">
         <p className="flex flex-1 items-center gap-2 truncate font-semibold">
           {info?.name}
           {current && (
@@ -254,7 +254,7 @@ export function AppShell({
         </p>
         <button
           type="button"
-          className="flex h-control w-[min(420px,40vw)] cursor-pointer items-center gap-2 rounded-full border border-border bg-bg px-3 text-fg-muted hover:border-fg-muted"
+          className="flex h-7 w-[min(420px,40vw)] cursor-pointer items-center gap-2 rounded-md border border-border bg-bg px-3 text-fg-muted hover:border-fg-muted"
           onClick={handlers["palette.open"]}
         >
           <Icon name="action.search" />
@@ -284,38 +284,42 @@ export function AppShell({
       </header>
 
       {error && (
-        <p role="alert" className="flex items-center gap-2 px-2 text-danger">
+        <p
+          role="alert"
+          className="flex items-center gap-2 border-b border-border bg-bg px-3 py-1.5 text-danger"
+        >
           <Icon name="status.error" />
           {i18n.error(error)}
         </p>
       )}
 
-      <div className="flex min-h-0 flex-1 gap-2">
-        <nav aria-label={t("sidebar-label")} className="flex">
-          <Card className="items-center gap-1 p-1.5">
-            <RailButton icon="app.home" label={t("tab-start")} onClick={openStart} />
-            <RailButton
-              icon="app.collections"
-              label={hint("sidebar.toggle")}
-              pressed={sidebar.visible}
-              onClick={handlers["sidebar.toggle"]}
-            />
-            <RailButton
-              icon="action.search"
-              label={hint("search.open")}
-              onClick={handlers["search.open"]}
-            />
-            {tools.length > 0 && <hr className="my-1 w-full border-border" />}
-            {tools.map(({ id, icon, label: text }) => (
-              <RailButton key={id} icon={icon} label={t(text)} onClick={() => setTool(id)} />
-            ))}
-            <span className="flex-1" />
-            <RailButton
-              icon="app.settings"
-              label={hint("settings.open")}
-              onClick={handlers["settings.open"]}
-            />
-          </Card>
+      <div className="flex min-h-0 flex-1">
+        <nav
+          aria-label={t("sidebar-label")}
+          className="flex shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-border p-1.5"
+        >
+          <RailButton icon="app.home" label={t("tab-start")} onClick={openStart} />
+          <RailButton
+            icon="app.collections"
+            label={hint("sidebar.toggle")}
+            pressed={sidebar.visible}
+            onClick={handlers["sidebar.toggle"]}
+          />
+          <RailButton
+            icon="action.search"
+            label={hint("search.open")}
+            onClick={handlers["search.open"]}
+          />
+          {tools.length > 0 && <hr className="my-1 w-full border-border" />}
+          {tools.map(({ id, icon, label: text }) => (
+            <RailButton key={id} icon={icon} label={t(text)} onClick={() => setTool(id)} />
+          ))}
+          <span className="flex-1" />
+          <RailButton
+            icon="app.settings"
+            label={hint("settings.open")}
+            onClick={handlers["settings.open"]}
+          />
         </nav>
 
         <PanelGroup orientation="horizontal" className="min-w-0 flex-1">
@@ -334,7 +338,7 @@ export function AppShell({
                   setSidebar((s) => (s.width === width ? s : { ...s, width }));
                 }}
               >
-                <TreeCard
+                <TreePane
                   key={current?.id ?? ""}
                   collection={current}
                   openedId={
@@ -348,7 +352,7 @@ export function AppShell({
             </>
           )}
           <Panel id="content" minSize={320} className="flex">
-            <main className="flex min-w-0 flex-1 flex-col gap-2">
+            <main className="flex min-w-0 flex-1 flex-col bg-bg">
               <TabStrip
                 tabs={tabs}
                 title={(tab) => tab.title ?? t(`tab-${tab.kind}`)}
@@ -388,12 +392,12 @@ export function AppShell({
                   )}
                 </div>
               ) : (
-                <Card className="flex-1">
+                <Pane className="flex-1">
                   <Empty
                     illustration="welcome"
                     text={t("tabs-empty", { shortcut: keymap["tab.new"] ?? "" })}
                   />
-                </Card>
+                </Pane>
               )}
             </main>
           </Panel>

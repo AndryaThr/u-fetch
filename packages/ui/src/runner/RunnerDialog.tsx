@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { CoreError, IndexEntry, ItemResult, RunData, RunSummary } from "../bindings";
 import { useApp } from "../context";
 import { useSignal } from "../reactive";
-import { isRequestKind } from "../tree/TreeCard";
+import { isRequestKind } from "../tree/TreePane";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Dialog, DialogActions } from "../ui/dialog";
@@ -13,7 +13,8 @@ import { DataTable } from "../ui/table";
 const EXTENSION = { json: "json", junit: "xml", html: "html", cli: "txt" } as const;
 type Format = keyof typeof EXTENSION;
 const FORMATS = Object.keys(EXTENSION) as Format[];
-const card = "flex flex-col gap-2 rounded-lg border border-border bg-bg p-3";
+const section =
+  "flex flex-col gap-2 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0";
 
 const failed = (result: ItemResult) =>
   !result.skipped &&
@@ -116,9 +117,9 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
         if (!running) onClose();
       }}
     >
-      <div className="flex min-h-0 flex-1 gap-2">
-        <div className="flex w-88 shrink-0 flex-col gap-2 overflow-auto">
-          <section className={cn(card, "min-h-48 flex-1")}>
+      <div className="flex min-h-0 flex-1 gap-3">
+        <div className="flex w-88 shrink-0 flex-col overflow-auto border-r border-border pr-3">
+          <section className={cn(section, "min-h-48 flex-1")}>
             <div className="flex items-center gap-2">
               <h3 className="flex-1 font-semibold">{t("runner-requests")}</h3>
               <Button
@@ -169,7 +170,7 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
               ))}
             </ol>
           </section>
-          <section className={cn(card, "shrink-0")}>
+          <section className={cn(section, "shrink-0")}>
             <Field label={t("runner-iterations")}>
               <Input
                 type="number"
@@ -214,7 +215,7 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
             {check("runner-bail", bail, setBail)}
           </section>
         </div>
-        <section className={cn(card, "min-w-0 flex-1")}>
+        <section className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {running ? (
               <Button

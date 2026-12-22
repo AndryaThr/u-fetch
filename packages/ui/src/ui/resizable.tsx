@@ -4,7 +4,10 @@ import { cn } from "./cn";
 
 export { Group as PanelGroup, Panel };
 
-/** Le vide de 8 px entre deux cartes sert de poignée ; un trait paraît au survol. */
+/**
+ * Trait de 1 px entre deux zones, en accent au survol. La bibliothèque élargit
+ * d'elle-même la surface qui répond au pointeur.
+ */
 export function PanelHandle({
   orientation,
   className,
@@ -13,18 +16,14 @@ export function PanelHandle({
   return (
     <Separator
       className={cn(
-        "group flex shrink-0 items-center justify-center outline-none",
-        orientation === "horizontal" ? "w-2" : "h-2",
+        "relative shrink-0 bg-border outline-none",
+        "after:absolute after:z-10 after:bg-accent after:opacity-0 after:transition-opacity focus-visible:after:opacity-100 data-[separator=active]:after:opacity-100 data-[separator=hover]:after:opacity-100",
+        orientation === "horizontal"
+          ? "w-px after:inset-y-0 after:-left-px after:w-[3px]"
+          : "h-px after:inset-x-0 after:-top-px after:h-[3px]",
         className,
       )}
       {...props}
-    >
-      <span
-        className={cn(
-          "rounded-full bg-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[separator=active]:opacity-100",
-          orientation === "horizontal" ? "h-10 w-0.5" : "h-0.5 w-10",
-        )}
-      />
-    </Separator>
+    />
   );
 }

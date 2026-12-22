@@ -46,11 +46,10 @@
   --font-output: var(--uf-font-output-family);
   --font-console: var(--uf-font-console-family);
 
-  /* Rayons (§4.2) : 4 px contrôles, 6 px cartes et surfaces flottantes. Les
+  /* Rayons (§4.2) : 4 px contrôles, 6 px surfaces flottantes. Les
    * onglets et les barres sont à angles droits, sans rayon. */
   --radius-sm: var(--uf-radius-sm);
   --radius-md: var(--uf-radius-md);
-  --radius-lg: var(--uf-radius-lg);
 
   /* Densité (§4.2) : `h-control`, `h-row`, `size-icon`. Les valeurs suivent
    * `data-density` sur <html>, donc un changement de densité est immédiat. */
@@ -62,7 +61,7 @@
 }
 
 /* Racine de l'application : la fenêtre entière, sans défilement propre. Le fond
- * est `bg-subtle` ; les cartes (src/ui/card.tsx) se détachent en `bg`. */
+ * est `bg-subtle` ; les zones (src/ui/pane.tsx) sont en `bg`. */
 .uf-root {
   block-size: 100vh;
   overflow: hidden;

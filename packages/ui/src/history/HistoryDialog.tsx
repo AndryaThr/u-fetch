@@ -130,8 +130,8 @@ export function HistoryDialog({
       <p role="status" className="text-fg-muted empty:hidden">
         {notice}
       </p>
-      <div className="flex min-h-0 flex-1 gap-2">
-        <div className="min-w-0 flex-1 overflow-auto rounded-lg border border-border bg-bg">
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-auto border-t border-border">
           {rows?.length === 0 && <p className="p-3 text-fg-muted">{t("history-empty")}</p>}
           {!!rows?.length && (
             <DataTable
@@ -188,7 +188,7 @@ export function HistoryDialog({
         {detail && (
           <section
             aria-label={t("history-detail")}
-            className="flex w-[42%] shrink-0 flex-col gap-3 overflow-auto rounded-lg border border-border bg-bg p-3"
+            className="flex w-[42%] shrink-0 flex-col gap-3 overflow-auto border-t border-l border-border p-3"
           >
             <p className="flex items-center gap-2 break-all">
               <Method method={detail.row.method} />
