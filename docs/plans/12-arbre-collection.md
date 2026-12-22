@@ -37,7 +37,7 @@ Arbre virtualisé des éléments d'une collection, synchronisé avec le disque (
 - `search::replace_plan(query, replacement, regex: bool) -> Vec<FileEdit>` (aperçu par fichier, lignes avant/après) puis `apply(plan)` ; annulation = réécrire le contenu d'origine conservé en mémoire (et `git checkout` possible). Seuls les fichiers concernés sont écrits, en forme canonique.
 
 ## Banc
-- `store/open_10000_cold` (sans cache) et `store/open_10000_warm` (cache valide) dans `bench/benches/store.rs` ; budgets 1 s et 300 ms dans `bench/budgets.json`.
+- `store/open_10000_cold` (sans cache) et `store/open_10000_warm` (cache valide) dans `bench/benches/store.rs` ; budgets 1,5 s et 500 ms dans `bench/budgets.json`.
 - Latence watcher : test d'intégration qui modifie un fichier et mesure l'arrivée de l'événement (< 200 ms).
 
 ## Tests
@@ -47,7 +47,7 @@ Arbre virtualisé des éléments d'une collection, synchronisé avec le disque (
 - Déplacer = un seul fichier modifié (`MemStorage::snapshot` avant/après).
 
 ## Critères d'acceptation
-- [ ] Ouverture d'une collection de 10 000 requêtes en < 1 s à froid, < 300 ms à chaud avec cache (banc, plan 05). Banc reporté au plan 65 (performance vérifiée à la fin).
+- [ ] Ouverture d'une collection de 10 000 requêtes en < 1,5 s à froid, < 500 ms à chaud avec cache (banc, plan 05). Banc reporté au plan 65 (performance vérifiée à la fin).
 - [x] Une modification externe d'un fichier se reflète dans l'arbre en < 200 ms : environ 60 ms mesurés par `external_changes_reach_the_watcher_in_one_batch` (cœur, Windows, 3 essais) ; le test garde une borne large, le budget est vérifié au plan 65. Linux à vérifier.
 - [x] Déplacer un élément ne modifie qu'un fichier sur disque (`moving_within_a_folder_rewrites_one_file`).
 

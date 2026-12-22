@@ -57,7 +57,7 @@ Données XDG : `~/.config/u-fetch/`, `~/.local/share/u-fetch/`, `~/.cache/u-fetc
   1. Build UI (`yarn workspace @u-fetch/desktop build`), puis `tauri build` (bundles NSIS/MSI ou deb/rpm/AppImage) avec `bundle.active = true` dans une config de release (`tauri.conf.json` + `tauri.release.conf.json` fusionnée par `--config`).
   2. Ressources (`bundle.resources`) et binaires externes (`bundle.externalBin` : `ufetch`, `ufetch-askpass`) pour obtenir la structure ci-dessus. Scripts NSIS (`installer.nsi` template Tauri personnalisé : PATH, protocole, menu dossier, conservation des données) et fragments WiX.
   3. Zip portable et `tar.gz` assemblés par le script ; `SHA256SUMS`.
-  4. Échec si l'installeur dépasse 25 Mo.
+  4. Échec si l'installeur dépasse 40 Mo.
 - `THIRD-PARTY.txt` généré (`cargo about` ou `cargo-deny list` + licences npm).
 - Le chemin de la couche « install » (plan 09) lit `<dossier de l'exe>\config\settings.default.yaml` sous Windows et `/etc/u-fetch/settings.yaml` sous Linux.
 
@@ -70,13 +70,13 @@ Données XDG : `~/.config/u-fetch/`, `~/.local/share/u-fetch/`, `~/.cache/u-fetc
 - [x] `cargo xtask package` produit tous les artefacts de la plateforme courante, sous Windows et sous Linux. — Windows : `u-fetch-0.1.0-setup.exe`, `u-fetch-0.1.0.msi`, `u-fetch-0.1.0-windows-x64-portable.zip`, `SHA256SUMS`. Linux à vérifier (deb/rpm/AppImage/tar.gz écrits, non construits ici : WebKitGTK absent de la machine).
 - [x] La structure installée correspond exactement au §3 (script de vérification). — `xtask/data/install-layout-*.txt` (`?` facultatif, `*` motif), comparé à l'installation NSIS réelle et à la copie portable ; toute entrée en trop ou manquante fait échouer. Voir écarts pour ce qui diffère du §3.
 - [x] Installation silencieuse, lancement et désinstallation testés en local ; les données de l'utilisateur sont conservées. — `cargo xtask package --test` (Windows) : NSIS `/S /D=…` par utilisateur, structure, lancement jusqu'à `UF_UI_READY`, désinstallation `/S`, clé de registre et raccourci du menu Démarrer retirés, `%LOCALAPPDATA%\u-fetch` conservé. Refuse de tourner si u-fetch est déjà installé pour l'utilisateur. MSI : testé seulement en session administrateur (sinon ignoré, avec un message) — à vérifier ; Linux (conteneurs) à vérifier.
-- [x] Installeur < 25 Mo. Setup 6,7 Mo, MSI 9,7 Mo (Windows) ; `package` échoue au-delà de 25 Mo.
+- [x] Installeur < 40 Mo. Setup 6,7 Mo, MSI 9,7 Mo (Windows) ; `package` échoue au-delà de 40 Mo. À remesurer après la refonte (plan 77).
 
 Note : « §3 » = section « Structure installée » ci-dessus.
 
 ## Pièges
 - `ufetch.exe` n'existe qu'au plan 34 : le packaging doit fonctionner sans (entrée facultative) jusque-là, puis le critère de structure se coche après le plan 34.
-- Les polices (≈ 3 Mo) et le bytecode des bibliothèques de scripts comptent dans les 25 Mo.
+- Les polices (≈ 3 Mo) et le bytecode des bibliothèques de scripts comptent dans les 40 Mo.
 - Un installeur NSIS `installMode: both` demande l'élévation (erreur 740 sans UAC) : NSIS est **par utilisateur**, le MSI couvre l'installation par machine.
 - Le désinstalleur NSIS ne retire le raccourci que si sa cible correspond au dossier d'installation : ne pas installer sous un chemin court (`WORKST~1` de `%TEMP%`).
 

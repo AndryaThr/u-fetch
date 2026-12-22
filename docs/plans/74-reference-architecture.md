@@ -4,7 +4,7 @@ Règle d'or : **l'UI n'est qu'une vue.** Toute logique dans `crates/` (`uf-core`
 
 ## Vue d'ensemble
 ```
-UI (webview système : WebView2 / WebKitGTK) — SolidJS, CodeMirror 6, listes virtualisées, aucun état métier
+UI (webview système : WebView2 / WebKitGTK) — React 19, shadcn/ui, CodeMirror 6, listes virtualisées, aucun état métier
    │ commandes Tauri (petits payloads typés, specta)
    │ Channels (flux : progression, messages temps réel, logs ; regrouper par lots)
    │ protocole uf:// (bodies volumineux, lecture par plages ; identifiants connus du cœur, jamais de chemin)
@@ -19,12 +19,14 @@ ufetch (CLI, binaire unique) : run, import, export, mock, docs, scan, mcp, load,
 | Couche | Choix (version en place) | Notes |
 |---|---|---|
 | Shell | Tauri 2.13 | fenêtres, dialogues, mises à jour, capabilities |
-| UI | SolidJS 1.9 + TypeScript 7 + Vite 8, Yarn 4 | réactivité fine |
+| UI | React 19 + TypeScript 7 + Vite 8, Yarn 4 | ADR 09 ; SolidJS 1.9 jusqu'au plan 77 |
+| Composants | shadcn/ui copiés dans `packages/ui/src/ui/` + Radix | on en est propriétaire (plan 77) |
+| Formulaires, tableaux, cache | react-hook-form + zod, TanStack Table, TanStack Query | plan 77 |
 | Types IPC | tauri-specta `=2.0.0-rc.30`, specta `=2.0.0-rc.29`, specta-typescript 0.0.16 | `cargo xtask gen` |
 | Éditeurs | CodeMirror 6 | extensions maison (variables, `pm.*`) |
-| Listes | TanStack Virtual (`@tanstack/solid-virtual`) | |
-| Styles | CSS natif (variables) | pas de CSS-in-JS |
-| Icônes | Lucide (`lucide-solid` app, `lucide-react` site) | registre unique (plan 07) |
+| Listes | TanStack Virtual (`@tanstack/react-virtual`) | |
+| Styles | Tailwind 4 au-dessus des variables `--uf-color-*` | aucun CSS généré à l'exécution (plan 77, §3) |
+| Icônes | Lucide (`lucide-react`, app et site) | registre unique (plans 07, 08) |
 | Polices | Inter, JetBrains Mono, IBM Plex Mono, Cascadia Code + autres OFL en WOFF2 ; `fontdb` | |
 | Async | Tokio | |
 | HTTP | libcurl via `curl` 0.4 (`static-curl static-ssl http2 ntlm`), Schannel sous Windows | HTTP/1.1, HTTP/2, auth, proxys, timings |
@@ -111,9 +113,10 @@ Annulation : `cancel(exec_id)` retire le handle du multi, sans attendre le timeo
 | 03 | QuickJS plutôt que V8 | validé (contexte 76 µs, chai+lodash 3,0 ms, timeout et mémoire OK) | `Module::load` `unsafe` : exception locale commentée dans `uf-script`. `bench/src/spikes/js.rs` |
 | 04 | YAML canonique, un fichier par élément, `saphyr-parser` | validé (parse 15 µs, émission 7 µs, 10 000 fichiers 227–275 ms, fuzz 3,4 M entrées) | `crates/uf-store` |
 | 05 | gix pour les lectures, CLI `git` pour réseau et écritures | validé (log 50 commits 6–18 ms sur 100 000, parcours 376–467 ms ; pas de push dans gix) | `bench/src/spikes/git.rs` |
-| 06 | SolidJS | retenu | |
+| 06 | SolidJS | **remplacé par l'ADR 09** (22/12/2026) | l'écosystème Solid ne suivait plus : Kobalte 2.x exige Solid 2, `shadcn-solid` est sans commit depuis février 2026, et sur Solid 2 `lucide-solid` et `@tanstack/solid-virtual` restent en `^1.x` |
 | 07 | SQLite uniquement pour l'état local (`.ufetch/local.db` par collection + base globale utilisateur), jamais de donnée de collection | retenu | |
 | 08 | Gros bodies : index creux + `uf://` par fenêtres + visualiseur virtuel | validé pour fluidité et mémoire du cœur (+1,9 Mo) ; webview +110–150 Mo > budget | à reprendre au plan 17 ; `apps/desktop/src-tauri/src/spike.rs`, `apps/desktop/src/spike.ts` |
+| 09 | React 19 + shadcn/ui + Radix + Tailwind 4 + TanStack, à la place de SolidJS | retenu | écosystème requis par les plans 58 (Flows) et 59 (Visualizer) ; système de design au lieu de 1 805 lignes de CSS écrites à la main. Coût : ≈ 8 500 lignes de rendu et 23 suites de tests réécrites. Contrepartie : perte de la réactivité fine, absorbée par les barèmes détendus du plan 00 et compensée par une mémoïsation et une virtualisation écrites d'emblée. Exécution : [plan 77](77-refonte-interface.md) |
 
 Ajouter une ligne (ou compléter le statut) à chaque spike des plans 42, 44, 46, 49, 66.
 

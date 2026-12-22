@@ -18,7 +18,7 @@ Site statique pré-rendu en/fr/es dans `apps/docs/` (modèle : `turbodl/apps/doc
 
 Scripts racine : `yarn docs:dev`, `yarn docs:build` (→ `apps/docs/dist/`), `yarn docs:preview`. Ajouter `yarn docs:build` à la lane TS de `cargo xtask check`.
 
-Note : ce site utilise React (pas Solid) ; ajuster `.oxlintrc.json` par dossier si besoin, et exclure `apps/docs` de la règle « pas d'import Lucide hors registre » du plan 07.
+Note : depuis le plan 77, le site et l'app partagent React, Vite et Tailwind 4 ; la couche de jetons du §7 du plan 77 peut être reprise ici. `apps/docs` reste exclu de la règle « pas d'import Lucide hors registre » du plan 07, car il n'a pas de registre.
 
 ## Structure du site
 | Chemin | Contenu |

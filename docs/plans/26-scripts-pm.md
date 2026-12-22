@@ -46,7 +46,7 @@ CRUD `/products/:id` (GET, POST, PUT, PATCH, DELETE ; 422 avec détails si inval
 - Runner : test Rust `crates/uf-script/tests/pm_compat.rs` qui calcule le taux de réussite et échoue sous le seuil (95 % en P2) ; écarts connus listés dans `tests/pm-compat/KNOWN.md`.
 
 ## Banc
-`script/pre_request_simple` (contexte + `pm.environment.set` + `pm.request.headers.add`) ; budget 2 ms.
+`script/pre_request_simple` (contexte + `pm.environment.set` + `pm.request.headers.add`) ; budget 5 ms.
 
 ## Tests
 - Timeout sur `while(true){}` ; limite mémoire sur une allocation sans fin.
@@ -55,6 +55,6 @@ CRUD `/products/:id` (GET, POST, PUT, PATCH, DELETE ; 422 avec détails si inval
 
 ## Critères d'acceptation
 - [x] `pm-compat` : ≥ 95 % de réussite ; écarts documentés (objectif 99 % en P6). 143/143 cas verts ; voir `tests/pm-compat/KNOWN.md`.
-- [ ] Script pre-request simple < 2 ms (banc). perf : plan 65.
+- [ ] Script pre-request simple < 5 ms (banc). perf : plan 65.
 - [x] Un script en boucle infinie est interrompu au timeout ; un script qui alloue sans fin est arrêté à la limite mémoire.
 - [x] Une collection clonée n'exécute aucun script avant approbation. Test de l'approbation par collection et par dossier ; ajout, clonage et déplacement restent non approuvés.

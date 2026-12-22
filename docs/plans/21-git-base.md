@@ -39,7 +39,7 @@ Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : ch
 - `packages/ui/src/git/` : onglets Changements, Historique (graphe dessiné en canvas ou SVG pour les lignes visibles ; couleurs du schéma, plan 10), Branches, Stash, console.
 
 ## Banc
-`git/log_first_screen` existe (budget 300 ms). Ajouter `git/graph_first_screen` (log + lanes des 50 premiers commits) avec le même budget. Défilement 60 fps : mesure E2E.
+`git/log_first_screen` existe (budget 500 ms). Ajouter `git/graph_first_screen` (log + lanes des 50 premiers commits) avec le même budget. Défilement 60 fps : mesure E2E.
 
 ## Tests
 - Intégration avec un dépôt nu local : clone → modification → commit → push → le dépôt nu contient le commit.
@@ -48,7 +48,7 @@ Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : ch
 
 ## Critères d'acceptation
 - [x] Cycle complet sans quitter l'app : cloner → modifier → commiter → pousser. Test `clone_modify_commit_push_cycle` (dépôt nu local) et actions du dialogue Git.
-- [ ] Historique avec graphe sur un dépôt de 100 000 commits : premier écran < 300 ms, défilement à 60 fps (banc). Graphe livré ; perf : plan 65.
+- [ ] Historique avec graphe sur un dépôt de 100 000 commits : premier écran < 500 ms, défilement à 30 fps (banc). Graphe livré ; perf : plan 65.
 - [x] L'aperçu git du gestionnaire ne déclenche aucun appel réseau (test hors ligne). Test `overview_works_offline_with_an_unreachable_remote` : distant injoignable, ahead/behind lus depuis les refs locales, pas de `FETCH_HEAD`, ref distante inchangée.
 ## Écarts (implémentation partielle)
 - Cœur `uf-git` : `status`, `overview`, `log`, `branches` via la CLI git (pas gix), séparateurs littéraux pour log/branches, `operation` lit MERGE_HEAD/CHERRY_PICK_HEAD/REBASE_HEAD/rebase-*.

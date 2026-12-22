@@ -38,7 +38,7 @@ Journal virtualisé : sens, horodatages absolu/relatif/écart, taille, type ; d�
 `realtime/flood_100k` : 100 000 messages de `/ws/flood` ; mesurer fps de l'UI (E2E), RSS constante, nombre de messages archivés = envoyés.
 
 ## Critères d'acceptation
-- [ ] 100 000 messages reçus à haut débit : UI à 60 fps, mémoire constante, aucune perte dans l'archive (banc).
+- [ ] 100 000 messages reçus à haut débit : UI à 30 fps, mémoire bornée, aucune perte dans l'archive (banc).
 - [ ] Une automatisation ouvre une connexion nommée, exécute deux requêtes HTTP pendant l'écoute, puis vérifie qu'un message attendu arrive avant son timeout.
 - [ ] Corrélation JSON-RPC : paires affichées avec latence ; requête sans réponse signalée après timeout.
 - [ ] Une session capturée dans Chrome (HAR) s'importe et se rejoue.

@@ -32,7 +32,7 @@ Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre,
 - Commandes livrées : `run_start`, `run_cancel`, `run_report`, `run_pick_data` ; écran `RunnerDialog` (sélection, ordre par boutons ↑/↓ — le glisser-déposer reste à faire —, itérations, données, délai, persistance, arrêt au premier échec, progression, filtre « échecs », relance des échecs, export des quatre rapports).
 
 ## Banc
-`runner/1000_requests_with_tests` : collection de 1 000 requêtes avec un test chacune, contre le backend local ; budget 3 s.
+`runner/1000_requests_with_tests` : collection de 1 000 requêtes avec un test chacune, contre le backend local ; budget 5 s.
 
 ## Compatibilité Newman
 `cargo xtask e2e` (à créer si absent) : installe Newman via npm dans un dossier temporaire, exécute chaque collection de `tests/corpus/postman/` avec Newman puis avec `ufetch run`, compare les requêtes émises (`/__admin/log`, normalisées : ordre des headers, horodatages) et les résultats d'assertions.
@@ -42,6 +42,6 @@ Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre,
 - JUnit : validation contre le XSD JUnit courant ; affichage vérifié dans GitHub Actions et GitLab CI (une fois la CI en place, plan 69).
 
 ## Critères d'acceptation
-- [ ] 1 000 requêtes avec tests contre le backend local en < 3 s (banc) — perf : plan 65.
+- [ ] 1 000 requêtes avec tests contre le backend local en < 5 s (banc) — perf : plan 65.
 - [ ] Résultats identiques à Newman sur tout le corpus.
 - [ ] Le rapport JUnit est lu correctement par GitHub Actions et GitLab CI.

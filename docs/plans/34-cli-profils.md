@@ -64,7 +64,7 @@ Règles :
 - Tests générés depuis la liste des options : pour chaque commande, options ⇔ profil JSON ⇔ profil YAML donnent la même configuration (comparer la structure de configuration résolue, sans exécuter le réseau).
 - `docs_sync` (`apps/cli/tests/docs_sync.rs`) : `ufetch <commande> --help` → options longues, chacune présente dans `apps/docs/content/{en,fr,es}/docs/cli/<commande>.md`. Exemples de profils de la doc validés contre le schéma.
 - `cargo xtask package` : `ufetch-cli-<version>-windows-x64.zip`, `ufetch-cli-<version>-linux-x64-musl.tar.gz` (cible `x86_64-unknown-linux-musl`, statique), `Dockerfile` (Alpine/musl et distroless) construit en local. Publication : plan 70.
-- Contrôle de taille : binaire release < 20 Mo (`opt-level = "z"` ou `s` + `lto`, `strip`, `codegen-units = 1` dans un profil `release-cli` si besoin) ; mesure `cli/binary_size` au banc.
+- Contrôle de taille : binaire release < 30 Mo (`opt-level = "z"` ou `s` + `lto`, `strip`, `codegen-units = 1` dans un profil `release-cli` si besoin) ; mesure `cli/binary_size` au banc.
 
 ## Critères d'acceptation
 - [ ] Pour chaque commande : options, profil JSON et profil YAML produisent exactement le même résultat (tests générés depuis la liste des options).
@@ -72,7 +72,7 @@ Règles :
 - [ ] Clé inconnue ou secret dans un profil : code 2 et message qui pointe la ligne.
 - [ ] `profile.schema.json` régénéré au build ; `cargo xtask check` échoue s'il diffère.
 - [ ] `docs_sync` passe en en, fr et es.
-- [ ] Binaire < 20 Mo, sans dépendance à l'exécution (musl sous Linux).
+- [ ] Binaire < 30 Mo, sans dépendance à l'exécution (musl sous Linux).
 
 ## À cocher ailleurs une fois fait
 Plan 06 (erreur traduite dans le CLI), plan 15 (`secret-missing` code 1), plan 27 (`ufetch run` code 1 sur snapshot), plan 24 (structure avec `ufetch.exe`).

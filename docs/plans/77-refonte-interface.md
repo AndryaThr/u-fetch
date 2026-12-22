@@ -1,0 +1,389 @@
+# 77 : Refonte de l'interface — React + shadcn/ui, design Postman
+
+**Phase** P1 (reprise) · **Statut** à faire · **Dépend de** 06, 07, 08, 09, 10 · **Rouvre** 07 et l'ADR 06 du plan 74 · **Préserve** 09 et 10 sans modification · **Bloque** tout plan qui touche un écran
+
+> Ce plan est un dossier de reprise autosuffisant, destiné à être exécuté d'une traite par un agent. Il contient tout ce qu'il faut : décisions déjà arbitrées (à ne pas rouvrir), cible visuelle, pile exacte, configuration, inventaire fichier par fichier, ordre des étapes, tests et critères. Lire aussi le plan 10 (jetons de couleur) et le plan 08 (icônes), qui restent la référence de leurs sujets.
+
+---
+
+## 1. Pourquoi
+
+L'interface livrée aux plans 07 à 30 fonctionne, est accessible et testée — mais elle est laide. Les causes sont structurelles, pas cosmétiques :
+
+- 1 805 lignes de `packages/ui/src/styles.css` écrites à la main, sans système de composants ni échelle cohérente : chaque écran a inventé ses marges, ses hauteurs et ses états de survol.
+- Une coque réduite à trois zones (barre latérale, zone d'onglets, barre d'état), là où Postman en a cinq. Il manque la barre d'en-tête, le rail d'activité et le rail contextuel — donc aussi les repères de navigation qui vont avec.
+- Aucune primitive partagée : menus, popovers, sélecteurs et dialogues sont réécrits à la main à chaque écran, avec une accessibilité tenue à bout de bras.
+
+Le plan 76 engage la parité de **comportement** avec Postman. Ce plan ajoute la parité d'**ergonomie et d'aspect**.
+
+## 2. Décisions déjà arbitrées — ne pas rouvrir
+
+| # | Décision | Raison |
+|---|---|---|
+| D1 | **React 19 remplace SolidJS** dans `packages/ui` et `apps/desktop`. | Accès à shadcn/ui, Radix et TanStack ; écosystème requis par les plans 58 (Flows) et 59 (Visualizer) ; fin du schisme Solid 1 / Solid 2, qui bloquait déjà la mise à jour de Kobalte. Contrepartie assumée : perte de la réactivité fine, absorbée par les barèmes détendus du plan 00 (frappe → affichage 32 ms, RSS 250 Mo, démarrage 800 ms). |
+| D2 | **Refonte intégrale en un bloc.** Les 55 composants et `styles.css` sont réécrits dans le même chantier, pas écran par écran. | Un système de design mi-posé est pire que pas de système : deux grammaires visuelles cohabiteraient. Conséquence assumée : **l'app n'est pas lançable entre l'étape 1 et l'étape 6**. |
+| D3 | **L'accent reste celui d'u-fetch** (`#7aa0f5` en sombre, `#3b5bdb` en clair). On copie la disposition, la densité, l'architecture d'information et la grammaire d'interaction de Postman — **pas** sa couleur de marque `#FF6C37`, pas son logo, pas ses illustrations. | Parité d'ergonomie sans imitation de marque. L'identité du plan 07 (logo, illustrations, `assets/brand/`) est conservée telle quelle. |
+| D4 | **Les jetons `--uf-color-*` du plan 10 restent la source unique des couleurs.** Tailwind les consomme, ne les redéfinit pas. | Préserve sans modification : les six schémas YAML, la résolution d'`extends`, le mode système, l'écran des paramètres, l'import de thèmes VS Code (lot 2) et le contrôle de contraste WCAG de `cargo xtask check`. |
+
+## 3. Règles du dépôt qui s'appliquent ici
+
+Reprises du plan 00, elles ne sont pas négociables et cadrent chaque choix ci-dessous.
+
+1. **Aucun appel réseau** sans action de l'utilisateur. Pas de CDN : polices, icônes et styles sont embarqués. `cargo xtask check` échoue si une URL `http(s)://` apparaît dans `dist/`.
+2. **Aucun texte en dur** dans l'UI : tout passe par `t()` (Fluent, en/fr/es). Contrôlé par `xtask/src/i18n.rs`.
+3. **Un seul moteur** : toute logique dans `crates/`. Ce plan ne touche à aucune crate Rust, sauf `xtask` (lint i18n) et la génération des correspondances de jetons.
+4. **L'UI n'importe jamais `@tauri-apps/*`** : elle ne parle au cœur que par l'interface `Transport` (`packages/ui/src/transport.ts`). Règle oxlint.
+5. **Aucun CSS généré à l'exécution.** Reformulation de la règle « aucun CSS-in-JS » du plan 07 : Tailwind compile au build ; `cva`, `clsx` et `tailwind-merge` ne composent que des **noms de classes**, jamais de CSS. Aucune feuille injectée par JavaScript, aucun `<style>` écrit à l'exécution. Seule exception, déjà en place : `theme/apply.ts` écrit les variables de thème sur `<html>`.
+6. **Plateformes** : Windows et Linux. Pas de macOS.
+
+## 4. Cible visuelle
+
+### 4.1 Disposition
+
+```
+┌───────────────────────────────────────────────────────────────────────┐
+│ ≡  Accueil  Collections▾        [ 🔍 Rechercher… Ctrl+K ]     ⚙ 🔔 ⬤ │ 40
+├──┬─────────────────────────────┬──────────────────────────────────┬───┤
+│📁│ Ma collection           ▾   │ GET Liste ×  POST Login •×   +   │📄 │ 36
+│🌐│ [🔍 filtrer]   + Nouveau ⋯  ├──────────────────────────────────┤💬 │
+│🕐│ ▾ 📁 Auth                   │ GET ▾ │ {{base}}/users  │ Envoyer▾│</>│ 34
+│🍪│    GET  Login               │                          Enreg.▾ │ ℹ │
+│🔀│    POST Refresh             ├──────────────────────────────────┤   │
+│▶ │ ▾ 📁 Users                  │ Params  Auth  Headers 8  Body  ⋯ │ 32
+│  │    GET  Liste               │ ┌─┬────────┬─────────┬─────────┐ │   │
+│  │    PUT  Modifier            │ │☑│ Clé    │ Valeur  │ Descr.  │ │   │
+│  │                             │ └─┴────────┴─────────┴─────────┘ │   │
+│  │                             │═══════════ séparateur ═══════════│  4│
+│  │                             │ 200 OK · 142 ms · 1,2 ko   💾▾   │ 30│
+│  │                             │ Body  Cookies  Headers 12  Tests │ 32│
+│  │                             │ Pretty  Raw  Preview  Visualize ⋯│ 28│
+│  │                             │  1 {                             │   │
+├──┴─────────────────────────────┴──────────────────────────────────┴───┤
+│ ⌨ Console   ▶ Runner        │ main ↑2 │     ⊞ Disposition  100% ▾  ? │ 28
+└───────────────────────────────────────────────────────────────────────┘
+ 48            250 (redim.)                                          44
+```
+
+Cinq zones, dont trois nouvelles. Grille CSS sur `AppShell`, aucune position absolue.
+
+| Zone | Dimension | Contenu | Raccourci |
+|---|---|---|---|
+| Barre d'en-tête | 40 px | menu principal, fil d'ariane (Accueil / collection ouverte), champ de recherche centré qui ouvre la palette, paramètres, notifications, profil local | `Ctrl+K` |
+| Rail d'activité | 48 px | Collections, Environnements, Historique, Cookies, Git, Runner. Icône seule + libellé en infobulle. Sélection : liseré d'accent 2 px à gauche + fond `bg-selected`. | `Ctrl+1`…`Ctrl+6` |
+| Panneau latéral | 250 px, redim. 180–600 | en-tête (nom + menu `⋯`), champ de filtre, bouton « Nouveau », arbre virtualisé. Se replie entièrement. | `Ctrl+B` |
+| Rail contextuel | 44 px | Documentation, Commentaires, Code (plan 23), Infos. Ouvre un panneau de 320 px à droite. | `Ctrl+Alt+I` |
+| Barre d'état | 28 px | gauche : Console, Runner ; centre : branche git + état (plan 21) ; droite : disposition, zoom, aide | — |
+
+Le séparateur requête/réponse bascule côte à côte / empilé (`Ctrl+Alt+L`), comme Postman.
+
+### 4.2 Grammaire visuelle
+
+- **Densité** — c'est le premier écart avec l'existant, et le plus visible. Ligne d'arbre 28 px, contrôle 32 px, police d'interface 13 px / 1,4, police d'éditeur 13 px / 1,5. `[data-density="compact"]` descend à 24 / 28 px ; `comfortable` monte à 32 / 36 px.
+- **Bordures et reliefs** : 1 px partout, jamais d'ombre sauf sur les surfaces flottantes (popover, menu, dialogue, infobulle). Rayons : 4 px contrôles, 6 px cartes et surfaces flottantes, **0 pour les onglets et les barres**.
+- **Onglets** (bande principale, onglets de requête, onglets de réponse) : angles droits ; l'onglet actif se signale par un liseré d'accent de 2 px et le fond de la surface, **jamais** par une pastille arrondie. Un onglet de requête porte : méthode en 11 px majuscules colorée (`text-method-*`), titre en 13 px, pastille « modifié » de 6 px, croix qui n'apparaît qu'au survol ou sur l'onglet actif.
+- **Couleur** : tout est gris, sauf l'accent (action primaire, sélection, focus) et les familles sémantiques déjà définies au plan 10 — méthodes, statuts, diff, journal temps réel, badges git, cascade des timings.
+- **Tableaux clé/valeur** : pas de bordure extérieure, séparateurs 1 px, colonne de cases à cocher de 32 px, champs qui ressemblent à du texte brut tant qu'ils n'ont pas le focus, ligne vide permanente en fin de tableau pour l'ajout, bascule « Édition groupée », compteur dans le libellé d'onglet (`Headers 8`).
+- **Statut de réponse** : texte coloré (`200 OK` en vert), **pas** de badge plein ; durée et taille en gris, séparées par des points médians.
+- **Bouton Envoyer** : accent plein, 32 px, bouton scindé (envoyer + menu : envoyer et télécharger, envoyer sans historique).
+- **États vides** : illustration du plan 08 à 96 px, titre 15 px, texte 13 px gris, une action primaire au plus. Les illustrations existantes sont conservées.
+
+### 4.3 Méthode de vérification
+
+Le critère « ça ressemble à Postman » n'est pas auto-évaluable. Vérification imposée : ouvrir Postman et u-fetch côte à côte sur les quatre mêmes écrans (collection ouverte, requête GET avec params, réponse JSON, environnements) et comparer zone par zone. Consigner les écarts restants dans la section « Écarts » de ce plan.
+
+---
+
+## 5. Pile exacte
+
+### 5.1 À ajouter
+
+| Paquet | Version | Rôle |
+|---|---|---|
+| `react`, `react-dom` | `^19` | remplace `solid-js` |
+| `@types/react`, `@types/react-dom` | `^19` | types |
+| `@vitejs/plugin-react` | `^5` | remplace `vite-plugin-solid` |
+| `tailwindcss`, `@tailwindcss/vite` | `^4.3` | styles ; remplace `styles.css` |
+| `@radix-ui/react-*` | dernière | une entrée par composant shadcn installé |
+| `class-variance-authority`, `clsx`, `tailwind-merge` | dernière | variantes de composants shadcn |
+| `lucide-react` | `^1.94` | registre d'icônes (plan 08) |
+| `@tanstack/react-virtual` | `^3` | arbre (12), visualiseur (17), journaux (41) |
+| `@tanstack/react-table` | `^8` | tableaux clé/valeur, historique (18), cookies (19) |
+| `@tanstack/react-query` | `^5` | cache et invalidation des commandes `Transport` |
+| `react-hook-form`, `zod`, `@hookform/resolvers` | dernière | formulaires et dialogues (exigés par shadcn `Form`) |
+| `@testing-library/react`, `@testing-library/user-event` | `^16`, `^14` | remplace `@solidjs/testing-library` |
+
+### 5.2 À retirer
+
+`solid-js`, `lucide-solid`, `@tanstack/solid-virtual`, `vite-plugin-solid`, `@solidjs/testing-library`.
+
+### 5.3 À conserver sans y toucher
+
+`@fluent/bundle`, `@fluent/langneg`, tous les `@codemirror/*`, `codemirror`, `cm6-graphql`, `graphql`, `@lezer/highlight`, `axe-core`, `jsdom`, `vitest`, `vite`, `typescript`, `oxlint`, `prettier`. Aucun ne dépend du framework d'UI.
+
+### 5.4 Pourquoi pas Kobalte / shadcn-solid
+
+Pour mémoire, afin que la question ne soit pas rouverte : `@kobalte/core` 2.x exige `solid-js ^2.0.0`, et la ligne Solid 1 (`@kobalte/core` 0.13.x) n'est plus qu'en correctifs. `shadcn-solid` n'a plus reçu de commit depuis février 2026. Sur Solid 2, `lucide-solid` (`solid-js ^1.4.7`) et `@tanstack/solid-virtual` (`^1.3.0`) ne suivent pas. C'est cette impasse qui a motivé D1.
+
+---
+
+## 6. Configuration
+
+### 6.1 `tsconfig.base.json`
+
+```diff
+-  "jsx": "preserve",
+-  "jsxImportSource": "solid-js",
++  "jsx": "react-jsx",
+```
+
+### 6.2 `apps/desktop/vite.config.ts`
+
+```ts
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  clearScreen: false,
+  server: { port: 1420, strictPort: true },
+  build: { target: "es2022" },
+  // Voir §10, piège « icônes invisibles » : l'optimiseur de dépendances est la
+  // cause probable du bug constaté avec lucide-solid.
+  optimizeDeps: { exclude: ["lucide-react"] },
+});
+```
+
+### 6.3 `packages/ui/vitest.config.ts`
+
+Remplacer `vite-plugin-solid` par `react()` et ajouter `tailwindcss()`. **Conserver tel quel** le bloc `resolve.alias` sur `graphql` et `graphql-language-service`, ainsi que `server.deps.inline` : ils règlent un problème de double instance de graphql-js, sans rapport avec le framework. Conserver `environment: "jsdom"` et `testTimeout: 15_000`.
+
+### 6.4 `.oxlintrc.json`
+
+- Dans `overrides[0]` (`packages/ui/**`) : remplacer le motif `^lucide-solid` par `^lucide-react`, même message (le registre reste `packages/ui/src/icons.tsx`).
+- Ajouter les règles `react-hooks/rules-of-hooks` et `react-hooks/exhaustive-deps` sur `packages/ui/**` et `apps/desktop/src/**`.
+- `apps/docs` reste exclu de la règle du registre d'icônes (plan 25).
+
+### 6.5 `packages/ui/package.json`
+
+`exports` : remplacer `"./styles.css": "./src/styles.css"` par `"./styles.css": "./src/theme/tailwind.css"`.
+
+---
+
+## 7. Pont entre les jetons u-fetch et ceux de shadcn
+
+C'est la pièce centrale : elle préserve intégralement les plans 09 et 10. `theme/apply.ts` **n'est pas modifié** — il continue de lire les schémas YAML, de résoudre `extends` et d'écrire `--uf-color-*` et `--uf-syntax-*` sur `<html>`. Le nouveau fichier `packages/ui/src/theme/tailwind.css` les expose à Tailwind :
+
+```css
+@import "tailwindcss";
+@import "./fonts.css";
+@import "./tokens.css";
+
+@theme inline {
+  /* --- noms attendus par shadcn → jetons u-fetch (plan 10) --- */
+  --color-background: var(--uf-color-bg);
+  --color-foreground: var(--uf-color-fg);
+  --color-muted: var(--uf-color-bg-subtle);
+  --color-muted-foreground: var(--uf-color-fg-muted);
+  --color-card: var(--uf-color-bg-raised);
+  --color-card-foreground: var(--uf-color-fg);
+  --color-popover: var(--uf-color-bg-raised);
+  --color-popover-foreground: var(--uf-color-fg);
+  --color-accent: var(--uf-color-bg-hover);
+  --color-accent-foreground: var(--uf-color-fg);
+  --color-primary: var(--uf-color-accent);
+  --color-primary-foreground: var(--uf-color-accent-fg);
+  --color-secondary: var(--uf-color-bg-subtle);
+  --color-secondary-foreground: var(--uf-color-fg);
+  --color-destructive: var(--uf-color-danger);
+  --color-border: var(--uf-color-border);
+  --color-input: var(--uf-color-border);
+  --color-ring: var(--uf-color-focus);
+
+  /* --- jetons propres à u-fetch, utilisables comme utilitaires Tailwind --- */
+  /* surfaces */
+  --color-selected: var(--uf-color-bg-selected);
+  --color-warning: var(--uf-color-warning);
+  --color-success: var(--uf-color-success);
+  --color-mark: var(--uf-color-mark);
+  /* méthodes : text-method-get, bg-method-post… */
+  --color-method-get: var(--uf-color-method-get);
+  --color-method-post: var(--uf-color-method-post);
+  --color-method-put: var(--uf-color-method-put);
+  --color-method-patch: var(--uf-color-method-patch);
+  --color-method-delete: var(--uf-color-method-delete);
+  --color-method-head: var(--uf-color-method-head);
+  --color-method-options: var(--uf-color-method-options);
+  /* statuts */
+  --color-status-1xx: var(--uf-color-status-1xx);
+  --color-status-2xx: var(--uf-color-status-2xx);
+  --color-status-3xx: var(--uf-color-status-3xx);
+  --color-status-4xx: var(--uf-color-status-4xx);
+  --color-status-5xx: var(--uf-color-status-5xx);
+  /* diff, journal, git, graphe, timings : un utilitaire par jeton du plan 10 */
+  --color-diff-added: var(--uf-color-diff-added);
+  --color-diff-removed: var(--uf-color-diff-removed);
+  --color-diff-added-bg: var(--uf-color-diff-added-bg);
+  --color-diff-removed-bg: var(--uf-color-diff-removed-bg);
+  --color-log-sent: var(--uf-color-log-sent);
+  --color-log-received: var(--uf-color-log-received);
+  --color-log-system: var(--uf-color-log-system);
+  --color-git-added: var(--uf-color-git-added);
+  --color-git-modified: var(--uf-color-git-modified);
+  --color-git-deleted: var(--uf-color-git-deleted);
+  --color-git-conflict: var(--uf-color-git-conflict);
+  --color-graph-1: var(--uf-color-graph-1);
+  --color-graph-2: var(--uf-color-graph-2);
+  --color-graph-3: var(--uf-color-graph-3);
+  --color-graph-4: var(--uf-color-graph-4);
+  --color-timing-dns: var(--uf-color-timing-dns);
+  --color-timing-connect: var(--uf-color-timing-connect);
+  --color-timing-tls: var(--uf-color-timing-tls);
+  --color-timing-wait: var(--uf-color-timing-wait);
+  --color-timing-download: var(--uf-color-timing-download);
+
+  /* polices par zone (plan 07) */
+  --font-ui: var(--uf-font-ui-family);
+  --font-editor: var(--uf-font-editor-family);
+  --font-output: var(--uf-font-output-family);
+  --font-console: var(--uf-font-console-family);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+}
+```
+
+Deux garde-fous :
+
+- **Aucune couleur en dur dans `@theme`.** Toute valeur doit être un `var(--uf-color-*)`, sinon le contrôle de contraste WCAG du plan 10 ne couvre plus ce qui est réellement affiché.
+- **La liste est générée**, pas tenue à la main : `cargo xtask gen` écrit le bloc des jetons u-fetch depuis la liste de `uf-model`, de sorte qu'un jeton ajouté au plan 10 ne puisse pas être oublié ici. `cargo xtask check` échoue si le fichier généré diverge.
+
+Pas de `tailwind.config.js` : Tailwind 4 se configure en CSS.
+
+---
+
+## 8. Inventaire des fichiers
+
+### 8.1 Primitives shadcn à copier — nouveau dossier `packages/ui/src/ui/`
+
+Un fichier par composant, **relus et redensifiés** vers la grammaire du §4.2 au moment de la copie (hauteurs, rayons, suppression des ombres, libellés passés par `t()`). Ils vivent dans le dépôt : on en est propriétaire, on ne les réinstalle pas depuis l'amont sans relire la diff.
+
+`accordion`, `alert-dialog`, `badge`, `breadcrumb`, `button`, `checkbox`, `collapsible`, `combobox`, `command`, `context-menu`, `dialog`, `dropdown-menu`, `form`, `input`, `kbd`, `label`, `menubar`, `popover`, `radio-group`, `resizable`, `scroll-area`, `select`, `separator`, `sheet`, `skeleton`, `sonner`, `switch`, `table`, `tabs`, `textarea`, `toggle`, `toggle-group`, `tooltip`.
+
+Ce qu'ils remplacent :
+
+| Existant | Remplacé par |
+|---|---|
+| `shell/Dialog.tsx` (57 l.) | `ui/dialog` + `ui/alert-dialog` |
+| `shell/CommandPalette.tsx` (146 l.) | `ui/command` |
+| `shell/Splitter.tsx` (60 l.) | `ui/resizable` |
+| `shell/TabBar.tsx` (117 l.) | `ui/tabs`, enrichi (épinglage, aperçu, réorganisation) |
+| menus contextuels écrits à la main dans `tree/Tree.tsx` | `ui/context-menu` |
+| `<select>` nus de `settings/SettingsView.tsx` | `ui/select` |
+| `request/KeyValueTable.tsx` (175 l.) | `ui/table` + `@tanstack/react-table` |
+
+### 8.2 Fichiers à réécrire pour React (rendu seulement)
+
+Comportement, clés Fluent et appels `Transport` **inchangés** : seuls le JSX, les hooks et les classes changent. Chaque fichier garde sa suite Vitest, réécrite pour `@testing-library/react`.
+
+| Dossier | Fichiers | Lignes |
+|---|---|---|
+| racine | `App.tsx`, `index.tsx`, `context.ts`, `icons.tsx`, `illustrations.tsx` | 263 |
+| `shell/` | `Shell.tsx` → `AppShell.tsx` + `HeaderBar`, `ActivityRail`, `SidePanel`, `ContextRail`, `StatusBar`, `TabStrip`, `CommandPalette` | 704 |
+| `request/` | `RequestEditor` (906), `ResponsePane` (606), `AuthTab`, `BodyTab`, `ScriptsTab`, `SettingsTab`, `ScriptReports`, `KeyValueTable`, `JsonTree`, `VirtualViewer`, `CodeEditor`, `CodegenDialog` | 2 907 |
+| `collections/` | `CollectionsView` (396), `CollectionView`, `ImportDialog`, `dialogs` | 1 142 |
+| `tree/` | `Tree.tsx` (517) | 517 |
+| `variables/` | `VariablesDialog` (715), `DiagnosticsDialog`, `SecretPromptDialog` | 854 |
+| `settings/` | `SettingsView` | 237 |
+| `runner/` | `RunnerDialog` | 393 |
+| `history/` | `HistoryDialog` | 270 |
+| `git/` | `GitDialog`, `GitGraph` | 352 |
+| `graphql/` | `GraphqlPanel`, `GraphqlEditor` | 387 |
+| `cookies/` | `CookieDialog` | 210 |
+| `search/` | `SearchView` | 218 |
+| `views/` | `StartView` | 41 |
+
+Soit **≈ 8 500 lignes de rendu** à réécrire, hors tests.
+
+### 8.3 Stores et logique — réécriture d'API seulement
+
+Ce sont des stores sans dépendance au rendu. Garder la logique, remplacer l'API réactive de Solid par `useSyncExternalStore` (ou `useState` + abonnement) :
+
+`shell/tabs.ts` (144), `shell/keymap.ts` (87), `collections/store.ts` (86), `tree/store.ts` (91), `settings/settings.ts` (101), `theme/fonts.ts` (126), `uiState.ts` (76), `request/model.ts` (176), `request/response.ts` (121), `request/url.ts` (97), `editor/variables.ts` (104), `cookies/model.ts` (7).
+
+### 8.4 Fichiers à ne pas toucher
+
+`bindings.ts` (660 l., généré), `transport.ts` (338 l., interface), `i18n.ts` (75 l.), `theme/apply.ts` (129 l.), `theme/codemirror.ts` (91 l.), `theme/tokens.css`, `theme/fonts.css`, `theme/fonts/`, `theme/schemes/*.yaml`, `apps/desktop/src/transport.ts`, `apps/desktop/src/bindings.ts`. `testing.ts` (736 l.) : seuls les utilitaires de rendu changent, les transports et données factices restent.
+
+### 8.5 Fichiers supprimés
+
+`packages/ui/src/styles.css` (1 805 l.), `packages/ui/src/shell/Splitter.tsx`, `packages/ui/src/shell/Dialog.tsx`.
+
+### 8.6 Hors `packages/ui`
+
+- `apps/desktop/src/main.ts` → `main.tsx` (`createRoot(...).render(...)`).
+- `apps/desktop/index.html` : inchangé.
+- `apps/desktop/src/spike.ts` (143 l.) : code de spike du plan 02, à laisser tel quel ou à supprimer s'il n'est plus référencé.
+- `xtask/src/i18n.rs` : étendre le contrôle de texte en dur à `packages/ui/src/ui/`.
+- `xtask/src/gen.rs` : générer le bloc de jetons du §7.
+
+---
+
+## 9. Étapes
+
+Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo xtask check` vert et un commit** (Conventional Commits en français, `git commit -s`, ligne `Co-Authored-By`). Ne jamais pousser sans demande.
+
+1. **Socle.** Dépendances (§5), `tsconfig` (§6.1), les deux configs Vite (§6.2, §6.3), oxlint (§6.4). React monte un composant vide dans `apps/desktop`. `styles.css` est encore là mais n'est plus importé.
+2. **Jetons.** `theme/tailwind.css` (§7) + génération du bloc par `cargo xtask gen` + les deux densités. Vérifier que les six schémas et le mode système écrivent toujours leurs variables (test `theme/apply.test.ts` inchangé, doit passer).
+3. **Primitives.** Les 33 composants de `src/ui/` (§8.1), copiés, redensifiés, libellés traduits. Une page de galerie montée sous Vitest pour les relire tous d'un coup.
+4. **Coque.** Les cinq zones du §4.1, la bande d'onglets, la palette, les raccourcis, la disposition persistée dans `ui_state`.
+5. **Écrans**, dans cet ordre (du plus structurant au plus isolé) : requête et réponse → arbre et collections → variables et secrets → paramètres → historique → cookies → git → GraphQL → runner → recherche → accueil.
+6. **Nettoyage.** Suppression de `styles.css` et des dépendances Solid ; `yarn.lock` régénéré ; aucun `solid-js` dans le dépôt.
+7. **Accessibilité.** `axe-core` sur chaque écran, parcours au clavier seul, piège du focus dans les dialogues et la palette, ordre de tabulation.
+8. **Vérification à l'œil, dans l'app lancée** (`yarn tauri dev`) : clair et sombre, en/fr/es, contraste élevé, densités compacte et confortable, et la comparaison côte à côte avec Postman du §4.3. **Cette étape ne peut pas être remplacée par des tests** (voir §10, piège des icônes).
+
+---
+
+## 10. Pièges
+
+- **Icônes invisibles — le bug constaté.** Avec `lucide-solid`, les icônes ne s'affichaient pas dans l'app lancée alors que les tests passaient. Ce qui a été vérifié et écarté : le paquet est complet (`dist/esm/icons/`, 4 400 icônes présentes), `--uf-icon-size: 16px` est bien défini et `tokens.css` bien importé, et le composant `Icon` de Lucide respecte `width="100%"`. **Cause probable restante** : la condition d'export `solid` du paquet sert du JSX brut (`dist/source/icons/*.jsx`) que l'optimiseur de dépendances de Vite préassemble avec esbuild, sans la transformation du framework — d'où un composant vide en `dev`, alors que Vitest ne passe pas par l'optimiseur et réussit. D'où `optimizeDeps.exclude` au §6.2, et surtout : **vérifier le rendu dans l'app lancée, pas seulement sous Vitest**, puisque c'est exactement l'écart que ce bug exploite. Confirmer par un lancement avant de considérer ce piège clos.
+- **Poids des paquets d'icônes.** `lucide-react` publie 5 096 fichiers (37 Mo décompressés). Garder l'import par icône et le registre unique de `icons.tsx`, sinon le bundle explose et l'installeur sort des 40 Mo.
+- **Réactivité : c'est le prix de D1.** React rerend par composant. L'éditeur (plan 13, 32 ms), le visualiseur (plan 17, 500 Mo) et les journaux temps réel (plan 41, 100 000 messages) doivent être mémoïsés et virtualisés **dès l'écriture** (`memo`, `useDeferredValue`, `useSyncExternalStore` à sélecteur étroit, `@tanstack/react-virtual`), pas corrigés après coup.
+- **Libellés anglais de shadcn.** Plusieurs composants copiés arrivent avec des chaînes en dur (`Previous`, `Next`, `Close`, `Toggle`, `More`). Les passer par `t()` à la copie ; sinon `cargo xtask check` casse bien plus tard, loin de la cause.
+- **Radix et le focus.** `Dialog` et `Popover` posent `aria-hidden` sur le reste de l'arbre. Vérifier que l'arbre virtualisé et l'instance CodeMirror ne gardent pas le focus derrière un dialogue ouvert, et que `axe-core` passe dialogue ouvert *et* fermé.
+- **CodeMirror dans React.** Monter `EditorView` dans un `useEffect` avec `useRef` sur le conteneur, détruire dans le nettoyage, et ne **pas** laisser React rerendre son contenu. Les extensions existantes et le thème `theme/codemirror.ts` sont conservés tels quels.
+- **Double instance de graphql-js.** Le bloc `resolve.alias` de `vitest.config.ts` doit être recopié à l'identique : sans lui, `cm6-graphql` charge la version CommonJS et les `instanceof` échouent. Rien à voir avec React, mais c'est une heure perdue si on l'omet.
+- **Tailwind 4 se configure en CSS.** Ne pas recréer de `tailwind.config.js`, ne pas dupliquer de couleur dans `@theme` (§7).
+- **`yarn npm audit` est déjà rouge** sur les bibliothèques de scripts embarquées (plan 26 : `crypto-js` déprécié, `cheerio` → `css-what` < 8.1). Ne pas le prendre pour une régression de ce plan ; il se traite au plan 65.
+- **Ne pas tester les chaînes Tailwind.** Les tests portent sur le comportement et les rôles ARIA. Un instantané de classes casse à chaque retouche visuelle et ne prouve rien.
+
+---
+
+## 11. Tests
+
+- **Vitest + `@testing-library/react`** : les 23 suites existantes (2 362 lignes) réécrites à couverture de comportement égale. Liste : `App`, `collections`, `import`, `cookies`, `git`, `graphql`, `history`, `i18n`, `icons`, `illustrations`, `request`, `response.viewer`, `url`, `virtual`, `runner`, `settings`, `keymap`, `tabs`, `apply`, `fonts`, `tree`, `uiState`, `variables`.
+- **`axe-core`** : zéro violation sur la coque **et sur chaque écran** (le contrôle existe pour la coque seule, à étendre).
+- **`cargo xtask check`** : aucune URL `http(s)://` dans `dist/`, contraste WCAG des six schémas inchangé, aucun texte en dur (contrôle étendu à `src/ui/`), bloc de jetons généré à jour.
+- **`cargo xtask screenshots`** (plan 08) : étendu à la nouvelle coque, en/fr/es × clair/sombre.
+- **Banc** : rien ici. Les mesures et les barèmes sont au plan 65. Les critères de performance de ce plan restent décochés avec la mention « perf : plan 65 ».
+
+---
+
+## 12. Critères d'acceptation
+
+- [ ] L'app présente les cinq zones du §4.1 (en-tête, rail d'activité, panneau latéral, rail contextuel, barre d'état), redimensionnables et persistées entre deux lancements.
+- [ ] La bande d'onglets, l'éditeur de requête et le panneau de réponse reprennent la disposition, la densité et la grammaire d'interaction du §4.2, **vérifiées côte à côte avec Postman** selon le §4.3, écarts consignés.
+- [ ] Plus aucun fichier n'importe `solid-js` ; `styles.css` est supprimé ; `package.json` ne liste plus aucune dépendance Solid.
+- [ ] Tous les jetons du plan 10 sont exposés comme utilitaires Tailwind par un bloc **généré**, et les six schémas intégrés comme le mode système fonctionnent sans que `theme/apply.ts` ait été modifié.
+- [ ] Les quatre zones de police et les deux densités restent réglables, avec effet instantané (critère repris du plan 07).
+- [ ] Les icônes s'affichent **dans l'app lancée**, pas seulement sous Vitest (§10).
+- [ ] `axe-core` ne relève aucune violation sur la coque ni sur aucun écran ; chaque écran s'utilise au clavier seul.
+- [ ] Aucun texte en dur (`cargo xtask check`), y compris dans les composants copiés de `src/ui/`.
+- [ ] Aucune requête réseau pour une police, une icône ou une feuille de style (test hors ligne).
+- [ ] `cargo xtask check` est vert ; les 23 suites Vitest réécrites passent.
+- [ ] Relecture visuelle faite sous Windows **et** sous Linux (noter « Linux à vérifier » si seul Windows l'est, comme les autres plans).
+- [ ] Installeur sous 40 Mo, démarrage à froid sous 800 ms. perf : plan 65.
+
+## 13. Écarts
+
+À remplir pendant l'exécution : ce qui a été volontairement laissé de côté, et pourquoi. (Vide à l'ouverture du plan.)

@@ -3,7 +3,7 @@
 **Phase** P4 · **Statut** à faire · **Dépend de** 17 (exemples), 41, 53
 
 ## But
-Mock local servi depuis les exemples ou la spec : HTTP, GraphQL, SOAP, temps réel. Corps dynamiques, chaos, enregistrer puis rejouer. > 20 000 req/s.
+Mock local servi depuis les exemples ou la spec : HTTP, GraphQL, SOAP, temps réel. Corps dynamiques, chaos, enregistrer puis rejouer. > 10 000 req/s.
 
 ## À construire
 
@@ -20,14 +20,14 @@ Mock local servi depuis les exemples ou la spec : HTTP, GraphQL, SOAP, temps ré
 - `ufetch mock [--collection] [--port] [--record <url>]` (plan 34) ; dans l'app : démarrer/arrêter, journal des requêtes reçues.
 
 ## Banc
-`mock/throughput` : `oha` (installé séparément, test ignoré s'il est absent) contre `ufetch mock`, exemple statique ; budget > 20 000 req/s (mesure en req/s ; adapter la comparaison du banc : « plus grand est meilleur »).
+`mock/throughput` : `oha` (installé séparément, test ignoré s'il est absent) contre `ufetch mock`, exemple statique ; budget > 10 000 req/s (mesure en req/s ; adapter la comparaison du banc : « plus grand est meilleur »).
 
 ## Tests
 - Enregistrer contre le backend de test → rejouer par le mock → mêmes résultats de tests.
 - Session WebSocket enregistrée rejouée avec son rythme (écarts entre messages ± 20 ms).
 
 ## Critères d'acceptation
-- [ ] Plus de 20 000 req/s en local sur la machine de référence (`oha`).
+- [ ] Plus de 10 000 req/s en local sur la machine de référence (`oha`).
 - [ ] Une session enregistrée contre le backend, rejouée par le mock, donne les mêmes résultats de tests.
 - [ ] Une session WebSocket enregistrée est rejouée par le mock avec son rythme.
 

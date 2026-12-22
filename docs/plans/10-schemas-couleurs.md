@@ -1,6 +1,8 @@
 # 10 : Schémas de couleurs
 
-**Phase** P1 (lot 1) + P2 (lot 2) · **Statut** lot 1 fait · **Dépend de** 07, 09
+**Phase** P1 (lot 1) + P2 (lot 2) · **Statut** lot 1 fait · **Dépend de** 07, 09 · **Utilisé par** 77
+
+> Le [plan 77](77-refonte-interface.md) ne modifie rien ici : `theme/apply.ts`, les six schémas YAML, la résolution d'`extends`, le mode système et le contrôle de contraste WCAG restent la source unique des couleurs. Tailwind se contente de consommer les `--uf-color-*` par un bloc `@theme inline` **généré** depuis la liste de jetons (§7 du plan 77). Un jeton ajouté ici apparaît donc automatiquement comme utilitaire Tailwind.
 
 ## But
 Mode (`system`/`light`/`dark`) et schéma (un pour le clair, un pour le sombre) séparés. Un schéma donne les valeurs des jetons du plan 07. Changement instantané. Réglage utilisateur seulement.

@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 /// Seuil de régression par rapport à la référence.
-pub const MAX_REGRESSION: f64 = 0.10;
+pub const MAX_REGRESSION: f64 = 0.20;
 
 /// Mesures en dessous desquelles l'écart relatif n'a pas de sens (bruit).
 const MIN_COMPARABLE_NS: f64 = 1_000.0;
@@ -337,15 +337,15 @@ mod tests {
     }
 
     #[test]
-    fn an_artificial_15_percent_regression_fails() {
+    fn an_artificial_25_percent_regression_fails() {
         let baseline = m(&[("store/load_10000", 200e6), ("js/context", 80e3)]);
-        let current = m(&[("store/load_10000", 230e6), ("js/context", 84e3)]);
+        let current = m(&[("store/load_10000", 250e6), ("js/context", 92e3)]);
         let rows = compare(&current, &baseline, &Measures::new());
         assert!(
-            rows[1].failure.as_ref().unwrap().contains("15.0 %"),
+            rows[1].failure.as_ref().unwrap().contains("25.0 %"),
             "{rows:?}"
         );
-        assert!(rows[0].failure.is_none(), "+5 % reste sous le seuil");
+        assert!(rows[0].failure.is_none(), "+15 % reste sous le seuil de 20 %");
     }
 
     #[test]

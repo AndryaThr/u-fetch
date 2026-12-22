@@ -50,10 +50,10 @@ SOAP (avec 46) : `page`/`cursor` + extracteur `xpath`, injection dans l'envelopp
 `/products?page=&size=` (page), `/products/offset?offset=&limit=`, `/products/cursor?cursor=`, `/products/link` (header `Link`), `/products/next` (`links.next`) ; catalogue jusqu'à 2 millions (`PRODUCT_COUNT`) ; 401 ciblé page 37 via `/__admin/faults`. Tests `node:test`.
 
 ## Banc
-`automation/export_1m_jsonl_rss` et `…_csv_rss` : RSS max du CLI pendant l'export d'1 million d'éléments ; budget +50 Mo (unité octets dans `bench/budgets.json`).
+`automation/export_1m_jsonl_rss` et `…_csv_rss` : RSS max du CLI pendant l'export d'1 million d'éléments ; budget +100 Mo (unité octets dans `bench/budgets.json`).
 
 ## Critères d'acceptation
 - [ ] Le cas de référence (plan 31) tourne de bout en bout avec les 5 types de pagination, un 401 en page 37 (login relancé, reprise en page 37) et des 429 avec `Retry-After`.
-- [ ] Export de 1 million d'éléments en `jsonl` et `csv` à mémoire constante (< +50 Mo).
+- [ ] Export de 1 million d'éléments en `jsonl` et `csv` à mémoire bornée (< +100 Mo).
 - [ ] Interrompre puis relancer avec `--resume` produit exactement le même fichier qu'une exécution sans interruption.
 - [ ] L'export vers Postman du cas de référence s'exécute sous Newman avec les mêmes requêtes émises (hors écriture de fichier).

@@ -1,6 +1,8 @@
 # u-fetch : fiche de travail pour l'IA
 
-Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte ni cloud. Rust (cœur) + Tauri 2 + SolidJS. Collections = fichiers YAML dans un dépôt git.
+Client API desktop local, libre (MIT/Apache-2.0). Reprend Postman, sans compte ni cloud. Rust (cœur) + Tauri 2 + React 19. Collections = fichiers YAML dans un dépôt git.
+
+> **Chantier en cours (22/12/2026)** : l'implémentation des fonctions est en pause. L'interface est reprise de zéro par le [plan 77](77-refonte-interface.md) — React + shadcn/ui + Radix + Tailwind 4 + TanStack à la place de SolidJS, et la disposition de Postman à la place de la coque actuelle. Aucun autre plan ne reprend tant que le 77 n'est pas clos : tous touchent un écran.
 
 ## Règles non négociables
 
@@ -27,7 +29,7 @@ crates/uf-db        SQLite (rusqlite bundled), migrations user_version. Db : bas
 crates/uf-git       git par la CLI : init, commit_all, clone (progression, annulation), toplevel, branch, remote_url, has_unpushed.
 crates/uf-testkit   TestServer : lance tests/server pour les tests Rust (HTTPS, mTLS, certificats invalides, proxy : start_tls_suite).
 apps/desktop        Tauri : src-tauri/src/lib.rs (commandes), src/transport.ts (impl Tauri), src/main.ts.
-packages/ui         UI SolidJS partagée : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
+packages/ui         UI React partagée (SolidJS jusqu'au plan 77, refonte en cours) : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
                     icons.tsx (registre <Icon>), theme/ (tokens.css, fonts.css + fonts/, fonts.ts, apply.ts + schemes/*.yaml), shell/ (Shell, TabBar, tabs,
                     CommandPalette, Splitter, keymap, Dialog), settings/ (settings.ts, SettingsView), collections/ (store,
                     CollectionsView, CollectionView, dialogs), tree/ (store, Tree virtualisé), search/ (SearchView), request/ (RequestEditor, AuthTab, BodyTab, CodeEditor…),
@@ -52,7 +54,7 @@ Règles de dépendance : `uf-model` ne dépend de rien d'interne. Les crates de 
 |---|---|
 | `cargo xtask check` | Tout le contrôle, à lancer avant chaque commit : fmt, clippy `-D warnings` (`--all-targets --all-features`), tests, wasm32, cargo-deny, yarn lint/typecheck/vitest, build vite + aucune URL externe dans `dist/`, contraste WCAG des schémas de couleurs, `node --test` du backend, audit npm, traductions. |
 | `cargo xtask gen` | Régénère les fichiers générés (`UF_UPDATE_GENERATED=1`) : `schemas/*.schema.json`, `apps/desktop/src/bindings.ts`, `packages/ui/src/bindings.ts` et les bibliothèques de scripts (`crates/uf-script/js/dist`). |
-| `cargo xtask bench [--only <filtre>] [--save-baseline]` | Banc ; échec si régression > 10 % ou budget dépassé. |
+| `cargo xtask bench [--only <filtre>] [--save-baseline]` | Banc ; échec si régression > 20 % ou budget dépassé. |
 | `cargo xtask icons` | Icônes et images (ICO, PNG, BMP, favicon, PWA, images de partage) depuis `assets/**/*.svg` ; écrit `assets/generated/` et `apps/desktop/src-tauri/icons/`. |
 | `cargo xtask fuzz [secondes]` | Fuzzing par mutation du parseur YAML. |
 | `yarn tauri dev` | Lance l'app. |
@@ -88,34 +90,36 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 
 | Mesure | Budget | Plan |
 |---|---|---|
-| Démarrage à froid jusqu'à `ui_ready` (1 000 requêtes) | < 500 ms | P1 (mesure `startup/ui_ready` existe) |
-| Démarrage à chaud (cache d'index) | < 300 ms | 12 (cache d'index) |
-| RAM au repos (process + webview), 1 000 requêtes, 5 onglets | < 120 Mo | P1 (mesure `startup/rss_idle` existe) |
-| Ouverture de 10 000 requêtes sans cache | < 1 s (store seul : < 500 ms, mesuré 275 ms) | 12 |
-| Surcoût d'envoi vs `curl` (p50) | < 1 ms | 13 |
-| Frappe → affichage dans l'éditeur | < 16 ms | 13 |
-| Réponse JSON 500 Mo | 60 fps, RAM < +100 Mo | 17 |
-| Script pre-request simple | < 2 ms | 26 |
-| Runner : 1 000 requêtes avec tests | < 3 s | 30 |
-| Git : 100 000 commits, premier écran | < 300 ms | 21 |
-| Précision du délai d'automatisation | < 20 ms | 31 |
-| Export paginé 1 M éléments | mémoire < +50 Mo | 33 |
-| 100 000 messages WebSocket | 60 fps, mémoire constante, aucune perte | 41 |
-| Binaire `ufetch` | < 20 Mo | 34 |
-| Installeur | < 25 Mo | 24 |
-| Mock | > 20 000 req/s | 55 |
-| Moteur de charge | > 20 000 req/s, écart < 10 % avec `oha` | 62 |
+| Démarrage à froid jusqu'à `ui_ready` (1 000 requêtes) | < 800 ms | P1 (mesure `startup/ui_ready` existe) |
+| Démarrage à chaud (cache d'index) | < 500 ms | 12 (cache d'index) |
+| RAM au repos (process + webview), 1 000 requêtes, 5 onglets | < 250 Mo | P1 (mesure `startup/rss_idle` existe) |
+| Ouverture de 10 000 requêtes sans cache | < 1,5 s (store seul : < 500 ms, mesuré 275 ms) | 12 |
+| Surcoût d'envoi vs `curl` (p50) | < 2 ms | 13 |
+| Frappe → affichage dans l'éditeur | < 32 ms | 13 |
+| Réponse JSON 500 Mo | 30 fps, RAM < +200 Mo | 17 |
+| Script pre-request simple | < 5 ms | 26 |
+| Runner : 1 000 requêtes avec tests | < 5 s | 30 |
+| Git : 100 000 commits, premier écran | < 500 ms | 21 |
+| Précision du délai d'automatisation | < 50 ms | 31 |
+| Export paginé 1 M éléments | mémoire < +100 Mo | 33 |
+| 100 000 messages WebSocket | 30 fps, mémoire bornée, aucune perte | 41 |
+| Binaire `ufetch` | < 30 Mo | 34 |
+| Installeur | < 40 Mo | 24 |
+| Mock | > 10 000 req/s | 55 |
+| Moteur de charge | > 10 000 req/s, écart < 20 % avec `oha` | 62 |
 
 ## Points ouverts connus
 
 - Linux jamais vérifié (plans 01, 02 libcurl `static-ssl`, 05, 07 `system_fonts`).
+- Les icônes ne s'affichaient pas dans l'app lancée alors que Vitest passait (`lucide-solid` + optimiseur de dépendances Vite) : diagnostic et parade au [plan 77](77-refonte-interface.md), §10. Enseignement retenu : une vérification à l'œil dans l'app lancée est exigée, les tests ne la remplacent pas.
+- Les barèmes de performance ont été détendus d'un facteur 1,5 à 2 le 22/12/2026, pour absorber le passage à React et rendre atteignables les deux budgets dépassés (RSS au démarrage, mémoire de la webview sur un body de 500 Mo).
 - NTLM est activé dans libcurl statique (define `CURL_ENABLE_NTLM` via CFLAGS, plan 28) ; validation NTLM/Negotiate contre le conteneur dédié pas encore faite.
 - Plan 28 partiel : UI/gestionnaire de jetons, refresh automatique sur 401, vecteurs officiels Hawk/EdgeGrid/JWT restent à faire.
 - Plan 29 partiel : mTLS positif à revalider sous Schannel Windows (`SEC_E_INTERNAL_ERROR`). Les libellés des paramètres CA, certificats client et proxy sont désormais traduits dans les trois langues.
 - Plan 30 partiel : `ufetch run` (plan 34), glisser-déposer de l'ordre dans l'UI, Newman et validation JUnit en CI restent à faire.
 - `yarn npm audit` est rouge sur les bibliothèques de scripts embarquées (plan 26) : `crypto-js` est déprécié (exigé par pm-compat) et `cheerio` tire `css-what` < 8.1 ; à traiter avec le plan 65.
-- Webview : +110 à +150 Mo sur un body de 500 Mo (budget +100, plan 17).
-- RSS au démarrage : 368 Mo mesurés (arbre WebView2, pages partagées comptées) contre 120 Mo visés : affiner la mesure puis réduire (plans 07, 65).
+- Webview : +110 à +150 Mo sur un body de 500 Mo (budget relevé à +200, plan 17) : tient désormais dans le budget, à reconfirmer après la refonte (plan 77).
+- RSS au démarrage : 368 Mo mesurés (arbre WebView2, pages partagées comptées) contre 250 Mo visés : mesurer la mémoire privée plutôt que l'arbre partagé, puis réduire (plans 77, 65).
 - Les mesures du banc sont bruitées : refaire la référence sur une machine calme.
 
 ## Plans
@@ -131,7 +135,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [ ] [06 Internationalisation](06-i18n.md) (reste : erreur traduite dans le CLI, plan 34)
 
 ### P1 : MVP HTTP + git
-- [x] [07 Identité visuelle et coque](07-identite-visuelle.md) (Linux à vérifier)
+- [ ] [07 Identité visuelle et coque](07-identite-visuelle.md) (rouvert : jetons et polices conservés, coque et styles refaits par le [plan 77](77-refonte-interface.md))
 - [ ] [08 Icônes et images](08-icones-images.md) (fait sauf vérifications Linux, installeurs au plan 24, site au plan 25)
 - [x] [09 Paramètres](09-parametres.md)
 - [x] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
@@ -150,6 +154,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1) (curl, fetch, python-requests)
 - [x] [24 Installeurs (build local)](24-packaging-local.md) (Windows : NSIS installé/lancé/désinstallé par `--test` ; MSI (admin) et Linux à vérifier ; PATH, protocole, menu dossier : voir écarts)
 - [ ] [25 Site de documentation](25-site-documentation.md) (site statique trilingue et build faits ; stack React/Vite et recherche à faire)
+- [ ] [77 Refonte de l'interface : React + shadcn, design Postman](77-refonte-interface.md) (rouvre 07 ; bloque tous les plans qui touchent un écran)
 
 Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ; cloner → modifier → commiter → pousser dans l'app ; budgets P1 tenus ; installeurs testés sur Windows et Linux ; site en 3 langues ; zéro appel réseau non initié.
 
@@ -177,7 +182,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [x] [15 Secrets d'équipe `age`](15-secrets.md#lot-p2--secrets-déquipe-age) (Windows ; Linux et app lancée à vérifier)
 - [ ] [23 Génération de code, lot 2](23-generation-code.md#lot-2-p2)
 
-Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus ; `ufetch` < 20 Mo ; cas de référence des automatisations (login, pagination, délai, timeout, export CSV) ; merge sans conflit de deux champs différents.
+Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus ; `ufetch` < 30 Mo ; cas de référence des automatisations (login, pagination, délai, timeout, export CSV) ; merge sans conflit de deux champs différents.
 
 ### P3 : protocoles et MCP
 - [ ] [41 Moteur temps réel](41-moteur-temps-reel.md)

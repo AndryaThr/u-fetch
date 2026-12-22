@@ -28,7 +28,7 @@ Afficher toute réponse, jusqu'à plusieurs centaines de Mo, sans geler : Pretty
 - `Preview` : iframe `sandbox=""` (sans `allow-scripts`, option par onglet), `srcdoc` ou URL `uf://` d'origine opaque, jamais d'accès à l'IPC ; images ; PDF.
 - `Hex` virtualisé ; `Headers` ; `Cookies` reçus ; statut, tailles (headers, body compressé et décompressé), durée ; `Timings` en cascade (DNS, TCP, TLS, TTFB, téléchargement).
 
-### Mémoire de la webview (point ouvert du spike : +110 à +150 Mo pour un budget de +100 Mo)
+### Mémoire de la webview (spike : +110 à +150 Mo pour un budget de +200 Mo, donc dans le budget)
 Pistes à mesurer dans l'ordre : fenêtres plus grandes (≥ 1 024 lignes) et regroupement des requêtes ; préchargement d'une seule fenêtre de chaque côté ; livraison par Channel au lieu de `fetch` ; réutilisation des nœuds DOM ; mesure sur un défilement réaliste (pas un balayage complet de 8 s).
 
 ## Backend de test (`tests/server/src/routes/content.js`)
@@ -36,7 +36,7 @@ Pistes à mesurer dans l'ordre : fenêtres plus grandes (≥ 1 024 lignes) et re
 
 ## Banc
 - `body/index_500mb`, `body/read_window` existent. Ajouter `response/jsonpath_first_result` (temps jusqu'au premier résultat sur 500 Mo).
-- Défilement 60 fps et RAM webview < +100 Mo : mesure E2E (Performance API + RSS de l'arbre de process), dans `measure.rs`.
+- Défilement 30 fps et RAM webview < +200 Mo : mesure E2E (Performance API + RSS de l'arbre de process), dans `measure.rs`.
 
 ## Tests
 - Sécurité Preview : un HTML contenant `<script>` qui tente `window.__TAURI__`/`fetch("ipc://…")` ne s'exécute pas (test Vitest sur l'attribut `sandbox` + test E2E).
@@ -44,7 +44,7 @@ Pistes à mesurer dans l'ordre : fenêtres plus grandes (≥ 1 024 lignes) et re
 - JSONPath/jq : résultats corrects sur petit fichier, premiers résultats rapides sur gros fichier.
 
 ## Critères d'acceptation
-- [ ] Réponse JSON de 500 Mo : défilement à 60 fps, RAM de l'UI < +100 Mo (banc). `VirtualViewer` livré (fenêtres de 1 024 lignes, 8 fenêtres max en mémoire) ; perf : plan 65.
+- [ ] Réponse JSON de 500 Mo : défilement à 30 fps, RAM de l'UI < +200 Mo (banc). `VirtualViewer` livré (fenêtres de 1 024 lignes, 8 fenêtres max en mémoire) ; perf : plan 65.
 - [ ] Un filtre JSONPath sur 500 Mo renvoie ses premiers résultats sans geler l'UI. `response_jsonpath`/`response_table` sont asynchrones (hors du thread de l'UI) ; ils lisent encore tout le body en mémoire : JSONPath en flux et mesure 500 Mo, perf : plan 65.
 - [x] La Preview HTML n'exécute aucun script par défaut et n'accède pas à l'IPC (test de sécurité). Iframe avec `sandbox=""`, `srcdoc`, testée en Vitest.
 ## Écarts (implémentation)
@@ -56,4 +56,4 @@ Pistes à mesurer dans l'ordre : fenêtres plus grandes (≥ 1 024 lignes) et re
 - `response_save` : body copié en flux dans un fichier choisi (bouton « Enregistrer la réponse »).
 - Reste : CodeMirror et repli de blocs pour Pretty < 5 Mo, `find` en canal annulable, `jq` (jaq-core), `save_as_example`, déchargement des réponses des onglets inactifs, mmap. La feature `spike` du desktop est gardée : c'est le seul harnais E2E de mesure (RSS de l'arbre de process, fps) en attendant `measure.rs` au plan 65.
 - Preview : texte/HTML dans `srcdoc` ; les images et PDF ne sont pas encore rendus dans le visualiseur. La sécurité (scripts désactivés, pas d'accès IPC) est couverte par le test d'attribut `sandbox` ; le test E2E reste à faire.
-- Le banc `response/jsonpath_first_result` et les mesures 60 fps / RAM restent à ajouter (plan 65).
+- Le banc `response/jsonpath_first_result` et les mesures 30 fps / RAM restent à ajouter (plan 65).

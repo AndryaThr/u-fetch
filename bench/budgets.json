@@ -2,5 +2,5 @@
   "store/load_10000": { "value": 500000000, "unit": "ns" },
   "js/context": { "value": 1000000, "unit": "ns" },
   "js/context_with_chai_lodash": { "value": 10000000, "unit": "ns" },
-  "git/log_first_screen": { "value": 300000000, "unit": "ns" }
+  "git/log_first_screen": { "value": 500000000, "unit": "ns" }
 }

@@ -1,6 +1,8 @@
 # 08 : Icônes et images de l'application
 
-**Phase** P1 · **Statut** fait sauf vérifications Linux, installeurs (plan 24) et site (plan 25) · **Dépend de** 07 · **Utilisé par** 24, 25, 66
+**Phase** P1 · **Statut** fait sauf vérifications Linux, installeurs (plan 24), site (plan 25) et portage du registre (plan 77) · **Dépend de** 07 · **Utilisé par** 24, 25, 66, 77
+
+> Le registre `packages/ui/src/icons.tsx` passe de `lucide-solid` à `lucide-react` au [plan 77](77-refonte-interface.md) : même API `<Icon name="…" label?>`, mêmes noms de jetons, même règle de lint. Les sources SVG, `cargo xtask icons` et toutes les sorties générées sont inchangées. Voir aussi le §10 du plan 77 : les icônes ne s'affichaient pas dans l'app lancée alors que Vitest passait.
 
 ## But
 Une source SVG par visuel ; toutes les déclinaisons (ICO, PNG, BMP, favicon, PWA) générées par `cargo xtask icons` ; rien de téléchargé à l'exécution.

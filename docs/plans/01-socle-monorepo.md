@@ -9,7 +9,7 @@ Squelette du dépôt : workspace Cargo, app Tauri vide, UI partagée, frontière
 - Workspace Cargo (resolver 3, édition 2024) : `Cargo.toml` racine, membres `crates/*`, `apps/desktop/src-tauri`, `bench`, `xtask`. Dépendances partagées dans `[workspace.dependencies]`. Lints du workspace : `unsafe_code = deny`, clippy `all = warn`.
 - `rust-toolchain.toml` (stable + cible `wasm32-unknown-unknown`), `.cargo/config.toml` (alias `xtask`), `deny.toml`.
 - Yarn 4 (corepack, `nodeLinker: node-modules`), workspaces `packages/*` et `apps/desktop`. Scripts racine : `tauri`, `lint` (oxlint + prettier), `format`, `typecheck`, `test`.
-- `packages/ui` : SolidJS 1.9, Vite 8, TypeScript 7. `Transport` (`src/transport.ts`) = seule interface UI ↔ cœur. `bindings.ts` généré.
+- `packages/ui` : React 19, Vite 8, TypeScript 7 (SolidJS 1.9 jusqu'au plan 77). `Transport` (`src/transport.ts`) = seule interface UI ↔ cœur. `bindings.ts` généré.
 - `apps/desktop` : Tauri 2.13. `src-tauri/src/lib.rs` : commandes `app_info`, `ui_ready` (imprime `UF_UI_READY` si `UF_BENCH` est défini), `builder()`, `bindings()`, `run()`. Types TS générés par tauri-specta (`=2.0.0-rc.30`, specta `=2.0.0-rc.29`, specta-typescript 0.0.16) ; test `src-tauri/tests/bindings.rs` vérifie qu'ils sont à jour. Feature `spike` (jamais livrée) et `custom-protocol`.
 - `tauri.conf.json` : CSP `connect-src ipc: http://ipc.localhost uf: http://uf.localhost`, bundle inactif, icônes provisoires. `capabilities/default.json` minimal.
 - `.oxlintrc.json` : `no-restricted-imports` avec `regex: "^@tauri-apps/"` (l'UI n'importe jamais Tauri).

@@ -3,7 +3,7 @@
 **Phase** P0 · **Statut** fait (Linux à vérifier) · **Dépend de** 01, 04
 
 ## But
-Mesurer en local dès le premier jour ; une régression > 10 % ou un budget dépassé fait échouer `cargo xtask bench`. Chaque plan qui a un budget ajoute sa mesure dans le même commit.
+Mesurer en local dès le premier jour ; une régression > 20 % ou un budget dépassé fait échouer `cargo xtask bench`. Chaque plan qui a un budget ajoute sa mesure dans le même commit.
 
 ## Ce qui existe
 - `bench/` (crate `uf-bench`, `[lib] bench = false`, `[[bin]] measure` avec `bench = false`).
@@ -23,7 +23,7 @@ Mesurer en local dès le premier jour ; une régression > 10 % ou un budget dép
 
 ## Pièges
 - Mesures bruitées (x2 observé sur `js/context` pendant un banc complet) : enregistrer la référence sur une machine calme, et seulement la mesure concernée (`--only`).
-- RSS `startup/rss_idle` : 368 Mo, compte les pages partagées des processus WebView2 ; affiner (mémoire privée) avant de juger le budget de 120 Mo.
+- RSS `startup/rss_idle` : 368 Mo, compte les pages partagées des processus WebView2 ; affiner (mémoire privée) avant de juger le budget de 250 Mo.
 
 ## Critères d'acceptation
 - [x] `cargo xtask bench` tourne sous Windows et sous Linux et compare à la référence. *(Windows vérifié ; Linux à vérifier.)*

@@ -85,11 +85,11 @@ Langage minimal évalué en Rust, sans QuickJS : littéraux, références `steps
 Login, jetons à durée réglable (`tokenTtlMs`), 429 + `Retry-After` (`rateLimit` d'admin), pannes ciblées (`/__admin/faults`), `/delay/:ms` : existent ou arrivent aux plans 04 et 14. Horodatage serveur du journal pour mesurer les délais.
 
 ## Banc
-`automation/delay_precision` : écart entre délai configuré et mesuré côté serveur (journal `receivedAt`) ; budget 20 ms.
+`automation/delay_precision` : écart entre délai configuré et mesuré côté serveur (journal `receivedAt`) ; budget 50 ms.
 
 ## Critères d'acceptation
 - [ ] Une étape `http:` et une étape référencée avec `override` émettent exactement la même requête que la requête seule (journal du backend).
-- [ ] Délais : écart < 20 ms entre configuré et mesuré côté serveur.
+- [ ] Délais : écart < 50 ms entre configuré et mesuré côté serveur.
 - [ ] Un timeout par requête interrompt la requête au-delà de la limite et respecte `onError`.
 - [ ] `reauth` relance le login sur un 401 simulé et reprend la requête.
 - [ ] Aucun secret extrait n'apparaît dans les rapports, les logs ou l'historique.

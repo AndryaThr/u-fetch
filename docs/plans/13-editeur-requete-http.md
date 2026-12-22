@@ -3,7 +3,7 @@
 **Phase** P1 · **Statut** cœur, IPC et UI faits (Windows ; app lancée à vérifier) — reste le banc (plan 65) et le critère SOAP importé (plan 22) · **Dépend de** 02 (libcurl, IPC), 03, 09 (requêtes par défaut)
 
 ## But
-Éditer une requête HTTP complète et l'envoyer par libcurl, surcoût < 1 ms (p50) par rapport à `curl`. Événements en flux, body lu par `uf://`, annulation immédiate.
+Éditer une requête HTTP complète et l'envoyer par libcurl, surcoût < 2 ms (p50) par rapport à `curl`. Événements en flux, body lu par `uf://`, annulation immédiate.
 
 ## Réutiliser
 - `bench/src/spikes/http.rs` : configuration curl (HTTP/2, timings, callback de debug).
@@ -61,7 +61,7 @@ Echo enrichi (JSON, urlencoded, multipart résumé par champ : taille + SHA-256,
 
 ## Banc
 - Sous-commande `measure http` : passer par `HttpEngine` (et non plus curl brut) ; mesure `http/overhead_vs_curl_p50`, budget 1 ms dans `bench/budgets.json`.
-- Frappe → affichage < 16 ms : mesure Performance API dans un test Vitest/Playwright de l'éditeur (à brancher au harnais E2E).
+- Frappe → affichage < 32 ms : mesure Performance API dans un test Vitest/Playwright de l'éditeur (à brancher au harnais E2E).
 
 ## Tests
 - Intégration (`uf_testkit::TestServer`) : chaque type de body arrive intact (SHA-256 comparé), redirections, timeout, annulation de `/drip` (< 100 ms), HTTP/2 sur `start_https()` avec `ca_cert()`.
@@ -69,7 +69,7 @@ Echo enrichi (JSON, urlencoded, multipart résumé par champ : taille + SHA-256,
 
 ## Critères d'acceptation
 - [x] Chaque type de body arrive intact au backend de test (vérifié par l'echo). `every_body_type_arrives_intact` : JSON, XML, texte, HTML, JavaScript, urlencoded, form-data (fichier + SHA-256), binaire, aucun ; Windows.
-- [ ] Surcoût d'envoi < 1 ms au p50 par rapport à `curl` (banc). perf : plan 65
+- [ ] Surcoût d'envoi < 2 ms au p50 par rapport à `curl` (banc). perf : plan 65
 - [x] L'annulation interrompt un `/drip` immédiatement. `cancel_interrupts_a_drip_immediately` (< 100 ms, Windows ; Linux à vérifier).
 - [ ] Une requête SOAP brute importée de Postman s'exécute. À cocher après le plan 22 ; testé avec un `.soap.yaml` écrit à la main (`hand_written_soap_and_http_files_execute`, Windows).
 
