@@ -32,6 +32,16 @@ import {
   Sun,
   Trash2,
   X,
+  Braces,
+  CodeXml,
+  Stethoscope,
+  Play,
+  Upload,
+  Camera,
+  Funnel,
+  History,
+  Cookie,
+  Check,
 } from "lucide-react";
 import { cn } from "./ui/cn";
 
@@ -95,7 +105,17 @@ export const icons = {
   "protocol.soap": svgIcon("soap"),
   "git.branch": GitBranch,
   "status.error": CircleAlert,
+  "status.done": Check,
   "env.protected": ShieldCheck,
+  "env.manage": Braces,
+  "action.code": CodeXml,
+  "action.check": Stethoscope,
+  "action.run": Play,
+  "action.import": Upload,
+  "action.snapshot": Camera,
+  "action.filter": Funnel,
+  "app.history": History,
+  "app.cookies": Cookie,
 } satisfies Record<string, IconComponent>;
 
 export type IconName = keyof typeof icons;

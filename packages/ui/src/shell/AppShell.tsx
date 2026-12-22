@@ -21,6 +21,7 @@ import { CommandPalette, type PaletteEntry } from "./CommandPalette";
 import { ACTIONS, actionOf, keymapWith, type Action, type KeyBinding } from "./keymap";
 import { createTabs, type Tab } from "./tabs";
 import { panelId, tabId, TabStrip } from "./TabStrip";
+import { ToolDialog, TOOLS, type Tool } from "./tools";
 
 const ACTION_ICONS: Partial<Record<Action, IconName>> = {
   "tab.new": "action.new",
@@ -76,7 +77,7 @@ export function AppShell({
   persist: boolean;
   collection?: string;
 }) {
-  const { i18n, transport, fonts, settings, collections } = useApp();
+  const { i18n, transport, fonts, settings, collections, runs } = useApp();
   const { t } = i18n;
   const [tabs] = useState(() => createTabs(initial.tabs));
   const list = useSignal(tabs.tabs);
@@ -86,6 +87,7 @@ export function AppShell({
   useSignal(settings.effective);
   const [sidebar, setSidebar] = useState(initial.sidebar);
   const [split, setSplit] = useState(initial.requestSplit);
+  const [tool, setTool] = useState<Tool>();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notice, setNotice] = useState<CoreError>();
 
@@ -98,6 +100,11 @@ export function AppShell({
     };
     transport.uiStateSet(UI_STATE_KEY, JSON.stringify(state)).catch(ignore);
   }, [persist, transport, list, activeKey, sidebar, split]);
+
+  // Un onglet fermé libère sa réponse.
+  useEffect(() => {
+    runs.keep(list.filter((tab) => tab.kind === "request").map((tab) => requestTarget(tab.key)));
+  }, [runs, list]);
 
   const active = list.find((tab) => tab.key === activeKey);
   // L'arbre reste sur la dernière collection vue quand l'onglet actif n'en a pas.
@@ -184,15 +191,23 @@ export function AppShell({
   const label = (action: Action) => t(`action-${action.replace(".", "-")}`);
   const hint = (action: Action) =>
     keymap[action] ? `${label(action)} (${keymap[action]})` : label(action);
-  const entries: PaletteEntry[] = ACTIONS.filter((action) => action !== "palette.open").map(
-    (action) => ({
+  // Outils de la collection courante ; sans collection, il n'y a rien à ouvrir.
+  const tools = current && !current.missing ? TOOLS : [];
+  const entries: PaletteEntry[] = [
+    ...ACTIONS.filter((action) => action !== "palette.open").map((action) => ({
       id: action,
       label: label(action),
       shortcut: keymap[action],
       icon: ACTION_ICONS[action],
       run: handlers[action],
-    }),
-  );
+    })),
+    ...tools.map(({ id, icon, label: text }) => ({
+      id,
+      label: t(text),
+      icon,
+      run: () => setTool(id),
+    })),
+  ];
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
     const action = actionOf(e, keymap);
@@ -290,6 +305,10 @@ export function AppShell({
               label={hint("search.open")}
               onClick={handlers["search.open"]}
             />
+            {tools.length > 0 && <hr className="my-1 w-full border-border" />}
+            {tools.map(({ id, icon, label: text }) => (
+              <RailButton key={id} icon={icon} label={t(text)} onClick={() => setTool(id)} />
+            ))}
             <span className="flex-1" />
             <RailButton
               icon="app.settings"
@@ -318,6 +337,9 @@ export function AppShell({
                 <TreeCard
                   key={current?.id ?? ""}
                   collection={current}
+                  openedId={
+                    active?.kind === "request" ? requestTarget(active.key).requestId : undefined
+                  }
                   onOpenCollection={openCollection}
                   onOpenRequest={openRequest}
                 />
@@ -349,7 +371,9 @@ export function AppShell({
                   {active.kind === "collection" && (
                     <CollectionView
                       id={collectionOf(active)!}
+                      onOpen={openCollection}
                       onOpenRequest={(entry) => openRequest(collectionOf(active)!, entry)}
+                      onRemoved={() => tabs.close(active.key)}
                     />
                   )}
                   {active.kind === "request" && (
@@ -375,6 +399,9 @@ export function AppShell({
           </Panel>
         </PanelGroup>
       </div>
+      {tool && current && (
+        <ToolDialog tool={tool} collectionId={current.id} onClose={() => setTool(undefined)} />
+      )}
       {paletteOpen && <CommandPalette entries={entries} onClose={() => setPaletteOpen(false)} />}
     </div>
   );

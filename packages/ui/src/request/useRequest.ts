@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CoreError, ScriptReport } from "../bindings";
+import type { CoreError } from "../bindings";
 import { useApp } from "../context";
 import { useSignal } from "../reactive";
 import type { AnyRequestDraft } from "./model";
-import { initialResponse, reduceResponse } from "./response";
 
 export type SaveState = "pending" | "saving" | "saved" | "error";
 
@@ -99,46 +98,4 @@ export function useDraft(collectionId: string, requestId: string) {
     loadError: loadError ?? treeError,
     missing: loaded && !entry,
   };
-}
-
-/** Envoi d'une requête : événements réduits en état affiché, annulation. */
-export function useSend(collectionId: string) {
-  const { transport } = useApp();
-  const [response, setResponse] = useState(initialResponse);
-  const [execId, setExecId] = useState<number>();
-  const [reports, setReports] = useState<readonly ScriptReport[]>([]);
-  // Un envoi plus récent rend muets les événements du précédent.
-  const current = useRef<{ id?: number; cancelled: boolean }>(undefined);
-
-  const send = (path: string, draft: AnyRequestDraft) => {
-    const run: { id?: number; cancelled: boolean } = { cancelled: false };
-    current.current = run;
-    const live = () => current.current === run;
-    setExecId(undefined);
-    setReports([]);
-    setResponse({ phase: "sending", stages: {} });
-    transport
-      .requestSend(
-        collectionId,
-        path,
-        draft,
-        (event) => live() && setResponse((state) => reduceResponse(state, event)),
-        (report) => live() && setReports((list) => [...list, report]),
-      )
-      .then((id) => {
-        run.id = id;
-        if (live()) setExecId(id);
-        // Annulé avant que l'identifiant soit connu.
-        if (run.cancelled) transport.requestCancel(id).catch(() => {});
-      })
-      .catch((error: CoreError) => live() && setResponse({ phase: "failed", stages: {}, error }));
-  };
-  const cancel = () => {
-    const run = current.current;
-    if (!run) return;
-    run.cancelled = true;
-    if (run.id !== undefined) transport.requestCancel(run.id).catch(() => {});
-  };
-
-  return { response, execId, reports, send, cancel };
 }

@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 
 const field =
@@ -23,4 +23,14 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
 /** Liste native : clavier, lecteur d'écran et longues listes gérés par la plateforme. */
 export function Select({ className, ...props }: ComponentProps<"select">) {
   return <select className={cn(field, "h-control cursor-pointer pr-1", className)} {...props} />;
+}
+
+/** Libellé à gauche, champ à droite ; empilés quand la carte est étroite. */
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] items-center gap-x-3 gap-y-1">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
 }

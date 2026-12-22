@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 import type { CollectionInfo, CoreError, EntryKind, IndexEntry } from "../bindings";
 import { useApp } from "../context";
 import { Icon, type IconName } from "../icons";
@@ -14,6 +14,9 @@ import { Menu, MenuItem } from "../ui/menu";
 import { Method } from "../ui/method";
 import { visibleRows, type Row } from "./store";
 
+/** Position « à la fin » pour `itemMove`. */
+const END = 2 ** 32 - 1;
+
 /** Éléments qui s'ouvrent dans l'éditeur de requête. */
 export const isRequestKind = (kind: EntryKind) =>
   kind === "request" || kind === "soap" || kind === "graphql";
@@ -21,10 +24,13 @@ export const isRequestKind = (kind: EntryKind) =>
 /** Carte latérale : l'arbre de la collection courante, sinon la liste des collections. */
 export function TreeCard({
   collection,
+  openedId,
   onOpenCollection,
   onOpenRequest,
 }: {
   collection?: CollectionInfo;
+  /** Requête de l'onglet actif, montrée dans l'arbre. */
+  openedId?: string;
   onOpenCollection(collection: CollectionInfo): void;
   onOpenRequest(collectionId: string, entry: IndexEntry): void;
 }) {
@@ -36,6 +42,7 @@ export function TreeCard({
     return (
       <Tree
         collection={collection}
+        openedId={openedId}
         onOpenRequest={(entry) => onOpenRequest(collection.id, entry)}
       />
     );
@@ -97,9 +104,11 @@ const iconOf = (kind: EntryKind, open: boolean): IconName => {
  */
 function Tree({
   collection,
+  openedId,
   onOpenRequest,
 }: {
   collection: CollectionInfo;
+  openedId?: string;
   onOpenRequest(entry: IndexEntry): void;
 }) {
   const { i18n, transport, trees, settings } = useApp();
@@ -112,11 +121,24 @@ function Tree({
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [active, setActive] = useState<string>();
+  const [dragged, setDragged] = useState<IndexEntry>();
   const [renaming, setRenaming] = useState<string>();
   const [menu, setMenu] = useState<string>();
   const [confirm, setConfirm] = useState<IndexEntry>();
   const [error, setError] = useState<CoreError>();
   const container = useRef<HTMLDivElement>(null);
+
+  // L'onglet actif a changé : sélectionner sa requête et déplier ses dossiers.
+  const [shownId, setShownId] = useState<string>();
+  const opened = entries.find((e) => e.id === openedId);
+  if (opened && opened.id !== shownId) {
+    setShownId(opened.id);
+    setActive(opened.path);
+    const byPath = new Map(entries.map((e) => [e.path, e]));
+    const parents = new Set(expanded);
+    for (let path = opened.parent; path; path = byPath.get(path)?.parent) parents.add(path);
+    setExpanded(parents);
+  }
 
   const kept = filtered(entries, query);
   // Pendant un filtre, tout est déplié : les résultats doivent être visibles.
@@ -133,6 +155,10 @@ function Tree({
     overscan: 12,
   });
   useEffect(() => virtualizer.measure(), [virtualizer, rowHeight]);
+  const showActive = useEffectEvent(() => {
+    if (activeIndex >= 0) virtualizer.scrollToIndex(activeIndex);
+  });
+  useEffect(() => showActive(), [shownId]);
 
   const run = (action: () => Promise<unknown>) => {
     setError(undefined);
@@ -178,12 +204,48 @@ function Tree({
     } else setConfirm(entry);
   };
 
+  const siblings = (parent: string | null) => entries.filter((e) => (e.parent ?? null) === parent);
+  /** `position` : rang parmi les frères, l'élément déplacé non compté. */
+  const move = (entry: IndexEntry, parent: string | null, position: number) =>
+    run(async () => {
+      const path = await transport.itemMove(collection.id, entry.path, parent, position);
+      if (parent) setOpen(parent, true);
+      setActive(path);
+    });
+  const shift = (entry: IndexEntry, delta: 1 | -1) => {
+    const list = siblings(entry.parent ?? null);
+    const to = list.findIndex((e) => e.path === entry.path) + delta;
+    if (list[to]) move(entry, entry.parent ?? null, to);
+  };
+  /** Dépôt dans un dossier, avant une requête, ou (sans cible) à la fin de la racine. */
+  const drop = (target?: IndexEntry) => {
+    const source = dragged;
+    setDragged(undefined);
+    if (!source) return;
+    if (!target) return move(source, null, END);
+    // Un dossier ne peut pas aller dans lui-même.
+    for (let path: string | null | undefined = target.path; path;) {
+      if (path === source.path) return;
+      path = entries.find((e) => e.path === path)?.parent;
+    }
+    if (target.kind === "folder") return move(source, target.path, END);
+    const parent = target.parent ?? null;
+    const list = siblings(parent).filter((e) => e.path !== source.path);
+    move(
+      source,
+      parent,
+      list.findIndex((e) => e.path === target.path),
+    );
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target !== container.current) return;
     const row = rows[activeIndex];
     const isFolder = row?.entry.kind === "folder";
     const isOpen = row ? open.has(row.entry.path) : false;
-    if (e.key === "ArrowDown") select(Math.min(activeIndex + 1, rows.length - 1));
+    if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      if (row) shift(row.entry, e.key === "ArrowUp" ? -1 : 1);
+    } else if (e.key === "ArrowDown") select(Math.min(activeIndex + 1, rows.length - 1));
     else if (e.key === "ArrowUp") select(Math.max(activeIndex - 1, 0));
     else if (e.key === "Home") select(0);
     else if (e.key === "End") select(rows.length - 1);
@@ -271,6 +333,11 @@ function Tree({
           aria-activedescendant={activeIndex >= 0 ? `${domId}-${activeIndex}` : undefined}
           className="min-h-0 flex-1 overflow-auto px-1.5 pb-1.5"
           onKeyDown={onKeyDown}
+          onDragOver={(e) => dragged && e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            drop();
+          }}
           onFocus={(e) => {
             if (e.target === e.currentTarget && activeIndex < 0) select(0);
           }}
@@ -299,10 +366,24 @@ function Tree({
                   className={cn(
                     "group absolute inset-x-0 top-0 flex h-row cursor-pointer items-center gap-1.5 rounded-md pr-1 hover:bg-bg-hover",
                     index === activeIndex && "bg-bg-selected hover:bg-bg-selected",
+                    dragged && "hover:outline-1 hover:outline-accent",
+                    dragged?.path === entry.path && "opacity-50",
                   )}
                   style={{
                     transform: `translateY(${start}px)`,
                     paddingLeft: 6 + row.depth * 14,
+                  }}
+                  draggable={entry.kind !== "example" && renaming !== entry.path}
+                  onDragStart={(e) => {
+                    setDragged(entry);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", entry.name);
+                  }}
+                  onDragEnd={() => setDragged(undefined)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    drop(entry);
                   }}
                   onClick={() => activate(row)}
                   onContextMenu={(e) => {

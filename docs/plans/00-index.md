@@ -154,7 +154,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1) (curl, fetch, python-requests)
 - [x] [24 Installeurs (build local)](24-packaging-local.md) (Windows : NSIS installé/lancé/désinstallé par `--test` ; MSI (admin) et Linux à vérifier ; PATH, protocole, menu dossier : voir écarts)
 - [ ] [25 Site de documentation](25-site-documentation.md) (site statique trilingue et build faits ; stack React/Vite et recherche à faire)
-- [ ] [77 Refonte de l'interface : React + shadcn, design Postman](77-refonte-interface.md) (en cours : socle React, jetons Tailwind, coque en cartes et écrans principaux faits ; rouvre 07 ; bloque tous les plans qui touchent un écran)
+- [ ] [77 Refonte de l'interface : React + shadcn, design Postman](77-refonte-interface.md) (en cours : socle React, jetons Tailwind, coque en cartes et écrans faits ; restent aides à la saisie, nettoyage, accessibilité, comparaison Postman ; rouvre 07 ; bloque tous les plans qui touchent un écran)
 
 Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ; cloner → modifier → commiter → pousser dans l'app ; budgets P1 tenus ; installeurs testés sur Windows et Linux ; site en 3 langues ; zéro appel réseau non initié.
 

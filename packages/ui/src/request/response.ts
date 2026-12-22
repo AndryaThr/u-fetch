@@ -1,11 +1,11 @@
 import type { CoreError, ExecEvent, ResponseMeta } from "../bindings";
+import type { Language } from "../i18n";
 
 /** Exemple affiché dans le champ JSONPath (hors JSX : le contrôle i18n ignore les .ts). */
 export const JSONPATH_PLACEHOLDER = "$.items[*].name";
 
-/** Dump hexadécimal 16 octets par ligne du texte encodé en UTF-8. */
-export function hexDump(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+/** Dump hexadécimal, 16 octets par ligne. */
+export function hexDump(bytes: Uint8Array): string {
   const lines: string[] = [];
   for (let offset = 0; offset < bytes.length; offset += 16) {
     const chunk = bytes.subarray(offset, offset + 16);
@@ -99,10 +99,13 @@ export function statusColor(status: number): string {
   return "var(--uf-color-fg-muted)";
 }
 
-/** Taille lisible : octets, ko, Mo, Go (base 1024). */
-export function formatSize(bytes: number): string {
+const number = (value: number, digits: number, language: Language) =>
+  value.toLocaleString(language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** Taille lisible, base 1024 : `2,57 ko` en français, `2.57 kB` ailleurs. */
+export function formatSize(bytes: number, language: Language): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
-  const units = ["o", "ko", "Mo", "Go"];
+  const units = language === "fr" ? ["o", "ko", "Mo", "Go"] : ["B", "kB", "MB", "GB"];
   let value = bytes;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
@@ -110,12 +113,11 @@ export function formatSize(bytes: number): string {
     unit += 1;
   }
   const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return `${value.toFixed(unit === 0 ? 0 : digits).replace(".", ",")} ${units[unit]}`;
+  return `${number(value, digits, language)} ${units[unit]}`;
 }
 
 /** Durée en millisecondes, lisible et stable. */
-export function formatMs(ms: number): string {
+export function formatMs(ms: number, language: Language): string {
   if (!Number.isFinite(ms)) return "—";
-  if (ms < 10) return `${ms.toFixed(1).replace(".", ",")} ms`;
-  return `${Math.round(ms)} ms`;
+  return `${number(ms, ms < 10 ? 1 : 0, language)} ms`;
 }

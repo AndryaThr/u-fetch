@@ -8,11 +8,23 @@ import { cn } from "../ui/cn";
 import { Empty } from "../ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { CodeEditor, type EditorLanguage } from "./CodeEditor";
-import { bodyUrl, formatMs, formatSize, statusColor, type ResponseViewState } from "./response";
+import {
+  bodyUrl,
+  formatMs,
+  formatSize,
+  hexDump,
+  statusColor,
+  type ResponseViewState,
+} from "./response";
+import { JsonPathTools, SnapshotDialog } from "./responseTools";
+import { ScriptConsole } from "./ScriptConsole";
 import { VirtualViewer } from "./VirtualViewer";
 
 /** Octets lus d'un body affiché en entier ; au-delà du seuil, visualiseur virtuel. */
 const MAX_PREVIEW = 1_000_000;
+
+const MODES = ["pretty", "raw", "hex", "preview"] as const;
+type Mode = (typeof MODES)[number];
 
 const contentType = (meta: ResponseMeta) =>
   meta.headers.find((h) => h.name.toLowerCase() === "content-type")?.value.toLowerCase() ?? "";
@@ -24,12 +36,20 @@ function languageOf(type: string): EditorLanguage | undefined {
   return type.includes("javascript") ? "javascript" : undefined;
 }
 
+interface ResponseActions {
+  /** Ajoute une assertion au script post-réponse ; absent sans scripts (SOAP). */
+  onAssertion?(code: string): void;
+  onSnapshot(execId: number, meta: ResponseMeta, name: string, ignore: string[]): Promise<string>;
+}
+
 /** Dernière réponse : état de l'envoi, puis corps, en-têtes, cookies, temps et tests. */
 export function ResponseCard({
   state,
   execId,
   reports,
-}: {
+  onAssertion,
+  onSnapshot,
+}: ResponseActions & {
   state: ResponseViewState;
   execId?: number;
   reports: readonly ScriptReport[];
@@ -52,23 +72,32 @@ export function ResponseCard({
         </div>
       )}
       {state.phase === "done" && state.meta && (
-        <Done key={execId} meta={state.meta} execId={execId} reports={reports} />
+        <Done
+          key={execId}
+          meta={state.meta}
+          execId={execId}
+          reports={reports}
+          onAssertion={onAssertion}
+          onSnapshot={onSnapshot}
+        />
       )}
     </Card>
   );
 }
 
 function Pending({ state }: { state: ResponseViewState }) {
-  const { t } = useApp().i18n;
+  const { i18n, language } = useApp();
+  const { t } = i18n;
   const { dns, connected, tls } = state.stages;
   const stages = [
-    dns !== undefined && t("request-response-stage-dns", { ms: formatMs(dns) }),
-    connected !== undefined && t("request-response-stage-connect", { ms: formatMs(connected) }),
-    tls !== undefined && t("request-response-stage-tls", { ms: formatMs(tls) }),
+    dns !== undefined && t("request-response-stage-dns", { ms: formatMs(dns, language) }),
+    connected !== undefined &&
+      t("request-response-stage-connect", { ms: formatMs(connected, language) }),
+    tls !== undefined && t("request-response-stage-tls", { ms: formatMs(tls, language) }),
     state.progress &&
       t("request-response-progress", {
-        down: formatSize(state.progress.down),
-        up: formatSize(state.progress.up),
+        down: formatSize(state.progress.down, language),
+        up: formatSize(state.progress.up, language),
       }),
   ].filter(Boolean);
   return (
@@ -83,24 +112,31 @@ function Done({
   meta,
   execId,
   reports,
-}: {
+  onAssertion,
+  onSnapshot,
+}: ResponseActions & {
   meta: ResponseMeta;
   execId?: number;
   reports: readonly ScriptReport[];
 }) {
-  const { i18n, transport } = useApp();
+  const { i18n, transport, language } = useApp();
   const { t } = i18n;
   const [saveError, setSaveError] = useState<CoreError>();
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [snapshotOpen, setSnapshotOpen] = useState(false);
   const tests = reports.flatMap((report) => report.tests);
   const errors = reports.flatMap((report) => report.errors);
-  const logs = reports.flatMap((report) => report.logs);
+  const messages = reports.reduce(
+    (sum, { logs, sent, errors: failures }) => sum + logs.length + sent.length + failures.length,
+    0,
+  );
   const cookies = meta.setCookies.length
     ? meta.setCookies
     : meta.headers.filter((h) => h.name.toLowerCase() === "set-cookie");
   const passed = tests.filter((test) => test.passed).length;
   const facts = [
-    formatMs(meta.timings.total ?? 0),
-    formatSize(meta.size ?? 0),
+    formatMs(meta.timings.total ?? 0, language),
+    formatSize(meta.size ?? 0, language),
     meta.version,
     meta.redirects ? t("request-response-redirects", { count: meta.redirects }) : undefined,
   ].filter(Boolean);
@@ -121,6 +157,8 @@ function Done({
         <TabsList aria-label={t("request-response")}>
           <TabsTrigger value="pretty">{t("viewer-tab-pretty")}</TabsTrigger>
           <TabsTrigger value="raw">{t("viewer-tab-raw")}</TabsTrigger>
+          <TabsTrigger value="hex">{t("viewer-tab-hex")}</TabsTrigger>
+          <TabsTrigger value="preview">{t("viewer-tab-preview")}</TabsTrigger>
           <TabsTrigger value="headers">
             {t("viewer-tab-headers")}
             <span className="text-[0.85em] text-accent">{meta.headers.length}</span>
@@ -129,7 +167,7 @@ function Done({
             <TabsTrigger value="cookies">{t("viewer-tab-cookies")}</TabsTrigger>
           )}
           <TabsTrigger value="timings">{t("viewer-tab-timings")}</TabsTrigger>
-          {(tests.length > 0 || errors.length > 0 || logs.length > 0) && (
+          {(tests.length > 0 || errors.length > 0) && (
             <TabsTrigger value="tests">
               {t("viewer-tab-tests")}
               <span
@@ -142,6 +180,12 @@ function Done({
               </span>
             </TabsTrigger>
           )}
+          {messages > 0 && (
+            <TabsTrigger value="console">
+              {t("viewer-tab-console")}
+              <span className="text-[0.85em] text-accent">{messages}</span>
+            </TabsTrigger>
+          )}
         </TabsList>
         <p role="status" className="ml-auto flex items-center gap-2 text-fg-muted">
           <strong style={{ color: statusColor(meta.status) }}>
@@ -149,6 +193,29 @@ function Done({
           </strong>
           <span>{facts.join(" · ")}</span>
         </p>
+        {execId !== undefined && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("viewer-jsonpath")}
+              aria-pressed={toolsOpen}
+              title={t("viewer-jsonpath")}
+              onClick={() => setToolsOpen(!toolsOpen)}
+            >
+              <Icon name="action.filter" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("snapshot-open")}
+              title={t("snapshot-open")}
+              onClick={() => setSnapshotOpen(true)}
+            >
+              <Icon name="action.snapshot" />
+            </Button>
+          </>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -164,12 +231,20 @@ function Done({
           {i18n.error(saveError)}
         </p>
       )}
-      <TabsContent value="pretty">
-        <Body meta={meta} execId={execId} pretty />
-      </TabsContent>
-      <TabsContent value="raw">
-        <Body meta={meta} execId={execId} pretty={false} />
-      </TabsContent>
+      {toolsOpen && execId !== undefined && (
+        <JsonPathTools execId={execId} onAssertion={onAssertion} />
+      )}
+      {snapshotOpen && execId !== undefined && (
+        <SnapshotDialog
+          onSave={(name, ignore) => onSnapshot(execId, meta, name, ignore)}
+          onClose={() => setSnapshotOpen(false)}
+        />
+      )}
+      {MODES.map((mode) => (
+        <TabsContent key={mode} value={mode}>
+          <Body meta={meta} execId={execId} mode={mode} />
+        </TabsContent>
+      ))}
       <TabsContent value="headers" className="p-3">
         <Pairs rows={meta.headers.map((h) => [h.name, h.value])} />
       </TabsContent>
@@ -206,11 +281,9 @@ function Done({
             </span>
           </p>
         ))}
-        {logs.map((log, index) => (
-          <p key={index} data-zone="console" className="whitespace-pre-wrap text-fg-muted">
-            {log.message}
-          </p>
-        ))}
+      </TabsContent>
+      <TabsContent value="console" className="p-3">
+        <ScriptConsole reports={reports} />
       </TabsContent>
     </Tabs>
   );
@@ -231,7 +304,8 @@ function Pairs({ rows }: { rows: (readonly [string, string])[] }) {
 
 /** Temps cumulés de libcurl, ramenés à la durée de chaque phase, en cascade. */
 function Timings({ meta }: { meta: ResponseMeta }) {
-  const { t } = useApp().i18n;
+  const { i18n, language } = useApp();
+  const { t } = i18n;
   const at = (value: number | null) => value ?? 0;
   const { namelookup, connect, appconnect, starttransfer, total } = meta.timings;
   const end = at(total) || 1;
@@ -261,7 +335,7 @@ function Timings({ meta }: { meta: ResponseMeta }) {
         const duration = Math.max(0, to - from);
         return (
           <li key={name} className="grid grid-cols-[minmax(140px,1fr)_3fr] items-center gap-4">
-            <span>{t(label[name], { ms: formatMs(duration) })}</span>
+            <span>{t(label[name], { ms: formatMs(duration, language) })}</span>
             <span className="h-2 overflow-hidden rounded-full bg-bg-subtle">
               <span
                 className={cn("block h-full rounded-full", color)}
@@ -275,24 +349,24 @@ function Timings({ meta }: { meta: ResponseMeta }) {
         );
       })}
       <li className="pt-1 font-semibold">
-        {t("viewer-timing-total", { ms: formatMs(at(total)) })}
+        {t("viewer-timing-total", { ms: formatMs(at(total), language) })}
       </li>
     </ul>
   );
 }
 
 /** Corps : en entier dans CodeMirror, ou par fenêtres au-delà du seuil. */
-function Body({ meta, execId, pretty }: { meta: ResponseMeta; execId?: number; pretty: boolean }) {
+function Body({ meta, execId, mode }: { meta: ResponseMeta; execId?: number; mode: Mode }) {
   const { t } = useApp().i18n;
   const { settings } = useApp();
   const size = meta.size ?? 0;
   const threshold = (settings.get<number>("response.virtualThresholdMb") ?? 5) * 1024 * 1024;
   if (size === 0) return <p className="p-3 text-fg-muted">{t("request-response-body-empty")}</p>;
   if (execId === undefined) return null;
-  return size > threshold ? (
-    <LargeBody execId={execId} pretty={pretty} />
+  return size > threshold && (mode === "pretty" || mode === "raw") ? (
+    <LargeBody execId={execId} pretty={mode === "pretty"} />
   ) : (
-    <SmallBody meta={meta} execId={execId} pretty={pretty} />
+    <SmallBody meta={meta} execId={execId} mode={mode} />
   );
 }
 
@@ -329,26 +403,18 @@ function LargeBody({ execId, pretty }: { execId: number; pretty: boolean }) {
   );
 }
 
-function SmallBody({
-  meta,
-  execId,
-  pretty,
-}: {
-  meta: ResponseMeta;
-  execId: number;
-  pretty: boolean;
-}) {
-  const { t } = useApp().i18n;
+function SmallBody({ meta, execId, mode }: { meta: ResponseMeta; execId: number; mode: Mode }) {
+  const { i18n, language } = useApp();
+  const { t } = i18n;
   const size = meta.size ?? 0;
-  const [body, setBody] = useState<{ text: string; loaded: number }>();
+  const [bytes, setBytes] = useState<Uint8Array>();
   const [error, setError] = useState<string>();
   useEffect(() => {
     const controller = new AbortController();
     fetch(bodyUrl(execId, 0, Math.min(size, MAX_PREVIEW)), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status));
-        const buffer = await response.arrayBuffer();
-        setBody({ text: new TextDecoder().decode(buffer), loaded: buffer.byteLength });
+        setBytes(new Uint8Array(await response.arrayBuffer()));
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) {
@@ -358,13 +424,16 @@ function SmallBody({
     return () => controller.abort();
   }, [execId, size]);
   const text = useMemo(() => {
-    if (!body || !pretty) return body?.text ?? "";
+    if (!bytes) return "";
+    if (mode === "hex") return hexDump(bytes);
+    const raw = new TextDecoder().decode(bytes);
+    if (mode === "raw") return raw;
     try {
-      return JSON.stringify(JSON.parse(body.text), null, 2);
+      return JSON.stringify(JSON.parse(raw), null, 2);
     } catch {
-      return body.text;
+      return raw;
     }
-  }, [body, pretty]);
+  }, [bytes, mode]);
 
   if (error) {
     return (
@@ -373,24 +442,34 @@ function SmallBody({
       </p>
     );
   }
-  if (!body) return <p className="p-3 text-fg-muted">{t("request-response-loading-body")}</p>;
+  if (!bytes) return <p className="p-3 text-fg-muted">{t("request-response-loading-body")}</p>;
   return (
     <div className="flex h-full flex-col">
-      {body.loaded < size && (
+      {bytes.byteLength < size && (
         <p className="px-3 py-1.5 text-warning">
           {t("request-response-truncated", {
-            shown: formatSize(body.loaded),
-            total: formatSize(size),
+            shown: formatSize(bytes.byteLength, language),
+            total: formatSize(size, language),
           })}
         </p>
       )}
       <div className="min-h-0 flex-1">
-        <CodeEditor
-          readOnly
-          label={t("request-response")}
-          language={pretty ? languageOf(contentType(meta)) : undefined}
-          value={text}
-        />
+        {mode === "preview" ? (
+          // `sandbox` vide : ni script, ni formulaire, ni accès à l'application.
+          <iframe
+            sandbox=""
+            title={t("viewer-tab-preview")}
+            srcDoc={text}
+            className="h-full w-full bg-white"
+          />
+        ) : (
+          <CodeEditor
+            readOnly
+            label={t("request-response")}
+            language={mode === "pretty" ? languageOf(contentType(meta)) : undefined}
+            value={text}
+          />
+        )}
       </div>
     </div>
   );

@@ -1,0 +1,40 @@
+import { CookieDialog } from "../cookies/CookieDialog";
+import { GitDialog } from "../git/GitDialog";
+import { HistoryDialog } from "../history/HistoryDialog";
+import type { IconName } from "../icons";
+import { RunnerDialog } from "../runner/RunnerDialog";
+import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
+import { VariablesDialog } from "../variables/VariablesDialog";
+
+/** Outils d'une collection, ouverts depuis le rail ou la palette. */
+const DIALOGS = {
+  variables: VariablesDialog,
+  runner: RunnerDialog,
+  history: HistoryDialog,
+  cookies: CookieDialog,
+  git: GitDialog,
+  diagnostics: DiagnosticsDialog,
+};
+export type Tool = keyof typeof DIALOGS;
+
+export const TOOLS: readonly { id: Tool; icon: IconName; label: string }[] = [
+  { id: "variables", icon: "env.manage", label: "variables-title" },
+  { id: "runner", icon: "action.run", label: "runner-title" },
+  { id: "history", icon: "app.history", label: "history-title" },
+  { id: "cookies", icon: "app.cookies", label: "cookies-title" },
+  { id: "git", icon: "git.branch", label: "git-title" },
+  { id: "diagnostics", icon: "action.check", label: "diagnostics-title" },
+];
+
+export function ToolDialog({
+  tool,
+  collectionId,
+  onClose,
+}: {
+  tool: Tool;
+  collectionId: string;
+  onClose(): void;
+}) {
+  const Screen = DIALOGS[tool];
+  return <Screen collectionId={collectionId} onClose={onClose} />;
+}

@@ -405,9 +405,17 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 ### Coque en cartes et écrans principaux (partiel)
 
 - **Fait** : en-tête, rail, arbre, onglets, palette, accueil, vue de collection, recherche, paramètres, requête (HTTP, SOAP, GraphQL ; paramètres, en-têtes, corps, scripts, documentation) et réponse (mise en forme, brut, en-têtes, cookies, temps, tests).
-- **Pas de barre d'état ni de rail contextuel** pour l'instant : leur contenu (Git, console, Runner, code, cookies, historique) dépend d'écrans pas encore portés.
-- **Écrans pas encore portés** : authentification, réglages de requête, environnements et variables, saisie des secrets, génération de code, historique, gestion des cookies, Git, Runner, import/export et clone, diagnostics. Dans l'arbre : déplacement par glisser et repérage de la requête ouverte. Dans la réponse : JSONPath, tableau, hexadécimal, aperçu, instantanés, assertions. Dans l'éditeur : schéma GraphQL, aperçu des variables, analyse et complétion des scripts. Dans les collections : modifier et retirer. Le code SolidJS d'origine se lit avec `git show cf9f743:packages/ui/src/<chemin>`.
+- **Pas de barre d'état ni de rail contextuel.** Leurs outils (variables, Runner, historique, cookies, Git, diagnostics) s'ouvrent en dialogue depuis le rail de gauche et la palette.
+- **Pas encore porté** : schéma GraphQL (chargement, complétion, validation), analyse et complétion des scripts, complétion et aperçu des variables dans les éditeurs, ordre des favoris. Le code SolidJS d'origine se lit avec `git show cf9f743:packages/ui/src/<chemin>`.
 - **Vérifié à l'œil sous Windows** dans l'app compilée (copie portable, données de démonstration) : clair, sombre, compact, empilé, côte à côte, 640 × 400. Icônes affichées. Linux à vérifier ; comparaison avec Postman pas faite.
-- **Une réponse disparaît quand on change d'onglet** : l'écran inactif est démonté, comme dans la version SolidJS. Postman la garde ; à traiter avec les écrans restants.
+- **La réponse est gardée quand on change d'onglet** (`request/runs.ts`) et oubliée à la fermeture de l'onglet.
 - **À 640 px de large, côte à côte**, les deux cartes sont à l'étroit : la disposition empilée n'est pas imposée automatiquement.
-- **`formatSize` et `formatMs`** écrivent « ko » et la virgule décimale quelle que soit la langue (défaut antérieur à la refonte).
+- **`formatSize` et `formatMs`** suivent maintenant la langue : « 2,57 ko » en français, « 2.57 kB » ailleurs.
+
+### Écrans restants (fait, sauf la liste ci-dessus)
+
+- **Portés** : authentification, réglages de requête, variables d'URL, environnements, secrets, secrets d'équipe, génération de code, diagnostics, historique, cookies, Git, Runner, clone, import, export Postman, modification et retrait de collection, export/import de la liste, collections archivées ; dans l'arbre, déplacement par glisser et avec Alt+Haut/Bas ; dans la réponse, hexadécimal, aperçu isolé, console, JSONPath, tableau, instantanés.
+- **Assertions depuis l'outil JSONPath** (chemin, puis « Ajouter une assertion ») et non par clic droit sur une valeur de l'arbre JSON : la réponse s'affiche dans l'éditeur de code, qui n'a pas de nœuds cliquables.
+- **Runner** : le rapport du cœur ne garde que le code d'erreur, pas ses détails ; l'écran affiche « … » à leur place. À compléter côté Rust, hors de ce plan (règle 3 du §3).
+- **`i18n.ts`** : une variable absente d'un message ne fait plus tomber l'écran.
+- **Vérifié à l'œil sous Windows** dans l'app compilée : les outils de la réponse et les dialogues du rail en clair ; clone et Git en sombre. Pas exercés contre un vrai service : clone distant, push/pull, OAuth.

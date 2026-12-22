@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import type { CoreError, EnvironmentsState, ImplicitHeader } from "../bindings";
+import type { CoreError, ImplicitHeader, JsonValue } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
@@ -13,8 +13,13 @@ import { methodColor } from "../ui/method";
 import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import type { RequestSplit } from "../uiState";
+import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
+import { SecretPromptDialog } from "../variables/SecretPromptDialog";
+import { VariablesDialog } from "../variables/VariablesDialog";
+import { AuthTab } from "./AuthTab";
 import { BodyTab } from "./BodyTab";
 import { CodeEditor } from "./CodeEditor";
+import { CodegenDialog } from "./CodegenDialog";
 import { KeyValueTable } from "./KeyValueTable";
 import {
   COMMON_HEADERS,
@@ -27,16 +32,19 @@ import {
 } from "./model";
 import { ResponseCard } from "./ResponseCard";
 import { ScriptsTab } from "./ScriptsTab";
+import { SettingsTab } from "./SettingsTab";
+import { UrlVariables } from "./UrlVariables";
 import { paramsFromUrl, syncPathParams, urlWithParams } from "./url";
-import { useDraft, useSend } from "./useRequest";
+import { useDraft } from "./useRequest";
 
-type TabName = "params" | "headers" | "body" | "scripts" | "docs";
+type TabName = "params" | "auth" | "headers" | "body" | "scripts" | "settings" | "docs";
+type OpenDialog = "variables" | "diagnostics" | "codegen";
 const ignore = () => {};
 
 const tabsOf = (draft: AnyRequestDraft): readonly TabName[] => {
-  if (isSoap(draft)) return ["body", "headers", "docs"];
-  if (isGraphql(draft)) return ["body", "headers", "scripts", "docs"];
-  return ["params", "headers", "body", "scripts", "docs"];
+  if (isSoap(draft)) return ["body", "headers", "settings", "docs"];
+  if (isGraphql(draft)) return ["body", "auth", "headers", "scripts", "settings", "docs"];
+  return ["params", "auth", "headers", "body", "scripts", "settings", "docs"];
 };
 
 /** Lignes actives et nommées, pour le compteur des onglets. */
@@ -57,29 +65,23 @@ export function RequestView({
   onSplitToggle(): void;
   onSplitResize(size: number): void;
 }) {
-  const { i18n, transport, settings } = useApp();
+  const { i18n, transport, settings, runs, environments: allEnvironments } = useApp();
   const { t } = i18n;
   const { path, draft, edit, save, saveState, saveError, loadError, missing } = useDraft(
     collectionId,
     requestId,
   );
-  const { response, execId, reports, send, cancel } = useSend(collectionId);
+  const run = runs.get(collectionId, requestId);
+  const { response, execId, reports, missingSecret } = useSignal(run.state);
   useSignal(settings.effective);
   const methodsId = useId();
-  const [environments, setEnvironments] = useState<EnvironmentsState>();
+  const store = allEnvironments.get(collectionId);
+  const environments = useSignal(store.state);
+  const [dialog, setDialog] = useState<OpenDialog>();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<CoreError>();
 
-  useEffect(() => {
-    let live = true;
-    transport
-      .environmentsList(collectionId)
-      .then((state) => live && setEnvironments(state))
-      .catch(ignore);
-    return () => {
-      live = false;
-    };
-  }, [transport, collectionId]);
+  useEffect(() => void store.load().catch(ignore), [store]);
 
   if (!draft || !path) {
     const failed = loadError !== undefined || missing;
@@ -104,7 +106,7 @@ export function RequestView({
   const sending = response.phase === "sending";
   const sendNow = () => {
     setConfirming(false);
-    send(path, draft);
+    run.send(path, draft);
   };
   const trySend = () => {
     if (sending) return;
@@ -184,7 +186,7 @@ export function RequestView({
               setError(undefined);
               transport
                 .environmentActivate(collectionId, e.target.value || null)
-                .then(setEnvironments)
+                .then(store.set)
                 .catch((reason: CoreError) => setError(reason));
             }}
           >
@@ -195,6 +197,24 @@ export function RequestView({
               </option>
             ))}
           </Select>
+          {(
+            [
+              ["variables", "env.manage", "variables-manage"],
+              ["codegen", "action.code", "codegen-title"],
+              ["diagnostics", "action.check", "diagnostics-title"],
+            ] as const
+          ).map(([name, icon, label]) => (
+            <Button
+              key={name}
+              variant="ghost"
+              size="icon"
+              aria-label={t(label)}
+              title={t(label)}
+              onClick={() => setDialog(name)}
+            >
+              <Icon name={icon} />
+            </Button>
+          ))}
           <Button
             variant="ghost"
             size="icon"
@@ -243,7 +263,7 @@ export function RequestView({
             />
           </div>
           {sending ? (
-            <Button className="h-9 min-w-28" onClick={cancel}>
+            <Button className="h-9 min-w-28" onClick={run.cancel}>
               {t("request-cancel")}
             </Button>
           ) : (
@@ -258,6 +278,12 @@ export function RequestView({
             </Button>
           )}
         </div>
+        <UrlVariables
+          collectionId={collectionId}
+          path={path}
+          url={draft.url}
+          environments={environments}
+        />
         {shownError && (
           <p role="alert" className="text-danger">
             {i18n.error(shownError)}
@@ -327,6 +353,28 @@ export function RequestView({
                   />
                 </TabsContent>
               )}
+              {!isSoap(draft) && (
+                <TabsContent value="auth">
+                  <AuthTab
+                    collectionId={collectionId}
+                    path={path}
+                    draft={draft}
+                    onChange={(auth) => edit((d) => (isSoap(d) ? d : { ...d, auth }))}
+                  />
+                </TabsContent>
+              )}
+              <TabsContent value="settings">
+                <SettingsTab
+                  settings={draft.settings}
+                  onChange={(value) =>
+                    edit((d) => {
+                      const next = { ...d, settings: value };
+                      if (!value) delete next.settings;
+                      return next;
+                    })
+                  }
+                />
+              </TabsContent>
               <TabsContent value="docs">
                 <CodeEditor
                   label={t("request-docs")}
@@ -350,10 +398,51 @@ export function RequestView({
             if (inPixels > 0) onSplitResize(Math.round(inPixels));
           }}
         >
-          <ResponseCard state={response} execId={execId} reports={reports} />
+          <ResponseCard
+            state={response}
+            execId={execId}
+            reports={reports}
+            onAssertion={
+              isSoap(draft)
+                ? undefined
+                : (code) =>
+                    edit((d) => {
+                      if (isSoap(d)) return d;
+                      const before = d.scripts?.postResponse?.trimEnd();
+                      const postResponse = before ? `${before}\n${code}` : code;
+                      return { ...d, scripts: { ...d.scripts, postResponse } };
+                    })
+            }
+            onSnapshot={(id, meta, name, ignore) =>
+              transport.snapshotSave(collectionId, path, name, id, meta as JsonValue, ignore)
+            }
+          />
         </Panel>
       </PanelGroup>
 
+      {dialog === "variables" && (
+        <VariablesDialog collectionId={collectionId} onClose={() => setDialog(undefined)} />
+      )}
+      {dialog === "diagnostics" && (
+        <DiagnosticsDialog collectionId={collectionId} onClose={() => setDialog(undefined)} />
+      )}
+      {dialog === "codegen" && (
+        <CodegenDialog
+          collectionId={collectionId}
+          path={path}
+          draft={draft}
+          onClose={() => setDialog(undefined)}
+        />
+      )}
+      {missingSecret && (
+        <SecretPromptDialog
+          collectionId={collectionId}
+          envId={environment?.id ?? "collection"}
+          name={missingSecret}
+          onClose={run.dismissSecret}
+          onSaved={sendNow}
+        />
+      )}
       {confirming && (
         <Dialog title={t("variables-protected-confirm-title")} onClose={() => setConfirming(false)}>
           <p>{t("variables-protected-confirm-body", { name: environment?.name ?? "" })}</p>

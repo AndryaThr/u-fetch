@@ -55,7 +55,9 @@ export function createI18n(initial: Language): I18n {
     for (const lang of [language(), "en" as const]) {
       const bundle = bundles.get(lang)!;
       const message = bundle.getMessage(id);
-      if (message?.value) return bundle.formatPattern(message.value, args);
+      // Avec une liste d'erreurs, une variable absente s'affiche `{$nom}` ; sans,
+      // Fluent lève et l'écran entier disparaîtrait.
+      if (message?.value) return bundle.formatPattern(message.value, args, []);
     }
     return undefined;
   };

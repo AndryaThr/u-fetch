@@ -1,5 +1,7 @@
-import { useState } from "react";
-import type { CollectionInfo, CoreError } from "../bindings";
+import { useRef, useState } from "react";
+import type { Added, CollectionInfo, CoreError } from "../bindings";
+import { CloneDialog, CreateDialog } from "../collections/dialogs";
+import { ImportDialog } from "../collections/ImportDialog";
 import { collectionRef } from "../collections/store";
 import { useApp } from "../context";
 import { Icon } from "../icons";
@@ -8,9 +10,10 @@ import { ACTIONS, type Action } from "../shell/keymap";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { cn } from "../ui/cn";
-import { Dialog, DialogActions } from "../ui/dialog";
 import { Empty } from "../ui/empty";
 import { Input } from "../ui/field";
+import { Menu, MenuItem } from "../ui/menu";
+import { ErrorText } from "../ui/notice";
 
 /** Accueil : une carte par collection, favoris d'abord, puis les raccourcis. */
 export function StartView({
@@ -24,26 +27,55 @@ export function StartView({
   const { t } = i18n;
   const list = useSignal(collections.list);
   const [query, setQuery] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<CoreError>();
+  const [dialog, setDialog] = useState<"create" | "clone" | "import">();
+  const [showArchived, setShowArchived] = useState(false);
+  const [status, setStatus] = useState("");
+  const [errors, setErrors] = useState<readonly CoreError[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const wanted = query.trim().toLowerCase();
   const visible = list
-    .filter((c) => !c.archived && c.name.toLowerCase().includes(wanted))
+    .filter((c) => (showArchived || !c.archived) && c.name.toLowerCase().includes(wanted))
     .sort((a, b) => Number(b.favorite) - Number(a.favorite));
 
   const run = (action: () => Promise<unknown>) => {
-    setError(undefined);
-    action().catch((reason: CoreError) => setError(reason));
+    setErrors([]);
+    setStatus("");
+    action().catch((reason: CoreError) => {
+      setStatus("");
+      setErrors([reason]);
+    });
   };
+  const added = async ({ collection, warnings }: Added) => {
+    setDialog(undefined);
+    await collections.refresh();
+    // Un avertissement doit se lire : rester ici plutôt que d'ouvrir par-dessus.
+    if (warnings.length) setErrors(warnings);
+    else onOpen(collection);
+  };
+  const exportList = () =>
+    run(async () => {
+      const text = await transport.collectionsExport();
+      if (await transport.saveText("u-fetch-collections.yaml", text)) {
+        setStatus(t("collections-exported"));
+      }
+    });
+  const importList = (file: File) =>
+    run(async () => {
+      setStatus(t("collections-importing"));
+      const report = await transport.collectionsImport(await file.text(), (p) =>
+        setStatus(
+          t("collections-import-progress", { name: p.name, phase: p.phase, percent: p.percent }),
+        ),
+      );
+      setStatus(t("collections-imported", { count: report.added.length }));
+      setErrors(report.errors);
+      await collections.refresh();
+    });
   const addFolder = () =>
     run(async () => {
       const path = await transport.pickFolder();
-      if (!path) return;
-      const { collection, warnings } = await transport.collectionAdd(path);
-      await collections.refresh();
-      setError(warnings[0]);
-      onOpen(collection);
+      if (path) await added(await transport.collectionAdd(path));
     });
   const relocate = (c: CollectionInfo) =>
     run(async () => {
@@ -61,11 +93,52 @@ export function StartView({
             <h1 className="text-[1.5em] font-semibold">{t("collections-title")}</h1>
             <p className="text-fg-muted">{t("app-tagline")}</p>
           </div>
+          <Menu
+            trigger={
+              <Button variant="ghost" size="icon" aria-label={t("collections-all")}>
+                <Icon name="action.more" />
+              </Button>
+            }
+          >
+            <MenuItem onSelect={() => setShowArchived(!showArchived)}>
+              <Icon name="app.collections" />
+              {t("collections-show-archived")}
+              {showArchived && <Icon name="status.done" className="ml-auto" />}
+            </MenuItem>
+            <MenuItem onSelect={() => fileInput.current?.click()}>
+              <Icon name="action.import" />
+              {t("collections-import")}
+            </MenuItem>
+            <MenuItem disabled={list.length === 0} onSelect={exportList}>
+              <Icon name="action.export" />
+              {t("collections-export")}
+            </MenuItem>
+          </Menu>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".yaml,.yml"
+            className="hidden"
+            aria-label={t("collections-import")}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) importList(file);
+            }}
+          />
+          <Button onClick={() => setDialog("import")}>
+            <Icon name="action.import" />
+            {t("import-open")}
+          </Button>
+          <Button onClick={() => setDialog("clone")}>
+            <Icon name="git.branch" />
+            {t("collections-clone")}
+          </Button>
           <Button onClick={addFolder}>
             <Icon name="collection.open" />
             {t("collections-add")}
           </Button>
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button variant="primary" onClick={() => setDialog("create")}>
             <Icon name="action.new" />
             {t("collections-new")}
           </Button>
@@ -79,11 +152,12 @@ export function StartView({
             onChange={(e) => setQuery(e.target.value)}
           />
         )}
-        {error && (
-          <p role="alert" className="text-danger">
-            {i18n.error(error)}
-          </p>
-        )}
+        <p role="status" className="text-fg-muted empty:hidden">
+          {status}
+        </p>
+        {errors.map((error, index) => (
+          <ErrorText key={index} error={error} />
+        ))}
       </Card>
 
       {visible.length === 0 ? (
@@ -158,85 +232,17 @@ export function StartView({
         </dl>
       </Card>
 
-      {creating && <CreateDialog onClose={() => setCreating(false)} onCreated={onOpen} />}
+      {dialog === "create" && <CreateDialog onDone={added} onClose={() => setDialog(undefined)} />}
+      {dialog === "clone" && <CloneDialog onDone={added} onClose={() => setDialog(undefined)} />}
+      {dialog === "import" && (
+        <ImportDialog
+          onClose={() => setDialog(undefined)}
+          onDone={(applied) => {
+            setDialog(undefined);
+            if (applied.collection) void added(applied.collection);
+          }}
+        />
+      )}
     </div>
-  );
-}
-
-function CreateDialog({
-  onClose,
-  onCreated,
-}: {
-  onClose(): void;
-  onCreated(collection: CollectionInfo): void;
-}) {
-  const { i18n, transport, collections, settings } = useApp();
-  const { t } = i18n;
-  const [name, setName] = useState("");
-  const [folder, setFolder] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<CoreError>();
-
-  const create = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const { collection } = await transport.collectionCreate(folder, name.trim());
-      await collections.refresh();
-      onClose();
-      onCreated(collection);
-    } catch (reason) {
-      setError(reason as CoreError);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog title={t("collection-create-title")} onClose={onClose}>
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim() && !busy) void create();
-        }}
-      >
-        <label className="flex flex-col gap-1">
-          {t("collection-name")}
-          <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <div className="flex items-end gap-2">
-          <label className="flex min-w-0 flex-1 flex-col gap-1">
-            {t("collection-folder")}
-            <Input
-              value={folder ?? ""}
-              placeholder={t("collection-folder-default", {
-                folder: settings.get<string>("general.collections.defaultFolder") ?? "",
-              })}
-              onChange={(e) => setFolder(e.target.value || null)}
-            />
-          </label>
-          <Button
-            onClick={() =>
-              void transport.pickFolder().then((path) => {
-                if (path) setFolder(path);
-              })
-            }
-          >
-            {t("collection-browse")}
-          </Button>
-        </div>
-        {error && (
-          <p role="alert" className="text-danger">
-            {i18n.error(error)}
-          </p>
-        )}
-        <DialogActions>
-          <Button onClick={onClose}>{t("collection-cancel")}</Button>
-          <Button variant="primary" type="submit" disabled={busy || !name.trim()}>
-            {t("collection-create")}
-          </Button>
-        </DialogActions>
-      </form>
-    </Dialog>
   );
 }

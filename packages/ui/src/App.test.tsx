@@ -1,93 +1,11 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
-import type { JsonValue } from "./bindings";
-import {
-  axeViolations,
-  collectionInfo,
-  entry,
-  fakeCollections,
-  fakeRequests,
-  fakeSettings,
-  fakeTransport,
-  fakeTrees,
-  fakeVariables,
-} from "./testing";
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { axeViolations, fakeVariables } from "./testing";
+import { health, openRequest, setup, stubLayout } from "./testApp";
 import type { Transport } from "./transport";
 import { UI_STATE_KEY } from "./uiState";
 
-// jsdom ne calcule aucune taille : l'arbre reçoit une hauteur pour que le
-// virtualiseur affiche des lignes.
-// Les poignées, elles, sont mises loin du pointeur : à (0, 0) comme tout le
-// reste, elles capteraient chaque clic et aucun champ ne prendrait le focus.
-const rect = Element.prototype.getBoundingClientRect;
-const clientHeight = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight")!;
-beforeAll(() => {
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
-  Element.prototype.getAnimations ??= () => [];
-  Element.prototype.getBoundingClientRect = function () {
-    return this.getAttribute("role") === "separator"
-      ? new DOMRect(-1000, -1000, 8, 8)
-      : rect.call(this);
-  };
-  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
-  Object.defineProperty(Element.prototype, "clientHeight", {
-    configurable: true,
-    get() {
-      return (this as Element).getAttribute("role") === "tree" ? 600 : 0;
-    },
-  });
-});
-afterAll(() => {
-  Element.prototype.getBoundingClientRect = rect;
-  Object.defineProperty(Element.prototype, "clientHeight", clientHeight);
-  vi.unstubAllGlobals();
-});
-afterEach(cleanup);
-
-const users = entry("folder", "Users");
-const getUser = entry("request", "Get user", users.path, { method: "POST" });
-const health = entry("request", "Health");
-const file = (name: string, extra: Record<string, JsonValue> = {}): JsonValue => ({
-  format: 1,
-  id: `id-${name.toLowerCase()}`,
-  name,
-  method: "GET",
-  url: "https://example.test/health",
-  ...extra,
-});
-
-function setup(overrides: Partial<Transport> = {}) {
-  const collections = fakeCollections([collectionInfo("C1", "Shop")]);
-  const trees = fakeTrees({ C1: [users, getUser, health] });
-  const requests = fakeRequests({ [health.path]: file("Health") });
-  const settings = fakeSettings();
-  const transport = fakeTransport({
-    ...collections.transport,
-    ...trees.transport,
-    ...requests.transport,
-    ...settings.transport,
-    ...overrides,
-  });
-  const view = render(<App transport={transport} />);
-  return { ...view, collections, trees, requests, settings, user: userEvent.setup() };
-}
-
-async function openRequest(context: ReturnType<typeof setup>) {
-  const nav = await screen.findAllByRole("button", { name: /Shop/ });
-  await context.user.click(nav[0]!);
-  const tree = await screen.findByRole("tree", { name: "Items of Shop" });
-  await context.user.click(within(tree).getByRole("treeitem", { name: /Health/ }));
-  return screen.findByRole("textbox", { name: "URL" });
-}
+stubLayout();
 
 describe("coque en cartes", () => {
   it("s'affiche sans violation d'accessibilité et signale ui_ready", async () => {
@@ -227,5 +145,115 @@ describe("requête et réponse", () => {
     expect(context.requests.calls.some(([call]) => call === "send")).toBe(false);
     await context.user.click(within(dialog).getByRole("button", { name: "Send" }));
     expect(context.requests.calls).toContainEqual(["send", "C1"]);
+  });
+});
+
+describe("authentification, réglages et variables", () => {
+  const openTab = async (context: ReturnType<typeof setup>, name: string) => {
+    await openRequest(context);
+    await context.user.click(screen.getByRole("tab", { name }));
+    return screen.getByRole("tabpanel", { name });
+  };
+
+  it("enregistre une authentification et garde l'utilisateur en changeant de type", async () => {
+    const context = setup();
+    const { user, requests, container } = context;
+    const panel = await openTab(context, "Auth");
+    const type = within(panel).getByRole("combobox", { name: "Authentication type" });
+    await user.selectOptions(type, "basic");
+    await user.type(within(panel).getByRole("textbox", { name: "Username" }), "ada");
+    await user.selectOptions(type, "digest");
+    await waitFor(() =>
+      expect(requests.files.get(health.path)).toMatchObject({
+        auth: { type: "digest", username: "ada" },
+      }),
+    );
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("retire un réglage vidé au lieu de l'écrire vide", async () => {
+    const context = setup();
+    const { user, requests } = context;
+    const panel = await openTab(context, "Settings");
+    const [follow] = within(panel).getAllByRole("combobox");
+    await user.selectOptions(follow!, "false");
+    await waitFor(() =>
+      expect(requests.files.get(health.path)).toMatchObject({
+        settings: { followRedirects: false },
+      }),
+    );
+    await user.selectOptions(follow!, "");
+    await waitFor(() => expect(requests.files.get(health.path)).not.toHaveProperty("settings"));
+  });
+
+  it("crée un environnement ; un secret va au trousseau et pas dans le fichier", async () => {
+    const variables = fakeVariables();
+    const context = setup(variables.transport);
+    const { user } = context;
+    await openRequest(context);
+    await user.click(screen.getByRole("button", { name: "Manage variables" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByRole("button", { name: "New environment" }));
+    // Une ligne sans nom, ignorée, ne doit pas décaler le secret de la suivante.
+    await user.click(within(dialog).getByRole("button", { name: "Add variable" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add variable" }));
+    await user.type(within(dialog).getAllByRole("textbox", { name: "Name" }).at(-1)!, "token");
+    await user.click(within(dialog).getAllByRole("checkbox", { name: "Secret" }).at(-1)!);
+    await user.type(within(dialog).getByLabelText("New secret value"), "s3cret");
+    expect(await axeViolations(dialog)).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Save environment" }));
+    await waitFor(() => expect([...variables.secrets.values()]).toEqual(["s3cret"]));
+    expect(JSON.stringify(variables.state().environments)).not.toContain("s3cret");
+    expect(variables.state().environments[0]?.draft).toMatchObject({
+      variables: [{ name: "token", secret: true }],
+    });
+  });
+
+  it("demande le secret manquant, l'enregistre et renvoie la requête", async () => {
+    const variables = fakeVariables();
+    const requestSend = vi
+      .fn<Transport["requestSend"]>()
+      .mockRejectedValueOnce({
+        code: "secret-missing",
+        args: { name: "token", environment: "Dev" },
+      })
+      .mockResolvedValue(7);
+    const context = setup({ ...variables.transport, requestSend });
+    await openRequest(context);
+    await context.user.click(screen.getByRole("button", { name: "Send" }));
+    const dialog = await screen.findByRole("dialog", { name: "Missing secret" });
+    await context.user.type(within(dialog).getByLabelText("New secret value"), "abc{Enter}");
+    await waitFor(() => expect(requestSend).toHaveBeenCalledTimes(2));
+    expect([...variables.secrets.values()]).toEqual(["abc"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("onglets de requête", () => {
+  it("garde la réponse quand on change d'onglet, l'oublie quand on le ferme", async () => {
+    const context = setup();
+    const { user } = context;
+    await openRequest(context);
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("200 OK");
+    await user.click(screen.getByRole("tab", { name: /Shop/ }));
+    expect(screen.queryByText("200 OK")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: /Health/ }));
+    expect(await screen.findByText("200 OK")).toBeTruthy();
+    await user.keyboard("{Control>}w{/Control}");
+    await user.click(within(screen.getByRole("tree")).getByRole("treeitem", { name: /Health/ }));
+    await screen.findByRole("textbox", { name: "URL" });
+    expect(screen.queryByText("200 OK")).toBeNull();
+  });
+
+  it("montre dans l'arbre la requête de l'onglet actif, dossiers dépliés", async () => {
+    const context = setup();
+    await openRequest(context);
+    await context.user.click(screen.getByRole("tab", { name: /Shop/ }));
+    await context.user.click(
+      within(screen.getByRole("main")).getByRole("button", { name: /Get user/ }),
+    );
+    const row = await within(screen.getByRole("tree")).findByRole("treeitem", { name: /Get user/ });
+    expect(row.getAttribute("aria-selected")).toBe("true");
   });
 });

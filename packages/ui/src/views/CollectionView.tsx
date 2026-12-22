@@ -1,11 +1,17 @@
-import type { IndexEntry } from "../bindings";
+import { useState } from "react";
+import type { CollectionInfo, IndexEntry } from "../bindings";
+import { EditDialog, RemoveDialog } from "../collections/dialogs";
+import { ImportDialog } from "../collections/ImportDialog";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
 import { isRequestKind } from "../tree/TreeCard";
+import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Empty } from "../ui/empty";
 import { Method } from "../ui/method";
+import { ErrorText } from "../ui/notice";
+import { useTask } from "../ui/useTask";
 
 /** Au-delà, la liste ne s'affiche qu'en partie : l'arbre et la recherche prennent le relais. */
 const MAX_CARDS = 60;
@@ -13,13 +19,21 @@ const MAX_CARDS = 60;
 /** Vue d'ensemble d'une collection : son identité, puis une carte par requête. */
 export function CollectionView({
   id,
+  onOpen,
   onOpenRequest,
+  onRemoved,
 }: {
   id: string;
+  onOpen(collection: CollectionInfo): void;
   onOpenRequest(entry: IndexEntry): void;
+  onRemoved(): void;
 }) {
-  const { i18n, collections, trees } = useApp();
+  const { i18n, collections, trees, transport } = useApp();
   const { t } = i18n;
+  const { error, run } = useTask();
+  const [dialog, setDialog] = useState<"edit" | "remove" | "import">();
+  const [status, setStatus] = useState("");
+  const close = () => setDialog(undefined);
   const collection = useSignal(collections.list).find((c) => c.id === id);
   const requests = useSignal(trees.get(id).entries).filter((e) => isRequestKind(e.kind));
 
@@ -42,8 +56,72 @@ export function CollectionView({
               {collection.branch}
             </span>
           )}
+          {collection.tags.map((tag) => (
+            <span key={tag} className="rounded-full border border-border px-2">
+              {tag}
+            </span>
+          ))}
+        </p>
+        <div className="flex flex-wrap gap-2 pt-3">
+          <Button onClick={() => setDialog("import")}>
+            <Icon name="action.import" />
+            {t("import-open")}
+          </Button>
+          <Button
+            onClick={() => {
+              setStatus("");
+              void run(async () => {
+                if (await transport.exportPostman(id, null)) setStatus(t("export-done"));
+              });
+            }}
+          >
+            <Icon name="action.export" />
+            {t("export-postman")}
+          </Button>
+          <Button onClick={() => setDialog("edit")}>
+            <Icon name="action.edit" />
+            {t("collections-edit", { name: "" }).trim()}
+          </Button>
+          <Button variant="danger" onClick={() => setDialog("remove")}>
+            {t("collection-remove-confirm")}
+          </Button>
+        </div>
+        <ErrorText error={error} />
+        <p role="status" className="text-fg-muted empty:hidden">
+          {status}
         </p>
       </Card>
+      {dialog === "edit" && (
+        <EditDialog
+          collection={collection}
+          onClose={close}
+          onDone={() => {
+            close();
+            void run(collections.refresh);
+          }}
+        />
+      )}
+      {dialog === "remove" && (
+        <RemoveDialog
+          collection={collection}
+          onClose={close}
+          onDone={() => {
+            onRemoved();
+            void collections.refresh();
+          }}
+        />
+      )}
+      {dialog === "import" && (
+        <ImportDialog
+          collectionId={id}
+          onClose={close}
+          onDone={({ collection: added }) => {
+            close();
+            setStatus(t("import-done", { name: added?.collection.name ?? collection.name }));
+            if (added) void run(collections.refresh).then(() => onOpen(added.collection));
+          }}
+        />
+      )}
       {requests.length === 0 ? (
         <Card className="flex-1">
           <Empty illustration="empty-collection" text={t("tree-empty")} />

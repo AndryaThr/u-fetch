@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import type { AppInfo } from "./bindings";
 import { createCollections } from "./collections/store";
 import { AppContext, type AppServices } from "./context";
+import { createEnvironments } from "./environments/store";
 import { createI18n, negotiate } from "./i18n";
 import { createSignal, derive, useSignal, watch, type Setter } from "./reactive";
+import { createRuns } from "./request/runs";
 import { createSettings } from "./settings/settings";
 import { AppShell } from "./shell/AppShell";
 import { createTheme, type ThemeSettings } from "./theme/apply";
@@ -57,6 +59,8 @@ function createRuntime(transport: Transport): Runtime {
     setSystemLanguage,
     collections: createCollections(transport),
     trees: createTrees(transport),
+    runs: createRuns(transport),
+    environments: createEnvironments(transport),
     dispose() {
       stopTheme();
       stopGeneral();
