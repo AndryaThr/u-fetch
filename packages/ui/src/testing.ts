@@ -771,6 +771,26 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     historyReplay: async () => 0,
     historySave: async (_collectionId, _id, _parent, name) => `collection/${name}.req.yaml`,
     historyDiff: async () => "",
+    responseDiff: async (_collectionId, _a, _b, _ignores, _byId, onChange) => {
+      onChange({
+        path: "$['b']",
+        field: "$['b']",
+        name: null,
+        rest: "",
+        kind: "modified",
+        before: "ancien",
+        after: "nouveau",
+        patch: null,
+        additions: 0,
+        deletions: 0,
+      });
+      return { format: "json", changes: 1 };
+    },
+    responseDiffIgnores: async () => [],
+    responseDiffIgnoreAdd: async () => [],
+    responseDiffIgnoreRemove: async () => [],
+    responseDiffIgnoresSet: async () => [],
+    matrixSend: async () => [],
     cookiesList: async () => [],
     cookieSet: async () => [],
     cookieDelete: async () => [],

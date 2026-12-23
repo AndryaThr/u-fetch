@@ -1,6 +1,9 @@
-//! Analyse de réponse (plan 17) : JSON, JSONPath et vue tableau.
+//! Analyse de réponse (plan 17) : JSON, JSONPath et vue tableau ; comparaison
+//! sémantique de deux réponses (plan 39).
 //!
 //! Les opérations prennent les octets du body et ne touchent jamais au disque.
+
+pub mod diff;
 
 use serde::Serialize;
 use serde_json::Value;

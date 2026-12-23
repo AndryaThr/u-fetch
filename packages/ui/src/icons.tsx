@@ -137,6 +137,8 @@ export const icons = {
   "action.up": ArrowUp,
   "action.down": ArrowDown,
   "action.detach": Unlink,
+  "action.compare": Columns2,
+  "action.matrix": Rows2,
 } satisfies Record<string, IconComponent>;
 
 export type IconName = keyof typeof icons;

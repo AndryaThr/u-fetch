@@ -314,3 +314,11 @@ error-theme-builtin-readonly = The built-in color scheme “{ $name }” cannot 
 error-theme-invalid-id = Invalid color scheme identifier “{ $name }” (letters, digits, - and _ only).
 error-theme-vscode-invalid = Could not read the VS Code theme: { $message }.
 error-themes-watch-failed = Cannot watch the themes folder: { $reason }.
+
+## Response comparison and matrix (plan 39)
+error-response-diff-xml = Invalid XML for comparison: { $message }
+error-response-diff-xml-dtd = A DTD is not accepted when comparing XML responses.
+error-response-diff-xml-entity = Unknown XML entity: { $name }.
+error-response-diff-ignore = Invalid JSONPath to ignore: { $expression } ({ $message }).
+error-response-diff-no-body = This history entry has no saved body.
+error-matrix-no-environment = Select at least one environment.

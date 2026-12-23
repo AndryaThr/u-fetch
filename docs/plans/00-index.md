@@ -173,7 +173,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [x] [36 Diff et merge sémantiques](36-diff-merge-semantiques.md) (Linux à vérifier)
 - [x] [37 Gestionnaire git avancé](37-git-gestionnaire-avance.md) (Windows ; Linux et app lancée à vérifier ; scan de secrets : API prête pour le plan 38)
 - [ ] [38 Scan de secrets](38-scan-secrets.md)
-- [ ] [39 Comparaison de réponses](39-comparaison-reponses.md)
+- [x] [39 Comparaison de réponses](39-comparaison-reponses.md) (Windows ; Linux et app lancée à vérifier ; gros bodies en flux et snapshots git : voir écarts)
 - [ ] [40 Mode watch](40-mode-watch.md)
 - [x] [10 Schémas de couleurs, lot 2](10-schemas-couleurs.md#lot-2-p2)
 - [x] [12 Rechercher et remplacer](12-arbre-collection.md#lot-p2--rechercher-et-remplacer) (Windows ; app lancée à vérifier)

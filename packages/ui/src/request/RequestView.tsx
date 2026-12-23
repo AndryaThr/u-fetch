@@ -14,7 +14,9 @@ import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
 import { SecretPromptDialog } from "../variables/SecretPromptDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
 import { CodegenDialog } from "./CodegenDialog";
+import { MatrixDialog } from "./MatrixDialog";
 import { isSoap, type AnyRequestDraft } from "./model";
+import { ResponseDiffDialog } from "./ResponseDiffDialog";
 import { RequestBar, RequestTabs } from "./RequestEditor";
 import { ResponsePane } from "./ResponsePane";
 import { UrlVariables } from "./UrlVariables";
@@ -49,6 +51,8 @@ export function RequestView({
   const environments = useSignal(allEnvironments.get(collectionId).state);
   const [dialog, setDialog] = useState<OpenDialog>();
   const [confirming, setConfirming] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [matrix, setMatrix] = useState(false);
   const [error, setError] = useState<CoreError>();
 
   if (!draft || !path) {
@@ -125,6 +129,25 @@ export function RequestView({
               <Icon name={icon} />
             </Button>
           ))}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("compare-open")}
+            title={t("compare-open")}
+            disabled={response.phase !== "done"}
+            onClick={() => setComparing(true)}
+          >
+            <Icon name="action.compare" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("matrix-open")}
+            title={t("matrix-open")}
+            onClick={() => setMatrix(true)}
+          >
+            <Icon name="action.matrix" />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -244,6 +267,21 @@ export function RequestView({
           environment={environment?.name ?? ""}
           onConfirm={sendNow}
           onClose={() => setConfirming(false)}
+        />
+      )}
+      {comparing && (
+        <ResponseDiffDialog
+          collectionId={collectionId}
+          itemId={draft.id}
+          liveExecId={response.phase === "done" ? execId : undefined}
+          onClose={() => setComparing(false)}
+        />
+      )}
+      {matrix && (
+        <MatrixDialog
+          collectionId={collectionId}
+          requestId={requestId}
+          onClose={() => setMatrix(false)}
         />
       )}
     </div>

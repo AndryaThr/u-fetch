@@ -132,6 +132,12 @@ const LOCAL_MIGRATIONS: &[&str] = &[
         automation_id TEXT PRIMARY KEY,
         state TEXT NOT NULL
     );",
+    // 9 : chemins ignorés de la comparaison de réponses, par requête (plan 39).
+    "CREATE TABLE response_diff_ignores (
+        item_id TEXT NOT NULL,
+        path TEXT NOT NULL,
+        PRIMARY KEY (item_id, path)
+    );",
 ];
 
 /// Rapports conservés par automatisation.
@@ -1201,6 +1207,70 @@ impl LocalDb {
         }
         tx.commit().map_err(db_error)
     }
+
+    /// Chemins ignorés de la comparaison de réponses de la requête `item_id`.
+    pub fn response_diff_ignores(&self, item_id: &str) -> Result<Vec<String>, CoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT path FROM response_diff_ignores WHERE item_id = ?1 ORDER BY path")
+            .map_err(db_error)?;
+        stmt.query_map([item_id], |row| row.get(0))
+            .map_err(db_error)?
+            .collect::<Result<Vec<String>, _>>()
+            .map_err(db_error)
+    }
+
+    /// Ajoute un chemin ignoré (sans doublon).
+    pub fn response_diff_ignore_add(&self, item_id: &str, path: &str) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO response_diff_ignores (item_id, path) VALUES (?1, ?2)",
+                params![item_id, path],
+            )
+            .map_err(db_error)
+            .map(drop)
+    }
+
+    /// Retire un chemin ignoré ; vrai s'il existait.
+    pub fn response_diff_ignore_remove(
+        &self,
+        item_id: &str,
+        path: &str,
+    ) -> Result<bool, CoreError> {
+        let rows = self
+            .conn
+            .execute(
+                "DELETE FROM response_diff_ignores WHERE item_id = ?1 AND path = ?2",
+                params![item_id, path],
+            )
+            .map_err(db_error)?;
+        Ok(rows > 0)
+    }
+
+    /// Remplace toute la liste des chemins ignorés d'une requête.
+    pub fn response_diff_ignores_set(
+        &self,
+        item_id: &str,
+        paths: &[String],
+    ) -> Result<(), CoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(db_error)?;
+        tx.execute(
+            "DELETE FROM response_diff_ignores WHERE item_id = ?1",
+            [item_id],
+        )
+        .map_err(db_error)?;
+        {
+            let mut insert = tx
+                .prepare_cached(
+                    "INSERT OR IGNORE INTO response_diff_ignores (item_id, path) VALUES (?1, ?2)",
+                )
+                .map_err(db_error)?;
+            for path in paths {
+                insert.execute(params![item_id, path]).map_err(db_error)?;
+            }
+        }
+        tx.commit().map_err(db_error)
+    }
 }
 
 #[cfg(test)]
@@ -1362,6 +1432,29 @@ mod tests {
         db.set_ui_state("shell", "{}").unwrap();
         db.set_ui_state("shell", "{\"a\":1}").unwrap();
         assert_eq!(db.ui_state("shell").unwrap().as_deref(), Some("{\"a\":1}"));
+    }
+
+    #[test]
+    fn response_diff_ignores_are_kept_per_item() {
+        let db = LocalDb::open_in_memory().unwrap();
+        assert!(db.response_diff_ignores("A").unwrap().is_empty());
+        db.response_diff_ignore_add("A", "$.timestamp").unwrap();
+        db.response_diff_ignore_add("A", "$..id").unwrap();
+        db.response_diff_ignore_add("A", "$.timestamp").unwrap();
+        db.response_diff_ignore_add("B", "$.other").unwrap();
+        assert_eq!(
+            db.response_diff_ignores("A").unwrap(),
+            ["$..id", "$.timestamp"]
+        );
+        assert!(db.response_diff_ignore_remove("A", "$.timestamp").unwrap());
+        assert!(!db.response_diff_ignore_remove("A", "$.absent").unwrap());
+        db.response_diff_ignores_set("A", &["$.a".into(), "$.b".into(), "$.a".into()])
+            .unwrap();
+        assert_eq!(db.response_diff_ignores("A").unwrap(), ["$.a", "$.b"]);
+        assert_eq!(db.response_diff_ignores("B").unwrap(), ["$.other"]);
+        db.response_diff_ignores_set("A", &[]).unwrap();
+        assert!(db.response_diff_ignores("A").unwrap().is_empty());
+        assert_eq!(db.response_diff_ignores("B").unwrap(), ["$.other"]);
     }
 
     #[test]

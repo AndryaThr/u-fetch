@@ -131,6 +131,14 @@ export const tauriTransport: Transport = {
     commands.historyReplay(collectionId, id, mode, channelOf(onEvent)),
   historySave: commands.historySave,
   historyDiff: commands.historyDiff,
+  responseDiff: (collectionId, a, b, ignores, byId, onChange) =>
+    commands.responseDiff(collectionId, a, b, ignores, byId, channelOf(onChange)),
+  responseDiffIgnores: commands.responseDiffIgnores,
+  responseDiffIgnoreAdd: commands.responseDiffIgnoreAdd,
+  responseDiffIgnoreRemove: commands.responseDiffIgnoreRemove,
+  responseDiffIgnoresSet: commands.responseDiffIgnoresSet,
+  matrixSend: (collectionId, requestId, envIds, onEvent) =>
+    commands.matrixSend(collectionId, requestId, envIds, channelOf(onEvent)),
   cookiesList: commands.cookiesList,
   cookieSet: commands.cookieSet,
   cookieDelete: commands.cookieDelete,

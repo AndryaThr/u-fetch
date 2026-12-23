@@ -40,6 +40,7 @@ use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
 };
 use uf_core::response::TablePage;
+use uf_core::response::diff::{Change, DiffSummary, ResponseRef};
 use uf_core::runner::{
     Completion, Pipeline, Prepared, RunData, RunEvent, RunReport, RunRequest, SendContext, Tail,
 };
@@ -787,14 +788,14 @@ fn prepare_send(
 
 /// Envoie `prepared` ; à la fin, scripts post-response, validations, cookies et
 /// historique passent par `uf_core::runner::complete`, hors du chemin d'envoi.
-fn dispatch(
+fn dispatch_to(
     app: &tauri::AppHandle,
     tree: &Tree,
     collection_id: String,
     item_id: String,
     prepared: Prepared,
     channel: Option<Channel<ScriptReport>>,
-    on_event: Channel<ExecEvent>,
+    on_event: impl Fn(ExecEvent) + Clone + Send + 'static,
 ) -> ExecId {
     let policy = {
         let settings = app.state::<Settings>();
@@ -805,9 +806,7 @@ fn dispatch(
     let http = app.state::<Http>();
     let store = http.engine.store().clone();
     let handle = app.clone();
-    let sink = move |event| {
-        let _ = on_event.send(event);
-    };
+    let sink = on_event;
     let finished = move |sent: Finished| {
         tail.secret_values.extend(sent.renewed_token);
         let body = store
@@ -840,6 +839,30 @@ fn dispatch(
     };
     http.streams
         .send(prepared.resolved, prepared.oauth, sink, finished)
+}
+
+/// [`dispatch_to`] avec un canal Tauri ordinaire.
+#[allow(clippy::too_many_arguments)]
+fn dispatch(
+    app: &tauri::AppHandle,
+    tree: &Tree,
+    collection_id: String,
+    item_id: String,
+    prepared: Prepared,
+    channel: Option<Channel<ScriptReport>>,
+    on_event: Channel<ExecEvent>,
+) -> ExecId {
+    dispatch_to(
+        app,
+        tree,
+        collection_id,
+        item_id,
+        prepared,
+        channel,
+        move |event| {
+            let _ = on_event.send(event);
+        },
+    )
 }
 
 /// Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
@@ -1855,6 +1878,177 @@ async fn history_diff(
     })
     .await
 }
+/// Corps d'une réponse désignée par [`ResponseRef`].
+fn response_for_diff(
+    app: &tauri::AppHandle,
+    tree: &Tree,
+    source: &ResponseRef,
+) -> Result<Vec<u8>, CoreError> {
+    match source {
+        ResponseRef::Live { exec_id } => response_bytes(&app.state::<Http>(), *exec_id),
+        ResponseRef::History { id } => {
+            let db = local_history_db(tree)?;
+            let detail = uf_core::history::get(&db, *id)?
+                .ok_or_else(|| CoreError::new("history-unknown").arg("id", id.to_string()))?;
+            detail
+                .response_body
+                .map(String::into_bytes)
+                .ok_or_else(|| CoreError::new("response-diff-no-body").arg("id", id.to_string()))
+        }
+        ResponseRef::Text { body } => Ok(body.clone().into_bytes()),
+    }
+}
+
+/// Diff sémantique de deux réponses (plan 39) ; chaque changement part par le canal.
+#[tauri::command]
+async fn response_diff(
+    app: tauri::AppHandle,
+    collection_id: String,
+    a: ResponseRef,
+    b: ResponseRef,
+    ignores: Vec<String>,
+    by_id: bool,
+    on_change: Channel<Change>,
+) -> Result<DiffSummary, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let left = response_for_diff(&app, &tree, &a)?;
+        let right = response_for_diff(&app, &tree, &b)?;
+        let options = uf_core::response::diff::DiffOptions { ignores, by_id };
+        let mut count = 0u32;
+        let mut emit = |change: Change| {
+            count += 1;
+            let _ = on_change.send(change);
+        };
+        let format = uf_core::response::diff::stream(&left, &right, &options, &mut emit)?;
+        Ok(DiffSummary {
+            format,
+            changes: count,
+        })
+    })
+    .await
+}
+
+/// Chemins ignorés mémorisés pour la requête `item_id`.
+#[tauri::command]
+async fn response_diff_ignores(
+    app: tauri::AppHandle,
+    collection_id: String,
+    item_id: String,
+) -> Result<Vec<String>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        local_history_db(&tree)?.response_diff_ignores(&item_id)
+    })
+    .await
+}
+
+/// Ajoute un chemin ignoré à la requête `item_id` et rend la liste à jour.
+#[tauri::command]
+async fn response_diff_ignore_add(
+    app: tauri::AppHandle,
+    collection_id: String,
+    item_id: String,
+    path: String,
+) -> Result<Vec<String>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        db.response_diff_ignore_add(&item_id, &path)?;
+        db.response_diff_ignores(&item_id)
+    })
+    .await
+}
+
+/// Retire un chemin ignoré à la requête `item_id` et rend la liste à jour.
+#[tauri::command]
+async fn response_diff_ignore_remove(
+    app: tauri::AppHandle,
+    collection_id: String,
+    item_id: String,
+    path: String,
+) -> Result<Vec<String>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        db.response_diff_ignore_remove(&item_id, &path)?;
+        db.response_diff_ignores(&item_id)
+    })
+    .await
+}
+
+/// Remplace toute la liste des chemins ignorés de la requête `item_id`.
+#[tauri::command]
+async fn response_diff_ignores_set(
+    app: tauri::AppHandle,
+    collection_id: String,
+    item_id: String,
+    paths: Vec<String>,
+) -> Result<Vec<String>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let db = local_history_db(&tree)?;
+        db.response_diff_ignores_set(&item_id, &paths)?;
+        db.response_diff_ignores(&item_id)
+    })
+    .await
+}
+
+/// Événement d'un envoi de la matrice : l'environnement et son rang accompagnent
+/// l'événement du moteur (l'`ExecId` est rendu par la commande).
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct MatrixEvent {
+    env_id: String,
+    index: u32,
+    event: ExecEvent,
+}
+
+/// Envoie la requête `request_id` sur chaque environnement en même temps (multi
+/// curl) ; rend les `ExecId` dans l'ordre de `env_ids`.
+#[tauri::command]
+async fn matrix_send(
+    app: tauri::AppHandle,
+    collection_id: String,
+    request_id: String,
+    env_ids: Vec<String>,
+    on_event: Channel<MatrixEvent>,
+) -> Result<Vec<ExecId>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let path = tree
+            .path_of_id(&request_id)
+            .ok_or_else(|| CoreError::new("item-unknown").arg("path", request_id.clone()))?;
+        let item = tree.read_request(&path)?;
+        let (item_id, _) = uf_core::runner::identity(&item);
+        let prepared = {
+            let pipeline = pipeline(&app, &tree, &collection_id);
+            uf_core::matrix::prepare_all(&pipeline, &path, &item, &env_ids)?
+        };
+        let mut ids = Vec::with_capacity(prepared.len());
+        for (index, (env_id, prepared)) in env_ids.into_iter().zip(prepared).enumerate() {
+            let channel = on_event.clone();
+            ids.push(dispatch_to(
+                &app,
+                &tree,
+                collection_id.clone(),
+                item_id.clone(),
+                prepared,
+                None,
+                move |event| {
+                    let _ = channel.send(MatrixEvent {
+                        env_id: env_id.clone(),
+                        index: index as u32,
+                        event,
+                    });
+                },
+            ));
+        }
+        Ok(ids)
+    })
+    .await
+}
+
 /// Cookies de la collection, filtrés par domaine si demandé.
 #[tauri::command]
 async fn cookies_list(
@@ -3856,8 +4050,14 @@ fn builder() -> Builder<tauri::Wry> {
                 history_get,
                 history_clear,
                 history_replay,
-            history_save,
+                history_save,
                 history_diff,
+                response_diff,
+                response_diff_ignores,
+                response_diff_ignore_add,
+                response_diff_ignore_remove,
+                response_diff_ignores_set,
+                matrix_send,
                 cookies_list,
                 cookie_set,
                 cookie_delete,
@@ -4025,6 +4225,11 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<ImplicitHeader>()
         .register::<EffectiveAuth>()
         .register::<TablePage>()
+        .register::<ResponseRef>()
+        .register::<DiffSummary>()
+        .register::<uf_core::response::diff::DiffFormat>()
+        .register::<Change>()
+        .register::<MatrixEvent>()
         .register::<HistoryDetail>()
         .register::<HistoryQuery>()
         .register::<HistoryRow>()

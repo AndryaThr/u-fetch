@@ -213,6 +213,21 @@ export const commands = {
 	historySave: (collectionId: string, id: number | null, parent: string | null, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("history_save", { collectionId, id, parent, name }, options),
 	/** Diff texte entre deux entrées (réponses), pour la comparaison. */
 	historyDiff: (collectionId: string, a: number | null, b: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("history_diff", { collectionId, a, b }, options),
+	/** Diff sémantique de deux réponses (plan 39) ; chaque changement part par le canal. */
+	responseDiff: (collectionId: string, a: ResponseRef, b: ResponseRef, ignores: string[], byId: boolean, onChange: Channel<Change_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<DiffSummary>("response_diff", { collectionId, a, b, ignores, byId, onChange }, options),
+	/** Chemins ignorés mémorisés pour la requête `item_id`. */
+	responseDiffIgnores: (collectionId: string, itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("response_diff_ignores", { collectionId, itemId }, options),
+	/** Ajoute un chemin ignoré à la requête `item_id` et rend la liste à jour. */
+	responseDiffIgnoreAdd: (collectionId: string, itemId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("response_diff_ignore_add", { collectionId, itemId, path }, options),
+	/** Retire un chemin ignoré à la requête `item_id` et rend la liste à jour. */
+	responseDiffIgnoreRemove: (collectionId: string, itemId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("response_diff_ignore_remove", { collectionId, itemId, path }, options),
+	/** Remplace toute la liste des chemins ignorés de la requête `item_id`. */
+	responseDiffIgnoresSet: (collectionId: string, itemId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("response_diff_ignores_set", { collectionId, itemId, paths }, options),
+	/**
+	 * Envoie la requête `request_id` sur chaque environnement en même temps (multi
+	 * curl) ; rend les `ExecId` dans l'ordre de `env_ids`.
+	 */
+	matrixSend: (collectionId: string, requestId: string, envIds: string[], onEvent: Channel<MatrixEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("matrix_send", { collectionId, requestId, envIds, onEvent }, options),
 	/** Cookies de la collection, filtrés par domaine si demandé. */
 	cookiesList: (collectionId: string, domain: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CookieView_Serialize[]>("cookies_list", { collectionId, domain }, options),
 	/** Ajoute ou remplace un cookie puis persiste le jar. */
@@ -241,18 +256,17 @@ export const commands = {
 	gitStage: (collectionId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stage", { collectionId, paths }, options),
 	gitUnstage: (collectionId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_unstage", { collectionId, paths }, options),
 	gitDiscard: (collectionId: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_discard", { collectionId, paths }, options),
-	gitCommit: (collectionId: string, message: string, amend: boolean, signOff: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_commit", { collectionId, message, amend, signOff }, options),
+	gitCommit: (collectionId: string, message: string, amend: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_commit", { collectionId, message, amend }, options),
 	gitSwitch: (collectionId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_switch", { collectionId, name }, options),
 	gitBranchCreate: (collectionId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_branch_create", { collectionId, name }, options),
 	gitBranchDelete: (collectionId: string, name: string, force: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_branch_delete", { collectionId, name, force }, options),
 	gitMerge: (collectionId: string, name: string, noFf: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_merge", { collectionId, name, noFf }, options),
-	gitFetch: (collectionId: string, remote: string | null, prune: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_fetch", { collectionId, remote, prune }, options),
-	/** Pull en avance rapide seulement (jamais de fusion ni de rebase implicite). */
-	gitPull: (collectionId: string, remote: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_pull", { collectionId, remote }, options),
+	gitFetch: (collectionId: string, remote: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_fetch", { collectionId, remote }, options),
+	gitPull: (collectionId: string, rebase: boolean, remote: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_pull", { collectionId, rebase, remote }, options),
 	gitPush: (collectionId: string, remote: string | null, setUpstream: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_push", { collectionId, remote, setUpstream }, options),
-	gitStashPush: (collectionId: string, message: string | null, untracked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_push", { collectionId, message, untracked }, options),
-	gitStashPop: (collectionId: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_pop", { collectionId, index }, options),
-	gitStashDrop: (collectionId: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_drop", { collectionId, index }, options),
+	gitStashPush: (collectionId: string, message: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_push", { collectionId, message }, options),
+	gitStashPop: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_pop", { collectionId }, options),
+	gitStashDrop: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_drop", { collectionId }, options),
 	/** Changements entre deux branches ou commits ; sans `to`, jusqu'à la copie de travail. */
 	gitCompare: (collectionId: string, from: string, to: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ItemDiff_Serialize[]>("git_compare", { collectionId, from, to }, options),
 	/** Fichiers en conflit, champ par champ. */
@@ -267,64 +281,6 @@ export const commands = {
 	gitDriverInstalled: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("git_driver_installed", { collectionId }, options),
 	/** Déclare le driver de merge dans le dépôt. */
 	gitDriverInstall: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_driver_install", { collectionId }, options),
-	/** Diff d'un fichier, découpé en blocs et lignes sélectionnables. */
-	gitFileDiff: (collectionId: string, path: string, staged: boolean, options?: InvokeOptions) => __TAURI_INVOKE<FilePatch_Serialize>("git_file_diff", { collectionId, path, staged }, options),
-	/** Indexe exactement les lignes choisies d'un fichier (patch partiel + git apply --cached). */
-	gitStageLines: (collectionId: string, path: string, lines: number[], options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stage_lines", { collectionId, path, lines }, options),
-	/** Bascule sur un commit en HEAD détaché. */
-	gitCheckout: (collectionId: string, commit: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_checkout", { collectionId, commit }, options),
-	/** Crée une branche à partir d'un commit et s'y place. */
-	gitBranchAt: (collectionId: string, name: string, commit: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_branch_at", { collectionId, name, commit }, options),
-	/** Cherry-pick d'un commit, avec résolution sémantique des conflits. */
-	gitCherryPick: (collectionId: string, commit: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_cherry_pick", { collectionId, commit }, options),
-	/** Revert d'un commit, avec résolution sémantique des conflits. */
-	gitRevert: (collectionId: string, commit: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_revert", { collectionId, commit }, options),
-	/** Reset soft, mixed ou hard. */
-	gitReset: (collectionId: string, commit: string, mode: ResetMode, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_reset", { collectionId, commit, mode }, options),
-	/** Aperçu de ce que ferait un reset : fichiers, lignes, commits. */
-	gitResetPreview: (collectionId: string, commit: string, options?: InvokeOptions) => __TAURI_INVOKE<RestorePreview>("git_reset_preview", { collectionId, commit }, options),
-	/** Reflog de HEAD, du plus récent au plus ancien. */
-	gitReflog: (collectionId: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<ReflogEntry[]>("git_reflog", { collectionId, limit }, options),
-	/** Aperçu de l'annulation de la dernière opération. */
-	gitUndoPreview: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<RestorePreview>("git_undo_preview", { collectionId }, options),
-	/** Annule la dernière opération par git reset --keep. */
-	gitUndo: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_undo", { collectionId }, options),
-	/** Aperçu de la restauration d'une entrée du reflog. */
-	gitReflogPreview: (collectionId: string, commit: string, options?: InvokeOptions) => __TAURI_INVOKE<RestorePreview>("git_reflog_preview", { collectionId, commit }, options),
-	/** Restaure une entrée du reflog par git reset --keep. */
-	gitReflogRestore: (collectionId: string, commit: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_reflog_restore", { collectionId, commit }, options),
-	/** Tags locaux. */
-	gitTags: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TagRow[]>("git_tags", { collectionId }, options),
-	gitTagCreate: (collectionId: string, name: string, message: string | null, commit: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_tag_create", { collectionId, name, message, commit }, options),
-	gitTagDelete: (collectionId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_tag_delete", { collectionId, name }, options),
-	gitTagPush: (collectionId: string, remote: string | null, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_tag_push", { collectionId, remote, name }, options),
-	gitTagDeleteRemote: (collectionId: string, remote: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_tag_delete_remote", { collectionId, remote, name }, options),
-	gitBranchRename: (collectionId: string, old: string, _new: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_branch_rename", { collectionId, old, new: _new }, options),
-	/** Ce que perdrait la suppression forcée d'une branche. */
-	gitBranchUnmerged: (collectionId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("git_branch_unmerged", { collectionId, name }, options),
-	gitBranchDeleteRemote: (collectionId: string, remote: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_branch_delete_remote", { collectionId, remote, name }, options),
-	gitSetUpstream: (collectionId: string, branch: string, upstream: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_set_upstream", { collectionId, branch, upstream }, options),
-	gitRebase: (collectionId: string, onto: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_rebase", { collectionId, onto }, options),
-	gitRemoteBranches: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("git_remote_branches", { collectionId }, options),
-	gitRemotes: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<RemoteRow_Serialize[]>("git_remotes", { collectionId }, options),
-	gitRemoteAdd: (collectionId: string, name: string, url: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_remote_add", { collectionId, name, url }, options),
-	gitRemoteSet: (collectionId: string, name: string, url: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_remote_set", { collectionId, name, url }, options),
-	gitRemoteRemove: (collectionId: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_remote_remove", { collectionId, name }, options),
-	/** Seul push forcé exposé : force-with-lease (refuse les commits distants inconnus). */
-	gitPushForceWithLease: (collectionId: string, remote: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_push_force_with_lease", { collectionId, remote }, options),
-	gitStashList: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<StashRow[]>("git_stash_list", { collectionId }, options),
-	gitStashShow: (collectionId: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("git_stash_show", { collectionId, index }, options),
-	gitStashApply: (collectionId: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_stash_apply", { collectionId, index }, options),
-	gitReadIgnore: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("git_read_ignore", { collectionId }, options),
-	gitWriteIgnore: (collectionId: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_write_ignore", { collectionId, text }, options),
-	/** Git LFS et sous-modules détectés (signalés, non gérés). */
-	gitExtras: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<RepoExtras>("git_extras", { collectionId }, options),
-	/** Lien vers un commit sur la forge (GitHub, GitLab, Gitea, Bitbucket, Azure DevOps). */
-	gitCommitUrl: (collectionId: string, commit: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("git_commit_url", { collectionId, commit }, options),
-	/** Lien vers une branche ou un tag sur la forge. */
-	gitBranchUrl: (collectionId: string, branch: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("git_branch_url", { collectionId, branch }, options),
-	/** Ouvre une URL http(s) dans le navigateur du système (lien de forge). */
-	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	/** Versions d'un élément, suivi par son identifiant. */
 	itemHistory: (collectionId: string, path: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<FileVersion[]>("item_history", { collectionId, path, limit }, options),
 	/** Un élément dans deux versions ; sans `to`, la seconde est la copie de travail. */
@@ -835,71 +791,13 @@ export type Diagnostic = {
 	args: { [key in string]: string },
 };
 
-/**  Bloc (`@@ … @@`) d'un fichier. */
-export type DiffHunk = DiffHunk_Serialize | DiffHunk_Deserialize;
+/**  Format retenu pour la comparaison. */
+export type DiffFormat = "json" | "xml" | "text";
 
-/**  Bloc (`@@ … @@`) d'un fichier. */
-export type DiffHunk_Deserialize = {
-	/**  Rang du bloc dans le fichier. */
-	id: number,
-	/**  En-tête complet, tel que git l'a produit. */
-	header: string,
-	oldStart: number,
-	oldCount: number,
-	newStart: number,
-	newCount: number,
-	lines: DiffLine_Deserialize[],
-};
-
-/**  Bloc (`@@ … @@`) d'un fichier. */
-export type DiffHunk_Serialize = {
-	/**  Rang du bloc dans le fichier. */
-	id: number,
-	/**  En-tête complet, tel que git l'a produit. */
-	header: string,
-	oldStart: number,
-	oldCount: number,
-	newStart: number,
-	newCount: number,
-	lines: DiffLine_Serialize[],
-};
-
-/**  Ligne d'un bloc, telle que l'UI la montre et la sélectionne. */
-export type DiffLine = DiffLine_Serialize | DiffLine_Deserialize;
-
-/**  Nature d'une ligne d'un diff unifié. */
-export type DiffLineKind = "context" | "add" | "del" | 
-/**  Ligne de métadonnées (`\ No newline at end of file`). */
-"meta";
-
-/**  Ligne d'un bloc, telle que l'UI la montre et la sélectionne. */
-export type DiffLine_Deserialize = {
-	kind: DiffLineKind,
-	/**  Sans le signe initial. */
-	text: string,
-	/**
-	 *  Numéros dans les versions ancienne et nouvelle (absents pour un ajout
-	 *  ou une suppression).
-	 */
-	oldLine?: number | null,
-	newLine?: number | null,
-	/**  Identifiant dans le fichier : c'est lui que l'UI renvoie pour sélectionner. */
-	id: number,
-};
-
-/**  Ligne d'un bloc, telle que l'UI la montre et la sélectionne. */
-export type DiffLine_Serialize = {
-	kind: DiffLineKind,
-	/**  Sans le signe initial. */
-	text: string,
-	/**
-	 *  Numéros dans les versions ancienne et nouvelle (absents pour un ajout
-	 *  ou une suppression).
-	 */
-	oldLine: number | null,
-	newLine: number | null,
-	/**  Identifiant dans le fichier : c'est lui que l'UI renvoie pour sélectionner. */
-	id: number,
+/**  Bilan d'une comparaison (les différences arrivent par le canal). */
+export type DiffSummary = {
+	format: DiffFormat,
+	changes: number,
 };
 
 /**
@@ -1058,41 +956,6 @@ export type FileDiff_Serialize = {
 export type FileIssue = {
 	path: string,
 	error: CoreError,
-};
-
-/**  Diff d'un fichier, découpé en blocs sélectionnables. */
-export type FilePatch = FilePatch_Serialize | FilePatch_Deserialize;
-
-/**  Diff d'un fichier, découpé en blocs sélectionnables. */
-export type FilePatch_Deserialize = {
-	path: string,
-	/**
-	 *  Vrai pour le diff de l'index (HEAD → index) plutôt que de la copie de
-	 *  travail (index → copie de travail).
-	 */
-	staged: boolean,
-	binary: boolean,
-	hunks: DiffHunk_Deserialize[],
-};
-
-/**  Diff d'un fichier, découpé en blocs sélectionnables. */
-export type FilePatch_Serialize = {
-	path: string,
-	/**
-	 *  Vrai pour le diff de l'index (HEAD → index) plutôt que de la copie de
-	 *  travail (index → copie de travail).
-	 */
-	staged: boolean,
-	binary: boolean,
-	hunks: DiffHunk_Serialize[],
-};
-
-/**  Un fichier changé par une restauration, avec ses lignes. */
-export type FileStat = {
-	path: string,
-	additions: number,
-	deletions: number,
-	binary: boolean,
 };
 
 /**  Fichier modifié vu par `git status`. */
@@ -1582,6 +1445,32 @@ export type Match = {
 	positions: number[],
 };
 
+/**
+ *  Événement d'un envoi de la matrice : l'environnement et son rang accompagnent
+ *  l'événement du moteur (l'`ExecId` est rendu par la commande).
+ */
+export type MatrixEvent = MatrixEvent_Serialize | MatrixEvent_Deserialize;
+
+/**
+ *  Événement d'un envoi de la matrice : l'environnement et son rang accompagnent
+ *  l'événement du moteur (l'`ExecId` est rendu par la commande).
+ */
+export type MatrixEvent_Deserialize = {
+	envId: string,
+	index: number,
+	event: ExecEvent_Deserialize,
+};
+
+/**
+ *  Événement d'un envoi de la matrice : l'environnement et son rang accompagnent
+ *  l'événement du moteur (l'`ExecId` est rendu par la commande).
+ */
+export type MatrixEvent_Serialize = {
+	envId: string,
+	index: number,
+	event: ExecEvent_Serialize,
+};
+
 /**  Étape d'une obtention interactive, pour l'UI. */
 export type OAuthProgress = 
 /**  Le navigateur est ouvert ; on attend son retour. */
@@ -1657,48 +1546,6 @@ export type RecipientView = {
 	name: string,
 	publicKey: string,
 };
-
-/**  Entrée du reflog de HEAD. */
-export type ReflogEntry = {
-	id: string,
-	short: string,
-	/**  Sélecteur git (HEAD@{0}, HEAD@{1}…), le plus récent en premier. */
-	selector: string,
-	message: string,
-	/**  Date de l'entrée (secondes Unix). */
-	date: number | null,
-};
-
-/**  Dépôt distant configuré. */
-export type RemoteRow = RemoteRow_Serialize | RemoteRow_Deserialize;
-
-/**  Dépôt distant configuré. */
-export type RemoteRow_Deserialize = {
-	name: string,
-	url: string,
-	/**  URL de push distincte, si elle a été configurée séparément. */
-	pushUrl?: string | null,
-};
-
-/**  Dépôt distant configuré. */
-export type RemoteRow_Serialize = {
-	name: string,
-	url: string,
-	/**  URL de push distincte, si elle a été configurée séparément. */
-	pushUrl: string | null,
-};
-
-/**
- *  Signaux que le dépôt utilise git LFS ou des sous-modules : détectés et
- *  signalés, pas gérés par u-fetch.
- */
-export type RepoExtras = {
-	lfs: boolean,
-	submodules: string[],
-};
-
-/**  Mode d'un git reset. */
-export type ResetMode = "soft" | "mixed" | "hard";
 
 /**  Résolution d'un fichier en conflit. */
 export type Resolution = 
@@ -1788,22 +1635,17 @@ export type ResponseMeta_Serialize = {
 	tlsUnverified: boolean,
 };
 
-/**  Ce que ferait un reset ou une annulation : fichiers et lignes perdus ou ramenés. */
-export type RestorePreview = {
-	target: string,
-	short: string,
-	message: string,
-	date: number | null,
-	files: FileStat[],
-	additions: number,
-	deletions: number,
-	/**  Commits de HEAD qui ne seraient plus sur la branche. */
-	commitsRemoved: number,
-	/**  Commits du reflog ramenés sur la branche. */
-	commitsRestored: number,
-	/**  Opération reconnue dans le reflog (commit, merge, reset, rebase…), sinon vide. */
-	operation: string,
-};
+/**
+ *  Ce qu'on compare : une réponse encore en mémoire, une entrée d'historique,
+ *  ou un texte brut (snapshot, réponse collée…).
+ */
+export type ResponseRef = 
+/**  Réponse d'un envoi encore dans le `BodyStore` (identifiant d'exécution). */
+{ kind: "live"; execId: number } | 
+/**  Entrée de l'historique local de la collection. */
+{ kind: "history"; id: number | null } | 
+/**  Texte brut, sans passer par le disque. */
+{ kind: "text"; body: string };
 
 /**  Exécution interrompue, telle que la propose l'interface. */
 export type Resumable = {
@@ -2033,15 +1875,6 @@ export type SentRequest_Serialize = {
 
 export type Side = "mine" | "theirs";
 
-/**  Entrée de la pile de stash. */
-export type StashRow = {
-	index: number,
-	selector: string,
-	id: string,
-	message: string,
-	date: number | null,
-};
-
 /**  Dernière réponse d'une étape, secrets masqués, pour choisir un extracteur. */
 export type StepResponse = {
 	status: number,
@@ -2112,15 +1945,6 @@ export type TablePage = {
 	rows: JsonValue[][],
 	total: number | null,
 	offset: number | null,
-};
-
-/**  Tag existant. */
-export type TagRow = {
-	name: string,
-	/**  Commit pointé (tag annoté déplié). */
-	commit: string,
-	annotated: boolean,
-	message: string,
 };
 
 /**  État des secrets d'équipe : identité publique, destinataires, fichiers chiffrés. */

@@ -1,0 +1,42 @@
+## Response comparison and environment matrix (plan 39)
+
+compare-open = Compare…
+compare-title = Compare responses
+compare-source-a = Response A
+compare-source-b = Response B
+compare-live = Current response
+compare-run = Compare
+compare-by-id = Match arrays by id
+compare-ignores = Ignored paths
+compare-ignore-none = No ignored path.
+compare-ignore-placeholder = $.timestamp or $..id
+compare-ignore-add = Add
+compare-ignore-field = Path to ignore
+compare-ignore-this = Ignore this path
+compare-ignore-remove = Remove { $path }
+compare-summary = { $format } · { $count } difference(s)
+compare-streaming = Comparing…
+compare-idle = Choose two responses, then compare.
+compare-identical = No semantic difference.
+compare-choose = Choose a response
+compare-format-json = JSON
+compare-format-xml = XML
+compare-format-text = Text
+
+matrix-open = Environment matrix
+matrix-title = Environment matrix
+matrix-environments = Environments
+matrix-send = Send to each environment
+matrix-empty = No environment available.
+matrix-protected-title = Protected environments
+matrix-protected-confirm = Protected environments selected: { $names }. Send anyway?
+matrix-reference = Reference
+matrix-status = Status
+matrix-duration = Duration
+matrix-size = Size
+matrix-differences = Differences from the reference
+matrix-identical = Same response as the reference.
+matrix-view = View diff
+matrix-pending = Running…
+matrix-total = Total: { $ms }
+matrix-close = Close

@@ -314,3 +314,11 @@ error-theme-builtin-readonly = El esquema de colores integrado «{ $name }» no 
 error-theme-invalid-id = Identificador de esquema de colores no válido «{ $name }» (solo letras, cifras, - y _).
 error-theme-vscode-invalid = No se pudo leer el tema de VS Code: { $message }.
 error-themes-watch-failed = No se puede vigilar la carpeta de temas: { $reason }.
+
+## Comparación de respuestas y matriz (plan 39)
+error-response-diff-xml = XML no válido para la comparación: { $message }
+error-response-diff-xml-dtd = No se acepta una DTD al comparar respuestas XML.
+error-response-diff-xml-entity = Entidad XML desconocida: { $name }.
+error-response-diff-ignore = Expresión JSONPath que ignorar no válida: { $expression } ({ $message }).
+error-response-diff-no-body = No se guardó el cuerpo de esta entrada del historial.
+error-matrix-no-environment = Seleccione al menos un entorno.

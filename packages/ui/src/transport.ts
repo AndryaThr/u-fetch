@@ -5,11 +5,13 @@ import type {
   AutomationReport,
   AutomationStart,
   AppInfo,
+  Change,
   CloneProgress,
   CollectionInfo,
   CookieDraft,
   CookieView,
   Diagnostic,
+  DiffSummary,
   Effective,
   BranchRow,
   CommitRow,
@@ -51,6 +53,8 @@ import type {
   OAuthTokenInfo,
   Layer,
   Match,
+  MatrixEvent,
+  ResponseRef,
   RunData,
   RunEvent,
   RunRequest,
@@ -328,6 +332,29 @@ export interface Transport {
     name: string,
   ): Promise<string>;
   historyDiff(collectionId: string, a: number, b: number): Promise<string>;
+
+  // Comparaison de réponses et matrice d'environnements (plan 39).
+  /** Diff sémantique de deux réponses ; chaque différence arrive par `onChange`. */
+  responseDiff(
+    collectionId: string,
+    a: ResponseRef,
+    b: ResponseRef,
+    ignores: string[],
+    byId: boolean,
+    onChange: (change: Change) => void,
+  ): Promise<DiffSummary>;
+  /** Chemins ignorés mémorisés pour une requête (base locale de la collection). */
+  responseDiffIgnores(collectionId: string, itemId: string): Promise<string[]>;
+  responseDiffIgnoreAdd(collectionId: string, itemId: string, path: string): Promise<string[]>;
+  responseDiffIgnoreRemove(collectionId: string, itemId: string, path: string): Promise<string[]>;
+  responseDiffIgnoresSet(collectionId: string, itemId: string, paths: string[]): Promise<string[]>;
+  /** Envoie la requête sur chaque environnement en même temps ; rend les `ExecId`. */
+  matrixSend(
+    collectionId: string,
+    requestId: string,
+    envIds: string[],
+    onEvent: (event: MatrixEvent) => void,
+  ): Promise<number[]>;
   cookiesList(collectionId: string, domain: string | null): Promise<CookieView[]>;
   cookieSet(collectionId: string, cookie: CookieDraft): Promise<CookieView[]>;
   cookieDelete(

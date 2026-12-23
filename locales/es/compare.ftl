@@ -1,0 +1,42 @@
+## Comparación de respuestas y matriz de entornos (plan 39)
+
+compare-open = Comparar…
+compare-title = Comparar respuestas
+compare-source-a = Respuesta A
+compare-source-b = Respuesta B
+compare-live = Respuesta actual
+compare-run = Comparar
+compare-by-id = Emparejar las matrices por id
+compare-ignores = Rutas ignoradas
+compare-ignore-none = Ninguna ruta ignorada.
+compare-ignore-placeholder = $.timestamp o $..id
+compare-ignore-add = Añadir
+compare-ignore-field = Ruta que ignorar
+compare-ignore-this = Ignorar esta ruta
+compare-ignore-remove = Quitar { $path }
+compare-summary = { $format } · { $count } diferencia(s)
+compare-streaming = Comparando…
+compare-idle = Elija dos respuestas y compare.
+compare-identical = Ninguna diferencia semántica.
+compare-choose = Elija una respuesta
+compare-format-json = JSON
+compare-format-xml = XML
+compare-format-text = Texto
+
+matrix-open = Matriz de entornos
+matrix-title = Matriz de entornos
+matrix-environments = Entornos
+matrix-send = Enviar a cada entorno
+matrix-empty = No hay ningún entorno disponible.
+matrix-protected-title = Entornos protegidos
+matrix-protected-confirm = Entornos protegidos seleccionados: { $names }. ¿Enviar igualmente?
+matrix-reference = Referencia
+matrix-status = Estado
+matrix-duration = Duración
+matrix-size = Tamaño
+matrix-differences = Diferencias con la referencia
+matrix-identical = Misma respuesta que la referencia.
+matrix-view = Ver diff
+matrix-pending = En curso…
+matrix-total = Total: { $ms }
+matrix-close = Cerrar

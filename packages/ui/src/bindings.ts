@@ -216,38 +216,14 @@ export type Diagnostic = {
 	args: { [key in string]: string },
 };
 
-/**  Bloc (`@@ … @@`) d'un fichier. */
-export type DiffHunk = {
-	/**  Rang du bloc dans le fichier. */
-	id: number,
-	/**  En-tête complet, tel que git l'a produit. */
-	header: string,
-	oldStart: number,
-	oldCount: number,
-	newStart: number,
-	newCount: number,
-	lines: DiffLine[],
-};
+/**  Format retenu pour la comparaison. */
+export type DiffFormat = "json" | "xml" | "text";
 
-/**  Ligne d'un bloc, telle que l'UI la montre et la sélectionne. */
-export type DiffLine = {
-	kind: DiffLineKind,
-	/**  Sans le signe initial. */
-	text: string,
-	/**
-	 *  Numéros dans les versions ancienne et nouvelle (absents pour un ajout
-	 *  ou une suppression).
-	 */
-	oldLine?: number | null,
-	newLine?: number | null,
-	/**  Identifiant dans le fichier : c'est lui que l'UI renvoie pour sélectionner. */
-	id: number,
+/**  Bilan d'une comparaison (les différences arrivent par le canal). */
+export type DiffSummary = {
+	format: DiffFormat,
+	changes: number,
 };
-
-/**  Nature d'une ligne d'un diff unifié. */
-export type DiffLineKind = "context" | "add" | "del" | 
-/**  Ligne de métadonnées (`\ No newline at end of file`). */
-"meta";
 
 /**
  *  Segment d'une ligne du graphe. `from` et `to` sont des colonnes ; un segment
@@ -344,26 +320,6 @@ export type FileDiff = {
 export type FileIssue = {
 	path: string,
 	error: CoreError,
-};
-
-/**  Diff d'un fichier, découpé en blocs sélectionnables. */
-export type FilePatch = {
-	path: string,
-	/**
-	 *  Vrai pour le diff de l'index (HEAD → index) plutôt que de la copie de
-	 *  travail (index → copie de travail).
-	 */
-	staged: boolean,
-	binary: boolean,
-	hunks: DiffHunk[],
-};
-
-/**  Un fichier changé par une restauration, avec ses lignes. */
-export type FileStat = {
-	path: string,
-	additions: number,
-	deletions: number,
-	binary: boolean,
 };
 
 /**  Fichier modifié vu par `git status`. */
@@ -646,6 +602,16 @@ export type Match = {
 	positions: number[],
 };
 
+/**
+ *  Événement d'un envoi de la matrice : l'environnement et son rang accompagnent
+ *  l'événement du moteur (l'`ExecId` est rendu par la commande).
+ */
+export type MatrixEvent = {
+	envId: string,
+	index: number,
+	event: ExecEvent,
+};
+
 /**  Étape d'une obtention interactive, pour l'UI. */
 export type OAuthProgress = 
 /**  Le navigateur est ouvert ; on attend son retour. */
@@ -691,37 +657,6 @@ export type RecipientView = {
 	name: string,
 	publicKey: string,
 };
-
-/**  Entrée du reflog de HEAD. */
-export type ReflogEntry = {
-	id: string,
-	short: string,
-	/**  Sélecteur git (HEAD@{0}, HEAD@{1}…), le plus récent en premier. */
-	selector: string,
-	message: string,
-	/**  Date de l'entrée (secondes Unix). */
-	date: number | null,
-};
-
-/**  Dépôt distant configuré. */
-export type RemoteRow = {
-	name: string,
-	url: string,
-	/**  URL de push distincte, si elle a été configurée séparément. */
-	pushUrl?: string | null,
-};
-
-/**
- *  Signaux que le dépôt utilise git LFS ou des sous-modules : détectés et
- *  signalés, pas gérés par u-fetch.
- */
-export type RepoExtras = {
-	lfs: boolean,
-	submodules: string[],
-};
-
-/**  Mode d'un git reset. */
-export type ResetMode = "soft" | "mixed" | "hard";
 
 /**  Résolution d'un fichier en conflit. */
 export type Resolution = 
@@ -770,22 +705,17 @@ export type ResponseMeta = {
 	tlsUnverified: boolean,
 };
 
-/**  Ce que ferait un reset ou une annulation : fichiers et lignes perdus ou ramenés. */
-export type RestorePreview = {
-	target: string,
-	short: string,
-	message: string,
-	date: number | null,
-	files: FileStat[],
-	additions: number,
-	deletions: number,
-	/**  Commits de HEAD qui ne seraient plus sur la branche. */
-	commitsRemoved: number,
-	/**  Commits du reflog ramenés sur la branche. */
-	commitsRestored: number,
-	/**  Opération reconnue dans le reflog (commit, merge, reset, rebase…), sinon vide. */
-	operation: string,
-};
+/**
+ *  Ce qu'on compare : une réponse encore en mémoire, une entrée d'historique,
+ *  ou un texte brut (snapshot, réponse collée…).
+ */
+export type ResponseRef = 
+/**  Réponse d'un envoi encore dans le `BodyStore` (identifiant d'exécution). */
+{ kind: "live"; execId: number } | 
+/**  Entrée de l'historique local de la collection. */
+{ kind: "history"; id: number | null } | 
+/**  Texte brut, sans passer par le disque. */
+{ kind: "text"; body: string };
 
 /**  Exécution interrompue, telle que la propose l'interface. */
 export type Resumable = {
@@ -916,15 +846,6 @@ export type SentRequest = {
 
 export type Side = "mine" | "theirs";
 
-/**  Entrée de la pile de stash. */
-export type StashRow = {
-	index: number,
-	selector: string,
-	id: string,
-	message: string,
-	date: number | null,
-};
-
 /**  Dernière réponse d'une étape, secrets masqués, pour choisir un extracteur. */
 export type StepResponse = {
 	status: number,
@@ -971,15 +892,6 @@ export type TablePage = {
 	rows: JsonValue[][],
 	total: number | null,
 	offset: number | null,
-};
-
-/**  Tag existant. */
-export type TagRow = {
-	name: string,
-	/**  Commit pointé (tag annoté déplié). */
-	commit: string,
-	annotated: boolean,
-	message: string,
 };
 
 /**  État des secrets d'équipe : identité publique, destinataires, fichiers chiffrés. */
