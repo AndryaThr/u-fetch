@@ -42,6 +42,17 @@ Un profil ne contient jamais de secret. Donnez plutôt le nom d’une variable d
 - `2` : une option ou un profil n’est pas valide. Rien n’a été envoyé.
 - `130` : arrêt avec Ctrl+C.
 
+## Merge git
+
+L’application peut déclarer `ufetch` comme driver de merge d’un dépôt (outil Git, « Installer le driver de merge »). `git merge` fusionne alors les fichiers de la collection champ par champ : seul un champ modifié des deux côtés est un conflit.
+
+Le fichier `.gitattributes` est commité avec la collection, mais git ne partage jamais la commande elle-même. Déclarez-la une fois dans chaque clone, par exemple dans une tâche de CI :
+
+```bash
+git config merge.ufetch.driver "ufetch merge-driver %O %A %B %P"
+git merge feature
+```
+
 ## Options communes
 
 <!-- options -->

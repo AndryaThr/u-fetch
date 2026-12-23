@@ -42,6 +42,17 @@ Un perfil nunca contiene secretos. Indique el nombre de una variable del sistema
 - `2`: una opción o un perfil no es válido. No se envió nada.
 - `130`: detenido con Ctrl+C.
 
+## Fusión con git
+
+La aplicación puede declarar `ufetch` como driver de fusión de un repositorio (herramienta Git, «Instalar el driver de fusión»). `git merge` fusiona entonces los archivos de la colección campo por campo: solo un campo modificado en ambos lados es un conflicto.
+
+El archivo `.gitattributes` se incluye en un commit con la colección, pero git nunca comparte el comando en sí. Declárelo una vez en cada clon, por ejemplo en una tarea de CI:
+
+```bash
+git config merge.ufetch.driver "ufetch merge-driver %O %A %B %P"
+git merge feature
+```
+
 ## Opciones comunes
 
 <!-- options -->

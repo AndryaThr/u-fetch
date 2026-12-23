@@ -42,6 +42,17 @@ A profile never contains a secret. Give the name of a system variable instead: `
 - `2`: an option or a profile is not valid. Nothing was sent.
 - `130`: stopped with Ctrl+C.
 
+## Git merge
+
+The app can declare `ufetch` as the merge driver of a repository (Git tool, “Install the merge driver”). `git merge` then merges collection files field by field: only a field changed on both sides is a conflict.
+
+The `.gitattributes` file is committed with the collection, but Git never shares the command itself. Declare it once in each clone, for example in a CI job:
+
+```bash
+git config merge.ufetch.driver "ufetch merge-driver %O %A %B %P"
+git merge feature
+```
+
 ## Common options
 
 <!-- options -->

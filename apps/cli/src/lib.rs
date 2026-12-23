@@ -265,7 +265,30 @@ pub fn parse(
     })
 }
 
+/// `ufetch merge-driver %O %A %B %P`, lancé par git : absent de l'aide. Code 1 s'il
+/// reste des conflits, 129 en cas d'erreur (git abandonne alors le merge du fichier).
+fn merge_driver(args: &[OsString]) -> ExitCode {
+    const FAILED: u8 = 129;
+    let [base, ours, theirs, path] = args else {
+        eprintln!("usage: ufetch merge-driver %O %A %B %P");
+        return ExitCode::from(FAILED);
+    };
+    let path = path.to_string_lossy();
+    match uf_core::git_semantic::merge_driver(base.as_ref(), ours.as_ref(), theirs.as_ref(), &path)
+    {
+        Ok(conflicts) => ExitCode::from(u8::from(conflicts)),
+        Err(error) => {
+            let localizer = Localizer::new(language(None));
+            eprintln!("{}", localizer.error(&error));
+            ExitCode::from(FAILED)
+        }
+    }
+}
+
 pub fn main(words: Vec<OsString>) -> ExitCode {
+    if words.get(1).is_some_and(|word| word == "merge-driver") {
+        return merge_driver(&words[2..]);
+    }
     // La langue sert aussi à l'aide : elle doit être connue avant l'analyse.
     let early = scan(&args::command(&Localizer::new(Lang::En)), &words);
     let localizer = Localizer::new(language(early.lang.as_deref()));
