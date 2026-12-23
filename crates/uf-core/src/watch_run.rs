@@ -245,10 +245,7 @@ fn unix_ms() -> f64 {
 }
 
 fn is_sendable(kind: EntryKind) -> bool {
-    matches!(
-        kind,
-        EntryKind::Request | EntryKind::Soap | EntryKind::Graphql
-    )
+    kind.is_http()
 }
 
 /// Dossier d'un chemin de dossier : `collection/a/_folder.yaml` → `collection/a`.

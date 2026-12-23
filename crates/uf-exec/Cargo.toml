@@ -24,12 +24,21 @@ specta = { workspace = true, optional = true }
 
 pem = "3"
 rustls-native-certs = "0.8"
-
-# Certificats client et proxy du système (`identity.rs`, `proxy.rs`).
-[target.'cfg(windows)'.dependencies]
 p12-keystore = { version = "0.4", default-features = false }
 pkcs8 = { version = "0.11", features = ["encryption"] }
 sec1 = "0.8"
+
+# Protocoles temps réel, gRPC et HTTP/3 : connexions Tokio et rustls.
+base64 = "0.22"
+httparse = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json.workspace = true
+sha1 = "0.10"
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+
+# Certificats client et proxy du système (`identity.rs`, `proxy.rs`).
+[target.'cfg(windows)'.dependencies]
 sha2 = "0.10"
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
@@ -44,7 +53,6 @@ curl = { workspace = true, features = ["spnego"] }
 
 [dev-dependencies]
 uf-testkit.workspace = true
-serde_json.workspace = true
 sha2 = "0.10"
 
 # Celles du workspace, sauf `unsafe`, autorisé localement (API de Windows).

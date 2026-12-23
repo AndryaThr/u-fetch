@@ -337,3 +337,20 @@ error-watch-path-missing = The monitored path does not exist: { $path }.
 error-watch-failed = Could not watch files: { $reason }
 error-cli-watch-option = { $option } is not supported with --watch.
 error-cli-watch-required = --watch-path and --interval require --watch.
+
+# temps réel (plans 41 à 44)
+error-realtime-protocol = The server sent something this protocol does not allow: { $message }
+error-realtime-lost = The connection was cut: { $message }
+error-realtime-refused = The server refused the connection (status { $status }).
+error-realtime-auth-unsupported = This authentication is not available for this protocol.
+error-realtime-not-open = The connection is not open.
+error-realtime-timeout = Nothing expected arrived in time.
+error-realtime-too-large = A message exceeds the limit of { $limit } bytes.
+error-realtime-message-unsupported = This connection cannot send this kind of message.
+error-realtime-binary-invalid = The binary content is not valid base64 or hexadecimal.
+error-request-cancelled = The request was cancelled.
+error-sse-not-a-stream = The response is not an event stream (text/event-stream).
+error-sio-refused = The server refused the namespace { $namespace }: { $message }
+error-url-invalid = Invalid URL: { $url }
+error-proxy-unsupported = This proxy is not supported for this protocol: { $url }
+error-proxy-refused = The proxy refused the connection (status { $status }).

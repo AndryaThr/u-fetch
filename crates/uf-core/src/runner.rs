@@ -514,12 +514,9 @@ impl Pipeline<'_> {
 
 /// Identifiant et nom d'un fichier de requête.
 pub fn identity(item: &Item) -> (String, String) {
-    match item {
-        Item::Request(r) => (r.id.clone(), r.name.clone()),
-        Item::Graphql(g) => (g.id.clone(), g.name.clone()),
-        Item::Soap(s) => (s.id.clone(), s.name.clone()),
-        _ => (String::new(), String::new()),
-    }
+    item.head()
+        .map(|head| (head.id.to_owned(), head.name.to_owned()))
+        .unwrap_or_default()
 }
 
 /// Fin d'un envoi : réponse reçue et ce qu'il faut pour l'archiver.

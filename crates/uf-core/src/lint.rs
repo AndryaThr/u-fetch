@@ -83,15 +83,16 @@ impl Emitter {
 
 fn item_id(item: &Item) -> String {
     match item {
-        Item::Request(r) => r.id.clone(),
-        Item::Soap(r) => r.id.clone(),
-        Item::Graphql(r) => r.id.clone(),
         Item::Folder(f) => f.id.clone(),
         Item::Environment(e) => e.id.clone(),
         Item::Manifest(m) => m.id.clone(),
         Item::Example(e) => e.id.clone(),
         Item::Snapshot(s) => s.id.clone(),
         Item::Automation(a) => a.id.clone(),
+        request => request
+            .head()
+            .map(|head| head.id.to_owned())
+            .unwrap_or_default(),
     }
 }
 

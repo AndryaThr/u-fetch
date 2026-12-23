@@ -7,12 +7,15 @@ use uf_model::collection::{
     Environment, Example, FORMAT, Folder, GraphqlRequest, Manifest, Request, SoapRequest,
 };
 use uf_model::node::Node;
+use uf_model::protocol::{
+    GrpcRequest, LlmRequest, McpRequest, MqttRequest, SioRequest, SseRequest, WsRequest,
+};
 use uf_model::record::{FromNode, ToNode, invalid, missing};
 use uf_model::snapshot::Snapshot;
 
 use crate::yaml::{self, Document};
 
-/// Types de fichiers connus en P0. Les autres extensions (`.gql.yaml`…) arrivent avec leur plan.
+/// Types de fichiers d'une collection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Manifest,
@@ -20,13 +23,53 @@ pub enum Kind {
     Request,
     Soap,
     Graphql,
+    Ws,
+    Sse,
+    Sio,
+    Grpc,
+    Mqtt,
+    Llm,
+    Mcp,
     Environment,
     Example,
     Snapshot,
     Automation,
 }
 
+/// Extension de chaque type de requête.
+pub const REQUEST_KINDS: [(Kind, &str); 10] = [
+    (Kind::Request, ".req.yaml"),
+    (Kind::Soap, ".soap.yaml"),
+    (Kind::Graphql, ".gql.yaml"),
+    (Kind::Ws, ".ws.yaml"),
+    (Kind::Sse, ".sse.yaml"),
+    (Kind::Sio, ".sio.yaml"),
+    (Kind::Grpc, ".grpc.yaml"),
+    (Kind::Mqtt, ".mqtt.yaml"),
+    (Kind::Llm, ".llm.yaml"),
+    (Kind::Mcp, ".mcp.yaml"),
+];
+
+/// Type et extension d'un fichier de requête d'après son nom.
+pub fn request_kind(path: &str) -> Option<(Kind, &'static str)> {
+    REQUEST_KINDS
+        .into_iter()
+        .find(|(_, extension)| path.ends_with(extension))
+}
+
+/// Chemin d'une requête sans son extension ; inchangé pour un autre fichier.
+pub fn request_stem(path: &str) -> &str {
+    request_kind(path)
+        .and_then(|(_, extension)| path.strip_suffix(extension))
+        .unwrap_or(path)
+}
+
 impl Kind {
+    /// Vrai pour un fichier de requête, quel que soit son protocole.
+    pub fn is_request(self) -> bool {
+        REQUEST_KINDS.iter().any(|(kind, _)| *kind == self)
+    }
+
     /// Type d'après un chemin relatif au dépôt : la collection peut être dans un
     /// sous-dossier.
     pub fn within(path: &str) -> Option<Kind> {
@@ -47,12 +90,10 @@ impl Kind {
         } else if name == "_folder.yaml" && (dir == "collection" || dir.starts_with("collection/"))
         {
             Some(Kind::Folder)
-        } else if name.ends_with(".req.yaml") && dir.starts_with("collection") {
-            Some(Kind::Request)
-        } else if name.ends_with(".soap.yaml") && dir.starts_with("collection") {
-            Some(Kind::Soap)
-        } else if name.ends_with(".gql.yaml") && dir.starts_with("collection") {
-            Some(Kind::Graphql)
+        } else if let Some((kind, _)) = request_kind(name)
+            && dir.starts_with("collection")
+        {
+            Some(kind)
         } else if dir == "environments" && name.ends_with(".yaml") {
             Some(Kind::Environment)
         } else if name.ends_with(".auto.yaml") && dir == "automations" {
@@ -78,10 +119,33 @@ pub enum Item {
     Request(Request),
     Soap(SoapRequest),
     Graphql(GraphqlRequest),
+    Ws(WsRequest),
+    Sse(SseRequest),
+    Sio(SioRequest),
+    Grpc(GrpcRequest),
+    Mqtt(MqttRequest),
+    Llm(LlmRequest),
+    Mcp(McpRequest),
     Environment(Environment),
     Example(Example),
     Snapshot(Snapshot),
     Automation(Automation),
+}
+
+/// Champs communs à tous les fichiers de requête.
+#[derive(Debug, Clone, Copy)]
+pub struct Head<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub order: &'a Option<String>,
+}
+
+/// [`Head`], modifiable.
+#[derive(Debug)]
+pub struct HeadMut<'a> {
+    pub id: &'a mut String,
+    pub name: &'a mut String,
+    pub order: &'a mut Option<String>,
 }
 
 impl Item {
@@ -93,10 +157,69 @@ impl Item {
             Kind::Request => Item::Request(Request::from_node(node, "")?),
             Kind::Soap => Item::Soap(SoapRequest::from_node(node, "")?),
             Kind::Graphql => Item::Graphql(GraphqlRequest::from_node(node, "")?),
+            Kind::Ws => Item::Ws(WsRequest::from_node(node, "")?),
+            Kind::Sse => Item::Sse(SseRequest::from_node(node, "")?),
+            Kind::Sio => Item::Sio(SioRequest::from_node(node, "")?),
+            Kind::Grpc => Item::Grpc(GrpcRequest::from_node(node, "")?),
+            Kind::Mqtt => Item::Mqtt(MqttRequest::from_node(node, "")?),
+            Kind::Llm => Item::Llm(LlmRequest::from_node(node, "")?),
+            Kind::Mcp => Item::Mcp(McpRequest::from_node(node, "")?),
             Kind::Environment => Item::Environment(Environment::from_node(node, "")?),
             Kind::Example => Item::Example(Example::from_node(node, "")?),
             Kind::Snapshot => Item::Snapshot(Snapshot::from_node(node, "")?),
             Kind::Automation => Item::Automation(Automation::from_node(node, "")?),
+        })
+    }
+
+    /// Identité d'un fichier de requête ; `None` pour les autres.
+    pub fn head(&self) -> Option<Head<'_>> {
+        macro_rules! head {
+            ($item:expr) => {
+                Head {
+                    id: &$item.id,
+                    name: &$item.name,
+                    order: &$item.order,
+                }
+            };
+        }
+        Some(match self {
+            Item::Request(i) => head!(i),
+            Item::Soap(i) => head!(i),
+            Item::Graphql(i) => head!(i),
+            Item::Ws(i) => head!(i),
+            Item::Sse(i) => head!(i),
+            Item::Sio(i) => head!(i),
+            Item::Grpc(i) => head!(i),
+            Item::Mqtt(i) => head!(i),
+            Item::Llm(i) => head!(i),
+            Item::Mcp(i) => head!(i),
+            _ => return None,
+        })
+    }
+
+    /// Comme [`Item::head`], modifiable.
+    pub fn head_mut(&mut self) -> Option<HeadMut<'_>> {
+        macro_rules! head {
+            ($item:expr) => {
+                HeadMut {
+                    id: &mut $item.id,
+                    name: &mut $item.name,
+                    order: &mut $item.order,
+                }
+            };
+        }
+        Some(match self {
+            Item::Request(i) => head!(i),
+            Item::Soap(i) => head!(i),
+            Item::Graphql(i) => head!(i),
+            Item::Ws(i) => head!(i),
+            Item::Sse(i) => head!(i),
+            Item::Sio(i) => head!(i),
+            Item::Grpc(i) => head!(i),
+            Item::Mqtt(i) => head!(i),
+            Item::Llm(i) => head!(i),
+            Item::Mcp(i) => head!(i),
+            _ => return None,
         })
     }
 
@@ -107,6 +230,13 @@ impl Item {
             Item::Request(i) => i.to_node(),
             Item::Soap(i) => i.to_node(),
             Item::Graphql(i) => i.to_node(),
+            Item::Ws(i) => i.to_node(),
+            Item::Sse(i) => i.to_node(),
+            Item::Sio(i) => i.to_node(),
+            Item::Grpc(i) => i.to_node(),
+            Item::Mqtt(i) => i.to_node(),
+            Item::Llm(i) => i.to_node(),
+            Item::Mcp(i) => i.to_node(),
             Item::Environment(i) => i.to_node(),
             Item::Example(i) => i.to_node(),
             Item::Snapshot(i) => i.to_node(),
@@ -206,7 +336,9 @@ mod tests {
             Kind::of("automations/export.auto.yaml"),
             Some(Kind::Automation)
         );
-        assert_eq!(Kind::of("collection/chat.ws.yaml"), None);
+        assert_eq!(Kind::of("collection/chat.ws.yaml"), Some(Kind::Ws));
+        assert_eq!(Kind::of("chat.ws.yaml"), None);
+        assert_eq!(Kind::of("collection/chat.autre.yaml"), None);
         assert_eq!(Kind::of("specs/openapi.yaml"), None);
     }
 

@@ -1,0 +1,13 @@
+format: 1
+id: 01JFT0SSE0000000000000000A
+name: Notifications
+method: GET
+url: "{{baseUrl}}/events"
+headers:
+  - name: Authorization
+    value: Bearer {{authToken}}
+sse:
+  events:
+    - order.created
+    - order.paid
+  assemble: $.choices[0].delta.content

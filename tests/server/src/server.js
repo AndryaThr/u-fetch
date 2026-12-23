@@ -17,6 +17,9 @@ import { openapiRoutes } from "./routes/openapi.js";
 import { productsRoutes } from "./routes/products.js";
 import { oauthRoutes } from "./routes/oauth.js";
 import { signatureRoutes } from "./routes/signatures.js";
+import { socketioRoutes } from "./routes/socketio.js";
+import { sseRoutes } from "./routes/sse.js";
+import { refuse, wsRoutes } from "./routes/ws.js";
 import { takeFault } from "./routes/faults.js";
 import { DEFAULT_CONFIG, LOG_BODY_BYTES, State } from "./state.js";
 
@@ -30,7 +33,10 @@ export function createTestServer(options = {}) {
   const state = new State({ ...DEFAULT_CONFIG, ...options.config });
   const router = new Router();
   router.add("GET", "/", "Liste des routes", (ctx) =>
-    sendJson(ctx.res, 200, { name: "u-fetch test server", routes: router.describe() }),
+    sendJson(ctx.res, 200, {
+      name: "u-fetch test server",
+      routes: [...router.describe(), ...ws.describe(), ...sio.describe()],
+    }),
   );
   adminRoutes(router, state);
   basicRoutes(router);
@@ -44,9 +50,26 @@ export function createTestServer(options = {}) {
   productsRoutes(router);
   oauthRoutes(router);
   signatureRoutes(router);
+  sseRoutes(router);
 
   const onRequest = (req, res) => handle(req, res).catch((err) => fail(res, err));
-  const server = http.createServer(onRequest);
+  // Un autre upgrade (`h2c`, proposé par le client HTTP de Java) reste une requête HTTP.
+  const shouldUpgradeCallback = (req) => req.headers.upgrade?.toLowerCase() === "websocket";
+  const server = http.createServer({ shouldUpgradeCallback }, onRequest);
+  const ws = wsRoutes();
+  // Socket.IO intercepte lui-même ses requêtes de long-polling et ses upgrades.
+  const sio = socketioRoutes(server);
+  const onUpgrade = (req, socket, head) => {
+    socket.on("error", () => {});
+    const url = new URL(req.url, "http://localhost");
+    if (url.pathname.startsWith("/sio-polling/")) {
+      // Engine.IO ignore l'upgrade sans WebSocket permis ; un proxy, lui, refuse.
+      return refuse(socket, 400, "Bad Request", { error: "transport" });
+    }
+    if (sio.owns(url.pathname) || ws.upgrade(req, socket, head, url)) return;
+    refuse(socket, 404, "Not Found", { error: "not-found" });
+  };
+  server.on("upgrade", onUpgrade);
   // HTTPS : HTTP/2 négocié par ALPN, avec repli HTTP/1.1, certificats de test.
   let secure = null;
   const sessions = new Set();
@@ -149,6 +172,7 @@ export function createTestServer(options = {}) {
         },
         onRequest,
       );
+      secure.on("upgrade", onUpgrade);
       secure.on("session", (session) => {
         sessions.add(session);
         session.on("close", () => sessions.delete(session));
@@ -175,6 +199,7 @@ export function createTestServer(options = {}) {
         },
         onRequest,
       );
+      tls.on("upgrade", onUpgrade);
       return listenExtra(tls, port, host, "https");
     },
     /** Port TLS dont le certificat serveur est expiré. */
@@ -234,6 +259,8 @@ export function createTestServer(options = {}) {
       return listenExtra(proxy, port, host, "http");
     },
     close() {
+      ws.close();
+      sio.close();
       server.closeAllConnections();
       const closing = [new Promise((resolve) => server.close(() => resolve()))];
       if (secure) {

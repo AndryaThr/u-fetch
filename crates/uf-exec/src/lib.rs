@@ -8,7 +8,10 @@ pub mod cookies;
 pub mod http;
 #[cfg(windows)]
 mod identity;
+mod keys;
+pub(crate) mod net;
 mod proxy;
+pub mod realtime;
 mod trust;
 
 pub use body::BodyStore;

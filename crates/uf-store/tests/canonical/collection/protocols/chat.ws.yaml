@@ -1,0 +1,39 @@
+format: 1
+id: 01JFT0WS00000000000000000A
+name: Chat
+url: "{{wsUrl}}/chat"
+params:
+  - name: room
+    value: "{{room}}"
+headers:
+  - name: Authorization
+    value: Bearer {{authToken}}
+subprotocols:
+  - chat.v2
+  - chat.v1
+settings:
+  connectTimeoutMs: 10000
+  pingIntervalMs: 30000
+  reconnect:
+    maxAttempts: 5
+    backoffMs: 1000
+    factor: 2
+  compression: true
+  maxMessageBytes: 16777216
+messages:
+  - name: rejoindre
+    type: json
+    content: |
+      { "type": "join", "room": "{{room}}", "id": "{{$guid}}" }
+  - name: trame-binaire
+    type: binary
+    src: ./fixtures/frame.bin
+onOpen:
+  - message: rejoindre
+correlation:
+  request: $.id
+  response: $.replyTo
+scripts:
+  onMessage: |
+    const msg = uf.rt.message.json();
+    if (msg.type === "welcome") pm.variables.set("sessionId", msg.session);

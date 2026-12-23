@@ -1,0 +1,15 @@
+format: 1
+id: 01JFT0MCP0000000000000000A
+name: Mon serveur MCP
+transport: stdio
+command: node
+args:
+  - server.js
+env:
+  - name: API_KEY
+    value: "{{apiKey}}"
+protocolVersion: "2025-06-18"
+calls:
+  - name: météo
+    target: get_weather
+    arguments: "{ \"city\": \"Paris\" }"

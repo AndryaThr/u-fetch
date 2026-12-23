@@ -1,0 +1,17 @@
+format: 1
+id: 01JFT0GRPC000000000000000A
+name: GetOrder
+url: "{{grpcHost}}:443"
+proto: protos/orders.proto
+service: orders.v1.OrderService
+method: GetOrder
+metadata:
+  - name: x-tenant
+    value: "{{tenant}}"
+auth:
+  type: inherit
+settings:
+  deadlineMs: 5000
+  tls: true
+message: |
+  { "id": "{{orderId}}" }

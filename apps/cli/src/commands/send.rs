@@ -35,19 +35,13 @@ struct Sent<'a> {
 }
 
 pub fn sendable(kind: EntryKind) -> bool {
-    matches!(
-        kind,
-        EntryKind::Request | EntryKind::Soap | EntryKind::Graphql
-    )
+    kind.is_http()
 }
 
 /// `collection/users/list.req.yaml` → `users/list`.
 fn short(path: &str) -> &str {
     let path = path.strip_prefix("collection/").unwrap_or(path);
-    [".req.yaml", ".soap.yaml", ".gql.yaml"]
-        .iter()
-        .find_map(|suffix| path.strip_suffix(suffix))
-        .unwrap_or(path)
+    uf_store::file::request_stem(path)
 }
 
 /// Requête désignée par son identifiant, son chemin (complet ou court) ou son nom.

@@ -1,0 +1,30 @@
+format: 1
+id: 01JFT0MQTT000000000000000A
+name: Capteurs
+broker: mqtts://{{mqttHost}}:8883
+version: "3.1.1"
+clientId: uf-{{$guid}}
+username: "{{mqttUser}}"
+password: "{{mqttPassword}}"
+keepAliveSecs: 30
+will:
+  topic: status/uf
+  payload: offline
+  qos: 1
+  retain: true
+subscriptions:
+  - topic: sensors/+/temp
+    qos: 1
+  - topic: alerts/#
+    qos: 2
+publishes:
+  - name: allumer
+    topic: devices/42/cmd
+    qos: 1
+    payload: "{ \"on\": true }"
+    properties:
+      contentType: application/json
+      responseTopic: devices/42/ack
+      user:
+        - name: k
+          value: v

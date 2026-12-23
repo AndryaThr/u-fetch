@@ -188,7 +188,7 @@ pub struct ImplicitHeader {
 /// Contenu d'un fichier de requête d'après un brouillon JSON de l'UI.
 pub fn item_from_json(path: &str, value: &serde_json::Value) -> Result<Item, CoreError> {
     let kind = Kind::of(path)
-        .filter(|k| matches!(k, Kind::Request | Kind::Soap | Kind::Graphql))
+        .filter(|kind| kind.is_request())
         .ok_or_else(|| CoreError::new("item-unknown").arg("path", path))?;
     Item::from_node(kind, settings::from_json(value))
 }

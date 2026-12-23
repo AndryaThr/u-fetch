@@ -1056,7 +1056,7 @@ export type EffectiveAuth_Serialize = {
 };
 
 /**  Type d'un nœud de l'arbre. */
-export type EntryKind = "folder" | "request" | "soap" | "graphql" | "example" | 
+export type EntryKind = "folder" | "request" | "soap" | "graphql" | "ws" | "sse" | "sio" | "grpc" | "mqtt" | "llm" | "mcp" | "example" | 
 /**  Automatisation (`automations/`), toujours à la racine de l'arbre. */
 "automation";
 

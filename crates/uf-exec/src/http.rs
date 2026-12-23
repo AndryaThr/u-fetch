@@ -182,9 +182,43 @@ pub enum ExecEvent {
 
 type Sink = Box<dyn Fn(ExecEvent) + Send>;
 
+/// Reçoit un flux d'événements au fil de l'eau. `false` : appelant débordé, le
+/// morceau est refusé et la réception s'arrête jusqu'à [`HttpEngine::resume`].
+type Tap = Box<dyn FnMut(&[u8]) -> bool + Send>;
+
+/// Lecture en continu d'une réponse `text/event-stream`.
+struct Live {
+    tap: Tap,
+    /// Garder aussi le body dans le [`BodyStore`].
+    keep: bool,
+    /// La réponse en cours est un flux d'événements.
+    active: bool,
+}
+
+/// Réponse `text/event-stream` lisible au fil de l'eau (non compressée).
+pub fn is_event_stream(status: u16, headers: &[Header]) -> bool {
+    let value = |name: &str| {
+        headers
+            .iter()
+            .find(|h| h.name.eq_ignore_ascii_case(name))
+            .map(|h| h.value.trim().to_ascii_lowercase())
+    };
+    (200..300).contains(&status)
+        && value("content-type").is_some_and(|v| v.starts_with("text/event-stream"))
+        && content_encoding(headers).is_none()
+        && value("content-encoding").is_none_or(|v| v.is_empty() || v == "identity")
+}
+
 enum Command {
-    Send(ExecId, Box<ResolvedRequest>, Option<SystemProxy>, Sink),
+    Send(
+        ExecId,
+        Box<ResolvedRequest>,
+        Option<SystemProxy>,
+        Sink,
+        Option<Live>,
+    ),
     Cancel(ExecId),
+    Resume(ExecId),
     Stop,
 }
 
@@ -249,7 +283,13 @@ impl HttpEngine {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         // Ici et non dans le moteur : un script PAC lent retarderait les autres envois.
         let proxy = system_proxy(&request);
-        self.command(Command::Send(id, Box::new(request), proxy, Box::new(sink)));
+        self.command(Command::Send(
+            id,
+            Box::new(request),
+            proxy,
+            Box::new(sink),
+            None,
+        ));
         id
     }
 
@@ -263,7 +303,45 @@ impl HttpEngine {
     ) {
         self.store.remove(id);
         let proxy = system_proxy(&request);
-        self.command(Command::Send(id, Box::new(request), proxy, Box::new(sink)));
+        self.command(Command::Send(
+            id,
+            Box::new(request),
+            proxy,
+            Box::new(sink),
+            None,
+        ));
+    }
+
+    /// Comme [`send`](Self::send) ; si la réponse est un flux d'événements, ses
+    /// octets passent aussi par `tap`, au fil de l'eau. Sans `keep`, ils ne sont
+    /// pas gardés : un flux peut ne jamais finir.
+    pub fn stream(
+        &self,
+        request: ResolvedRequest,
+        keep: bool,
+        sink: impl Fn(ExecEvent) + Send + 'static,
+        tap: impl FnMut(&[u8]) -> bool + Send + 'static,
+    ) -> ExecId {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let proxy = system_proxy(&request);
+        let live = Live {
+            tap: Box::new(tap),
+            keep,
+            active: false,
+        };
+        self.command(Command::Send(
+            id,
+            Box::new(request),
+            proxy,
+            Box::new(sink),
+            Some(live),
+        ));
+        id
+    }
+
+    /// Reprend une réception que `tap` avait suspendue.
+    pub fn resume(&self, id: ExecId) {
+        self.command(Command::Resume(id));
     }
 
     /// Interrompt l'envoi `id` (sans effet s'il est terminé).
@@ -284,6 +362,7 @@ impl Drop for HttpEngine {
 /// État d'un transfert, possédé par sa poignée curl.
 struct Transfer {
     sink: Sink,
+    live: Option<Live>,
     body: Option<BodySink>,
     upload: Option<File>,
     status: u16,
@@ -307,6 +386,14 @@ struct Transfer {
 
 impl Handler for Transfer {
     fn write(&mut self, data: &[u8]) -> Result<usize, WriteError> {
+        if let Some(live) = self.live.as_mut().filter(|live| live.active) {
+            if !(live.tap)(data) {
+                return Err(WriteError::Pause);
+            }
+            if !live.keep {
+                return Ok(data.len());
+            }
+        }
         let Some(body) = self.body.as_mut() else {
             return Ok(data.len());
         };
@@ -342,6 +429,9 @@ impl Handler for Transfer {
             self.headers.clear();
         } else if line.is_empty() {
             if self.status >= 200 {
+                if let Some(live) = self.live.as_mut() {
+                    live.active = is_event_stream(self.status, &self.headers);
+                }
                 (self.sink)(ExecEvent::Headers {
                     status: self.status,
                     version: self.version.clone(),
@@ -480,6 +570,7 @@ const MAX_IDLE_HANDLES: usize = 8;
 fn recycle(mut easy: Easy2<Transfer>, pool: &mut Vec<Easy2<Transfer>>) {
     let transfer = easy.get_mut();
     transfer.sink = Box::new(|_| {});
+    transfer.live = None;
     transfer.body = None;
     transfer.upload = None;
     transfer.headers.clear();
@@ -500,6 +591,7 @@ fn configure(
     req: ResolvedRequest,
     proxy: Option<SystemProxy>,
     sink: Sink,
+    live: Option<Live>,
     pool: &mut Vec<Easy2<Transfer>>,
 ) -> Result<Easy2<Transfer>, (CoreError, Sink)> {
     let limit = u64::from(
@@ -510,6 +602,7 @@ fn configure(
         * 1024;
     let transfer = Transfer {
         sink,
+        live,
         body: Some(BodySink::new(id, limit)),
         upload: None,
         status: 0,
@@ -803,8 +896,8 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, store: BodyStore) {
         };
         for command in first.into_iter().chain(rx.try_iter()) {
             match command {
-                Command::Send(id, request, proxy, sink) => {
-                    match configure(id, *request, proxy, sink, &mut pool) {
+                Command::Send(id, request, proxy, sink, live) => {
+                    match configure(id, *request, proxy, sink, live, &mut pool) {
                         // `add2` n'échoue que sur une poignée déjà ajoutée : impossible ici.
                         Ok(easy) => {
                             if let Ok(mut handle) = multi.add2(easy) {
@@ -821,6 +914,11 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, store: BodyStore) {
                     {
                         (easy.get_ref().sink)(ExecEvent::Cancelled);
                         recycle(easy, &mut pool);
+                    }
+                }
+                Command::Resume(id) => {
+                    if let Some(handle) = active.get(&id) {
+                        let _ = handle.unpause_write();
                     }
                 }
                 Command::Stop => {

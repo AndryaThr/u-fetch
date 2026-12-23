@@ -337,3 +337,20 @@ error-watch-path-missing = La ruta que vigilar no existe: { $path }.
 error-watch-failed = No se pudieron vigilar los archivos: { $reason }
 error-cli-watch-option = { $option } no es compatible con --watch.
 error-cli-watch-required = --watch-path e --interval requieren --watch.
+
+# temps réel (plans 41 à 44)
+error-realtime-protocol = El servidor envió algo que el protocolo no permite: { $message }
+error-realtime-lost = Se cortó la conexión: { $message }
+error-realtime-refused = El servidor rechazó la conexión (estado { $status }).
+error-realtime-auth-unsupported = Esta autenticación no está disponible para este protocolo.
+error-realtime-not-open = La conexión no está abierta.
+error-realtime-timeout = No llegó a tiempo nada de lo esperado.
+error-realtime-too-large = Un mensaje supera el límite de { $limit } bytes.
+error-realtime-message-unsupported = Esta conexión no puede enviar este tipo de mensaje.
+error-realtime-binary-invalid = El contenido binario no es base64 ni hexadecimal válido.
+error-request-cancelled = La petición se canceló.
+error-sse-not-a-stream = La respuesta no es un flujo de eventos (text/event-stream).
+error-sio-refused = El servidor rechazó el namespace { $namespace }: { $message }
+error-url-invalid = URL no válida: { $url }
+error-proxy-unsupported = Este proxy no es compatible con este protocolo: { $url }
+error-proxy-refused = El proxy rechazó la conexión (estado { $status }).

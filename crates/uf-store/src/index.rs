@@ -9,41 +9,25 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use uf_model::automation::Automation;
-use uf_model::collection::{
-    FORMAT, Folder, GraphqlBody, GraphqlRequest, GraphqlTransport, Request, SoapRequest,
-    SoapVersion,
-};
-use uf_model::node::Map;
+use uf_model::collection::{FORMAT, Folder, GraphqlTransport, Request};
+use uf_model::node::{Map, Node};
 use uf_model::{CoreError, order, slug};
 
 use crate::collection::{Collection, read_text, save};
-use crate::file::{self, Item, ItemFile, Kind};
+use crate::file::{self, Item, ItemFile, Kind, request_stem};
 use crate::storage::Storage;
 
 /// Dossier des éléments de la collection.
 pub const ROOT_DIR: &str = "collection";
 const FOLDER_FILE: &str = "_folder.yaml";
 const REQUEST_EXT: &str = ".req.yaml";
-const SOAP_EXT: &str = ".soap.yaml";
-const GRAPHQL_EXT: &str = ".gql.yaml";
 /// Dossier des automatisations, à côté de `collection/`.
 pub const AUTOMATIONS_DIR: &str = "automations";
 const AUTOMATION_EXT: &str = ".auto.yaml";
 
-/// Extension d'un fichier de requête (`.req.yaml`, `.soap.yaml` ou `.gql.yaml`).
+/// Extension d'un fichier de requête (`.req.yaml`, `.ws.yaml`…).
 fn request_ext(path: &str) -> &'static str {
-    if path.ends_with(GRAPHQL_EXT) {
-        GRAPHQL_EXT
-    } else if path.ends_with(SOAP_EXT) {
-        SOAP_EXT
-    } else {
-        REQUEST_EXT
-    }
-}
-
-/// Chemin d'une requête sans son extension.
-fn stem(path: &str) -> &str {
-    path.strip_suffix(request_ext(path)).unwrap_or(path)
+    file::request_kind(path).map_or(REQUEST_EXT, |(_, extension)| extension)
 }
 
 /// Type d'un nœud de l'arbre.
@@ -55,9 +39,48 @@ pub enum EntryKind {
     Request,
     Soap,
     Graphql,
+    Ws,
+    Sse,
+    Sio,
+    Grpc,
+    Mqtt,
+    Llm,
+    Mcp,
     Example,
     /// Automatisation (`automations/`), toujours à la racine de l'arbre.
     Automation,
+}
+
+impl EntryKind {
+    /// Type de fichier d'une requête ; `None` pour les autres nœuds.
+    pub fn request_kind(self) -> Option<Kind> {
+        Some(match self {
+            EntryKind::Request => Kind::Request,
+            EntryKind::Soap => Kind::Soap,
+            EntryKind::Graphql => Kind::Graphql,
+            EntryKind::Ws => Kind::Ws,
+            EntryKind::Sse => Kind::Sse,
+            EntryKind::Sio => Kind::Sio,
+            EntryKind::Grpc => Kind::Grpc,
+            EntryKind::Mqtt => Kind::Mqtt,
+            EntryKind::Llm => Kind::Llm,
+            EntryKind::Mcp => Kind::Mcp,
+            EntryKind::Folder | EntryKind::Example | EntryKind::Automation => return None,
+        })
+    }
+
+    /// Vrai pour une requête, quel que soit son protocole.
+    pub fn is_request(self) -> bool {
+        self.request_kind().is_some()
+    }
+
+    /// Vrai pour une requête à réponse unique : runner, watch, `ufetch send`.
+    pub fn is_http(self) -> bool {
+        matches!(
+            self,
+            EntryKind::Request | EntryKind::Soap | EntryKind::Graphql | EntryKind::Llm
+        )
+    }
 }
 
 /// Nœud de l'arbre, sans body ni script.
@@ -117,6 +140,35 @@ pub fn entry_of(path: &str, file: &ItemFile) -> Option<IndexEntry> {
             ),
             url: Some(r.url.clone()),
             ..entry(EntryKind::Graphql, &r.id, r.name.clone(), &r.order)
+        }),
+        Item::Ws(r) => Some(IndexEntry {
+            url: Some(r.url.clone()),
+            ..entry(EntryKind::Ws, &r.id, r.name.clone(), &r.order)
+        }),
+        Item::Sse(r) => Some(IndexEntry {
+            method: Some(r.method.clone()),
+            url: Some(r.url.clone()),
+            ..entry(EntryKind::Sse, &r.id, r.name.clone(), &r.order)
+        }),
+        Item::Sio(r) => Some(IndexEntry {
+            url: Some(r.url.clone()),
+            ..entry(EntryKind::Sio, &r.id, r.name.clone(), &r.order)
+        }),
+        Item::Grpc(r) => Some(IndexEntry {
+            url: Some(r.url.clone()),
+            ..entry(EntryKind::Grpc, &r.id, r.name.clone(), &r.order)
+        }),
+        Item::Mqtt(r) => Some(IndexEntry {
+            url: Some(r.broker.clone()),
+            ..entry(EntryKind::Mqtt, &r.id, r.name.clone(), &r.order)
+        }),
+        Item::Llm(r) => Some(IndexEntry {
+            url: r.url.clone(),
+            ..entry(EntryKind::Llm, &r.id, r.name.clone(), &r.order)
+        }),
+        Item::Mcp(r) => Some(IndexEntry {
+            url: r.url.clone().or_else(|| r.command.clone()),
+            ..entry(EntryKind::Mcp, &r.id, r.name.clone(), &r.order)
         }),
         Item::Example(e) => Some(entry(EntryKind::Example, &e.id, e.name.clone(), &e.order)),
         Item::Automation(a) => Some(entry(EntryKind::Automation, &a.id, a.name.clone(), &None)),
@@ -243,9 +295,6 @@ impl Index {
         match entry.kind {
             EntryKind::Automation => None,
             EntryKind::Folder => self.folder_containing(dir_of(dir)),
-            EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => {
-                self.folder_containing(dir)
-            }
             EntryKind::Example => {
                 let request = dir
                     .strip_suffix(".examples")
@@ -255,6 +304,7 @@ impl Index {
                     _ => self.folder_containing(dir_of(dir)),
                 }
             }
+            _ => self.folder_containing(dir),
         }
     }
 
@@ -418,85 +468,55 @@ pub fn create(
             write(storage, &path, item, String::new())?;
             Ok(path)
         }
-        EntryKind::Request => {
-            let path = free_path(storage, &dir, name, REQUEST_EXT);
-            let item = Item::Request(Request {
-                format: FORMAT,
-                id,
-                name: name.to_owned(),
-                order,
-                method: "GET".to_owned(),
-                url: String::new(),
-                path_params: Vec::new(),
-                params: Vec::new(),
-                headers: Vec::new(),
-                body: None,
-                auth: None,
-                scripts: None,
-                settings: None,
-                expect: None,
-                docs: None,
-                extra: Map::new(),
-            });
+        kind => {
+            let kind = kind
+                .request_kind()
+                .ok_or_else(|| CoreError::new("item-parent-invalid").arg("path", &*dir))?;
+            let mut item = blank(kind)?;
+            if let Some(head) = item.head_mut() {
+                *head.id = id;
+                *head.name = name.to_owned();
+                *head.order = order;
+            }
+            let extension = file::REQUEST_KINDS
+                .iter()
+                .find(|(known, _)| *known == kind)
+                .map_or(REQUEST_EXT, |(_, extension)| extension);
+            let path = free_path(storage, &dir, name, extension);
             write(storage, &path, item, String::new())?;
             Ok(path)
-        }
-        EntryKind::Soap => {
-            let path = free_path(storage, &dir, name, SOAP_EXT);
-            let item = Item::Soap(SoapRequest {
-                format: FORMAT,
-                id,
-                name: name.to_owned(),
-                order,
-                url: String::new(),
-                soap_version: SoapVersion::V11,
-                action: None,
-                headers: Vec::new(),
-                envelope: SOAP_SKELETON.to_owned(),
-                settings: None,
-                expect: None,
-                docs: None,
-                extra: Map::new(),
-            });
-            write(storage, &path, item, String::new())?;
-            Ok(path)
-        }
-        EntryKind::Graphql => {
-            let path = free_path(storage, &dir, name, GRAPHQL_EXT);
-            let item = Item::Graphql(GraphqlRequest {
-                format: FORMAT,
-                id,
-                name: name.to_owned(),
-                order,
-                url: String::new(),
-                schema: None,
-                transport: GraphqlTransport::Post,
-                operation_name: None,
-                graphql: GraphqlBody {
-                    query: String::new(),
-                    variables: None,
-                    extra: Map::new(),
-                },
-                headers: Vec::new(),
-                auth: None,
-                scripts: None,
-                settings: None,
-                expect: None,
-                docs: None,
-                extra: Map::new(),
-            });
-            write(storage, &path, item, String::new())?;
-            Ok(path)
-        }
-        EntryKind::Example | EntryKind::Automation => {
-            Err(CoreError::new("item-parent-invalid").arg("path", dir))
         }
     }
 }
 
+/// Requête vide d'un protocole, prête à être remplie.
+fn blank(kind: Kind) -> Result<Item, CoreError> {
+    let envelope = SOAP_SKELETON;
+    let own: &[(&str, &str)] = match kind {
+        Kind::Request | Kind::Sse => &[("method", "GET"), ("url", "")],
+        Kind::Soap => &[("url", ""), ("soapVersion", "1.1"), ("envelope", envelope)],
+        Kind::Grpc => &[("url", ""), ("service", ""), ("method", "")],
+        Kind::Mqtt => &[("broker", "")],
+        Kind::Llm => &[("provider", "openai"), ("model", "")],
+        Kind::Mcp => &[("transport", "stdio")],
+        _ => &[("url", "")],
+    };
+    let mut map = Map::new();
+    map.push("format", Node::plain(FORMAT.to_string()));
+    for (key, value) in [("id", ""), ("name", "")].iter().chain(own) {
+        map.push(*key, Node::string(*value));
+    }
+    if kind == Kind::Graphql {
+        let mut body = Map::new();
+        body.push("query", Node::string(""));
+        map.push("graphql", Node::Map(body));
+    }
+    Item::from_node(kind, Node::Map(map))
+}
+
 /// Fichiers qui accompagnent une requête : exemples et body externalisé.
 fn companions(storage: &dyn Storage, path: &str) -> Result<Vec<String>, CoreError> {
-    let stem = stem(path);
+    let stem = request_stem(path);
     let dir = dir_of(path);
     let body = format!("{stem}.body.");
     let examples = format!("{stem}.examples/");
@@ -517,16 +537,6 @@ fn rebase_src(request: &mut Request, from: &str, to: &str) {
     }
 }
 
-/// Nom, ordre et id d'un fichier de requête (HTTP ou SOAP).
-fn request_fields(item: &mut Item) -> Option<(&mut String, &mut String, &mut Option<String>)> {
-    match item {
-        Item::Request(r) => Some((&mut r.id, &mut r.name, &mut r.order)),
-        Item::Soap(r) => Some((&mut r.id, &mut r.name, &mut r.order)),
-        Item::Graphql(r) => Some((&mut r.id, &mut r.name, &mut r.order)),
-        _ => None,
-    }
-}
-
 /// Réécrit (ou déplace) une requête et ses fichiers compagnons. `edit` reçoit
 /// l'id, le nom et l'ordre.
 fn relocate_request(
@@ -536,9 +546,9 @@ fn relocate_request(
     edit: impl FnOnce(&mut String, &mut String, &mut Option<String>),
 ) -> Result<(), CoreError> {
     let mut file = read(storage, from)?;
-    let (id, name, order) = request_fields(&mut file.item).ok_or_else(|| unknown(from))?;
-    edit(id, name, order);
-    let (from_stem, to_stem) = (stem(from), stem(to));
+    let head = file.item.head_mut().ok_or_else(|| unknown(from))?;
+    edit(head.id, head.name, head.order);
+    let (from_stem, to_stem) = (request_stem(from), request_stem(to));
     if from != to {
         if let Item::Request(request) = &mut file.item {
             rebase_src(request, from_stem, to_stem);
@@ -610,16 +620,6 @@ pub fn rename(
             relocate_folder(storage, &from, &to, |f| f.name = Some(name.to_owned()))?;
             Ok(join(&to, FOLDER_FILE))
         }
-        EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => {
-            let dir = folder_dir(e);
-            let to = if slug::slugify(name) == last_segment(stem(path)) {
-                path.to_owned()
-            } else {
-                free_path(storage, dir, name, request_ext(path))
-            };
-            relocate_request(storage, path, &to, |_, n, _| *n = name.to_owned())?;
-            Ok(to)
-        }
         EntryKind::Example => {
             let file = read(storage, path)?;
             let Item::Example(mut example) = file.item else {
@@ -645,6 +645,17 @@ pub fn rename(
             }
             Ok(to)
         }
+        // Une requête, quel que soit son protocole.
+        _ => {
+            let dir = folder_dir(e);
+            let to = if slug::slugify(name) == last_segment(request_stem(path)) {
+                path.to_owned()
+            } else {
+                free_path(storage, dir, name, request_ext(path))
+            };
+            relocate_request(storage, path, &to, |_, n, _| *n = name.to_owned())?;
+            Ok(to)
+        }
     }
 }
 
@@ -668,13 +679,14 @@ pub fn delete(storage: &dyn Storage, index: &Index, path: &str) -> Result<(), Co
     let e = entry(index, path)?;
     match e.kind {
         EntryKind::Folder => storage.remove(folder_dir(e)).map_err(io(path)),
-        EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => {
+        EntryKind::Example | EntryKind::Automation => storage.remove(path).map_err(io(path)),
+        // Une requête, quel que soit son protocole.
+        _ => {
             for p in companions(storage, path)? {
                 storage.remove(&p).map_err(io(&p))?;
             }
             storage.remove(path).map_err(io(path))
         }
-        EntryKind::Example | EntryKind::Automation => storage.remove(path).map_err(io(path)),
     }
 }
 
@@ -682,14 +694,16 @@ pub fn delete(storage: &dyn Storage, index: &Index, path: &str) -> Result<(), Co
 fn reidentify(item: &mut Item, id: String) {
     match item {
         Item::Folder(i) => i.id = id,
-        Item::Request(i) => i.id = id,
-        Item::Soap(i) => i.id = id,
-        Item::Graphql(i) => i.id = id,
         Item::Example(i) => i.id = id,
         Item::Environment(i) => i.id = id,
         Item::Manifest(i) => i.id = id,
         Item::Snapshot(i) => i.id = id,
         Item::Automation(i) => i.id = id,
+        request => {
+            if let Some(head) = request.head_mut() {
+                *head.id = id;
+            }
+        }
     }
 }
 
@@ -736,14 +750,24 @@ pub fn duplicate(
             })?;
             Ok(join(&to, FOLDER_FILE))
         }
-        EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => {
+        EntryKind::Automation => {
+            let to = free_path(storage, AUTOMATIONS_DIR, name, AUTOMATION_EXT);
+            write_automation(storage, path, &to, |a| {
+                a.id = new_id();
+                a.name = name.to_owned();
+            })?;
+            Ok(to)
+        }
+        EntryKind::Example => Err(CoreError::new("item-parent-invalid").arg("path", path)),
+        // Une requête, quel que soit son protocole.
+        _ => {
             let to = free_path(storage, folder_dir(e), name, request_ext(path));
             let mut file = read(storage, path)?;
-            let (id, n, o) = request_fields(&mut file.item).ok_or_else(|| unknown(path))?;
-            *id = new_id();
-            *n = name.to_owned();
-            *o = order;
-            let (from_stem, to_stem) = (stem(path), stem(&to).to_owned());
+            let head = file.item.head_mut().ok_or_else(|| unknown(path))?;
+            *head.id = new_id();
+            *head.name = name.to_owned();
+            *head.order = order;
+            let (from_stem, to_stem) = (request_stem(path), request_stem(&to).to_owned());
             if let Item::Request(r) = &mut file.item {
                 rebase_src(r, from_stem, &to_stem);
             }
@@ -758,15 +782,6 @@ pub fn duplicate(
             write(storage, &to, file.item, file.header)?;
             Ok(to)
         }
-        EntryKind::Automation => {
-            let to = free_path(storage, AUTOMATIONS_DIR, name, AUTOMATION_EXT);
-            write_automation(storage, path, &to, |a| {
-                a.id = new_id();
-                a.name = name.to_owned();
-            })?;
-            Ok(to)
-        }
-        EntryKind::Example => Err(CoreError::new("item-parent-invalid").arg("path", path)),
     }
 }
 
@@ -812,7 +827,12 @@ pub fn move_to(
             let to = if same_parent {
                 path.to_owned()
             } else {
-                free_path(storage, &dir, last_segment(stem(path)), request_ext(path))
+                free_path(
+                    storage,
+                    &dir,
+                    last_segment(request_stem(path)),
+                    request_ext(path),
+                )
             };
             relocate_request(storage, path, &to, |_, _, o| *o = order)?;
             Ok(to)

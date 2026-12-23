@@ -149,12 +149,9 @@ pub fn save(storage: &dyn Storage, path: &str, file: &ItemFile) -> Result<(), Co
 
 fn order_mut(item: &mut Item) -> Option<&mut Option<String>> {
     match item {
-        Item::Request(i) => Some(&mut i.order),
-        Item::Soap(i) => Some(&mut i.order),
-        Item::Graphql(i) => Some(&mut i.order),
         Item::Folder(i) => Some(&mut i.order),
         Item::Example(i) => Some(&mut i.order),
-        Item::Manifest(_) | Item::Environment(_) | Item::Snapshot(_) | Item::Automation(_) => None,
+        item => item.head_mut().map(|head| head.order),
     }
 }
 
@@ -208,7 +205,8 @@ mod tests {
             )
             .unwrap();
         }
-        s.write("collection/chat.ws.yaml", b"format: 1\n").unwrap();
+        s.write("collection/chat.autre.yaml", b"format: 1\n")
+            .unwrap();
         s.write("collection/bad.req.yaml", b"format: 1\nid: [\n")
             .unwrap();
         s.write(".ufetch/overrides.yaml", b"x: 1\n").unwrap();
@@ -222,7 +220,7 @@ mod tests {
         assert_eq!(c.issues.len(), 1);
         assert_eq!(c.issues[0].0, "collection/bad.req.yaml");
         assert_eq!(c.issues[0].1.code, "yaml-syntax");
-        assert_eq!(c.unsupported, ["collection/chat.ws.yaml"]);
+        assert_eq!(c.unsupported, ["collection/chat.autre.yaml"]);
     }
 
     #[test]

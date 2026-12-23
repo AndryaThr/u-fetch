@@ -11,6 +11,7 @@ pub mod expect;
 pub mod id;
 pub mod node;
 pub mod order;
+pub mod protocol;
 pub mod record;
 pub mod settings;
 pub mod slug;

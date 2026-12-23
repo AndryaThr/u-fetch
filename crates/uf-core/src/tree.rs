@@ -302,12 +302,12 @@ impl Tree {
         })
     }
 
-    /// Contenu d'un fichier de requête (`.req.yaml`, `.soap.yaml`, `.gql.yaml`).
+    /// Contenu d'un fichier de requête (`.req.yaml`, `.ws.yaml`…).
     pub fn read_request(&self, path: &str) -> Result<file::Item, CoreError> {
         let item = read_file(&self.storage, path)?.item;
-        match item {
-            file::Item::Request(_) | file::Item::Soap(_) | file::Item::Graphql(_) => Ok(item),
-            _ => Err(CoreError::new("item-unknown").arg("path", path)),
+        match item.head() {
+            Some(_) => Ok(item),
+            None => Err(CoreError::new("item-unknown").arg("path", path)),
         }
     }
 

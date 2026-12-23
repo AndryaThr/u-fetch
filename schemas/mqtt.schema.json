@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MqttRequest",
+  "description": "Client MQTT `*.mqtt.yaml` (plan 48).",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "order": {
+      "type": "string"
+    },
+    "broker": {
+      "description": "`mqtt://`, `mqtts://`, `ws://` ou `wss://`.",
+      "type": "string"
+    },
+    "version": {
+      "$ref": "#/$defs/MqttVersion",
+      "default": "5"
+    },
+    "clientId": {
+      "type": "string"
+    },
+    "username": {
+      "type": "string"
+    },
+    "password": {
+      "type": "string"
+    },
+    "keepAliveSecs": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "cleanSession": {
+      "type": "boolean",
+      "default": true
+    },
+    "will": {
+      "$ref": "#/$defs/MqttWill"
+    },
+    "settings": {
+      "$ref": "#/$defs/RealtimeSettings"
+    },
+    "subscriptions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MqttSubscription"
+      }
+    },
+    "publishes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MqttPublish"
+      }
+    },
+    "scripts": {
+      "$ref": "#/$defs/RealtimeScripts"
+    },
+    "docs": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "name",
+    "broker",
+    "version",
+    "cleanSession"
+  ],
+  "$defs": {
+    "MqttVersion": {
+      "description": "Version de MQTT.",
+      "type": "string",
+      "enum": [
+        "3.1.1",
+        "5"
+      ]
+    },
+    "MqttWill": {
+      "description": "Message publié par le broker si la connexion est coupée.",
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "string"
+        },
+        "qos": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        },
+        "retain": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "topic",
+        "qos",
+        "retain"
+      ]
+    },
+    "RealtimeSettings": {
+      "description": "Réglages d'une connexion temps réel. Les réglages réseau absents viennent\ndes dossiers et de la collection.",
+      "type": "object",
+      "properties": {
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "verifyTls": {
+          "type": "boolean"
+        },
+        "proxy": {
+          "type": "string"
+        },
+        "pingIntervalMs": {
+          "description": "Ping automatique ; 0 : désactivé.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "reconnect": {
+          "$ref": "#/$defs/Reconnect"
+        },
+        "compression": {
+          "description": "Compression `permessage-deflate` (WebSocket).",
+          "type": "boolean"
+        },
+        "maxMessageBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "logSize": {
+          "description": "Messages gardés en mémoire ; l'archive locale les garde tous.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "Reconnect": {
+      "description": "Reconnexion après une coupure : attente `backoffMs`, multipliée par\n`factor` à chaque essai.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "backoffMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "factor": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "enabled"
+      ]
+    },
+    "MqttSubscription": {
+      "description": "Abonnement ; `+` et `#` acceptés.",
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "qos": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        }
+      },
+      "required": [
+        "topic",
+        "qos"
+      ]
+    },
+    "MqttPublish": {
+      "description": "Publication enregistrée.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "qos": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        },
+        "retain": {
+          "type": "boolean",
+          "default": false
+        },
+        "payload": {
+          "type": "string"
+        },
+        "properties": {
+          "$ref": "#/$defs/MqttProperties"
+        }
+      },
+      "required": [
+        "topic",
+        "qos",
+        "retain"
+      ]
+    },
+    "MqttProperties": {
+      "description": "Propriétés MQTT 5 d'une publication.",
+      "type": "object",
+      "properties": {
+        "contentType": {
+          "type": "string"
+        },
+        "responseTopic": {
+          "type": "string"
+        },
+        "correlationData": {
+          "type": "string"
+        },
+        "messageExpirySecs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "user": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        }
+      }
+    },
+    "KeyValue": {
+      "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "RealtimeScripts": {
+      "description": "Scripts déclenchés par les événements d'une session.",
+      "type": "object",
+      "properties": {
+        "onOpen": {
+          "type": "string"
+        },
+        "onMessage": {
+          "type": "string"
+        },
+        "onClose": {
+          "type": "string"
+        },
+        "onEvent": {
+          "description": "Scripts par nom d'événement (SSE, Socket.IO) ou de topic (MQTT).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

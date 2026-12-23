@@ -98,19 +98,10 @@ pub fn capture_parts(
     }
 }
 
-fn strip_request_extension(path: &str) -> &str {
-    for suffix in [".req.yaml", ".gql.yaml", ".soap.yaml"] {
-        if let Some(stem) = path.strip_suffix(suffix) {
-            return stem;
-        }
-    }
-    path
-}
-
 /// Dossier des snapshots d'une requête (`collection/a.req.yaml` →
 /// `collection/a.snapshots`).
 pub fn directory(request_path: &str) -> String {
-    format!("{}.snapshots", strip_request_extension(request_path))
+    format!("{}.snapshots", uf_store::file::request_stem(request_path))
 }
 
 /// Chemin canonique d'un snapshot nommé.

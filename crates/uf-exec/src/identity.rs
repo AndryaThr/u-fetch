@@ -8,14 +8,9 @@
 #![allow(unsafe_code)]
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
-use pkcs8::der::asn1::{AnyRef, OctetStringRef};
-use pkcs8::der::{Decode, Encode};
-use pkcs8::spki::AlgorithmIdentifierRef;
-use pkcs8::{EncryptedPrivateKeyInfoRef, ObjectIdentifier, PrivateKeyInfoRef};
 use sha2::{Digest, Sha256};
 use uf_model::CoreError;
 use windows_sys::Win32::Security::Cryptography::{
@@ -29,6 +24,7 @@ use windows_sys::Win32::Security::Cryptography::{
 };
 
 use crate::http::ClientCert;
+use crate::keys::{failure, pkcs8_key, read};
 
 type Key = [u8; 32];
 
@@ -102,14 +98,6 @@ impl Drop for Identity {
             }
         }
     }
-}
-
-fn read(path: &Path) -> Result<Vec<u8>, CoreError> {
-    std::fs::read(path).map_err(|e| failure(format!("{} : {e}", path.display())))
-}
-
-fn failure(message: impl ToString) -> CoreError {
-    CoreError::new("tls-client-cert-invalid").arg("message", message.to_string())
 }
 
 fn system_failure() -> CoreError {
@@ -277,48 +265,4 @@ fn pem_to_pfx(certs: &[u8], key: &[u8], passphrase: &str) -> Result<Vec<u8>, Cor
         .mac_iterations(1)
         .write()
         .map_err(failure)
-}
-
-/// Clé privée PEM (PKCS#8, chiffrée ou non, PKCS#1 ou SEC1) en DER PKCS#8.
-fn pkcs8_key(pem: &[u8], passphrase: &str) -> Result<Vec<u8>, CoreError> {
-    const RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
-    const EC: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.2.1");
-    let blocks = pem::parse_many(pem).map_err(failure)?;
-    let block = blocks
-        .iter()
-        .find(|block| block.tag().ends_with("PRIVATE KEY"))
-        .ok_or_else(|| failure("PRIVATE KEY"))?;
-    let der = block.contents();
-    if block.headers().get("DEK-Info").is_some() {
-        return Err(CoreError::new("tls-client-key-legacy"));
-    }
-    let wrap = |oid, parameters| {
-        PrivateKeyInfoRef::new(
-            AlgorithmIdentifierRef {
-                oid,
-                parameters: Some(parameters),
-            },
-            OctetStringRef::new(der).map_err(failure)?,
-        )
-        .to_der()
-        .map_err(failure)
-    };
-    match block.tag() {
-        "ENCRYPTED PRIVATE KEY" => Ok(EncryptedPrivateKeyInfoRef::try_from(der)
-            .map_err(failure)?
-            .decrypt(passphrase)
-            .map_err(failure)?
-            .as_bytes()
-            .to_vec()),
-        "RSA PRIVATE KEY" => wrap(RSA, AnyRef::NULL),
-        "EC PRIVATE KEY" => {
-            let curve = sec1::EcPrivateKey::from_der(der)
-                .map_err(failure)?
-                .parameters
-                .and_then(|p| p.named_curve())
-                .ok_or_else(|| failure("EC PARAMETERS"))?;
-            wrap(EC, AnyRef::from(&curve))
-        }
-        _ => Ok(der.to_vec()),
-    }
 }

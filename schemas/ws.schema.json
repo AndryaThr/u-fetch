@@ -1,0 +1,494 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WsRequest",
+  "description": "WebSocket `*.ws.yaml` (plan 42).",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "order": {
+      "type": "string"
+    },
+    "url": {
+      "description": "`ws://` ou `wss://`.",
+      "type": "string"
+    },
+    "params": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyValue"
+      }
+    },
+    "headers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KeyValue"
+      }
+    },
+    "auth": {
+      "$ref": "#/$defs/Auth"
+    },
+    "subprotocols": {
+      "description": "Sous-protocoles demandés, par préférence.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "settings": {
+      "$ref": "#/$defs/RealtimeSettings"
+    },
+    "messages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RealtimeMessage"
+      }
+    },
+    "onOpen": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/OpenAction"
+      }
+    },
+    "correlation": {
+      "$ref": "#/$defs/Correlation"
+    },
+    "scripts": {
+      "$ref": "#/$defs/RealtimeScripts"
+    },
+    "docs": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "name",
+    "url"
+  ],
+  "$defs": {
+    "KeyValue": {
+      "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "Auth": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "apikey"
+            },
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            },
+            "in": {
+              "type": "string",
+              "enum": [
+                "header",
+                "query"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "key",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "bearer"
+            },
+            "token": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "token"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "basic"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "password"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "digest"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "password"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "oauth2"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "oauth1"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "awsv4"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "ntlm"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "negotiate"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "hawk"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "edgegrid"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "asap"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "jwt"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "RealtimeSettings": {
+      "description": "Réglages d'une connexion temps réel. Les réglages réseau absents viennent\ndes dossiers et de la collection.",
+      "type": "object",
+      "properties": {
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "verifyTls": {
+          "type": "boolean"
+        },
+        "proxy": {
+          "type": "string"
+        },
+        "pingIntervalMs": {
+          "description": "Ping automatique ; 0 : désactivé.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "reconnect": {
+          "$ref": "#/$defs/Reconnect"
+        },
+        "compression": {
+          "description": "Compression `permessage-deflate` (WebSocket).",
+          "type": "boolean"
+        },
+        "maxMessageBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "logSize": {
+          "description": "Messages gardés en mémoire ; l'archive locale les garde tous.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "Reconnect": {
+      "description": "Reconnexion après une coupure : attente `backoffMs`, multipliée par\n`factor` à chaque essai.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "backoffMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "factor": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "enabled"
+      ]
+    },
+    "RealtimeMessage": {
+      "description": "Message enregistré.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/MessageType"
+        },
+        "encoding": {
+          "$ref": "#/$defs/BinaryEncoding"
+        },
+        "content": {
+          "type": "string"
+        },
+        "src": {
+          "description": "Fichier de la collection envoyé tel quel.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "MessageType": {
+      "description": "Type d'un message enregistré.",
+      "type": "string",
+      "enum": [
+        "text",
+        "json",
+        "xml",
+        "binary"
+      ]
+    },
+    "BinaryEncoding": {
+      "description": "Écriture d'un contenu binaire dans le fichier.",
+      "type": "string",
+      "enum": [
+        "base64",
+        "hex"
+      ]
+    },
+    "OpenAction": {
+      "description": "Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message ou\nd'une émission enregistrés.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "emit": {
+          "type": "string"
+        }
+      }
+    },
+    "Correlation": {
+      "description": "Appariement des requêtes et des réponses d'après un champ commun.",
+      "type": "object",
+      "properties": {
+        "request": {
+          "description": "JSONPath de l'identifiant dans un message envoyé.",
+          "type": "string"
+        },
+        "response": {
+          "description": "JSONPath de l'identifiant dans un message reçu.",
+          "type": "string"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "jsonRpc": {
+          "description": "JSON-RPC 2.0 : `id` numéroté automatiquement s'il manque.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "request",
+        "response",
+        "jsonRpc"
+      ]
+    },
+    "RealtimeScripts": {
+      "description": "Scripts déclenchés par les événements d'une session.",
+      "type": "object",
+      "properties": {
+        "onOpen": {
+          "type": "string"
+        },
+        "onMessage": {
+          "type": "string"
+        },
+        "onClose": {
+          "type": "string"
+        },
+        "onEvent": {
+          "description": "Scripts par nom d'événement (SSE, Socket.IO) ou de topic (MQTT).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

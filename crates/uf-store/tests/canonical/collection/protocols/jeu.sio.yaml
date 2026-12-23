@@ -1,0 +1,26 @@
+format: 1
+id: 01JFT0SIO0000000000000000A
+name: Jeu
+url: "{{baseUrl}}"
+socketio:
+  path: /socket.io
+  namespace: /game
+  transports:
+    - websocket
+    - polling
+  auth:
+    token: "{{authToken}}"
+  listen:
+    - state
+    - player.joined
+emits:
+  - name: rejoindre
+    event: join
+    args:
+      - room: "{{room}}"
+      - "{{playerName}}"
+      - 3
+    ack: true
+    ackTimeoutMs: 5000
+onOpen:
+  - emit: rejoindre

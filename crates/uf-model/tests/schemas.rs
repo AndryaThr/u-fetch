@@ -10,6 +10,9 @@ use uf_model::automation::Automation;
 use uf_model::collection::{
     Environment, Example, Folder, GraphqlRequest, Manifest, Request, SoapRequest,
 };
+use uf_model::protocol::{
+    GrpcRequest, LlmRequest, McpRequest, MqttRequest, SioRequest, SseRequest, WsRequest,
+};
 use uf_model::settings::AppSettings;
 use uf_model::snapshot::Snapshot;
 use uf_model::theme::Theme;
@@ -64,6 +67,13 @@ fn json_schemas_are_up_to_date() {
         ("request", render::<Request>()),
         ("soap", render::<SoapRequest>()),
         ("graphql", render::<GraphqlRequest>()),
+        ("ws", render::<WsRequest>()),
+        ("sse", render::<SseRequest>()),
+        ("sio", render::<SioRequest>()),
+        ("grpc", render::<GrpcRequest>()),
+        ("mqtt", render::<MqttRequest>()),
+        ("llm", render::<LlmRequest>()),
+        ("mcp", render::<McpRequest>()),
         ("automation", render::<Automation>()),
         ("environment", render::<Environment>()),
         ("example", render::<Example>()),

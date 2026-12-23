@@ -1,0 +1,24 @@
+format: 1
+id: 01JFT0LLM0000000000000000A
+name: Résumé
+provider: openai
+url: "{{llmUrl}}"
+auth:
+  type: bearer
+  token: "{{llmKey}}"
+model: "{{llmModel}}"
+params:
+  temperature: 0.2
+  maxTokens: 1024
+system: |
+  Tu résumes en trois phrases.
+messages:
+  - role: user
+    content: "{{texte}}"
+tools:
+  - name: search
+    inputSchema:
+      type: object
+pricing:
+  inputPerMTok: 0.5
+  outputPerMTok: 1.5
