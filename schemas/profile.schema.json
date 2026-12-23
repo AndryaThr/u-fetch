@@ -1669,6 +1669,55 @@
       "additionalProperties": false
     },
     {
+      "title": "secrets edit",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "secrets edit"
+        },
+        "environment": {
+          "type": "string",
+          "description": "Environment whose team secrets to edit."
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection: a folder or a known name. [.]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
       "title": "secrets recipients list",
       "type": "object",
       "properties": {

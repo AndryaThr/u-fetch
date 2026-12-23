@@ -504,7 +504,10 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
 }
 
 /** Variables, environnements et diagnostics en mémoire (plan 14). */
-export function fakeVariables(initial: Partial<EnvironmentsState> = {}) {
+export function fakeVariables(
+  initial: Partial<EnvironmentsState> = {},
+  initialTeam: Partial<TeamState> = {},
+) {
   let state: EnvironmentsState = {
     environments: [],
     active: null,
@@ -515,12 +518,21 @@ export function fakeVariables(initial: Partial<EnvironmentsState> = {}) {
   };
   const calls: unknown[][] = [];
   const secrets = new Map<string, string>();
-  const team: TeamState = { publicKey: "age1test", recipients: [], files: [] };
+  const teamSecrets = new Map<string, string>();
+  const teamKey = (environmentPath: string, name: string) => `${environmentPath}::${name}`;
+  const team: TeamState = {
+    publicKey: "age1test",
+    recipients: [],
+    files: [],
+    ...structuredClone(initialTeam),
+  };
   const snapshot = () => structuredClone(state);
   return {
     calls,
     secrets,
+    teamSecrets,
     state: () => state,
+    team: () => structuredClone(team),
     transport: {
       environmentsList: async (collectionId: string) => {
         calls.push(["envs", collectionId]);
@@ -621,10 +633,12 @@ export function fakeVariables(initial: Partial<EnvironmentsState> = {}) {
         secrets.has(`${collectionId}/${envId}/${name}`),
       teamState: async () => structuredClone(team),
       teamRecipientAdd: async (_collectionId: string, name: string, publicKey: string) => {
+        calls.push(["teamRecipientAdd", _collectionId, name, publicKey]);
         team.recipients = [...team.recipients, { name, publicKey }];
         return structuredClone(team);
       },
       teamRecipientRemove: async (_collectionId: string, nameOrKey: string) => {
+        calls.push(["teamRecipientRemove", _collectionId, nameOrKey]);
         team.recipients = team.recipients.filter(
           (recipient) => recipient.name !== nameOrKey && recipient.publicKey !== nameOrKey,
         );
@@ -633,11 +647,19 @@ export function fakeVariables(initial: Partial<EnvironmentsState> = {}) {
       teamSecretSet: async (
         _collectionId: string,
         environmentPath: string,
-        _name: string,
-        _value: string | null,
+        name: string,
+        value: string | null,
       ) => {
+        calls.push(["teamSecretSet", _collectionId, environmentPath, name, value]);
+        const key = teamKey(environmentPath, name);
+        if (value === null) teamSecrets.delete(key);
+        else teamSecrets.set(key, value);
         const file = environmentPath.replace(/\.yaml$/, ".secrets.age");
-        if (!team.files.includes(file)) team.files = [...team.files, file];
+        const remaining = [...teamSecrets.keys()].some((entry) =>
+          entry.startsWith(`${environmentPath}::`),
+        );
+        if (value !== null && !team.files.includes(file)) team.files = [...team.files, file];
+        if (value === null && !remaining) team.files = team.files.filter((entry) => entry !== file);
         return structuredClone(team);
       },
       resolvePreview: async (collectionId: string, path: string, template: string) => {

@@ -146,6 +146,13 @@ fn store_error(error: keyring::Error) -> CoreError {
 
 impl SecretStore for KeyringStore {
     fn get(&self, key: &str) -> Option<String> {
+        // L'identité age peut venir de l'environnement, comme une surcharge de variable.
+        if key == crate::team::IDENTITY_KEY
+            && let Ok(identity) = std::env::var(crate::team::IDENTITY_ENV)
+            && !identity.trim().is_empty()
+        {
+            return Some(identity);
+        }
         Self::entry(key).ok()?.get_password().ok()
     }
 

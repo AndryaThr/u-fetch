@@ -170,7 +170,7 @@ fn changed(ui: &Ui, id: &str, key: &str, file: &Path) {
 }
 
 /// Ouvre `file` dans `$VISUAL`, `$EDITOR`, ou l'éditeur du système.
-fn edit(file: &Path) -> Result<(), CoreError> {
+pub(super) fn edit(file: &Path) -> Result<(), CoreError> {
     let editor = ["VISUAL", "EDITOR"]
         .iter()
         .find_map(|name| std::env::var(name).ok().filter(|v| !v.trim().is_empty()))

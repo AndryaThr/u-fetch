@@ -188,7 +188,14 @@ export function VariablesDialog({
                 onSaved={(globals) => apply({ ...state, globals })}
               />
             )}
-            {selected === TEAM && <TeamPanel collectionId={collectionId} run={run} />}
+            {selected === TEAM && (
+              <TeamPanel
+                collectionId={collectionId}
+                environments={state.environments}
+                run={run}
+                reload={() => store.load()}
+              />
+            )}
           </div>
         </div>
       )}

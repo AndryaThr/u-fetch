@@ -25,6 +25,10 @@ use crate::secrets::SecretStore;
 /// Clé de trousseau de l'identité `age` de l'utilisateur.
 pub const IDENTITY_KEY: &str = "ufetch/identity/x25519";
 
+/// Identité `AGE-SECRET-KEY-1…` fournie par l'environnement, prioritaire sur le
+/// trousseau (même rôle que `UFETCH_VAR_*`, pour les scripts et la CI).
+pub const IDENTITY_ENV: &str = "UFETCH_AGE_IDENTITY";
+
 fn failure(code: &str, message: impl std::fmt::Display) -> CoreError {
     CoreError::new(code).arg("message", message.to_string())
 }
@@ -195,6 +199,34 @@ fn write_team_map(
     })
 }
 
+/// Retire le fichier chiffré d'un environnement s'il existe.
+fn remove_team_file(storage: &dyn Storage, environment_path: &str) -> Result<(), CoreError> {
+    let path = team_secret_path(environment_path);
+    if storage.exists(&path) {
+        storage.remove(&path).map_err(|error| {
+            CoreError::new("io")
+                .arg("path", path.as_str())
+                .arg("message", error.to_string())
+        })?;
+    }
+    Ok(())
+}
+
+/// Remplace toute la table des secrets d'équipe d'un environnement (édition).
+/// Une table vide retire le fichier chiffré.
+pub fn replace_team_map(
+    storage: &dyn Storage,
+    environment_path: &str,
+    values: &BTreeMap<String, String>,
+) -> Result<(), CoreError> {
+    let manifest = manifest(storage)?;
+    if values.is_empty() {
+        return remove_team_file(storage, environment_path);
+    }
+    let keys = recipient_keys(&manifest);
+    write_team_map(storage, environment_path, values, &keys)
+}
+
 /// Chiffre (ou remplace) les secrets d'équipe d'un environnement.
 pub fn set_team_secret(
     storage: &dyn Storage,
@@ -203,8 +235,6 @@ pub fn set_team_secret(
     name: &str,
     value: Option<&str>,
 ) -> Result<(), CoreError> {
-    let manifest = manifest(storage)?;
-    let keys = recipient_keys(&manifest);
     let mut values = read_team_map(storage, environment_path, secrets)?.unwrap_or_default();
     match value {
         Some(value) => {
@@ -214,21 +244,13 @@ pub fn set_team_secret(
             values.remove(name);
         }
     }
-    if values.is_empty() {
-        let path = team_secret_path(environment_path);
-        if storage.exists(&path) {
-            storage.remove(&path).map_err(|error| {
-                CoreError::new("io")
-                    .arg("path", path.as_str())
-                    .arg("message", error.to_string())
-            })?;
-        }
-        return Ok(());
-    }
-    write_team_map(storage, environment_path, &values, &keys)
+    replace_team_map(storage, environment_path, &values)
 }
 
 /// Re-chiffre tous les `.secrets.age` pour les nouveaux destinataires.
+///
+/// Tout est déchiffré et re-chiffré en mémoire avant la première écriture : un
+/// fichier illisible par l'identité locale n'en modifie donc aucun.
 pub fn reencrypt_all(
     storage: &dyn Storage,
     secrets: &dyn SecretStore,
@@ -238,9 +260,9 @@ pub fn reencrypt_all(
         return Err(CoreError::new("secret-team-no-recipient"));
     }
     let identity = identity_secret(secrets)?;
-    let mut count = 0;
     let mut paths = storage.list("environments").unwrap_or_default();
     paths.retain(|path| path.ends_with(".secrets.age"));
+    let mut rewritten = Vec::with_capacity(paths.len());
     for path in paths {
         let ciphertext = storage.read(&path).map_err(|error| {
             CoreError::new("io")
@@ -249,12 +271,15 @@ pub fn reencrypt_all(
         })?;
         let plaintext = decrypt(&identity, &ciphertext)?;
         let ciphertext = encrypt(recipient_keys, &plaintext)?;
+        rewritten.push((path, ciphertext));
+    }
+    let count = rewritten.len();
+    for (path, ciphertext) in rewritten {
         storage.write(&path, &ciphertext).map_err(|error| {
             CoreError::new("io")
                 .arg("path", path.as_str())
                 .arg("message", error.to_string())
         })?;
-        count += 1;
     }
     Ok(count)
 }

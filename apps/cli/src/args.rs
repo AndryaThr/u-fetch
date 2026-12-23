@@ -380,6 +380,12 @@ pub enum SecretsAction {
         #[arg(long)]
         team: bool,
     },
+    /// Édition des secrets d'équipe dans `$VISUAL` / `$EDITOR`.
+    Edit {
+        environment: String,
+        #[command(flatten)]
+        at: AtArgs,
+    },
     #[command(subcommand)]
     Recipients(RecipientsAction),
 }

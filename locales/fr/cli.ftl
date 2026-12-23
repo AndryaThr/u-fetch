@@ -39,6 +39,7 @@ cli-command-secrets = Gère les valeurs secrètes d’une collection.
 cli-command-secrets-list = Liste les variables secrètes et indique si elles ont une valeur.
 cli-command-secrets-set = Enregistre une valeur secrète, lue sur l’entrée standard.
 cli-command-secrets-delete = Supprime une valeur secrète.
+cli-command-secrets-edit = Édite les secrets d’équipe d’un environnement dans votre éditeur.
 cli-command-secrets-recipients = Gère qui peut lire les secrets d’équipe.
 cli-command-secrets-recipients-list = Affiche votre clé publique et les destinataires.
 cli-command-secrets-recipients-add = Ajoute un destinataire et chiffre de nouveau les secrets d’équipe.
@@ -125,6 +126,7 @@ cli-option-secrets-delete-name = Nom de la variable secrète.
 cli-option-secrets-list-environment = Nom ou identifiant de l’environnement. Par défaut, tous.
 cli-option-secrets-set-environment = Nom ou identifiant de l’environnement. Par défaut, l’environnement actif.
 cli-option-secrets-delete-environment = Nom ou identifiant de l’environnement. Par défaut, l’environnement actif.
+cli-option-secrets-edit-environment = Environnement dont modifier les secrets d’équipe.
 cli-option-from-env = Lit la valeur dans cette variable du système.
 cli-option-team = Utilise le fichier chiffré partagé avec l’équipe.
 cli-option-secrets-recipients-add-name = Nom de la personne.
@@ -195,5 +197,11 @@ cli-secret-prompt = Valeur de { $name } (elle sera visible ; terminez par Ctrl+
 cli-secrets-empty = Aucune variable secrète.
 cli-secret-set = Secret { $name } enregistré pour { $environment }.
 cli-secret-deleted = Secret { $name } supprimé pour { $environment }.
+cli-secret-edited =
+    { $count ->
+        [0] Aucun secret d’équipe pour { $environment }.
+        [one] { $count } secret d’équipe enregistré pour { $environment }.
+       *[other] { $count } secrets d’équipe enregistrés pour { $environment }.
+    }
 cli-public-key = Votre clé publique : { $key }
 cli-configured = Profil écrit pour { $command } : { $file }

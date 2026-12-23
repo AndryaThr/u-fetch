@@ -180,3 +180,102 @@ fn team_file_requires_recipients_and_valid_keys() {
         std::env::temp_dir().join(format!("uf-core-team-errors-{}", std::process::id())),
     );
 }
+
+#[test]
+fn adding_a_recipient_reencrypts_and_refuses_partial_writes() {
+    let store = storage("reencrypt");
+    let alice = MemSecretStore::new();
+    let bob = MemSecretStore::new();
+    let carol = MemSecretStore::new();
+    let alice_pub = team::public_key(&alice).unwrap();
+    let bob_pub = team::public_key(&bob).unwrap();
+    let carol_pub = team::public_key(&carol).unwrap();
+    team::add_recipient(&store, &alice, "alice", &alice_pub).unwrap();
+    team::set_team_secret(
+        &store,
+        &alice,
+        "environments/dev.yaml",
+        "token",
+        Some("secret"),
+    )
+    .unwrap();
+
+    // Un fichier lisible par bob seul rend l'ajout impossible pour alice. Aucun
+    // fichier ni le manifeste ne doit avoir été modifié avant cette erreur.
+    store
+        .write(
+            "environments/broken.secrets.age",
+            &team::encrypt(std::slice::from_ref(&bob_pub), b"token: autre\n").unwrap(),
+        )
+        .unwrap();
+    let good = store.read("environments/dev.secrets.age").unwrap();
+    let broken = store.read("environments/broken.secrets.age").unwrap();
+    let manifest = store.read("ufetch.yaml").unwrap();
+    let error = team::add_recipient(&store, &alice, "carol", &carol_pub).unwrap_err();
+    assert_eq!(error.code, "secret-team-decrypt");
+    assert_eq!(store.read("environments/dev.secrets.age").unwrap(), good);
+    assert_eq!(
+        store.read("environments/broken.secrets.age").unwrap(),
+        broken
+    );
+    assert_eq!(store.read("ufetch.yaml").unwrap(), manifest);
+    store.remove("environments/broken.secrets.age").unwrap();
+
+    // Ajouter bob après coup chiffre de nouveau le fichier existant.
+    team::add_recipient(&store, &alice, "bob", &bob_pub).unwrap();
+    let from_bob = team::read_team_map(&store, "environments/dev.yaml", &bob)
+        .unwrap()
+        .unwrap();
+    assert_eq!(from_bob.get("token").map(String::as_str), Some("secret"));
+    assert_eq!(team::manifest(&store).unwrap().recipients.len(), 2);
+
+    // Retirer le dernier destinataire est refusé sans toucher au fichier ni au manifeste.
+    team::remove_recipient(&store, &alice, "bob").unwrap();
+    let file = store.read("environments/dev.secrets.age").unwrap();
+    let manifest = store.read("ufetch.yaml").unwrap();
+    let error = team::remove_recipient(&store, &alice, "alice").unwrap_err();
+    assert_eq!(error.code, "secret-team-no-recipient");
+    assert_eq!(store.read("environments/dev.secrets.age").unwrap(), file);
+    assert_eq!(store.read("ufetch.yaml").unwrap(), manifest);
+    let still = team::read_team_map(&store, "environments/dev.yaml", &alice)
+        .unwrap()
+        .unwrap();
+    assert_eq!(still.get("token").map(String::as_str), Some("secret"));
+    let _ = std::fs::remove_dir_all(
+        std::env::temp_dir().join(format!("uf-core-team-reencrypt-{}", std::process::id())),
+    );
+}
+
+#[test]
+fn replace_team_map_writes_once_and_removes_the_file_when_empty() {
+    use std::collections::BTreeMap;
+
+    let store = storage("replace");
+    let alice = MemSecretStore::new();
+    let alice_pub = team::public_key(&alice).unwrap();
+    team::add_recipient(&store, &alice, "alice", &alice_pub).unwrap();
+    let mut values = BTreeMap::new();
+    values.insert("token".into(), "un".into());
+    values.insert("other".into(), "deux".into());
+    team::replace_team_map(&store, "environments/dev.yaml", &values).unwrap();
+    let read = team::read_team_map(&store, "environments/dev.yaml", &alice)
+        .unwrap()
+        .unwrap();
+    assert_eq!(read.get("token").map(String::as_str), Some("un"));
+    assert_eq!(read.get("other").map(String::as_str), Some("deux"));
+
+    let mut fewer = BTreeMap::new();
+    fewer.insert("token".into(), "trois".into());
+    team::replace_team_map(&store, "environments/dev.yaml", &fewer).unwrap();
+    let read = team::read_team_map(&store, "environments/dev.yaml", &alice)
+        .unwrap()
+        .unwrap();
+    assert_eq!(read.len(), 1);
+    assert_eq!(read.get("token").map(String::as_str), Some("trois"));
+
+    team::replace_team_map(&store, "environments/dev.yaml", &BTreeMap::new()).unwrap();
+    assert!(!store.exists("environments/dev.secrets.age"));
+    let _ = std::fs::remove_dir_all(
+        std::env::temp_dir().join(format!("uf-core-team-replace-{}", std::process::id())),
+    );
+}

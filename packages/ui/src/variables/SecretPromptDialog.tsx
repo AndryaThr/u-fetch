@@ -9,10 +9,13 @@ import { Input } from "../ui/field";
 export function SecretInput({
   value,
   placeholder,
+  label,
   onChange,
 }: {
   value: string;
   placeholder?: string;
+  /** Libellé accessible, par défaut « Nouvelle valeur secrète ». */
+  label?: string;
   onChange(value: string): void;
 }) {
   const { t } = useApp().i18n;
@@ -22,7 +25,7 @@ export function SecretInput({
       <Input
         type={shown ? "text" : "password"}
         className="w-full"
-        aria-label={t("variables-secret-new-value")}
+        aria-label={label ?? t("variables-secret-new-value")}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}

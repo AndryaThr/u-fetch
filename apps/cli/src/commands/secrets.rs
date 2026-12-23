@@ -1,14 +1,16 @@
 //! `ufetch secrets` : valeurs du trousseau et secrets d'équipe. Aucune valeur
 //! n'est jamais affichée ni acceptée en argument.
 
-use std::io::{IsTerminal, Read};
+use std::collections::BTreeMap;
+use std::io::{IsTerminal, Read, Write};
+use std::path::Path;
 
 use serde::Serialize;
 use uf_core::CoreError;
 use uf_core::secrets::{KeyringStore, SecretStore, secret_key};
 use uf_core::team;
 use uf_core::variables::{self, EnvironmentEntry};
-use uf_store::storage::FsStorage;
+use uf_store::storage::{FsStorage, Storage};
 
 use crate::Stop;
 use crate::args::{RecipientsAction, SecretArgs, SecretsAction};
@@ -158,9 +160,72 @@ pub fn secrets(ui: &Ui, action: &SecretsAction) -> Result<(), Stop> {
             }
             said(ui, "secret-deleted", name, &entry);
         }
+        SecretsAction::Edit { environment, at } => {
+            let place = Place::open(&at.collection)?;
+            let entry = place.environment(Some(environment))?;
+            let count = edit_team_map(&place.storage, &place.keyring, &entry, &mut |path| {
+                super::manage::edit(path)
+            })?;
+            let environment = entry.env.name.as_str();
+            ui.data(&serde_json::json!({ "environment": environment, "secrets": count }));
+            ui.line(&ui.text(
+                "secret-edited",
+                &[("environment", environment), ("count", &count.to_string())],
+            ));
+        }
         SecretsAction::Recipients(action) => recipients(ui, action)?,
     }
     Ok(())
+}
+
+/// Édition de la table claire dans un fichier temporaire privé, supprimé au retour.
+/// Le contenu n'est ni affiché, ni passé en argument, ni journalisé.
+fn edit_team_map(
+    storage: &dyn Storage,
+    secrets: &dyn SecretStore,
+    entry: &EnvironmentEntry,
+    open: &mut dyn FnMut(&Path) -> Result<(), CoreError>,
+) -> Result<usize, CoreError> {
+    if team::recipient_keys(&team::manifest(storage)?).is_empty() {
+        return Err(CoreError::new("secret-team-no-recipient"));
+    }
+    let current = team::read_team_map(storage, &entry.path, secrets)?.unwrap_or_default();
+    let mut file = tempfile::Builder::new()
+        .prefix("ufetch-team-")
+        .suffix(".yaml")
+        .tempfile()
+        .map_err(|error| super::io_error(Path::new("temp"), &error))?;
+    file.write_all(team::encode_map(&current).as_bytes())
+        .map_err(|error| super::io_error(Path::new("temp"), &error))?;
+    file.flush()
+        .map_err(|error| super::io_error(Path::new("temp"), &error))?;
+    let path = file.into_temp_path();
+    open(path.as_ref())?;
+    let path: &Path = path.as_ref();
+    let text = std::fs::read_to_string(path).map_err(|error| super::io_error(path, &error))?;
+    // Un fichier vidé ou réduit à des commentaires retire toute la table.
+    let wanted = match team::decode_map(text.as_bytes()) {
+        Ok(map) => map,
+        Err(error) if error.code == "yaml-empty" => BTreeMap::new(),
+        Err(error) => return Err(error),
+    };
+    for (name, value) in &wanted {
+        let declared = entry
+            .env
+            .variables
+            .iter()
+            .any(|variable| variable.name == *name && variable.secret);
+        if !declared {
+            return Err(CoreError::new("cli-secret-undeclared")
+                .arg("name", name.as_str())
+                .arg("file", entry.path.as_str()));
+        }
+        if value.is_empty() {
+            return Err(CoreError::new("cli-secret-empty").arg("name", name.as_str()));
+        }
+    }
+    team::replace_team_map(storage, &entry.path, &wanted)?;
+    Ok(wanted.len())
 }
 
 fn said(ui: &Ui, id: &str, name: &str, entry: &EnvironmentEntry) {
