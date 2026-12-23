@@ -24,6 +24,7 @@ use uf_vars::{Scope, ScopeKind, Value};
 use crate::collections::Collections;
 use crate::history::{HistoryPolicy, HistoryRecord};
 use crate::oauth::Session;
+use crate::realtime::Realtime;
 use crate::scripts::{ScriptReport, ScriptRun, SendFn};
 use crate::secrets::SecretStore;
 use crate::send::Exchange;
@@ -180,6 +181,8 @@ pub struct Pipeline<'a> {
     pub secrets: &'a dyn SecretStore,
     /// Seule sortie réseau : envoi bloquant d'une requête résolue.
     pub send: Arc<SendFn>,
+    /// Moteurs des sessions temps réel ; absents : ces requêtes sont refusées.
+    pub realtime: Option<Realtime>,
     pub collection_id: String,
     pub overrides: Overrides,
 }
@@ -560,6 +563,38 @@ pub struct Completed {
     pub outputs: Vec<Output>,
 }
 
+/// Validations sans script d'une réponse : `expect:` puis snapshot.
+pub(crate) fn validations(
+    root: &std::path::Path,
+    tail: &Tail,
+    meta: &ResponseMeta,
+    body: &[u8],
+) -> Vec<TestResult> {
+    let mut found = Vec::new();
+    if let Some(expect) = &tail.expect {
+        found.extend(crate::assertion::validate_expect(expect, meta, body));
+    }
+    if let Some(path) = &tail.snapshot_path {
+        let actual = crate::snapshot::response(meta, body);
+        let compared = if tail.update_snapshots {
+            crate::snapshot::update_at(root, path, &actual)
+        } else {
+            crate::snapshot::evaluate_at(root, path, &actual)
+        };
+        match compared {
+            Ok(tests) => found.extend(tests),
+            Err(error) => found.push(TestResult {
+                name: "snapshot".into(),
+                passed: false,
+                skipped: false,
+                error: Some(error.to_string()),
+                line: None,
+            }),
+        }
+    }
+    found
+}
+
 /// Validations `expect:`, snapshots, scripts post-response, cookies et
 /// historique d'un envoi terminé. Les bilans partent par `report`.
 pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> Completed {
@@ -579,28 +614,7 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
         tail,
     } = input;
     let mut out = Completed::default();
-    let mut extra = Vec::new();
-    if let Some(expect) = &tail.expect {
-        extra.extend(crate::assertion::validate_expect(expect, meta, body));
-    }
-    if let Some(path) = &tail.snapshot_path {
-        let actual = crate::snapshot::response(meta, body);
-        let found = if tail.update_snapshots {
-            crate::snapshot::update_at(root, path, &actual)
-        } else {
-            crate::snapshot::evaluate_at(root, path, &actual)
-        };
-        match found {
-            Ok(found) => extra.extend(found),
-            Err(error) => extra.push(TestResult {
-                name: "snapshot".into(),
-                passed: false,
-                skipped: false,
-                error: Some(error.to_string()),
-                line: None,
-            }),
-        }
-    }
+    let extra = validations(root, &tail, meta, body);
     if !extra.is_empty() {
         report(ScriptReport {
             phase: Some(Phase::PostResponse),
@@ -745,6 +759,25 @@ impl<'a> CollectionExecutor<'a> {
             }
             tests.extend(report.tests);
         };
+        if crate::realtime::is_session(&file) {
+            let played = crate::realtime_run::play(
+                self.pipeline,
+                &path,
+                &file,
+                &send_context,
+                self.policy,
+                &crate::realtime_run::Until::default(),
+                &|| self.cancel.load(Ordering::Relaxed),
+                &mut collect,
+            )?;
+            return Ok(ItemOutcome {
+                tests: tests.into_iter().map(runner_test).collect(),
+                error: failure.or(played.error),
+                status: Some(played.exchange.meta.status),
+                duration_ms: Some(played.duration_ms),
+                ..ItemOutcome::default()
+            });
+        }
         let mut prepared = self
             .pipeline
             .prepare(&path, &file, &send_context, &mut collect)?;

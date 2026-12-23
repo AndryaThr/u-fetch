@@ -136,9 +136,14 @@ impl<'a> Checker<'a> {
         let forms = [
             step.request.is_some(),
             step.http.is_some(),
+            step.ws.is_some(),
+            step.sse.is_some(),
+            step.sio.is_some(),
             step.group.is_some(),
         ];
-        if forms.into_iter().filter(|form| *form).count() != 1 {
+        let forms = forms.into_iter().filter(|form| *form).count();
+        // Sans requête, l'étape reprend une connexion déjà ouverte.
+        if forms != 1 && !(forms == 0 && step.connection.is_some()) {
             return Err(fail("automation-step-form", id));
         }
         if let Some(condition) = &step.condition {
@@ -212,7 +217,27 @@ impl<'a> Checker<'a> {
         if step.overrides.is_some() && step.request.is_none() {
             return Err(fail("automation-override-orphan", id));
         }
+        if step.http.is_some() && (step.connection.is_some() || !step.actions.is_empty()) {
+            return Err(fail("automation-action-form", id));
+        }
         let mut used = Vec::new();
+        for action in &step.actions {
+            if !action.is_single() {
+                return Err(fail("automation-action-form", id));
+            }
+            if let Some(path) = action.expect.as_ref().and_then(|e| e.path.as_ref()) {
+                expr::jsonpath(path, &serde_json::Value::Null)?;
+            }
+            node_references(&action.to_node(), &mut used);
+        }
+        let connections = [
+            step.ws.as_ref().map(ToNode::to_node),
+            step.sse.as_ref().map(ToNode::to_node),
+            step.sio.as_ref().map(ToNode::to_node),
+        ];
+        for node in connections.iter().flatten() {
+            node_references(node, &mut used);
+        }
         for (_, template) in &step.with.0 {
             used.extend(references(template));
         }
@@ -383,6 +408,8 @@ fn request_field(step: &Step) -> Option<&'static str> {
         ("paginate", step.paginate.is_some()),
         ("retry", step.retry.is_some()),
         ("reauth", step.reauth.is_some()),
+        ("connection", step.connection.is_some()),
+        ("actions", !step.actions.is_empty()),
     ]
     .into_iter()
     .find_map(|(field, present)| present.then_some(field))

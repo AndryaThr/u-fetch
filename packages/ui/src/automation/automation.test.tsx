@@ -389,4 +389,17 @@ describe("éditeur d'automatisation", () => {
     expect(screen.queryByRole("button", { name: /Resume at/ })).toBeNull();
     expect(await axeViolations(container)).toEqual([]);
   });
+
+  it("ajoute une connexion temps réel et garde ses actions dans le fichier", async () => {
+    const { user, saved } = await openAutomation(draft([]));
+    await user.click(screen.getByRole("button", { name: "Add a step" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Real-time connection" }));
+    await user.type(await screen.findByRole("textbox", { name: "Connection" }), "chat");
+    await waitFor(() =>
+      expect(saved().steps).toEqual([
+        { id: "Connection", ws: { url: "" }, connection: "chat", actions: [] },
+      ]),
+    );
+    expect(screen.getByRole("textbox", { name: "Actions" }).textContent).toContain('"ws"');
+  });
 });

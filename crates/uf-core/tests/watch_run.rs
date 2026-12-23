@@ -116,6 +116,7 @@ impl Fixture {
             send: Arc::new(move |request| {
                 uf_core::send::wait_unless(&engine, request, &|| cancel.load(Ordering::SeqCst))
             }),
+            realtime: None,
             collection_id: self.collection_id.clone(),
             overrides: Default::default(),
         }

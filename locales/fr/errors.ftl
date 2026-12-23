@@ -359,3 +359,6 @@ error-sio-version = La version { $version } de Socket.IO n’est pas prise en ch
 error-realtime-session-unknown = Cette session archivée n’existe plus.
 error-export-format-unknown = Format d’export inconnu : { $format }.
 error-realtime-replay-incomplete = Cette session ne peut pas être rejouée : une partie de ses messages est masquée ou n’a pas été gardée.
+error-automation-action-form = Une action d’étape a une seule clé parmi message, send, emit, expect, wait et close, et seulement sur une connexion temps réel (étape { $step }).
+error-automation-connection-missing = Étape { $step } : aucune connexion ouverte ne s’appelle « { $name } ».
+error-realtime-reply-unexpected = La réponse ne correspond pas à ce qui était attendu.

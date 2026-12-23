@@ -74,7 +74,13 @@ impl EntryKind {
         self.request_kind().is_some()
     }
 
-    /// Vrai pour une requête à réponse unique : runner, watch, `ufetch send`.
+    /// Vrai pour une requête qui s'exécute sans interface : runner, watch,
+    /// `ufetch send`.
+    pub fn is_runnable(self) -> bool {
+        self.is_http() || matches!(self, EntryKind::Ws | EntryKind::Sse | EntryKind::Sio)
+    }
+
+    /// Vrai pour une requête à réponse unique.
     pub fn is_http(self) -> bool {
         matches!(
             self,

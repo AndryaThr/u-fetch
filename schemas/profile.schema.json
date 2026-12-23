@@ -101,6 +101,14 @@
           "type": "string",
           "description": "Writes the response body to a file."
         },
+        "duration": {
+          "type": "string",
+          "description": "Ends a real-time session after this long (500ms, 10s, 2m)."
+        },
+        "messages": {
+          "type": "string",
+          "description": "Ends a real-time session after this many received messages."
+        },
         "lang": {
           "enum": [
             "en",

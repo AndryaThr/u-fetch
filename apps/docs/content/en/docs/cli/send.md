@@ -35,5 +35,7 @@ Sends one request and prints its response.
 - `-H`, `--header <header>`: Adds or replaces a header: "Name: value". Repeatable.
 - `-i`, `--include`: Prints the response headers too.
 - `-o`, `--output <output>`: Writes the response body to a file.
+- `--duration <duration>`: Ends a real-time session after this long (500ms, 10s, 2m).
+- `--messages <messages>`: Ends a real-time session after this many received messages.
 
 <!-- /options -->

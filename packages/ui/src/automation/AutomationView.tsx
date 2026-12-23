@@ -218,6 +218,13 @@ export function AutomationView({
                 http: { method: "GET", url: "" },
               })
             }
+            onNewSession={() =>
+              insert({
+                id: uniqueId(t("automation-connection"), ids, "session"),
+                ws: { url: "" },
+                actions: [],
+              })
+            }
             onNewGroup={() =>
               insert({ id: uniqueId(t("automation-group"), ids, "group"), group: { steps: [] } })
             }
@@ -414,6 +421,7 @@ function StepList({
   onPick,
   onNew,
   onNewGroup,
+  onNewSession,
   onRunFrom,
 }: {
   steps: readonly StepDraft[];
@@ -426,6 +434,7 @@ function StepList({
   onPick(): void;
   onNew(): void;
   onNewGroup(): void;
+  onNewSession(): void;
   onRunFrom(step: string): void;
 }) {
   const { t } = useApp().i18n;
@@ -688,6 +697,10 @@ function StepList({
           <MenuItem onSelect={onNew}>
             <Icon name="protocol.http" />
             {t("automation-add-http")}
+          </MenuItem>
+          <MenuItem onSelect={onNewSession}>
+            <Icon name="protocol.ws" />
+            {t("automation-add-session")}
           </MenuItem>
           <MenuItem onSelect={onNewGroup}>
             <Icon name="automation.group" />

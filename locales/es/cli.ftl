@@ -72,6 +72,8 @@ cli-option-send-collection = Colección de la solicitud: una carpeta o un nombre
 cli-option-header = Añade o sustituye una cabecera: «Nombre: valor». Repetible.
 cli-option-include = Muestra también las cabeceras de la respuesta.
 cli-option-send-output = Escribe el cuerpo de la respuesta en un archivo.
+cli-option-send-duration = Termina una sesión en tiempo real tras este tiempo (500ms, 10s, 2m).
+cli-option-send-messages = Termina una sesión en tiempo real tras este número de mensajes recibidos.
 
 # run
 cli-option-target = Colección, carpeta o archivo: una ruta o un nombre conocido.

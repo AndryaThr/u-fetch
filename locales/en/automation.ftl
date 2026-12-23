@@ -227,3 +227,9 @@ automation-outputs-hidden = { $count ->
 }
 automation-resume-page = Resume at page { $page }
 automation-resume-hint = The “{ $step }” step was interrupted. Earlier steps run again, then its files are completed.
+automation-connection = Connection
+automation-tab-actions = Actions
+automation-connection-hint = A named connection stays open for the next steps, which take it back by the same name.
+automation-actions-hint = One key per action: message, send, emit, expect, wait or close.
+automation-actions-invalid = The JSON is incomplete, or has a key other than ws, sse, sio, override and actions.
+automation-add-session = Real-time connection

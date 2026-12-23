@@ -100,7 +100,9 @@ describe("vue WebSocket", () => {
     await user.click((await screen.findAllByRole("button", { name: /Shop/ }))[0]!);
     const tree = await screen.findByRole("tree", { name: "Items of Shop" });
     await user.click(within(tree).getByRole("treeitem", { name: /Chat/ }));
-    await user.click(await screen.findByRole("button", { name: "Connect" }));
+    // Premier affichage : le module est chargé à la demande.
+    const connect = await screen.findByRole("button", { name: "Connect" }, { timeout: 10_000 });
+    await user.click(connect);
     const send = screen.getByRole("button", { name: "Send" });
     expect((send as HTMLButtonElement).disabled).toBe(true);
     act(() => update({ event: "state", state: "open", attempt: 0 }));
@@ -116,5 +118,5 @@ describe("vue WebSocket", () => {
     expect(detail.textContent).toContain('"pong": true');
     await user.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(realtimeClose).toHaveBeenCalledWith(7, 1000, "");
-  });
+  }, 20_000);
 });

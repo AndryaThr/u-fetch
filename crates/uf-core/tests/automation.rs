@@ -50,6 +50,7 @@ struct Fixture {
     collections: Collections,
     collection_id: String,
     engine: Arc<HttpEngine>,
+    realtime: uf_core::realtime::Realtime,
     pool: ScriptPool,
     server: TestServer,
     _turn: Turn,
@@ -110,7 +111,12 @@ fn open_fixture(name: &str, turn: Turn) -> Fixture {
     collections.set_trusted(&collection_id, true).unwrap();
     let tree = Tree::open(&root);
     tree.reconcile().unwrap();
+    let engine = Arc::new(HttpEngine::start());
     Fixture {
+        realtime: uf_core::realtime::Realtime {
+            engine: Arc::new(uf_core::exec::realtime::RealtimeEngine::start()),
+            http: engine.clone(),
+        },
         settings: SettingsStore::new(SettingsFiles {
             install: None,
             user: root.join("absent.yaml"),
@@ -118,7 +124,7 @@ fn open_fixture(name: &str, turn: Turn) -> Fixture {
         secrets: MemSecretStore::new(),
         collections,
         collection_id,
-        engine: Arc::new(HttpEngine::start()),
+        engine,
         pool: ScriptPool::new(Some(1)),
         tree,
         root,
@@ -157,6 +163,7 @@ impl Fixture {
             send: Arc::new(move |request| {
                 uf_core::send::wait_unless(&engine, request, &|| stopping.stopped())
             }),
+            realtime: Some(self.realtime.clone()),
             collection_id: self.collection_id.clone(),
             overrides: Default::default(),
         };
@@ -1075,4 +1082,78 @@ outputs:
     assert!(!fixture.root.join(&outside).exists());
     let login: Value = serde_json::from_str(&fixture.file("exports/login.json").unwrap()).unwrap();
     assert_eq!(login["token"], "••••");
+}
+
+/// Une connexion nommée reste ouverte pendant des étapes HTTP ; un message arrivé
+/// entre-temps satisfait l'attente suivante (plan 41).
+#[test]
+fn a_named_connection_listens_while_http_steps_run() {
+    let f = fixture("rt-named");
+    let ws = f.server.url().replacen("http", "ws", 1);
+    let played = f.play(
+        &format!(
+            r#"steps:
+  - id: chat
+    ws: {{ url: "{ws}/ws/ticker?interval=40" }}
+    connection: chat
+    actions:
+      - wait: {{ messages: 1 }}
+  - id: a
+    http: {{ method: GET, url: "{{{{baseUrl}}}}/anything/un" }}
+  - id: b
+    http: {{ method: GET, url: "{{{{baseUrl}}}}/delay/200" }}
+  - id: check
+    connection: chat
+    actions:
+      - expect: {{ path: "$.tick", equals: "3", timeoutMs: 5000 }}
+      - close: {{}}
+    extract:
+      found: {{ from: body, path: "$[-1:].tick" }}
+"#
+        ),
+        "run-rt",
+    );
+    let errors: Vec<_> = played.report.steps.iter().map(|s| &s.error).collect();
+    assert!(errors.iter().all(|e| e.is_none()), "{errors:?}");
+    assert_eq!(played.report.steps.len(), 4);
+}
+
+/// Un message absent fait échouer l'étape à la fin de son délai, pas après.
+#[test]
+fn a_missing_message_fails_its_step_in_time() {
+    let f = fixture("rt-missing");
+    let ws = f.server.url().replacen("http", "ws", 1);
+    let begun = std::time::Instant::now();
+    let played = f.play(
+        &format!(
+            r#"steps:
+  - id: echo
+    ws: {{ url: "{ws}/ws/echo" }}
+    actions:
+      - send: {{ content: bonjour }}
+      - expect: {{ equals: bonjour }}
+      - expect: {{ equals: jamais, timeoutMs: 300 }}
+  - id: orphan
+    connection: nowhere
+    actions:
+      - wait: {{ ms: 1 }}
+defaults: {{ onError: continue }}
+"#
+        ),
+        "run-rt2",
+    );
+    let codes: Vec<_> = played
+        .report
+        .steps
+        .iter()
+        .map(|s| s.error.as_ref().map(|e| e.code.as_str()))
+        .collect();
+    assert_eq!(
+        codes,
+        [
+            Some("realtime-timeout"),
+            Some("automation-connection-missing")
+        ]
+    );
+    assert!(begun.elapsed() < std::time::Duration::from_secs(20));
 }

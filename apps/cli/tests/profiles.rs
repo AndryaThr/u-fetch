@@ -53,9 +53,10 @@ fn sample(arg: &Arg, dir: &Path) -> (Vec<String>, Value) {
     } else if key_of(arg) == "timeout-request"
         || key_of(arg) == "iterations"
         || key_of(arg) == "delay-request"
+        || key_of(arg) == "messages"
     {
         return (vec!["7".into()], json!(7));
-    } else if key_of(arg) == "interval" {
+    } else if ["interval", "duration"].contains(&key_of(arg).as_str()) {
         return (vec!["10s".into()], json!("10s"));
     } else {
         match arg.get_value_hint() {

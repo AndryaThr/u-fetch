@@ -520,3 +520,50 @@ fn watch_reruns_on_change_and_stops() {
     std::thread::sleep(Duration::from_millis(600));
     assert_eq!(received(&server), last, "aucune exécution orpheline");
 }
+
+/// Une session temps réel s'exécute sans interface : messages d'ouverture, scripts,
+/// condition de fin, puis les messages reçus sur stdout (plan 41).
+#[test]
+fn a_realtime_session_is_sent_and_run() {
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    shop(&cli, server.url());
+    let ws = server.url().replacen("http", "ws", 1);
+    cli.write(
+        "shop/collection/live/_folder.yaml",
+        "format: 1\nid: LIVE\nname: Live\n",
+    );
+    cli.write(
+        "shop/collection/live/chat.ws.yaml",
+        &format!(
+            "format: 1\nid: W1\nname: Chat\nurl: {ws}/ws/echo\nmessages:\n  - name: hello\n    type: json\n    content: '{{\"hello\":\"{{{{who}}}}\"}}'\nonOpen:\n  - message: hello\n",
+        ),
+    );
+    cli.write(
+        "shop/collection/live/ticks.sse.yaml",
+        &format!(
+            "format: 1\nid: S1\nname: Ticks\nmethod: GET\nurl: \"{}/sse?count=3&interval=10\"\n",
+            server.url()
+        ),
+    );
+    let sent = cli
+        .run(&[
+            "send",
+            "live/chat",
+            "-c",
+            "shop",
+            "-e",
+            "staging",
+            "--messages",
+            "1",
+        ])
+        .expect(0);
+    assert_eq!(sent.json(), serde_json::json!([{ "hello": "staging" }]));
+    let ran = cli
+        .run(&["run", "shop/collection/live", "-e", "staging"])
+        .expect(0);
+    assert!(
+        ran.out.contains("Ticks") || ran.err.contains("Ticks"),
+        "{ran:#?}"
+    );
+}

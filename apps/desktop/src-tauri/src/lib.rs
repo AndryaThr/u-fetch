@@ -757,6 +757,7 @@ fn pipeline<'a>(app: &'a tauri::AppHandle, tree: &'a Tree, collection_id: &str) 
         pool: &app.state::<Scripting>().inner().pool,
         secrets: app.state::<AppSecrets>().inner().store.as_ref(),
         send: Arc::new(move |request| uf_core::send::wait(&handle.state::<Http>().engine, request)),
+        realtime: Some(app.state::<LiveSessions>().realtime.clone()),
         collection_id: collection_id.to_owned(),
         overrides: Default::default(),
     }
@@ -941,7 +942,6 @@ async fn realtime_open(
         let sessions = app.state::<LiveSessions>();
         let live = uf_core::realtime::open(
             &pipeline(&app, &tree, &collection_id),
-            &sessions.realtime,
             &path,
             &item,
             &SendContext::default(),

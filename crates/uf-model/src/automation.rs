@@ -10,6 +10,7 @@ use crate::collection::{FORMAT, Request};
 use crate::error::CoreError;
 use crate::expect::Expect;
 use crate::node::{Map, Node};
+use crate::protocol::{RealtimeMessage, SioEmit, SioRequest, SseRequest, WsRequest};
 use crate::record::{FromNode, Named, ToNode, child, invalid, mapping};
 use crate::{record, string_enum};
 
@@ -172,6 +173,73 @@ record! {
 }
 
 record! {
+    /// Message attendu : le premier, après le dernier déjà lu, qui remplit
+    /// toutes les conditions.
+    pub struct RealtimeExpect {
+        /// Nom d'événement (SSE, Socket.IO) ou topic (MQTT).
+        opt event: Option<String> = "event",
+        /// Valeur comparée : JSONPath du contenu ; absent : tout le texte.
+        opt path: Option<String> = "path",
+        opt equals: Option<String> = "equals",
+        opt contains: Option<String> = "contains",
+        /// Expression régulière.
+        opt pattern: Option<String> = "pattern",
+        /// Attendre la réponse au dernier message envoyé (acquittement ou
+        /// identifiant commun).
+        #[schemars(extend("default" = false))]
+        def(false) reply: bool = "reply",
+        /// 5 000 ms par défaut.
+        opt timeout_ms: Option<u64> = "timeoutMs",
+    }
+}
+
+record! {
+    /// Attente d'une durée (`ms`) ou d'un nombre de messages (`messages`).
+    pub struct RealtimeWait {
+        opt ms: Option<u64> = "ms",
+        opt messages: Option<u32> = "messages",
+        /// Limite de l'attente de `messages` : 30 000 ms par défaut.
+        opt timeout_ms: Option<u64> = "timeoutMs",
+    }
+}
+
+record! {
+    /// Fermeture d'une connexion.
+    pub struct RealtimeClose {
+        opt code: Option<u16> = "code",
+        opt reason: Option<String> = "reason",
+    }
+}
+
+record! {
+    /// Action d'une étape sur sa connexion ; une seule clé par action.
+    pub struct RealtimeAction {
+        /// Message ou émission enregistrés dans la requête, par leur nom.
+        opt message: Option<String> = "message",
+        opt send: Option<RealtimeMessage> = "send",
+        opt emit: Option<SioEmit> = "emit",
+        opt expect: Option<RealtimeExpect> = "expect",
+        opt wait: Option<RealtimeWait> = "wait",
+        opt close: Option<RealtimeClose> = "close",
+    }
+}
+
+impl RealtimeAction {
+    /// Vrai si l'action a une clé, et une seule.
+    pub fn is_single(&self) -> bool {
+        let keys = [
+            self.message.is_some(),
+            self.send.is_some(),
+            self.emit.is_some(),
+            self.expect.is_some(),
+            self.wait.is_some(),
+            self.close.is_some(),
+        ];
+        keys.into_iter().filter(|key| *key).count() == 1
+    }
+}
+
+record! {
     /// Étape : une requête de la collection (`request`), une requête intégrée
     /// (`http`) ou un groupe d'étapes (`group`).
     pub struct Step {
@@ -187,6 +255,16 @@ record! {
         /// fusionnées par `name`.
         opt overrides: Option<Patch> = "override",
         opt http: Option<InlineRequest> = "http",
+        /// Connexions intégrées (plan 41).
+        opt ws: Option<Inline<WsRequest>> = "ws",
+        opt sse: Option<Inline<SseRequest>> = "sse",
+        opt sio: Option<Inline<SioRequest>> = "sio",
+        /// Nom d'une connexion gardée ouverte après l'étape. Sans requête,
+        /// l'étape reprend cette connexion.
+        opt connection: Option<String> = "connection",
+        /// Ce que fait l'étape sur sa connexion, dans l'ordre.
+        #[schemars(default)]
+        list actions: Vec<RealtimeAction> = "actions",
         /// Variables visibles pendant cette étape seulement.
         #[schemars(default)]
         def(Named::default()) with: Named<String> = "with",
@@ -479,12 +557,16 @@ impl JsonSchema for Delay {
     }
 }
 
-/// Requête intégrée à une étape : un `.req.yaml` dont `format`, `id` et `name`
-/// sont facultatifs, l'étape en tenant lieu.
+/// Fichier de requête intégré à une étape, dont `format`, `id` et `name` sont
+/// facultatifs, l'étape en tenant lieu.
 #[derive(Debug, Clone, PartialEq)]
-pub struct InlineRequest(pub Request);
+pub struct Inline<T>(pub T);
 
-impl FromNode for InlineRequest {
+pub type InlineRequest = Inline<Request>;
+
+const OWN: [&str; 3] = ["format", "id", "name"];
+
+impl<T: FromNode> FromNode for Inline<T> {
     fn from_node(node: Node, field: &str) -> Result<Self, CoreError> {
         let mut map = mapping(node, field)?;
         if map.get("format").is_none() {
@@ -495,36 +577,34 @@ impl FromNode for InlineRequest {
                 map.push(key, Node::string(""));
             }
         }
-        Request::from_node(Node::Map(map), field).map(InlineRequest)
+        T::from_node(Node::Map(map), field).map(Inline)
     }
 }
 
-impl ToNode for InlineRequest {
+impl<T: ToNode> ToNode for Inline<T> {
     fn to_node(&self) -> Node {
         let Node::Map(mut map) = self.0.to_node() else {
             unreachable!("une requête est une table")
         };
         map.take("format");
-        if self.0.id.is_empty() {
-            map.take("id");
-        }
-        if self.0.name.is_empty() {
-            map.take("name");
+        for key in ["id", "name"] {
+            if matches!(map.get(key), Some(Node::Scalar(text)) if text.text.is_empty()) {
+                map.take(key);
+            }
         }
         Node::Map(map)
     }
 }
 
-impl JsonSchema for InlineRequest {
+impl<T: JsonSchema> JsonSchema for Inline<T> {
     fn schema_name() -> Cow<'static, str> {
-        Cow::Borrowed("InlineRequest")
+        format!("Inline{}", T::schema_name()).into()
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        let mut schema = Request::json_schema(generator);
-        let required = json_schema!({ "required": ["method", "url"] }).remove("required");
-        if let Some(required) = required {
-            schema.insert("required".into(), required);
+        let mut schema = T::json_schema(generator);
+        if let Some(required) = schema.get_mut("required").and_then(|r| r.as_array_mut()) {
+            required.retain(|key| !key.as_str().is_some_and(|key| OWN.contains(&key)));
         }
         schema
     }

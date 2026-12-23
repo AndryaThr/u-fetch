@@ -96,6 +96,7 @@ impl Fixture {
             pool: &self.pool,
             secrets: &self.secrets,
             send: Arc::new(move |request| uf_core::send::wait(&http, request)),
+            realtime: Some(self.realtime.clone()),
             collection_id: self.collection_id.clone(),
             overrides: Default::default(),
         };
@@ -103,7 +104,6 @@ impl Fixture {
         let sink = seen.clone();
         let live = realtime::open(
             &pipeline,
-            &self.realtime,
             path,
             item,
             &SendContext::default(),

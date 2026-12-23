@@ -175,6 +175,10 @@ pub struct SendArgs {
     pub include: bool,
     #[arg(short, long, value_hint = ValueHint::FilePath)]
     pub output: Option<PathBuf>,
+    #[arg(long, value_parser = duration)]
+    pub duration: Option<Duration>,
+    #[arg(long)]
+    pub messages: Option<usize>,
 }
 
 #[derive(Debug, Args)]

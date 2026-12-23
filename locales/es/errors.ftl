@@ -359,3 +359,6 @@ error-sio-version = La versión { $version } de Socket.IO no es compatible.
 error-realtime-session-unknown = Esta sesión archivada ya no existe.
 error-export-format-unknown = Formato de exportación desconocido: { $format }.
 error-realtime-replay-incomplete = Esta sesión no se puede reproducir: algunos de sus mensajes están ocultos o no se guardaron.
+error-automation-action-form = Una acción de paso tiene una sola clave entre message, send, emit, expect, wait y close, y solo en una conexión en tiempo real (paso { $step }).
+error-automation-connection-missing = Paso { $step }: ninguna conexión abierta se llama «{ $name }».
+error-realtime-reply-unexpected = La respuesta no coincide con lo esperado.

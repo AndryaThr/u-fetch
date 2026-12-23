@@ -72,6 +72,8 @@ cli-option-send-collection = Collection of the request: a folder or a known name
 cli-option-header = Adds or replaces a header: "Name: value". Repeatable.
 cli-option-include = Prints the response headers too.
 cli-option-send-output = Writes the response body to a file.
+cli-option-send-duration = Ends a real-time session after this long (500ms, 10s, 2m).
+cli-option-send-messages = Ends a real-time session after this many received messages.
 
 # run
 cli-option-target = Collection, folder or file: a path or a known name.

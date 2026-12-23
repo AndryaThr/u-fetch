@@ -35,5 +35,7 @@ Envía una solicitud y muestra su respuesta.
 - `-H`, `--header <header>`: Añade o sustituye una cabecera: «Nombre: valor». Repetible.
 - `-i`, `--include`: Muestra también las cabeceras de la respuesta.
 - `-o`, `--output <output>`: Escribe el cuerpo de la respuesta en un archivo.
+- `--duration <duration>`: Termina una sesión en tiempo real tras este tiempo (500ms, 10s, 2m).
+- `--messages <messages>`: Termina una sesión en tiempo real tras este número de mensajes recibidos.
 
 <!-- /options -->

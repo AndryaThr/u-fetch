@@ -185,6 +185,27 @@
         "http": {
           "$ref": "#/$defs/InlineRequest"
         },
+        "ws": {
+          "description": "Connexions intégrées (plan 41).",
+          "$ref": "#/$defs/InlineWsRequest"
+        },
+        "sse": {
+          "$ref": "#/$defs/InlineSseRequest"
+        },
+        "sio": {
+          "$ref": "#/$defs/InlineSioRequest"
+        },
+        "connection": {
+          "description": "Nom d'une connexion gardée ouverte après l'étape. Sans requête,\nl'étape reprend cette connexion.",
+          "type": "string"
+        },
+        "actions": {
+          "description": "Ce que fait l'étape sur sa connexion, dans l'ordre.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RealtimeAction"
+          }
+        },
         "with": {
           "description": "Variables visibles pendant cette étape seulement.",
           "type": "object",
@@ -960,6 +981,596 @@
         "method",
         "url"
       ]
+    },
+    "InlineWsRequest": {
+      "description": "WebSocket `*.ws.yaml` (plan 42).",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "url": {
+          "description": "`ws://` ou `wss://`.",
+          "type": "string"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "subprotocols": {
+          "description": "Sous-protocoles demandés, par préférence.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "settings": {
+          "$ref": "#/$defs/RealtimeSettings"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RealtimeMessage"
+          }
+        },
+        "onOpen": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OpenAction"
+          }
+        },
+        "correlation": {
+          "$ref": "#/$defs/Correlation"
+        },
+        "scripts": {
+          "$ref": "#/$defs/RealtimeScripts"
+        },
+        "docs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "RealtimeSettings": {
+      "description": "Réglages d'une connexion temps réel. Les réglages réseau absents viennent\ndes dossiers et de la collection.",
+      "type": "object",
+      "properties": {
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "verifyTls": {
+          "type": "boolean"
+        },
+        "proxy": {
+          "type": "string"
+        },
+        "pingIntervalMs": {
+          "description": "Ping automatique ; 0 : désactivé.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "reconnect": {
+          "$ref": "#/$defs/Reconnect"
+        },
+        "compression": {
+          "description": "Compression `permessage-deflate` (WebSocket).",
+          "type": "boolean"
+        },
+        "maxMessageBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "logSize": {
+          "description": "Messages gardés en mémoire ; l'archive locale les garde tous.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "Reconnect": {
+      "description": "Reconnexion après une coupure : attente `backoffMs`, multipliée par\n`factor` à chaque essai.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "backoffMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "factor": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "enabled"
+      ]
+    },
+    "RealtimeMessage": {
+      "description": "Message enregistré.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/MessageType"
+        },
+        "encoding": {
+          "$ref": "#/$defs/BinaryEncoding"
+        },
+        "content": {
+          "type": "string"
+        },
+        "src": {
+          "description": "Fichier de la collection envoyé tel quel.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "MessageType": {
+      "description": "Type d'un message enregistré.",
+      "type": "string",
+      "enum": [
+        "text",
+        "json",
+        "xml",
+        "binary"
+      ]
+    },
+    "BinaryEncoding": {
+      "description": "Écriture d'un contenu binaire dans le fichier.",
+      "type": "string",
+      "enum": [
+        "base64",
+        "hex"
+      ]
+    },
+    "OpenAction": {
+      "description": "Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message ou\nd'une émission enregistrés.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "emit": {
+          "type": "string"
+        }
+      }
+    },
+    "Correlation": {
+      "description": "Appariement des requêtes et des réponses d'après un champ commun.",
+      "type": "object",
+      "properties": {
+        "request": {
+          "description": "JSONPath de l'identifiant dans un message envoyé.",
+          "type": "string"
+        },
+        "response": {
+          "description": "JSONPath de l'identifiant dans un message reçu.",
+          "type": "string"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "jsonRpc": {
+          "description": "JSON-RPC 2.0 : `id` numéroté automatiquement s'il manque.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "request",
+        "response",
+        "jsonRpc"
+      ]
+    },
+    "RealtimeScripts": {
+      "description": "Scripts déclenchés par les événements d'une session.",
+      "type": "object",
+      "properties": {
+        "onOpen": {
+          "type": "string"
+        },
+        "onMessage": {
+          "type": "string"
+        },
+        "onClose": {
+          "type": "string"
+        },
+        "onEvent": {
+          "description": "Scripts par nom d'événement (SSE, Socket.IO) ou de topic (MQTT).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "InlineSseRequest": {
+      "description": "Flux d'événements `*.sse.yaml` (plan 43).",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "pathParams": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/Body"
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "sse": {
+          "$ref": "#/$defs/SseOptions"
+        },
+        "scripts": {
+          "$ref": "#/$defs/RealtimeScripts"
+        },
+        "settings": {
+          "$ref": "#/$defs/RequestDefaults"
+        },
+        "docs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "url"
+      ]
+    },
+    "SseOptions": {
+      "description": "Lecture d'un flux d'événements.",
+      "type": "object",
+      "properties": {
+        "events": {
+          "description": "Événements gardés ; vide : tous.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "lastEventId": {
+          "type": "string"
+        },
+        "reconnect": {
+          "type": "boolean",
+          "default": true
+        },
+        "showComments": {
+          "type": "boolean",
+          "default": false
+        },
+        "assemble": {
+          "description": "JSONPath d'un fragment : ses valeurs sont mises bout à bout.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reconnect",
+        "showComments"
+      ]
+    },
+    "InlineSioRequest": {
+      "description": "Socket.IO `*.sio.yaml` (plan 44).",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "socketio": {
+          "$ref": "#/$defs/SioOptions"
+        },
+        "settings": {
+          "$ref": "#/$defs/RealtimeSettings"
+        },
+        "emits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SioEmit"
+          }
+        },
+        "onOpen": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OpenAction"
+          }
+        },
+        "scripts": {
+          "$ref": "#/$defs/RealtimeScripts"
+        },
+        "docs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "SioOptions": {
+      "description": "Connexion Socket.IO.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "description": "Version du protocole : 2, 3 ou 4.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 4
+        },
+        "path": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "transports": {
+          "description": "Transports essayés dans l'ordre ; vide : WebSocket puis polling.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SioTransport"
+          }
+        },
+        "auth": {
+          "description": "Payload d'authentification du namespace (versions 3 et 4)."
+        },
+        "listen": {
+          "description": "Événements écoutés ; vide : tous.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "version"
+      ]
+    },
+    "SioTransport": {
+      "description": "Transport d'Engine.IO.",
+      "type": "string",
+      "enum": [
+        "websocket",
+        "polling"
+      ]
+    },
+    "SioEmit": {
+      "description": "Émission enregistrée.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        },
+        "args": {
+          "type": "array",
+          "items": true
+        },
+        "ack": {
+          "description": "Attendre l'acquittement du serveur.",
+          "type": "boolean",
+          "default": false
+        },
+        "ackTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "event",
+        "ack"
+      ]
+    },
+    "RealtimeAction": {
+      "description": "Action d'une étape sur sa connexion ; une seule clé par action.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "description": "Message ou émission enregistrés dans la requête, par leur nom.",
+          "type": "string"
+        },
+        "send": {
+          "$ref": "#/$defs/RealtimeMessage"
+        },
+        "emit": {
+          "$ref": "#/$defs/SioEmit"
+        },
+        "expect": {
+          "$ref": "#/$defs/RealtimeExpect"
+        },
+        "wait": {
+          "$ref": "#/$defs/RealtimeWait"
+        },
+        "close": {
+          "$ref": "#/$defs/RealtimeClose"
+        }
+      }
+    },
+    "RealtimeExpect": {
+      "description": "Message attendu : le premier, après le dernier déjà lu, qui remplit\ntoutes les conditions.",
+      "type": "object",
+      "properties": {
+        "event": {
+          "description": "Nom d'événement (SSE, Socket.IO) ou topic (MQTT).",
+          "type": "string"
+        },
+        "path": {
+          "description": "Valeur comparée : JSONPath du contenu ; absent : tout le texte.",
+          "type": "string"
+        },
+        "equals": {
+          "type": "string"
+        },
+        "contains": {
+          "type": "string"
+        },
+        "pattern": {
+          "description": "Expression régulière.",
+          "type": "string"
+        },
+        "reply": {
+          "description": "Attendre la réponse au dernier message envoyé (acquittement ou\nidentifiant commun).",
+          "type": "boolean",
+          "default": false
+        },
+        "timeoutMs": {
+          "description": "5 000 ms par défaut.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "reply"
+      ]
+    },
+    "RealtimeWait": {
+      "description": "Attente d'une durée (`ms`) ou d'un nombre de messages (`messages`).",
+      "type": "object",
+      "properties": {
+        "ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "messages": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "timeoutMs": {
+          "description": "Limite de l'attente de `messages` : 30 000 ms par défaut.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      }
+    },
+    "RealtimeClose": {
+      "description": "Fermeture d'une connexion.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
     },
     "Extractor": {
       "description": "Valeur tirée d'une réponse. Sans valeur ni `default`, l'étape échoue.",

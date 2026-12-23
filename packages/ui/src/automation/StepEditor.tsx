@@ -1,11 +1,13 @@
 import { useEffect, useId, useState } from "react";
-import type { CoreError, IndexEntry } from "../bindings";
+import type { CoreError, EntryKind, IndexEntry } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
+import { CodeEditor } from "../request/CodeEditor";
 import { RequestBar, RequestTabs } from "../request/RequestEditor";
 import { isRequest, type AnyRequestDraft, type RequestDraft } from "../request/model";
 import { UrlVariables } from "../request/UrlVariables";
 import { Button } from "../ui/button";
+import { cn } from "../ui/cn";
 import { Empty } from "../ui/empty";
 import { Field, Input, Select } from "../ui/field";
 import { ErrorText } from "../ui/notice";
@@ -54,7 +56,116 @@ interface StepEditorProps {
 
 /** Étape : un groupe, ou une requête. */
 export function StepEditor(props: StepEditorProps) {
-  return props.step.group ? <GroupEditor {...props} /> : <RequestStep {...props} />;
+  const { step, entry } = props;
+  if (step.group) return <GroupEditor {...props} />;
+  const session =
+    step.ws || step.sse || step.sio || (entry && SESSIONS.includes(entry.kind)) || !hasForm(step);
+  return session ? <SessionStep {...props} /> : <RequestStep {...props} />;
+}
+
+const SESSIONS: readonly EntryKind[] = ["ws", "sse", "sio"];
+const hasForm = (step: StepDraft) => step.request !== undefined || step.http !== undefined;
+
+/** Étape sur une connexion temps réel : son nom, puis ses actions en JSON (plan 41). */
+function SessionStep({
+  collectionId,
+  automation,
+  step,
+  entry,
+  onChange,
+  onRename,
+}: StepEditorProps) {
+  const { t } = useApp().i18n;
+  const patch = (fields: Partial<StepDraft>) => onChange(withFields(step, fields));
+  const { ws, sse, sio, override, actions = [] } = step;
+  const [text, setText] = useState(() =>
+    JSON.stringify({ ws, sse, sio, override, actions }, null, 2),
+  );
+  const invalid = parseSession(text) === undefined;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-col gap-2 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <StepId key={step.id} id={step.id} onRename={onRename} />
+          <span className="min-w-0 flex-1 truncate text-fg-muted">{entry?.name}</span>
+        </div>
+        <Field label={t("automation-connection")}>
+          <Input
+            placeholder={t("automation-none")}
+            value={step.connection ?? ""}
+            onChange={(e) => patch({ connection: e.target.value || undefined })}
+          />
+        </Field>
+        <p className="text-fg-muted">{t("automation-connection-hint")}</p>
+      </div>
+      <Tabs defaultValue="actions">
+        <TabsList aria-label={t("automation-tab-actions")} className="border-b border-border px-1">
+          <TabsTrigger value="actions">{t("automation-tab-actions")}</TabsTrigger>
+          <TabsTrigger value="extract">{t("automation-tab-extract")}</TabsTrigger>
+          <TabsTrigger value="loop">{t("automation-tab-loop")}</TabsTrigger>
+          <TabsTrigger value="collect">{t("automation-tab-collect")}</TabsTrigger>
+          <TabsTrigger value="timing">{t("automation-tab-timing")}</TabsTrigger>
+          <TabsTrigger value="errors">{t("automation-tab-errors")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="actions" className="flex flex-col">
+          <p className={cn("px-3 py-2 text-fg-muted", invalid && "text-danger")}>
+            {t(invalid ? "automation-actions-invalid" : "automation-actions-hint")}
+          </p>
+          <div className="min-h-0 flex-1">
+            <CodeEditor
+              label={t("automation-tab-actions")}
+              language="json"
+              value={text}
+              onChange={(next) => {
+                setText(next);
+                const parsed = parseSession(next);
+                if (parsed) {
+                  const none = { ws: undefined, sse: undefined, sio: undefined };
+                  patch({ ...none, override: undefined, actions: undefined, ...parsed });
+                }
+              }}
+            />
+          </div>
+        </TabsContent>
+        <TabsContent value="extract">
+          <ExtractTab step={step} patch={patch} />
+        </TabsContent>
+        <TabsContent value="loop">
+          <LoopFields step={step} patch={patch} />
+        </TabsContent>
+        <TabsContent value="collect">
+          <CollectFields collectionId={collectionId} step={step} patch={patch} />
+        </TabsContent>
+        <TabsContent value="timing">
+          <div className="flex max-w-2xl flex-col gap-2 p-3">
+            <DelayBefore step={step} patch={patch} />
+            <TimingFields value={step} defaults={automation.defaults} onChange={patch} />
+          </div>
+        </TabsContent>
+        <TabsContent value="errors">
+          <div className="flex max-w-2xl flex-col gap-2 p-3">
+            <FlowFields automation={automation} step={step} patch={patch} />
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+const SESSION_KEYS = ["ws", "sse", "sio", "override", "actions"] as const;
+
+/** Clés de session d'un texte JSON ; `undefined` s'il est incomplet ou inconnu. */
+function parseSession(text: string) {
+  try {
+    const value = JSON.parse(text) as StepDraft | null;
+    if (typeof value !== "object" || value === null) return undefined;
+    const known = Object.keys(value).every((key) =>
+      (SESSION_KEYS as readonly string[]).includes(key),
+    );
+    return known && Array.isArray(value.actions ?? []) ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Groupe : sa boucle, son rythme et ses erreurs. Ses étapes se modifient dans la liste. */

@@ -8,6 +8,7 @@ use uf_core::CoreError;
 use uf_core::collections::{Collections, expand_home};
 use uf_core::db::CollectionRow;
 use uf_core::exec::HttpEngine;
+use uf_core::realtime::Realtime;
 use uf_core::runner::{Overrides, Pipeline};
 use uf_core::script::ScriptPool;
 use uf_core::secrets::{KeyringStore, SecretStore};
@@ -117,6 +118,7 @@ pub struct Session {
     pub collections: Collections,
     pub secrets: Arc<dyn SecretStore>,
     pub engine: Arc<HttpEngine>,
+    realtime: Realtime,
     pub pool: ScriptPool,
     pub overrides: Overrides,
     pub cancel: Arc<AtomicBool>,
@@ -159,13 +161,18 @@ impl Session {
     ) -> Result<Self, CoreError> {
         let tree = Tree::open(root);
         tree.reconcile()?;
+        let engine = Arc::new(HttpEngine::start());
         Ok(Self {
             id: collection_id(root)?,
             tree,
             settings: SettingsStore::new(SettingsFiles::system()).with_cli(settings_layer(context)),
             collections,
             secrets: secrets.unwrap_or_else(|| Arc::new(KeyringStore::new())),
-            engine: Arc::new(HttpEngine::start()),
+            realtime: Realtime {
+                engine: Arc::new(uf_core::exec::realtime::RealtimeEngine::start()),
+                http: engine.clone(),
+            },
+            engine,
             pool: ScriptPool::new(None),
             overrides: overrides(context, root)?,
             cancel: interruption(),
@@ -183,6 +190,7 @@ impl Session {
             send: Arc::new(move |request| {
                 uf_core::send::wait_unless(&engine, request, &|| cancel.load(Ordering::SeqCst))
             }),
+            realtime: Some(self.realtime.clone()),
             collection_id: self.id.clone(),
             overrides: self.overrides.clone(),
         }

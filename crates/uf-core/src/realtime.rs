@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -88,6 +89,9 @@ pub struct Live {
     next_id: Mutex<u64>,
     /// Session de l'archive, si elle est gardée.
     archived: Option<f64>,
+    /// Scripts pas encore finis, et leur fil.
+    pending: Arc<AtomicU32>,
+    runner: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl std::fmt::Debug for Live {
@@ -149,7 +153,7 @@ fn render_json(loaded: &LoadedVariables, value: Value) -> Result<Value, CoreErro
     })
 }
 
-fn json_path(path: &str, text: &str) -> Option<String> {
+pub(crate) fn json_path(path: &str, text: &str) -> Option<String> {
     let value: Value = serde_json::from_str(text).ok()?;
     match uf_runner::expr::jsonpath(path, &value).ok()?? {
         Value::Null => None,
@@ -180,45 +184,83 @@ impl Live {
         self.archived
     }
 
-    /// Envoie un message enregistré, par son nom.
-    pub fn send_named(&self, name: &str) -> Result<u32, CoreError> {
-        let missing = || CoreError::new("realtime-message-unknown").arg("name", name);
-        if let Some(message) = self
+    /// Message ou émission enregistrés, par leur nom.
+    pub fn named(&self, name: &str) -> Result<Draft, CoreError> {
+        let message = self
             .messages
             .iter()
-            .find(|m| m.name.as_deref() == Some(name))
-        {
-            return self.send(&Draft::Message(message.clone()));
+            .find(|m| m.name.as_deref() == Some(name));
+        if let Some(message) = message {
+            return Ok(Draft::Message(message.clone()));
         }
-        let emit = self
-            .emits
+        self.emits
             .iter()
-            .find(|emit| emit.name.as_deref() == Some(name));
-        self.send(&Draft::Emit(emit.ok_or_else(missing)?.clone()))
+            .find(|emit| emit.name.as_deref() == Some(name))
+            .map(|emit| Draft::Emit(emit.clone()))
+            .ok_or_else(|| CoreError::new("realtime-message-unknown").arg("name", name))
+    }
+
+    /// Envoie un message enregistré, par son nom.
+    pub fn send_named(&self, name: &str) -> Result<u32, CoreError> {
+        self.send(&self.named(name)?)
     }
 
     /// Rend les variables puis envoie ; rend le numéro du message.
     pub fn send(&self, draft: &Draft) -> Result<u32, CoreError> {
-        let message = self.compose(draft)?;
+        let loaded = lock(&self.loaded).clone();
+        self.send_with(&loaded, draft)
+    }
+
+    /// Comme [`Live::send`], avec d'autres variables que celles de l'ouverture.
+    pub(crate) fn send_with(
+        &self,
+        loaded: &LoadedVariables,
+        draft: &Draft,
+    ) -> Result<u32, CoreError> {
+        let message = self.compose(loaded, draft)?;
         self.session.send(message)
     }
 
-    fn compose(&self, draft: &Draft) -> Result<OutMessage, CoreError> {
-        let loaded = lock(&self.loaded).clone();
+    /// Scripts et envois de l'ouverture en cours ou en attente.
+    pub fn is_busy(&self) -> bool {
+        self.pending.load(Ordering::SeqCst) > 0
+    }
+
+    /// Valeurs à masquer dans ce qui est écrit.
+    pub(crate) fn secrets(&self) -> &[String] {
+        &self.secrets
+    }
+
+    /// Ferme la session et attend ses derniers scripts.
+    pub fn finish(&self) {
+        self.session.close(1000, "");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !self.session.state().is_over() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Un script qui n'en finit pas est déjà arrêté par sa propre limite.
+        if self.session.state().is_over()
+            && let Some(thread) = lock(&self.runner).take()
+        {
+            let _ = thread.join();
+        }
+    }
+
+    fn compose(&self, loaded: &LoadedVariables, draft: &Draft) -> Result<OutMessage, CoreError> {
         Ok(match draft {
             Draft::Ping => OutMessage::Ping,
             Draft::Emit(emit) => {
                 let args = emit
                     .args
                     .iter()
-                    .map(|arg| render_json(&loaded, to_json(&arg.0)))
+                    .map(|arg| render_json(loaded, to_json(&arg.0)))
                     .collect::<Result<_, _>>()?;
                 let ack = emit.ack.then(|| {
                     emit.ack_timeout_ms
                         .map_or(DEFAULT_ACK, Duration::from_millis)
                 });
                 OutMessage::Emit {
-                    event: render_text(&loaded, &emit.event)?,
+                    event: render_text(loaded, &emit.event)?,
                     args,
                     ack,
                 }
@@ -226,7 +268,7 @@ impl Live {
             Draft::Message(message) => {
                 let binary = message.kind == MessageType::Binary;
                 if let Some(src) = &message.src {
-                    let src = render_text(&loaded, src)?;
+                    let src = render_text(loaded, src)?;
                     let path = crate::request::collection_file(&self.root, &src)?;
                     let bytes = std::fs::read(&path).map_err(|e| {
                         CoreError::new("http-body-file")
@@ -239,7 +281,7 @@ impl Live {
                         Err(error) => Ok(OutMessage::Binary(error.into_bytes())),
                     };
                 }
-                let text = render_text(&loaded, message.content.as_deref().unwrap_or_default())?;
+                let text = render_text(loaded, message.content.as_deref().unwrap_or_default())?;
                 if binary {
                     OutMessage::Binary(decode(message.encoding, &text)?)
                 } else {
@@ -446,7 +488,6 @@ pub fn is_session(item: &Item) -> bool {
 /// Ouvre la session du brouillon `item` et rend la main aussitôt.
 pub fn open(
     pipeline: &Pipeline<'_>,
-    realtime: &Realtime,
     path: &str,
     item: &Item,
     context: &SendContext<'_>,
@@ -454,6 +495,10 @@ pub fn open(
     sink: Arc<LiveSink>,
 ) -> Result<Arc<Live>, CoreError> {
     let mut parts = parts(item).ok_or_else(|| CoreError::new("item-unknown").arg("path", path))?;
+    let realtime = pipeline
+        .realtime
+        .as_ref()
+        .ok_or_else(|| CoreError::new("realtime-not-open"))?;
     let mut blocked = None;
     let prepared = pipeline.prepare(path, item, context, &mut |report| {
         blocked = blocked.take().or(report.failure());
@@ -497,6 +542,7 @@ pub fn open(
     let slot: Arc<std::sync::OnceLock<Weak<Live>>> = Arc::default();
     let (live_tx, live_rx) = mpsc::channel::<Arc<Live>>();
     let (trigger, triggers) = mpsc::channel::<Trigger>();
+    let pending = Arc::new(AtomicU32::new(0));
     let feed = Feed {
         sink: sink.clone(),
         slot: slot.clone(),
@@ -506,6 +552,7 @@ pub fn open(
         db: db.zip(archived),
         bodies: policy.save_bodies,
         trigger: Some(trigger),
+        pending: pending.clone(),
         watched: scripts
             .as_ref()
             .is_some_and(|s| s.on_message.is_some() || !s.on_event.0.is_empty()),
@@ -533,6 +580,8 @@ pub fn open(
         correlation: parts.correlation,
         next_id: Mutex::new(0),
         archived,
+        pending: pending.clone(),
+        runner: Mutex::default(),
     });
     let _ = slot.set(Arc::downgrade(&live));
     let _ = live_tx.send(live.clone());
@@ -558,10 +607,11 @@ pub fn open(
             pipeline.send.clone(),
         )),
     };
-    std::thread::Builder::new()
+    let thread = std::thread::Builder::new()
         .name("uf-realtime-scripts".into())
         .spawn(move || runner.run(&triggers))
         .map_err(|e| CoreError::new("realtime-protocol").arg("message", e.to_string()))?;
+    *lock(&live.runner) = Some(thread);
     Ok(live)
 }
 
@@ -682,6 +732,7 @@ struct Feed {
     db: Option<(LocalDb, f64)>,
     bodies: bool,
     trigger: Option<mpsc::Sender<Trigger>>,
+    pending: Arc<AtomicU32>,
     /// Un script attend les messages.
     watched: bool,
     /// Messages envoyés et reçus.
@@ -737,6 +788,7 @@ impl Feed {
                         error,
                     });
                     if let (Some(trigger), Some(tx)) = (trigger, &self.trigger) {
+                        self.pending.fetch_add(1, Ordering::SeqCst);
                         let _ = tx.send(trigger);
                     }
                     if state.is_over() {
@@ -760,6 +812,7 @@ impl Feed {
                             && message
                             && let Some(tx) = &self.trigger
                         {
+                            self.pending.fetch_add(1, Ordering::SeqCst);
                             let _ = tx.send(Trigger::Message(Box::new(event.clone())));
                         }
                         live.hide(event);
@@ -844,6 +897,7 @@ impl Scripts {
                     self.script(&live, "onClose", |s| s.on_close.as_ref(), None);
                 }
             }
+            live.pending.fetch_sub(1, Ordering::SeqCst);
         }
     }
 

@@ -2,9 +2,10 @@
 //! requête d'une étape (référence et `override`, ou `http:`), références
 //! `{{steps.…}}`, scripts, environnement, historique, rapports, fichiers et reprise.
 
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -28,6 +29,7 @@ use uf_runner::output::{Opening, OutputFile};
 use uf_runner::validate::node_references;
 
 use crate::history::HistoryPolicy;
+use crate::realtime_run::Conversation;
 use crate::runner::{Completion, Pipeline, SendContext, complete, identity, runner_test};
 use crate::scripts::{STEPS_SCOPE, ScriptReport};
 use crate::secrets::mask;
@@ -141,6 +143,14 @@ fn timeouts(node: &mut Node, timeout: Option<u64>, connect: Option<u64>) {
     }
 }
 
+/// Identité d'une requête intégrée : celle de l'étape, à défaut de la sienne.
+fn own(id: &mut String, name: &mut String, automation: &Automation, step: &Step) {
+    *id = format!("{}/{}", automation.id, step.id);
+    if name.is_empty() {
+        name.clone_from(&step.id);
+    }
+}
+
 /// Requête d'une étape. Du plus faible au plus fort : le fichier de requête (ou
 /// `http:`), les `defaults` de l'automatisation, `override`, puis les champs de
 /// l'étape (`timeoutMs`, `connectTimeoutMs`, `expect`).
@@ -149,31 +159,47 @@ pub fn step_request(
     automation: &Automation,
     step: &Step,
 ) -> Result<StepRequest, CoreError> {
-    let (path, item) = match (&step.request, &step.http) {
-        (Some(id), _) => {
-            let path = tree.path_of_id(id).ok_or_else(|| {
-                CoreError::new("automation-request-missing")
-                    .arg("step", step.id.as_str())
-                    .arg("id", id.as_str())
-            })?;
-            let item = tree.read_request(&path)?;
-            (path, item)
-        }
-        (None, Some(http)) => {
-            // Fichier fictif à la racine : l'étape hérite des réglages de la collection.
-            let mut request = http.0.clone();
-            request.id = format!("{}/{}", automation.id, step.id);
-            if request.name.is_empty() {
-                request.name = step.id.clone();
+    let inline = |mut item: Item| {
+        // Fichier fictif à la racine : l'étape hérite des réglages de la collection.
+        let suffix = match &mut item {
+            Item::Request(r) => {
+                own(&mut r.id, &mut r.name, automation, step);
+                "req"
             }
-            (
-                format!("collection/{}.req.yaml", step.id),
-                Item::Request(request),
-            )
-        }
-        (None, None) => {
-            return Err(CoreError::new("automation-step-form").arg("step", step.id.as_str()));
-        }
+            Item::Ws(r) => {
+                own(&mut r.id, &mut r.name, automation, step);
+                "ws"
+            }
+            Item::Sse(r) => {
+                own(&mut r.id, &mut r.name, automation, step);
+                "sse"
+            }
+            Item::Sio(r) => {
+                own(&mut r.id, &mut r.name, automation, step);
+                "sio"
+            }
+            _ => unreachable!("forme d'étape inconnue"),
+        };
+        (format!("collection/{}.{suffix}.yaml", step.id), item)
+    };
+    let (path, item) = if let Some(id) = &step.request {
+        let path = tree.path_of_id(id).ok_or_else(|| {
+            CoreError::new("automation-request-missing")
+                .arg("step", step.id.as_str())
+                .arg("id", id.as_str())
+        })?;
+        let item = tree.read_request(&path)?;
+        (path, item)
+    } else if let Some(http) = &step.http {
+        inline(Item::Request(http.0.clone()))
+    } else if let Some(ws) = &step.ws {
+        inline(Item::Ws(ws.0.clone()))
+    } else if let Some(sse) = &step.sse {
+        inline(Item::Sse(sse.0.clone()))
+    } else if let Some(sio) = &step.sio {
+        inline(Item::Sio(sio.0.clone()))
+    } else {
+        return Err(CoreError::new("automation-step-form").arg("step", step.id.as_str()));
     };
     let kind = Kind::of(&path).ok_or_else(|| CoreError::new("item-unknown").arg("path", &*path))?;
     let mut node = item.to_node();
@@ -184,7 +210,9 @@ pub fn step_request(
         overrides.apply(&mut node);
     }
     timeouts(&mut node, step.timeout_ms, step.connect_timeout_ms);
-    if let Some(expect) = &step.expect {
+    if let Some(expect) = &step.expect
+        && !crate::realtime::is_session(&item)
+    {
         let mut patch = Map::new();
         patch.push("expect", expect.to_node());
         Patch(patch).apply(&mut node);
@@ -262,9 +290,9 @@ fn apply_page(
 }
 
 /// Portées d'une étape : ses références résolues, puis ses variables `with`.
-fn step_scopes(item: &Item, step: &Step, context: &RunContext) -> Result<Vec<Scope>, CoreError> {
+fn step_scopes(used: &Node, step: &Step, context: &RunContext) -> Result<Vec<Scope>, CoreError> {
     let mut tokens = Vec::new();
-    node_references(&item.to_node(), &mut tokens);
+    node_references(used, &mut tokens);
     let mut with = Scope::new(ScopeKind::Local, "with");
     for (name, template) in &step.with.0 {
         tokens.extend(references(template));
@@ -297,6 +325,18 @@ struct Host<'a> {
     fingerprint: String,
     automation_id: String,
     db: Option<LocalDb>,
+    control: &'a Control,
+    /// Connexions nommées encore ouvertes.
+    connections: Mutex<HashMap<String, Conversation>>,
+}
+
+impl Drop for Host<'_> {
+    fn drop(&mut self) {
+        let mut open = self.connections.lock().unwrap_or_else(|e| e.into_inner());
+        for (_, talk) in open.drain() {
+            talk.finish();
+        }
+    }
 }
 
 /// Reprise enregistrée dans `.ufetch/local.db`.
@@ -326,20 +366,176 @@ fn fingerprint(
     format!("{:016x}", hasher.finish())
 }
 
+fn response_of(meta: uf_exec::ResponseMeta, body: Vec<u8>) -> Response {
+    Response {
+        status: meta.status,
+        headers: meta
+            .headers
+            .into_iter()
+            .map(|h| (h.name, h.value))
+            .collect(),
+        cookies: meta
+            .set_cookies
+            .iter()
+            .filter_map(|h| h.value.split(';').next()?.trim().split_once('='))
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect(),
+        body,
+        duration_ms: meta.timings.total,
+        url: meta.url,
+    }
+}
+
+/// Requête, intégrée ou non, qu'une étape envoie elle-même.
+fn step_form(step: &Step) -> Option<()> {
+    let own = step.request.is_some()
+        || step.http.is_some()
+        || step.ws.is_some()
+        || step.sse.is_some()
+        || step.sio.is_some();
+    own.then_some(())
+}
+
 impl Host<'_> {
+    /// Étape sur une connexion temps réel : ouverte ici, ou par une étape
+    /// précédente sous le même nom.
+    fn converse(
+        &self,
+        call: &Call<'_>,
+        request: Option<StepRequest>,
+        on_response: &mut dyn FnMut(&Response) -> Vec<String>,
+        attempt: &mut Attempt,
+    ) -> Result<(), CoreError> {
+        let step = call.step;
+        let mut used: Vec<Node> = step.actions.iter().map(ToNode::to_node).collect();
+        used.extend(request.as_ref().map(|request| request.item.to_node()));
+        let context = SendContext {
+            environment: self.environment.clone(),
+            persist_variables: false,
+            scopes: step_scopes(&Node::Seq(used), step, call.context)?,
+            steps: Some(call.context),
+            secrets: call.context.secrets().to_vec(),
+            ..SendContext::default()
+        };
+        let deadline = [
+            call.time_left,
+            step.timeout_ms.map(std::time::Duration::from_millis),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+        .map(|left| std::time::Instant::now() + left);
+        let cancelled = || self.control.stopped();
+        let mut connections = self.connections.lock().unwrap_or_else(|e| e.into_inner());
+        let mut talk = match request {
+            Some(request) => {
+                if let Some(old) = step
+                    .connection
+                    .as_ref()
+                    .and_then(|name| connections.remove(name))
+                {
+                    old.finish();
+                }
+                Conversation::open(
+                    self.pipeline,
+                    &request.path,
+                    &request.item,
+                    &context,
+                    self.policy,
+                    &cancelled,
+                )?
+            }
+            None => {
+                let name = step.connection.as_deref().unwrap_or_default();
+                connections.remove(name).ok_or_else(|| {
+                    CoreError::new("automation-connection-missing")
+                        .arg("step", step.id.as_str())
+                        .arg("name", name)
+                })?
+            }
+        };
+        let result = talk.act(self.pipeline, &context, &step.actions, deadline, &cancelled);
+        if step.actions.is_empty() && step.connection.is_none() {
+            let left = deadline.map(|at| at.saturating_duration_since(std::time::Instant::now()));
+            let until = crate::realtime_run::Until {
+                duration: left,
+                messages: None,
+            };
+            talk.settle(&until, &cancelled);
+        }
+        let keep = step.connection.as_ref().filter(|_| talk.is_open());
+        if keep.is_none() {
+            talk.finish();
+        }
+        let exchange = talk.exchange();
+        let response = response_of(exchange.meta.clone(), exchange.body.clone());
+        attempt.secrets = talk.secrets().to_vec();
+        on_response(&response);
+        let mut failure = None;
+        for report in talk.reports() {
+            failure = failure.or(report.failure());
+            attempt
+                .tests
+                .extend(report.tests.into_iter().map(runner_test));
+        }
+        let tail = crate::runner::Tail {
+            expect: step.expect.clone(),
+            // Pas de fichier, donc pas d'instantané à comparer.
+            snapshot_path: step.request.as_ref().map(|_| talk.path().to_owned()),
+            update_snapshots: self.pipeline.overrides.update_snapshots,
+            ..Default::default()
+        };
+        attempt.tests.extend(
+            crate::runner::validations(
+                self.pipeline.tree.root(),
+                &tail,
+                &exchange.meta,
+                &exchange.body,
+            )
+            .into_iter()
+            .map(runner_test),
+        );
+        if let Some(name) = keep {
+            connections.insert(name.clone(), talk);
+        }
+        attempt.error = result.err().or(failure);
+        Ok(())
+    }
+
     fn send(
         &self,
         call: &Call<'_>,
         on_response: &mut dyn FnMut(&Response) -> Vec<String>,
         attempt: &mut Attempt,
     ) -> Result<(), CoreError> {
-        let mut request = step_request(self.pipeline.tree, call.automation, call.step)?;
+        let connection_only = call.step.connection.is_some() && step_form(call.step).is_none();
+        let mut request = if connection_only {
+            None
+        } else {
+            Some(step_request(
+                self.pipeline.tree,
+                call.automation,
+                call.step,
+            )?)
+        };
+        if request
+            .as_ref()
+            .is_none_or(|request| crate::realtime::is_session(&request.item))
+        {
+            return self.converse(call, request.take(), on_response, attempt);
+        }
+        let Some(mut request) = request else {
+            unreachable!("une étape sans requête reprend une connexion")
+        };
+        if !call.step.actions.is_empty() || call.step.connection.is_some() {
+            return Err(CoreError::new("automation-action-form").arg("step", call.step.id.as_str()));
+        }
         request.item = apply_page(request.item, &request.path, call.step, call.context)?;
         let context = SendContext {
             environment: self.environment.clone(),
             // `saveTo: environment` est le seul moyen d'écrire dans l'environnement.
             persist_variables: false,
-            scopes: step_scopes(&request.item, call.step, call.context)?,
+            scopes: step_scopes(&request.item.to_node(), call.step, call.context)?,
             steps: Some(call.context),
             secrets: call.context.secrets().to_vec(),
             ..SendContext::default()
@@ -369,25 +565,7 @@ impl Host<'_> {
                 prepared.tail.snapshot_path = None;
             }
             let exchange = self.pipeline.exchange(&mut prepared)?;
-            let response = Response {
-                status: exchange.meta.status,
-                headers: exchange
-                    .meta
-                    .headers
-                    .iter()
-                    .map(|h| (h.name.clone(), h.value.clone()))
-                    .collect(),
-                cookies: exchange
-                    .meta
-                    .set_cookies
-                    .iter()
-                    .filter_map(|h| h.value.split(';').next()?.trim().split_once('='))
-                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
-                    .collect(),
-                body: exchange.body,
-                duration_ms: exchange.meta.timings.total,
-                url: exchange.meta.url.clone(),
-            };
+            let response = response_of(exchange.meta.clone(), exchange.body);
             attempt.secrets.clone_from(&prepared.tail.secret_values);
             prepared.tail.secret_values.extend(on_response(&response));
             let (item_id, _) = identity(&request.item);
@@ -420,10 +598,17 @@ impl Host<'_> {
 
 impl StepExecutor for Host<'_> {
     fn name(&self, step: &Step) -> String {
-        let named = match (&step.request, &step.http) {
-            (Some(id), _) => self.pipeline.tree.name_of_id(id),
-            (_, Some(http)) => Some(http.0.name.clone()).filter(|name| !name.is_empty()),
-            _ => None,
+        let own = |name: &String| Some(name.clone()).filter(|name| !name.is_empty());
+        let named = if let Some(id) = &step.request {
+            self.pipeline.tree.name_of_id(id)
+        } else {
+            step.http
+                .as_ref()
+                .and_then(|http| own(&http.0.name))
+                .or_else(|| step.ws.as_ref().and_then(|ws| own(&ws.0.name)))
+                .or_else(|| step.sse.as_ref().and_then(|sse| own(&sse.0.name)))
+                .or_else(|| step.sio.as_ref().and_then(|sio| own(&sio.0.name)))
+                .or_else(|| step.connection.clone())
         };
         named.unwrap_or_else(|| step.id.clone())
     }
@@ -606,6 +791,8 @@ pub fn execute(
         stamp: crate::output::stamp(),
         automation_id: automation.id.clone(),
         db: local_db(pipeline.tree).ok(),
+        control,
+        connections: Mutex::default(),
     };
     let (report, context) =
         uf_runner::automation::run(automation, launch, &host, control, on_event)?;

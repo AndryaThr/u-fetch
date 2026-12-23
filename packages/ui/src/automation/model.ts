@@ -129,6 +129,13 @@ export interface StepDraft extends TimingDraft {
   override?: PatchDraft;
   /** …requête propre à l'étape… */
   http?: PatchDraft;
+  /** …connexion temps réel propre à l'étape… */
+  ws?: PatchDraft;
+  sse?: PatchDraft;
+  sio?: PatchDraft;
+  /** Connexion gardée ouverte après l'étape, ou reprise par elle. */
+  connection?: string;
+  actions?: Record<string, unknown>[];
   /** …ou étapes exécutées ensemble. */
   group?: { steps?: StepDraft[] };
   loop?: LoopDraft;

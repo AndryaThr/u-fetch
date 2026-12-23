@@ -7,6 +7,7 @@ use uf_core::CoreError;
 use uf_core::collections::expand_home;
 use uf_core::exec::ResponseMeta;
 use uf_core::history::HistoryPolicy;
+use uf_core::realtime_run::{Until, play};
 use uf_core::runner::{Completion, SendContext, complete};
 use uf_core::script::{LogEntry, TestResult};
 use uf_core::scripts::ScriptReport;
@@ -35,7 +36,7 @@ struct Sent<'a> {
 }
 
 pub fn sendable(kind: EntryKind) -> bool {
-    kind.is_http()
+    kind.is_runnable()
 }
 
 /// `collection/users/list.req.yaml` → `users/list`.
@@ -78,6 +79,9 @@ fn with_headers(item: &mut Item, headers: &[Pair]) {
         Item::Request(request) => &mut request.headers,
         Item::Soap(request) => &mut request.headers,
         Item::Graphql(request) => &mut request.headers,
+        Item::Ws(request) => &mut request.headers,
+        Item::Sse(request) => &mut request.headers,
+        Item::Sio(request) => &mut request.headers,
         _ => return,
     };
     for header in headers {
@@ -145,41 +149,67 @@ pub fn send(ui: &Ui, args: &SendArgs) -> Result<(), Stop> {
         persist_variables: args.context.persist_variables,
         ..SendContext::default()
     };
-    let mut prepared = pipeline.prepare(&path, &item, &context, &mut collect)?;
-    let exchange = if prepared.skip {
-        None
-    } else {
-        let exchange = pipeline.exchange(&mut prepared);
+    let policy = HistoryPolicy::from_resolved(
+        &session
+            .settings
+            .resolve_for(session.tree.root(), Vec::new()),
+    );
+    let exchange = if uf_core::realtime::is_session(&item) {
+        let until = Until {
+            duration: args.duration,
+            messages: args.messages,
+        };
+        let interrupted = || session.interrupted();
+        let played = play(
+            &pipeline,
+            &path,
+            &item,
+            &context,
+            policy,
+            &until,
+            &interrupted,
+            &mut collect,
+        );
         if session.interrupted() {
             return Err(Stop::code(INTERRUPTED));
         }
-        Some(exchange?)
+        let played = played?;
+        if let Some(error) = played.error {
+            return Err(error.into());
+        }
+        Some(played.exchange)
+    } else {
+        let mut prepared = pipeline.prepare(&path, &item, &context, &mut collect)?;
+        if prepared.skip {
+            None
+        } else {
+            let exchange = pipeline.exchange(&mut prepared);
+            if session.interrupted() {
+                return Err(Stop::code(INTERRUPTED));
+            }
+            let exchange = exchange?;
+            let (item_id, _) = uf_core::runner::identity(&item);
+            complete(
+                Completion {
+                    root: session.tree.root(),
+                    db: None,
+                    collections: Some(&session.collections),
+                    pool: &session.pool,
+                    policy,
+                    collection_id: &session.id,
+                    item_id: &item_id,
+                    run_id: None,
+                    exec_id: 0,
+                    request: &prepared.resolved,
+                    meta: &exchange.meta,
+                    body: &exchange.body,
+                    tail: prepared.tail,
+                },
+                &mut collect,
+            );
+            Some(exchange)
+        }
     };
-    if let Some(exchange) = &exchange {
-        let (item_id, _) = uf_core::runner::identity(&item);
-        complete(
-            Completion {
-                root: session.tree.root(),
-                db: None,
-                collections: Some(&session.collections),
-                pool: &session.pool,
-                policy: HistoryPolicy::from_resolved(
-                    &session
-                        .settings
-                        .resolve_for(session.tree.root(), Vec::new()),
-                ),
-                collection_id: &session.id,
-                item_id: &item_id,
-                run_id: None,
-                exec_id: 0,
-                request: &prepared.resolved,
-                meta: &exchange.meta,
-                body: &exchange.body,
-                tail: prepared.tail,
-            },
-            &mut collect,
-        );
-    }
 
     let mut text = None;
     if let Some(exchange) = &exchange {

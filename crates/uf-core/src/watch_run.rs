@@ -245,7 +245,7 @@ fn unix_ms() -> f64 {
 }
 
 fn is_sendable(kind: EntryKind) -> bool {
-    kind.is_http()
+    kind.is_runnable()
 }
 
 /// Dossier d'un chemin de dossier : `collection/a/_folder.yaml` → `collection/a`.

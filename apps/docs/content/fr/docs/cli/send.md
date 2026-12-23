@@ -35,5 +35,7 @@ Envoie une requête et affiche sa réponse.
 - `-H`, `--header <header>` : Ajoute ou remplace un en-tête : « Nom: valeur ». Répétable.
 - `-i`, `--include` : Affiche aussi les en-têtes de la réponse.
 - `-o`, `--output <output>` : Écrit le corps de la réponse dans un fichier.
+- `--duration <duration>` : Termine une session temps réel après cette durée (500ms, 10s, 2m).
+- `--messages <messages>` : Termine une session temps réel après ce nombre de messages reçus.
 
 <!-- /options -->

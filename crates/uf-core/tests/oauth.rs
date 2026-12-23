@@ -94,6 +94,7 @@ impl Fixture {
             pool: &self.pool,
             secrets: self.secrets.as_ref(),
             send: Arc::new(move |request| uf_core::send::wait(&engine, request)),
+            realtime: None,
             collection_id: self.collection_id.clone(),
             overrides: Default::default(),
         }
