@@ -18,11 +18,14 @@ import type {
   Layer,
   Match,
   SearchHit,
+  Theme,
+  ThemeInfo,
   TeamState,
   TemplatePreview,
   TreeSnapshot,
 } from "./bindings";
 import { DEFAULT_FONTS } from "./theme/fonts";
+import { resolveScheme, SCHEMES } from "./theme/apply";
 import type { Transport } from "./transport";
 
 type Json = Record<string, unknown>;
@@ -112,6 +115,22 @@ export function fakeSettings() {
       },
     } satisfies Partial<Transport>,
   };
+}
+
+/** Collection de test. */
+export function themeOf(id: string): Theme {
+  const scheme = resolveScheme(id);
+  const colors: Record<string, string> = {};
+  const syntax: Record<string, string> = {};
+  const shapes: Record<string, string> = {};
+  const labels: Record<string, string> = {};
+  for (const [key, value] of Object.entries(scheme)) {
+    if (key.startsWith("syntax.")) syntax[key.slice("syntax.".length)] = value;
+    else if (key.startsWith("@shape.")) shapes[key.slice("@shape.".length)] = value;
+    else if (key.startsWith("@label.")) labels[key.slice("@label.".length)] = value;
+    else colors[key] = value;
+  }
+  return { name: id, extends: null, colors, syntax, shapes, labels };
 }
 
 /** Collection de test. */
@@ -672,6 +691,27 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
         return [{ index, score: 0, positions }];
       }),
     openWindow: async () => null,
+    themesList: async (): Promise<ThemeInfo[]> =>
+      SCHEMES.map((id) => ({
+        id,
+        name: id,
+        source: "builtin",
+        dark: id.includes("dark"),
+        extends: null,
+      })),
+    themeGet: async (name) => themeOf(name),
+    themeSave: async (name, theme) => ({
+      id: name,
+      name: theme.name ?? name,
+      source: "user",
+      dark: true,
+      extends: null,
+    }),
+    themeDelete: async () => null,
+    themeExport: async () => "",
+    themeImportVscode: async () => themeOf("u-fetch-dark"),
+    themeSchema: async () => "",
+    onThemesChanged: async () => {},
     ...fakeSettings().transport,
     ...fakeCollections().transport,
     ...fakeTrees().transport,

@@ -15,5 +15,6 @@ pub mod record;
 pub mod settings;
 pub mod slug;
 pub mod snapshot;
+pub mod theme;
 
 pub use error::{CoreError, ErrorArg};

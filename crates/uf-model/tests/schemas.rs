@@ -12,6 +12,7 @@ use uf_model::collection::{
 };
 use uf_model::settings::AppSettings;
 use uf_model::snapshot::Snapshot;
+use uf_model::theme::Theme;
 
 fn render<T: JsonSchema>() -> String {
     let generator = SchemaSettings::draft2020_12().into_generator();
@@ -68,6 +69,7 @@ fn json_schemas_are_up_to_date() {
         ("example", render::<Example>()),
         ("settings", render::<AppSettings>()),
         ("snapshot", render::<Snapshot>()),
+        ("theme", render::<Theme>()),
     ];
     let update = std::env::var_os("UF_UPDATE_GENERATED").is_some();
     for (name, content) in files {

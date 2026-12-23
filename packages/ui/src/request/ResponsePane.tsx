@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { CoreError, LinesInfo, ResponseMeta, ScriptReport } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
+import { useSignal } from "../reactive";
+import { themeCues } from "../theme/apply";
 import { Button } from "../ui/button";
 import { Pane, PaneHeader } from "../ui/pane";
 import { cn } from "../ui/cn";
@@ -121,6 +123,8 @@ function Done({
 }) {
   const { i18n, transport, language } = useApp();
   const { t } = i18n;
+  const cues = useSignal(themeCues);
+  const statusShape = cues.shapes[`status.${Math.floor(meta.status / 100)}xx`];
   const [saveError, setSaveError] = useState<CoreError>();
   const [toolsOpen, setToolsOpen] = useState(false);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
@@ -189,6 +193,7 @@ function Done({
         </TabsList>
         <p role="status" className="ml-auto flex items-center gap-2 text-fg-muted">
           <strong style={{ color: statusColor(meta.status) }}>
+            {statusShape && <span aria-hidden>{`${statusShape} `}</span>}
             {`${meta.status} ${meta.reason}`.trim()}
           </strong>
           <span>{facts.join(" · ")}</span>

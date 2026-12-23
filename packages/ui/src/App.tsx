@@ -11,6 +11,7 @@ import { createSettings } from "./settings/settings";
 import { AppShell } from "./shell/AppShell";
 import { createTheme, type ThemeSettings } from "./theme/apply";
 import { createFonts, type FontSettings } from "./theme/fonts";
+import { createThemes } from "./theme/themes";
 import type { Transport } from "./transport";
 import { createTrees } from "./tree/store";
 import { parseUiState, UI_STATE_KEY, type UiState } from "./uiState";
@@ -28,11 +29,13 @@ function createRuntime(transport: Transport): Runtime {
   const root = document.documentElement;
   const i18n = createI18n(negotiate(navigator.languages));
   const settings = createSettings(transport);
+  const themes = createThemes(transport);
   const [systemFonts, setSystemFonts] = createSignal<readonly string[]>([]);
   const [systemLanguage, setSystemLanguage] = createSignal<string>();
   const stopTheme = createTheme(
     root,
     derive([settings.effective], () => settings.get<ThemeSettings>("general")),
+    themes.custom,
   );
   const fonts = createFonts(
     root,
@@ -55,6 +58,7 @@ function createRuntime(transport: Transport): Runtime {
     transport,
     fonts,
     settings,
+    themes,
     systemFonts,
     setSystemFonts,
     setSystemLanguage,

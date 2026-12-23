@@ -53,6 +53,7 @@ use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
 };
 use uf_core::team::{self, TeamState};
+use uf_core::theme::{Theme, ThemeInfo, ThemeSet};
 use uf_core::tree::{Tree, TreeSnapshot};
 use uf_core::variables::{self, EnvironmentsState, TemplatePreview};
 use uf_core::watch::Watcher as TreeWatcher;
@@ -185,6 +186,86 @@ fn settings_watch(
                 .retain(|channel| channel.send(effective.clone()).is_ok());
         })
         .map_err(|e| CoreError::new("settings-watch-failed").arg("reason", e.to_string()))?;
+        *watcher = Some(w);
+    }
+    Ok(())
+}
+
+/// Schémas de couleurs (plan 10) : dossier utilisateur, abonnés et watcher.
+struct Themes {
+    set: ThemeSet,
+    subscribers: Mutex<Vec<Channel<Vec<ThemeInfo>>>>,
+    watcher: Mutex<Option<uf_core::theme::Watcher>>,
+}
+
+/// Liste des schémas de couleurs (intégrés puis personnalisés).
+#[tauri::command]
+fn themes_list(themes: State<'_, Themes>) -> Vec<ThemeInfo> {
+    themes.set.list()
+}
+
+/// Schéma résolu (`extends` appliqué) par son identifiant.
+#[tauri::command]
+fn theme_get(themes: State<'_, Themes>, name: String) -> Result<Theme, CoreError> {
+    themes.set.get(&name)
+}
+
+/// Écrit un schéma utilisateur `<config>/themes/<name>.yaml`.
+#[tauri::command]
+fn theme_save(
+    themes: State<'_, Themes>,
+    name: String,
+    theme: Theme,
+) -> Result<ThemeInfo, CoreError> {
+    themes.set.save(&name, &theme)
+}
+
+/// Supprime un schéma utilisateur.
+#[tauri::command]
+fn theme_delete(themes: State<'_, Themes>, name: String) -> Result<(), CoreError> {
+    themes.set.remove(&name)
+}
+
+/// Texte YAML canonique d'un schéma résolu (export).
+#[tauri::command]
+fn theme_export(themes: State<'_, Themes>, name: String) -> Result<String, CoreError> {
+    themes.set.export(&name)
+}
+
+/// Importe un thème VS Code (JSON/JSONC) sans l'enregistrer.
+#[tauri::command]
+fn theme_import_vscode(json: String) -> Result<Theme, CoreError> {
+    uf_core::theme::from_vscode(&json)
+}
+
+/// JSON Schema des schémas de couleurs (`schemas/theme.schema.json`).
+#[tauri::command]
+fn theme_schema() -> String {
+    uf_core::theme::SCHEMA.to_owned()
+}
+
+/// Reçoit la liste des schémas à chaque changement du dossier `<config>/themes`.
+#[tauri::command]
+fn themes_watch(
+    app: tauri::AppHandle,
+    themes: State<'_, Themes>,
+    on_change: Channel<Vec<ThemeInfo>>,
+) -> Result<(), CoreError> {
+    themes.subscribers.lock().expect("verrou").push(on_change);
+    let mut watcher = themes.watcher.lock().expect("verrou");
+    if watcher.is_none() {
+        let dir = themes.set.dir().to_path_buf();
+        let handle = app.clone();
+        let w = uf_core::theme::watch(&dir, move || {
+            let themes = handle.state::<Themes>();
+            let list = themes.set.list();
+            themes
+                .subscribers
+                .lock()
+                .expect("verrou")
+                .retain(|channel| channel.send(list.clone()).is_ok());
+        })
+        .map_err(|e| CoreError::new("themes-watch-failed").arg("reason", e.to_string()))?;
         *watcher = Some(w);
     }
     Ok(())
@@ -3149,6 +3230,14 @@ fn builder() -> Builder<tauri::Wry> {
                 settings_import,
                 settings_export,
                 settings_watch,
+                themes_list,
+                theme_get,
+                theme_save,
+                theme_delete,
+                theme_export,
+                theme_import_vscode,
+                theme_schema,
+                themes_watch,
                 collections_list,
                 collection_create,
                 import_pick_file,
@@ -3389,6 +3478,10 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<AutomationReport>()
         .register::<Resumable>()
         .register::<StepResponse>();
+    let types = types
+        .register::<Theme>()
+        .register::<ThemeInfo>()
+        .register::<uf_core::theme::ThemeSource>();
     let ui = Typescript::default()
         .header(HEADER)
         .export(&types, specta_serde::Format)?;
@@ -3408,6 +3501,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Settings {
             store: SettingsStore::new(SettingsFiles::system()),
+            subscribers: Mutex::new(Vec::new()),
+            watcher: Mutex::new(None),
+        })
+        .manage(Themes {
+            set: ThemeSet::system(),
             subscribers: Mutex::new(Vec::new()),
             watcher: Mutex::new(None),
         })

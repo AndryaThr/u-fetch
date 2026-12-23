@@ -27,6 +27,7 @@ pub mod send;
 pub mod settings;
 pub mod snapshot;
 pub mod team;
+pub mod theme;
 pub mod tree;
 pub mod variables;
 pub mod watch;

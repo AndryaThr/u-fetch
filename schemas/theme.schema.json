@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Theme",
+  "description": "Schéma de couleurs : un fichier `themes/*.yaml`.\n\nTous les champs sont facultatifs ; un fichier peut ne contenir que ce qu'il\nchange par rapport à son parent (`extends`).",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Référence au schéma JSON du fichier (`$schema`), conservée telle quelle.",
+      "type": "string"
+    },
+    "name": {
+      "description": "Nom affiché du schéma.",
+      "type": "string"
+    },
+    "extends": {
+      "description": "Identifiant du schéma parent (résolu récursivement par `uf-core::theme`).",
+      "type": "string"
+    },
+    "colors": {
+      "description": "Jetons de l'interface : `bg`, `fg`, `method.get`, `status.4xx`…",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "syntax": {
+      "description": "Jetons de coloration syntaxique : `string`, `keyword`, `comment`…",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "shapes": {
+      "description": "Variantes daltonisme : forme associée à un jeton (`method.get` → `●`).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "labels": {
+      "description": "Variantes daltonisme : libellé associé à un jeton (`method.get` → `GET`).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -928,6 +928,42 @@ export type TextSpan = {
 	end: number | null,
 };
 
+/**
+ *  Schéma de couleurs : un fichier `themes/*.yaml`.
+ * 
+ *  Tous les champs sont facultatifs ; un fichier peut ne contenir que ce qu'il
+ *  change par rapport à son parent (`extends`).
+ */
+export type Theme = {
+	/**  Référence au schéma JSON du fichier (`$schema`), conservée telle quelle. */
+	$schema?: string | null,
+	/**  Nom affiché du schéma. */
+	name?: string | null,
+	/**  Identifiant du schéma parent (résolu récursivement par `uf-core::theme`). */
+	extends?: string | null,
+	/**  Jetons de l'interface : `bg`, `fg`, `method.get`, `status.4xx`… */
+	colors?: { [key in string]: string },
+	/**  Jetons de coloration syntaxique : `string`, `keyword`, `comment`… */
+	syntax?: { [key in string]: string },
+	/**  Variantes daltonisme : forme associée à un jeton (`method.get` → `●`). */
+	shapes?: { [key in string]: string },
+	/**  Variantes daltonisme : libellé associé à un jeton (`method.get` → `GET`). */
+	labels?: { [key in string]: string },
+};
+
+/**  Entrée de `themes_list` : de quoi peupler la liste sans charger les couleurs. */
+export type ThemeInfo = {
+	id: string,
+	name: string,
+	source: ThemeSource,
+	/**  Vrai si le fond (`bg`) est sombre. */
+	dark: boolean,
+	extends?: string | null,
+};
+
+/**  Origine d'un schéma : livré avec l'application ou fichier utilisateur. */
+export type ThemeSource = "builtin" | "user";
+
 /**  Temps écoulés depuis le début de l'envoi, en millisecondes. */
 export type Timings = {
 	namelookup: number | null,

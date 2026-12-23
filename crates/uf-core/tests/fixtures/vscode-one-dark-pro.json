@@ -1,0 +1,87 @@
+// One Dark Pro (extrait fidèle de la palette du thème VS Code populaire).
+// Fichier de test pour uf-core::theme::from_vscode (plan 10).
+{
+  "name": "One Dark Pro",
+  "type": "dark",
+  "colors": {
+    "editor.background": "#282c34",
+    "editor.foreground": "#abb2bf",
+    "sideBar.background": "#21252b",
+    "editorWidget.background": "#21252b",
+    "list.hoverBackground": "#2c313a",
+    "list.activeSelectionBackground": "#2c313a",
+    "descriptionForeground": "#9da5b4",
+    "editorLineNumber.foreground": "#636d83",
+    "panel.border": "#181a1f",
+    "button.background": "#4d78cc",
+    "button.foreground": "#ffffff",
+    "focusBorder": "#568af2",
+    "editorWarning.foreground": "#d19a66",
+    "errorForeground": "#f44747",
+    "terminal.ansiGreen": "#98c379",
+    "terminal.ansiYellow": "#e5c07b",
+    "terminal.ansiBlue": "#61afef",
+    "terminal.ansiMagenta": "#c678dd",
+    "terminal.ansiRed": "#e06c75",
+    "terminal.ansiCyan": "#56b6c2",
+    "editor.selectionBackground": "#3e4451",
+    "diffEditor.insertedTextBackground": "#383d33",
+    "diffEditor.removedTextBackground": "#4b2c2c",
+    "gitDecoration.addedResourceForeground": "#98c379",
+    "gitDecoration.modifiedResourceForeground": "#e5c07b",
+    "gitDecoration.deletedResourceForeground": "#e06c75",
+    "gitDecoration.conflictingResourceForeground": "#c678dd",
+  },
+  "tokenColors": [
+    {
+      "name": "Comment",
+      "scope": ["comment", "punctuation.definition.comment"],
+      "settings": { "foreground": "#5c6370", "fontStyle": "italic" },
+    },
+    {
+      "name": "String",
+      "scope": ["string", "string.quoted"],
+      "settings": { "foreground": "#98c379" },
+    },
+    {
+      "name": "Number",
+      "scope": "constant.numeric",
+      "settings": { "foreground": "#d19a66" },
+    },
+    {
+      "name": "Keyword",
+      "scope": ["keyword", "storage.type"],
+      "settings": { "foreground": "#c678dd" },
+    },
+    {
+      "name": "Function",
+      "scope": ["entity.name.function", "support.function"],
+      "settings": { "foreground": "#61afef" },
+    },
+    {
+      "name": "Tag",
+      "scope": "entity.name.tag",
+      "settings": { "foreground": "#e06c75" },
+    },
+    {
+      "name": "Attribute",
+      "scope": "entity.other.attribute-name",
+      "settings": { "foreground": "#d19a66" },
+    },
+    {
+      "name": "Property",
+      "scope": "support.type.property-name",
+      "settings": { "foreground": "#e06c75" },
+    },
+    {
+      "name": "Variable",
+      "scope": "variable.other",
+      "settings": { "foreground": "#e06c75" },
+    },
+    {
+      "name": "Punctuation",
+      "scope": "punctuation",
+      "settings": { "foreground": "#abb2bf" },
+    },
+  ],
+}

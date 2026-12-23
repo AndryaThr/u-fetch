@@ -42,6 +42,22 @@ export const commands = {
 	 * (éditeur externe, autre fenêtre).
 	 */
 	settingsWatch: (onChange: Channel<Effective>, options?: InvokeOptions) => __TAURI_INVOKE<null>("settings_watch", { onChange }, options),
+	/** Liste des schémas de couleurs (intégrés puis personnalisés). */
+	themesList: (options?: InvokeOptions) => __TAURI_INVOKE<ThemeInfo_Serialize[]>("themes_list", undefined, options),
+	/** Schéma résolu (`extends` appliqué) par son identifiant. */
+	themeGet: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<Theme_Serialize>("theme_get", { name }, options),
+	/** Écrit un schéma utilisateur `<config>/themes/<name>.yaml`. */
+	themeSave: (name: string, theme: Theme_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ThemeInfo_Serialize>("theme_save", { name, theme }, options),
+	/** Supprime un schéma utilisateur. */
+	themeDelete: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("theme_delete", { name }, options),
+	/** Texte YAML canonique d'un schéma résolu (export). */
+	themeExport: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("theme_export", { name }, options),
+	/** Importe un thème VS Code (JSON/JSONC) sans l'enregistrer. */
+	themeImportVscode: (json: string, options?: InvokeOptions) => __TAURI_INVOKE<Theme_Serialize>("theme_import_vscode", { json }, options),
+	/** JSON Schema des schémas de couleurs (`schemas/theme.schema.json`). */
+	themeSchema: (options?: InvokeOptions) => __TAURI_INVOKE<string>("theme_schema", undefined, options),
+	/** Reçoit la liste des schémas à chaque changement du dossier `<config>/themes`. */
+	themesWatch: (onChange: Channel<ThemeInfo_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<null>("themes_watch", { onChange }, options),
 	/** Collections connues, avec branche et état sur disque. */
 	collectionsList: (options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize[]>("collections_list", undefined, options),
 	/** Crée une collection `name` dans `parent` (défaut : `general.collections.defaultFolder`). */
@@ -1984,6 +2000,86 @@ export type TestResult_Serialize = {
 export type TextSpan = {
 	start: number | null,
 	end: number | null,
+};
+
+/**
+ *  Schéma de couleurs : un fichier `themes/*.yaml`.
+ * 
+ *  Tous les champs sont facultatifs ; un fichier peut ne contenir que ce qu'il
+ *  change par rapport à son parent (`extends`).
+ */
+export type Theme = Theme_Serialize | Theme_Deserialize;
+
+/**  Entrée de `themes_list` : de quoi peupler la liste sans charger les couleurs. */
+export type ThemeInfo = ThemeInfo_Serialize | ThemeInfo_Deserialize;
+
+/**  Entrée de `themes_list` : de quoi peupler la liste sans charger les couleurs. */
+export type ThemeInfo_Deserialize = {
+	id: string,
+	name: string,
+	source: ThemeSource,
+	/**  Vrai si le fond (`bg`) est sombre. */
+	dark: boolean,
+	extends?: string | null,
+};
+
+/**  Entrée de `themes_list` : de quoi peupler la liste sans charger les couleurs. */
+export type ThemeInfo_Serialize = {
+	id: string,
+	name: string,
+	source: ThemeSource,
+	/**  Vrai si le fond (`bg`) est sombre. */
+	dark: boolean,
+	extends: string | null,
+};
+
+/**  Origine d'un schéma : livré avec l'application ou fichier utilisateur. */
+export type ThemeSource = "builtin" | "user";
+
+/**
+ *  Schéma de couleurs : un fichier `themes/*.yaml`.
+ * 
+ *  Tous les champs sont facultatifs ; un fichier peut ne contenir que ce qu'il
+ *  change par rapport à son parent (`extends`).
+ */
+export type Theme_Deserialize = {
+	/**  Référence au schéma JSON du fichier (`$schema`), conservée telle quelle. */
+	$schema?: string | null,
+	/**  Nom affiché du schéma. */
+	name?: string | null,
+	/**  Identifiant du schéma parent (résolu récursivement par `uf-core::theme`). */
+	extends?: string | null,
+	/**  Jetons de l'interface : `bg`, `fg`, `method.get`, `status.4xx`… */
+	colors?: { [key in string]: string },
+	/**  Jetons de coloration syntaxique : `string`, `keyword`, `comment`… */
+	syntax?: { [key in string]: string },
+	/**  Variantes daltonisme : forme associée à un jeton (`method.get` → `●`). */
+	shapes?: { [key in string]: string },
+	/**  Variantes daltonisme : libellé associé à un jeton (`method.get` → `GET`). */
+	labels?: { [key in string]: string },
+};
+
+/**
+ *  Schéma de couleurs : un fichier `themes/*.yaml`.
+ * 
+ *  Tous les champs sont facultatifs ; un fichier peut ne contenir que ce qu'il
+ *  change par rapport à son parent (`extends`).
+ */
+export type Theme_Serialize = {
+	/**  Référence au schéma JSON du fichier (`$schema`), conservée telle quelle. */
+	$schema?: string,
+	/**  Nom affiché du schéma. */
+	name?: string,
+	/**  Identifiant du schéma parent (résolu récursivement par `uf-core::theme`). */
+	extends?: string,
+	/**  Jetons de l'interface : `bg`, `fg`, `method.get`, `status.4xx`… */
+	colors?: { [key in string]: string },
+	/**  Jetons de coloration syntaxique : `string`, `keyword`, `comment`… */
+	syntax?: { [key in string]: string },
+	/**  Variantes daltonisme : forme associée à un jeton (`method.get` → `●`). */
+	shapes?: { [key in string]: string },
+	/**  Variantes daltonisme : libellé associé à un jeton (`method.get` → `GET`). */
+	labels?: { [key in string]: string },
 };
 
 /**  Temps écoulés depuis le début de l'envoi, en millisecondes. */

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../context";
 import { LANGUAGES } from "../i18n";
 import { useSignal } from "../reactive";
-import { SCHEMES, schemeName } from "../theme/apply";
+import { ThemeEditor } from "../theme/ThemeEditor";
 import { EMBEDDED_FONTS } from "../theme/fonts";
 import { Button } from "../ui/button";
 import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
@@ -76,6 +76,7 @@ export function SettingsView() {
           </div>
         </Pane>
       ))}
+      <ThemeEditor />
     </div>
   );
 }
@@ -106,9 +107,10 @@ function SettingRow({ field }: { field: Field }) {
 }
 
 function Widget({ field, id }: { field: Field; id: string }) {
-  const { i18n, settings, systemFonts } = useApp();
+  const { i18n, settings, systemFonts, themes } = useApp();
   const { t } = i18n;
   const installed = useSignal(systemFonts);
+  const themeList = useSignal(themes.list);
   const [listError, setListError] = useState(false);
   const { path, kind } = field;
   const value = settings.get<unknown>(path);
@@ -139,7 +141,7 @@ function Widget({ field, id }: { field: Field; id: string }) {
   };
 
   if (path.startsWith("general.colorScheme.")) {
-    return select(SCHEMES.map((scheme) => [scheme, schemeName(scheme)]));
+    return select(themeList.map((theme) => [theme.id, theme.name]));
   }
   if (path.startsWith("fonts.") && path.endsWith(".family")) {
     const embedded: string[] = [...EMBEDDED_FONTS.sans, ...EMBEDDED_FONTS.mono];

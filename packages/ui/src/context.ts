@@ -7,6 +7,7 @@ import type { Settings } from "./settings/settings";
 import type { Accessor } from "./reactive";
 import type { Runs } from "./request/runs";
 import type { Fonts } from "./theme/fonts";
+import type { Themes } from "./theme/themes";
 import type { Trees } from "./tree/store";
 import type { Transport } from "./transport";
 
@@ -18,6 +19,8 @@ export interface AppServices {
   transport: Transport;
   fonts: Fonts;
   settings: Settings;
+  /** Schémas de couleurs intégrés et personnalisés (plan 10). */
+  themes: Themes;
   /** Collections connues, favoris et récents (plan 11). */
   collections: CollectionsStore;
   /** Arbres des collections ouvertes (plan 12). */

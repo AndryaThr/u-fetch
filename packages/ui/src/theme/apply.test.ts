@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   applyScheme,
   createTheme,
+  cuesOf,
   parseScheme,
   resolveScheme,
   SCHEMES,
+  themeCues,
+  type Scheme,
   type ThemeSettings,
 } from "./apply";
 
@@ -36,16 +39,68 @@ describe("schémas de couleurs", () => {
 
   it("chaque schéma intégré définit tous les jetons", () => {
     expect(SCHEMES).toEqual([
+      "catppuccin-latte",
+      "catppuccin-mocha",
+      "dracula",
       "github-dark",
       "github-light",
+      "gruvbox-dark",
+      "gruvbox-light",
       "high-contrast-dark",
       "high-contrast-light",
+      "monokai",
+      "nord",
+      "one-dark",
+      "one-light",
+      "solarized-dark",
+      "solarized-light",
+      "tokyo-night",
       "u-fetch-dark",
+      "u-fetch-dark-cb",
       "u-fetch-light",
+      "u-fetch-light-cb",
     ]);
     const tokens = Object.keys(resolveScheme("u-fetch-light")).sort();
     expect(tokens.length).toBeGreaterThan(50);
-    for (const id of SCHEMES) expect(Object.keys(resolveScheme(id)).sort(), id).toEqual(tokens);
+    for (const id of SCHEMES) {
+      const keys = Object.keys(resolveScheme(id))
+        .filter((key) => !key.startsWith("@"))
+        .sort();
+      expect(keys, id).toEqual(tokens);
+    }
+  });
+
+  it("lit les formes et libellés des variantes daltonisme", () => {
+    const raw = parseScheme(
+      'name: CB\ncolors:\n  bg: "#000000"\nshapes:\n  method.get: "●"\nlabels:\n  method.get: GET\n',
+    );
+    expect(raw.colors["@shape.method.get"]).toBe("●");
+    expect(raw.colors["@label.method.get"]).toBe("GET");
+    const scheme = resolveScheme("u-fetch-dark-cb");
+    expect(cuesOf(scheme).shapes["method.get"]).toBe("●");
+    expect(cuesOf(scheme).labels["status.5xx"]).toBe("5xx");
+    expect(scheme["@shape.method.get"]).toBe("●");
+  });
+
+  it("applique un schéma personnalisé et ses formes", () => {
+    const root = document.createElement("div");
+    const [settings, setSettings] = createSignal<ThemeSettings>({ theme: "dark" });
+    const [custom, setCustom] = createSignal<Record<string, Scheme>>({});
+    createTheme(root, settings, custom);
+    setSettings({ theme: "dark", colorScheme: { dark: "mon-theme" } });
+    expect(root.style.getPropertyValue("--uf-color-bg")).toBe(resolveScheme("u-fetch-dark").bg);
+    setCustom({
+      "mon-theme": {
+        bg: "#010203",
+        fg: "#fefefe",
+        "method.get": "#00ff00",
+        "@shape.method.get": "●",
+      },
+    });
+    expect(root.style.getPropertyValue("--uf-color-bg")).toBe("#010203");
+    expect(root.style.getPropertyValue("--uf-color-method-get")).toBe("#00ff00");
+    expect(themeCues().shapes["method.get"]).toBe("●");
+    expect(root.style.getPropertyValue("--uf-shape-method-get")).toBe("");
   });
 
   it("écrit les variables CSS et applique l'accent choisi", () => {

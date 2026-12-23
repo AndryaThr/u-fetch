@@ -303,3 +303,7 @@ error-replace-regex-invalid = Expresión regular no válida: { $message }
 error-replace-stale = Este archivo cambió desde la vista previa: { $path }. Vuelve a previsualizar.
 error-replace-plan-unknown = Esta vista previa de sustitución ya no es válida. Vuelve a previsualizar.
 error-replace-nothing-pending = No hay ninguna sustitución que deshacer.
+error-theme-builtin-readonly = El esquema de colores integrado «{ $name }» no se puede modificar ni eliminar.
+error-theme-invalid-id = Identificador de esquema de colores no válido «{ $name }» (solo letras, cifras, - y _).
+error-theme-vscode-invalid = No se pudo leer el tema de VS Code: { $message }.
+error-themes-watch-failed = No se puede vigilar la carpeta de temas: { $reason }.

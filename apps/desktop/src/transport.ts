@@ -6,6 +6,7 @@ import {
   type Effective,
   type OAuthProgress,
   type SearchHit,
+  type ThemeInfo,
   type TreeSnapshot,
 } from "./bindings";
 
@@ -29,6 +30,18 @@ export const tauriTransport: Transport = {
     const channel = new Channel<Effective>();
     channel.onmessage = listener;
     await commands.settingsWatch(channel);
+  },
+  themesList: commands.themesList,
+  themeGet: commands.themeGet,
+  themeSave: commands.themeSave,
+  themeDelete: commands.themeDelete,
+  themeExport: commands.themeExport,
+  themeImportVscode: commands.themeImportVscode,
+  themeSchema: commands.themeSchema,
+  onThemesChanged: async (listener) => {
+    const channel = new Channel<ThemeInfo[]>();
+    channel.onmessage = listener;
+    await commands.themesWatch(channel);
   },
   collectionsList: commands.collectionsList,
   collectionCreate: commands.collectionCreate,

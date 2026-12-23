@@ -303,3 +303,7 @@ error-replace-regex-invalid = Expression régulière invalide : { $message }
 error-replace-stale = Ce fichier a changé depuis l’aperçu : { $path }. Relancez l’aperçu.
 error-replace-plan-unknown = Cet aperçu de remplacement n’est plus valide. Relancez l’aperçu.
 error-replace-nothing-pending = Aucun remplacement à annuler.
+error-theme-builtin-readonly = Le schéma de couleurs intégré « { $name } » ne peut être modifié ni supprimé.
+error-theme-invalid-id = Identifiant de schéma de couleurs invalide « { $name } » (lettres, chiffres, - et _ seulement).
+error-theme-vscode-invalid = Impossible de lire le thème VS Code : { $message }.
+error-themes-watch-failed = Impossible de surveiller le dossier des thèmes : { $reason }.

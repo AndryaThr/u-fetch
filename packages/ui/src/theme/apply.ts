@@ -27,13 +27,24 @@ interface RawScheme {
   colors: Scheme;
 }
 
+const SECTIONS = {
+  colors: "",
+  syntax: "syntax.",
+  shapes: "@shape.",
+  labels: "@label.",
+} as const;
+
+type Section = keyof typeof SECTIONS;
+
 /**
  * Lit le sous-ensemble YAML des schémas : `name`, `extends`, et les tables
- * `colors` / `syntax` de chaînes. Les clés de `syntax` sont préfixées `syntax.`.
+ * `colors` / `syntax` / `shapes` / `labels` de chaînes. Les clés de `syntax`
+ * sont préfixées `syntax.`, celles des variantes daltonisme `@shape.` et
+ * `@label.`.
  */
 export function parseScheme(text: string): RawScheme {
   const out: RawScheme = { colors: {} };
-  let section: "colors" | "syntax" | undefined;
+  let section: Section | undefined;
   const unquote = (v: string) => v.trim().replace(/^(["'])(.*)\1$/, "$2");
   for (const line of text.split("\n")) {
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
@@ -43,11 +54,11 @@ export function parseScheme(text: string): RawScheme {
     const key = line.slice(0, colon).trim();
     const value = unquote(line.slice(colon + 1));
     if (!indented) {
-      section = key === "colors" || key === "syntax" ? key : undefined;
+      section = key in SECTIONS ? (key as Section) : undefined;
       if (key === "name") out.name = value;
       if (key === "extends") out.extends = value;
     } else if (section) {
-      out.colors[section === "syntax" ? `syntax.${key}` : key] = value;
+      out.colors[`${SECTIONS[section]}${key}`] = value;
     }
   }
   return out;
@@ -83,6 +94,8 @@ export function applyScheme(root: HTMLElement, scheme: Scheme, accent?: string) 
     colors.accent = colors.focus = colors.mark = accent;
   }
   for (const [key, value] of Object.entries(colors)) {
+    // Formes et libellés daltonisme : ce ne sont pas des couleurs CSS.
+    if (key.startsWith("@")) continue;
     const name = key.startsWith("syntax.")
       ? `--uf-syntax-${key.slice("syntax.".length)}`
       : `--uf-color-${key.replaceAll(".", "-")}`;
@@ -95,6 +108,26 @@ export interface ThemeSettings {
   colorScheme?: { light?: string; dark?: string };
   accentColor?: string;
 }
+
+/** Formes et libellés non colorés d'une variante daltonisme (plan 10). */
+export interface ThemeCues {
+  shapes: Record<string, string>;
+  labels: Record<string, string>;
+}
+
+/** Extrait les formes et libellés d'un schéma résolu. */
+export function cuesOf(scheme: Scheme): ThemeCues {
+  const cues: ThemeCues = { shapes: {}, labels: {} };
+  for (const [key, value] of Object.entries(scheme)) {
+    if (key.startsWith("@shape.")) cues.shapes[key.slice("@shape.".length)] = value;
+    if (key.startsWith("@label.")) cues.labels[key.slice("@label.".length)] = value;
+  }
+  return cues;
+}
+
+const [cues, setCues] = createSignal<ThemeCues>({ shapes: {}, labels: {} });
+/** Formes et libellés du schéma appliqué (vide pour les autres schémas). */
+export const themeCues: Accessor<ThemeCues> = cues;
 
 /** Mode sombre du système, suivi en direct ; renvoie aussi l'arrêt du suivi. */
 function systemDark(): [Accessor<boolean>, () => void] {
@@ -113,20 +146,32 @@ function systemDark(): [Accessor<boolean>, () => void] {
 export function createTheme(
   root: HTMLElement,
   settings: Accessor<ThemeSettings | undefined>,
+  custom?: Accessor<Record<string, Scheme>>,
 ): () => void {
   const [dark, stopSystem] = systemDark();
-  const stop = watch([settings, dark], () => {
+  const watched: Accessor<unknown>[] = [settings, dark];
+  if (custom) watched.push(custom);
+  const stop = watch(watched, () => {
     const s = settings();
+    const extra = custom?.() ?? {};
     const mode = s?.theme === "light" || s?.theme === "dark" ? s.theme : dark() ? "dark" : "light";
     const wanted = s?.colorScheme?.[mode] ?? DEFAULT_SCHEMES[mode];
     let scheme: Scheme;
     try {
-      scheme = resolveScheme(SCHEMES.includes(wanted) ? wanted : DEFAULT_SCHEMES[mode]);
+      scheme =
+        wanted in extra
+          ? extra[wanted]!
+          : SCHEMES.includes(wanted)
+            ? resolveScheme(wanted)
+            : (() => {
+                throw { code: "theme-not-found", args: { name: wanted } };
+              })();
     } catch {
       scheme = resolveScheme(DEFAULT_SCHEMES[mode]);
     }
     root.dataset.mode = mode;
     root.style.colorScheme = mode;
+    setCues(cuesOf(scheme));
     applyScheme(root, scheme, s?.accentColor);
   });
   return () => {

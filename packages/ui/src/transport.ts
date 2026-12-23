@@ -57,6 +57,8 @@ import type {
   TablePage,
   TeamState,
   TemplatePreview,
+  Theme,
+  ThemeInfo,
   TreeSnapshot,
 } from "./bindings";
 
@@ -85,6 +87,24 @@ export interface Transport {
   settingsExport(scope: Layer): Promise<string>;
   /** Appelle `listener` à chaque modification du fichier de paramètres. */
   onSettingsChanged(listener: (effective: Effective) => void): Promise<void>;
+
+  // Schémas de couleurs (plan 10).
+  /** Schémas intégrés et personnalisés, sans leurs couleurs. */
+  themesList(): Promise<ThemeInfo[]>;
+  /** Schéma résolu (`extends` appliqué) ; rejette avec une `CoreError`. */
+  themeGet(name: string): Promise<Theme>;
+  /** Écrit un schéma utilisateur `<config>/themes/<name>.yaml`. */
+  themeSave(name: string, theme: Theme): Promise<ThemeInfo>;
+  /** Supprime un schéma utilisateur. */
+  themeDelete(name: string): Promise<null>;
+  /** Texte YAML canonique d'un schéma résolu. */
+  themeExport(name: string): Promise<string>;
+  /** Importe un thème VS Code (JSON/JSONC) sans l'enregistrer. */
+  themeImportVscode(json: string): Promise<Theme>;
+  /** JSON Schema des schémas de couleurs, pour l'éditeur. */
+  themeSchema(): Promise<string>;
+  /** Appelle `listener` à chaque changement du dossier `<config>/themes`. */
+  onThemesChanged(listener: (themes: ThemeInfo[]) => void): Promise<void>;
 
   // Gestionnaire de collections (plan 11). Les erreurs sont des `CoreError`.
   collectionsList(): Promise<CollectionInfo[]>;

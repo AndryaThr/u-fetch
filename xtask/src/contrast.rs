@@ -180,7 +180,7 @@ mod tests {
     fn builtin_schemes_pass_their_threshold() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/ui/src/theme/schemes");
         let schemes = load(&dir).unwrap();
-        assert_eq!(schemes.len(), 6);
+        assert_eq!(schemes.len(), 20);
         // Témoin : un schéma faible doit échouer.
         let mut weak = schemes["u-fetch-light"].clone();
         weak.insert("fg-muted".into(), "#999999".into());

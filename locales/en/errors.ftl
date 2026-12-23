@@ -303,3 +303,7 @@ error-replace-regex-invalid = Invalid regular expression: { $message }
 error-replace-stale = This file changed since the preview: { $path }. Preview again.
 error-replace-plan-unknown = This replacement preview is no longer valid. Preview again.
 error-replace-nothing-pending = There is no replacement to undo.
+error-theme-builtin-readonly = The built-in color scheme “{ $name }” cannot be modified or deleted.
+error-theme-invalid-id = Invalid color scheme identifier “{ $name }” (letters, digits, - and _ only).
+error-theme-vscode-invalid = Could not read the VS Code theme: { $message }.
+error-themes-watch-failed = Cannot watch the themes folder: { $reason }.
