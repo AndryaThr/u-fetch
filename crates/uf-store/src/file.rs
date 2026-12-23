@@ -27,6 +27,18 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Type d'après un chemin relatif au dépôt : la collection peut être dans un
+    /// sous-dossier.
+    pub fn within(path: &str) -> Option<Kind> {
+        let mut rest = path;
+        loop {
+            if let Some(kind) = Kind::of(rest) {
+                return Some(kind);
+            }
+            rest = rest.split_once('/')?.1;
+        }
+    }
+
     /// Type d'après le chemin relatif à la collection, ou `None` si non géré.
     pub fn of(path: &str) -> Option<Kind> {
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));

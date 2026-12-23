@@ -330,7 +330,7 @@ pub fn plain_safe(text: &str) -> bool {
 }
 
 /// Vrai si la chaîne ne peut pas s'écrire nue sans changer de sens ou de type.
-fn needs_quotes(text: &str) -> bool {
+pub(crate) fn needs_quotes(text: &str) -> bool {
     let Some(first) = text.chars().next() else {
         return true;
     };

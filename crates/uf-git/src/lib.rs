@@ -76,15 +76,7 @@ pub fn init(dir: &Path) -> Result<(), CoreError> {
 /// Indexe tout et crée un commit. Sans identité git configurée, commit au nom d'u-fetch.
 pub fn commit_all(dir: &Path, message: &str) -> Result<(), CoreError> {
     run(dir, &["add", "--all"])?;
-    let configured = output(dir, &["config", "user.email"])?.status.success();
-    let mut args = Vec::new();
-    let name = format!("user.name={FALLBACK_NAME}");
-    let email = format!("user.email={FALLBACK_EMAIL}");
-    if !configured {
-        args.extend(["-c", &name, "-c", &email]);
-    }
-    args.extend(["commit", "--quiet", "--no-verify", "-m", message]);
-    run(dir, &args).map(drop)
+    run_committing(dir, &["commit", "--quiet", "--no-verify", "-m", message]).map(drop)
 }
 
 /// Racine du dépôt qui contient `dir`, ou `None` hors dépôt.
@@ -281,11 +273,16 @@ pub struct GitOverview {
 pub fn status(dir: &Path) -> Result<Vec<FileStatus>, CoreError> {
     let text = run(dir, &["status", "--porcelain=v1", "-z"])?;
     let mut out = Vec::new();
-    for entry in text.split('\0') {
+    let mut entries = text.split('\0');
+    while let Some(entry) = entries.next() {
         if entry.len() < 4 {
             continue;
         }
         let index = entry[..1].to_owned();
+        if matches!(index.as_str(), "R" | "C") {
+            // L'ancien chemin suit, dans une entrée à part.
+            entries.next();
+        }
         let worktree = entry[1..2].to_owned();
         let path = entry[3..].to_owned();
         let conflict = index == "U"
@@ -311,8 +308,7 @@ pub fn log(dir: &Path, limit: u32) -> Result<Vec<CommitRow>, CoreError> {
 pub fn log_page(dir: &Path, skip: u32, limit: u32) -> Result<Vec<CommitRow>, CoreError> {
     let count = limit.max(1).to_string();
     let skip = skip.to_string();
-    // Séparateurs littéraux : `%x1f` n'est pas interprété par toutes les versions de git.
-    let format = "--format=%H\u{1f}%h\u{1f}%P\u{1f}%an\u{1f}%at\u{1f}%s\u{1f}%D\u{1e}".to_owned();
+    let format = format!("--format={COMMIT_FORMAT}\u{1e}");
     let text = match run(
         dir,
         &[
@@ -330,34 +326,37 @@ pub fn log_page(dir: &Path, skip: u32, limit: u32) -> Result<Vec<CommitRow>, Cor
         Err(_) if run(dir, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() => String::new(),
         Err(error) => return Err(error),
     };
-    let mut rows = Vec::new();
-    for chunk in text.split('\u{1e}') {
-        let record = chunk.trim();
-        if record.is_empty() {
-            continue;
-        }
-        let fields: Vec<&str> = record.split('\u{1f}').collect();
-        if fields.len() < 7 {
-            continue;
-        }
-        let refs = fields[6]
+    Ok(text
+        .split('\u{1e}')
+        .filter_map(|record| commit_row(record.trim()))
+        .collect())
+}
+
+/// Champs d'une ligne d'historique. Séparateurs littéraux : `%x1f` n'est pas
+/// interprété par toutes les versions de git.
+const COMMIT_FORMAT: &str = "%H\u{1f}%h\u{1f}%P\u{1f}%an\u{1f}%at\u{1f}%s\u{1f}%D";
+
+fn commit_row(record: &str) -> Option<CommitRow> {
+    let fields: Vec<&str> = record.split('\u{1f}').collect();
+    let [id, short, parents, author, date, message, refs] = fields[..] else {
+        return None;
+    };
+    Some(CommitRow {
+        id: id.to_owned(),
+        short: short.to_owned(),
+        parents: parents.split_whitespace().map(str::to_owned).collect(),
+        author: author.to_owned(),
+        date: date.parse().unwrap_or_default(),
+        message: message.to_owned(),
+        refs: refs
             .split(", ")
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(str::to_owned)
-            .collect();
-        rows.push(CommitRow {
-            id: fields[0].to_owned(),
-            short: fields[1].to_owned(),
-            parents: fields[2].split_whitespace().map(str::to_owned).collect(),
-            author: fields[3].to_owned(),
-            date: fields[4].parse().unwrap_or_default(),
-            message: fields[5].to_owned(),
-            refs,
-        });
-    }
-    Ok(rows)
+            .collect(),
+    })
 }
+
 /// Branches locales avec leur suivi ; `ahead`/`behind` lus depuis `%(upstream:track)`.
 pub fn branches(dir: &Path) -> Result<Vec<BranchRow>, CoreError> {
     let format =
@@ -389,20 +388,16 @@ pub fn branches(dir: &Path) -> Result<Vec<BranchRow>, CoreError> {
     Ok(rows)
 }
 /// Détecte une opération en cours à partir des fichiers du dossier git.
-fn operation(dir: &Path) -> Option<String> {
+pub fn operation(dir: &Path) -> Option<String> {
     let git_dir = run(dir, &["rev-parse", "--git-dir"]).ok()?;
     let path = dir.join(git_dir.trim());
-    for (file, name) in [
-        ("MERGE_HEAD", "merge"),
-        ("CHERRY_PICK_HEAD", "cherry-pick"),
-        ("REBASE_HEAD", "rebase"),
-    ] {
+    if path.join("rebase-merge").exists() || path.join("rebase-apply").exists() {
+        return Some("rebase".to_owned());
+    }
+    for (file, name) in [("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick")] {
         if path.join(file).exists() {
             return Some(name.to_owned());
         }
-    }
-    if path.join("rebase-merge").exists() || path.join("rebase-apply").exists() {
-        return Some("rebase".to_owned());
     }
     None
 }
@@ -450,12 +445,20 @@ pub struct FileDiff {
     pub patch: String,
 }
 
-/// Diff d'un commit avec son premier parent (avec l'arbre vide pour un commit racine).
-pub fn commit_diff(dir: &Path, id: &str) -> Result<Vec<FileDiff>, CoreError> {
-    if id.starts_with('-') {
-        return Err(failed(&["show", id], "invalid revision"));
+/// Commit désigné par un nom de branche, un tag ou un identifiant.
+pub fn resolve(dir: &Path, name: &str) -> Result<String, CoreError> {
+    if name.starts_with('-') {
+        return Err(failed(&["rev-parse", name], "invalid revision"));
     }
-    let commit = run(dir, &["rev-parse", "--verify", &format!("{id}^{{commit}}")])?;
+    run(
+        dir,
+        &["rev-parse", "--verify", &format!("{name}^{{commit}}")],
+    )
+}
+
+/// Un commit et ce à quoi il se compare : son premier parent, sinon l'arbre vide.
+pub fn commit_range(dir: &Path, id: &str) -> Result<(String, String), CoreError> {
+    let commit = resolve(dir, id)?;
     let base = match run(
         dir,
         &["rev-parse", "--verify", "-q", &format!("{commit}^1")],
@@ -463,6 +466,18 @@ pub fn commit_diff(dir: &Path, id: &str) -> Result<Vec<FileDiff>, CoreError> {
         Ok(parent) => parent,
         Err(_) => run(dir, &["hash-object", "-t", "tree", "--stdin"])?,
     };
+    Ok((base, commit))
+}
+
+/// Diff d'un commit avec son premier parent (avec l'arbre vide pour un commit racine).
+pub fn commit_diff(dir: &Path, id: &str) -> Result<Vec<FileDiff>, CoreError> {
+    let (base, commit) = commit_range(dir, id)?;
+    diff(dir, &base, Some(&commit))
+}
+
+/// Diff de `base` à `target`, ou à la copie de travail. Ce sont des identifiants, pas
+/// des noms : voir [`resolve`].
+pub fn diff(dir: &Path, base: &str, target: Option<&str>) -> Result<Vec<FileDiff>, CoreError> {
     let common = [
         "-c",
         "core.quotepath=false",
@@ -472,7 +487,9 @@ pub fn commit_diff(dir: &Path, id: &str) -> Result<Vec<FileDiff>, CoreError> {
         "--no-ext-diff",
     ];
     let mut args: Vec<&str> = common.to_vec();
-    args.extend(["--name-status", "-z", &base, &commit]);
+    args.extend(["--name-status", "-z", base]);
+    args.extend(target);
+    args.push("--");
     let names = run(dir, &args)?;
     let mut files = Vec::new();
     let mut fields = names.split('\0').filter(|field| !field.is_empty());
@@ -495,7 +512,9 @@ pub fn commit_diff(dir: &Path, id: &str) -> Result<Vec<FileDiff>, CoreError> {
         });
     }
     let mut args: Vec<&str> = common.to_vec();
-    args.extend([&base as &str, &commit]);
+    args.push(base);
+    args.extend(target);
+    args.push("--");
     let patch = run(dir, &args)?;
     // Les patchs sortent dans le même ordre que `--name-status`.
     let mut chunks: Vec<String> = Vec::new();
@@ -562,6 +581,38 @@ pub fn overview(dir: &Path) -> Result<GitOverview, CoreError> {
         operation: operation(dir),
     })
 }
+/// Racine du dépôt : `git status` donne des chemins relatifs à elle, même quand la
+/// collection est dans un sous-dossier.
+pub fn top(dir: &Path) -> PathBuf {
+    toplevel(dir).unwrap_or_else(|| dir.to_owned())
+}
+
+/// Chemin de `dir` dans son dépôt : vide, ou terminé par `/`.
+pub fn prefix(dir: &Path) -> Result<String, CoreError> {
+    run(dir, &["rev-parse", "--show-prefix"])
+}
+
+/// Options d'identité, seulement si git n'en a aucune de configurée.
+fn identity(dir: &Path) -> Result<Vec<String>, CoreError> {
+    if output(dir, &["config", "user.email"])?.status.success() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![
+        "-c".to_owned(),
+        format!("user.name={FALLBACK_NAME}"),
+        "-c".to_owned(),
+        format!("user.email={FALLBACK_EMAIL}"),
+    ])
+}
+
+/// Commande qui peut créer un commit, avec une identité et sans éditeur.
+fn run_committing(dir: &Path, args: &[&str]) -> Result<String, CoreError> {
+    let mut all = identity(dir)?;
+    all.extend(["-c".to_owned(), "core.editor=true".to_owned()]);
+    all.extend(args.iter().map(|arg| (*arg).to_owned()));
+    run_owned(dir, &all)
+}
+
 fn run_owned(dir: &Path, args: &[String]) -> Result<String, CoreError> {
     let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
     run(dir, &borrowed)
@@ -574,7 +625,7 @@ pub fn stage(dir: &Path, paths: &[String]) -> Result<(), CoreError> {
     }
     let mut args = vec!["add".to_owned(), "--".to_owned()];
     args.extend(paths.iter().cloned());
-    run_owned(dir, &args).map(drop)
+    run_owned(&top(dir), &args).map(drop)
 }
 
 /// Retire des chemins de l'index (`git reset -- paths`).
@@ -589,7 +640,7 @@ pub fn unstage(dir: &Path, paths: &[String]) -> Result<(), CoreError> {
         "--".to_owned(),
     ];
     args.extend(paths.iter().cloned());
-    run_owned(dir, &args).map(drop)
+    run_owned(&top(dir), &args).map(drop)
 }
 
 /// Abandonne les modifications de la copie de travail (`git restore --worktree`).
@@ -603,18 +654,12 @@ pub fn discard(dir: &Path, paths: &[String]) -> Result<(), CoreError> {
         "--".to_owned(),
     ];
     args.extend(paths.iter().cloned());
-    run_owned(dir, &args).map(drop)
+    run_owned(&top(dir), &args).map(drop)
 }
 
 /// Commit (éventuellement `--amend`) ; même repli d'identité que `commit_all`.
 pub fn commit(dir: &Path, message: &str, amend: bool) -> Result<(), CoreError> {
-    let configured = output(dir, &["config", "user.email"])?.status.success();
-    let name = format!("user.name={FALLBACK_NAME}");
-    let email = format!("user.email={FALLBACK_EMAIL}");
-    let mut args: Vec<String> = Vec::new();
-    if !configured {
-        args.extend(["-c".to_owned(), name, "-c".to_owned(), email]);
-    }
+    let mut args = identity(dir)?;
     args.extend([
         "commit".to_owned(),
         "--quiet".to_owned(),
@@ -646,9 +691,9 @@ pub fn branch_delete(dir: &Path, name: &str, force: bool) -> Result<(), CoreErro
 /// Fusionne une branche.
 pub fn merge(dir: &Path, name: &str, no_ff: bool) -> Result<(), CoreError> {
     if no_ff {
-        run(dir, &["merge", "--no-ff", name]).map(drop)
+        run_committing(dir, &["merge", "--no-ff", name]).map(drop)
     } else {
-        run(dir, &["merge", name]).map(drop)
+        run_committing(dir, &["merge", name]).map(drop)
     }
 }
 
@@ -669,7 +714,7 @@ pub fn pull(dir: &Path, rebase: bool, remote: Option<&str>) -> Result<String, Co
     if let Some(remote) = remote {
         args.push(remote);
     }
-    run(dir, &args)
+    run_committing(dir, &args)
 }
 
 /// `git push [-u] [remote]`.
@@ -683,6 +728,216 @@ pub fn push(dir: &Path, remote: Option<&str>, set_upstream: bool) -> Result<Stri
         args.push(remote);
     }
     run(dir, &args)
+}
+
+/// Fichier en conflit : blobs de la base, de la branche courante et de l'autre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unmerged {
+    /// Relatif à la racine du dépôt.
+    pub path: String,
+    pub stages: [Option<String>; 3],
+}
+
+/// Fichiers en conflit (`git ls-files --unmerged`).
+pub fn unmerged(dir: &Path) -> Result<Vec<Unmerged>, CoreError> {
+    let text = run(&top(dir), &["ls-files", "--unmerged", "-z"])?;
+    let mut out: Vec<Unmerged> = Vec::new();
+    for entry in text.split('\0') {
+        let Some((info, path)) = entry.split_once('\t') else {
+            continue;
+        };
+        let mut info = info.split(' ').skip(1);
+        let (Some(blob), Some(stage)) = (info.next(), info.next()) else {
+            continue;
+        };
+        let Some(stage) = stage.parse::<usize>().ok().filter(|s| (1..=3).contains(s)) else {
+            continue;
+        };
+        if out.last().is_none_or(|last| last.path != path) {
+            out.push(Unmerged {
+                path: path.to_owned(),
+                stages: [None, None, None],
+            });
+        }
+        if let Some(last) = out.last_mut() {
+            last.stages[stage - 1] = Some(blob.to_owned());
+        }
+    }
+    Ok(out)
+}
+
+/// Contenus lus par un seul `git cat-file --batch` : un identifiant de blob, ou
+/// `<commit>:<chemin>`. `None` : absent.
+pub fn blobs(dir: &Path, names: &[String]) -> Result<Vec<Option<Vec<u8>>>, CoreError> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    const ARGS: &[&str] = &["cat-file", "--batch"];
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut child = git(&top(dir))
+        .args(ARGS)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| spawn_error(ARGS, e))?;
+    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        return Err(failed(ARGS, "no pipe"));
+    };
+    // Un nom par ligne : un saut de ligne décalerait toutes les réponses.
+    let input: String = names
+        .iter()
+        .map(|name| format!("{}\n", name.replace('\n', " ")))
+        .collect();
+    // Écrit à part : les deux tubes pourraient se remplir et se bloquer.
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let mut reader = BufReader::new(stdout);
+    let mut read = || -> std::io::Result<Vec<Option<Vec<u8>>>> {
+        let mut out = Vec::with_capacity(names.len());
+        for _ in names {
+            let mut line = String::new();
+            if reader.read_line(&mut line)? == 0 {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            let mut fields = line.trim_end().rsplit(' ');
+            let Some(size) = fields.next().and_then(|size| size.parse::<usize>().ok()) else {
+                out.push(None);
+                continue;
+            };
+            let blob = fields.next() == Some("blob");
+            let mut bytes = vec![0; size + 1];
+            reader.read_exact(&mut bytes)?;
+            bytes.pop();
+            out.push(blob.then_some(bytes));
+        }
+        Ok(out)
+    };
+    let result = read().map_err(|e| failed(ARGS, e.to_string()));
+    let _ = writer.join();
+    let _ = child.wait();
+    result
+}
+
+/// Poursuit le merge, le rebase ou le cherry-pick une fois les conflits résolus.
+pub fn proceed(dir: &Path, operation: &str) -> Result<(), CoreError> {
+    match operation {
+        "merge" => run_committing(
+            dir,
+            &["commit", "--quiet", "--no-verify", "--cleanup=strip"],
+        ),
+        "rebase" => run_committing(dir, &["rebase", "--continue"]),
+        // Rien à committer : tout vient de la branche courante.
+        "cherry-pick"
+            if output(dir, &["diff", "--cached", "--quiet"])?
+                .status
+                .success() =>
+        {
+            run(dir, &["cherry-pick", "--skip"])
+        }
+        "cherry-pick" => run_committing(dir, &["cherry-pick", "--continue"]),
+        _ => return Err(failed(&[operation, "--continue"], "unknown operation")),
+    }
+    .map(drop)
+}
+
+/// Abandonne l'opération en cours : retour à l'état d'avant.
+pub fn abort(dir: &Path) -> Result<(), CoreError> {
+    match operation(dir).as_deref() {
+        Some("merge") => run(dir, &["merge", "--abort"]),
+        Some("rebase") => run(dir, &["rebase", "--abort"]),
+        Some("cherry-pick") => run(dir, &["cherry-pick", "--abort"]),
+        _ => return Ok(()),
+    }
+    .map(drop)
+}
+
+/// Supprime un fichier de la copie de travail et de l'index.
+pub fn remove(dir: &Path, path: &str) -> Result<(), CoreError> {
+    run(&top(dir), &["rm", "--quiet", "--force", "--", path]).map(drop)
+}
+
+/// Version d'un fichier : un commit qui l'a changé, et son chemin à ce moment.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FileVersion {
+    pub commit: CommitRow,
+    /// Relatif à la racine du dépôt.
+    pub path: String,
+}
+
+/// Commits qui ont changé `path` (relatif à la racine du dépôt), renommages suivis,
+/// à partir de `from`.
+pub fn file_log(
+    dir: &Path,
+    from: &str,
+    path: &str,
+    limit: u32,
+) -> Result<Vec<FileVersion>, CoreError> {
+    let format = format!("--format=\u{1e}{COMMIT_FORMAT}");
+    let limit = limit.max(1).to_string();
+    let text = run(
+        &top(dir),
+        &[
+            "-c",
+            "core.quotepath=false",
+            "log",
+            "--follow",
+            "-M",
+            "--name-status",
+            &format,
+            "-n",
+            &limit,
+            from,
+            "--",
+            path,
+        ],
+    )?;
+    Ok(text
+        .split('\u{1e}')
+        .filter_map(|chunk| {
+            let (record, names) = chunk.trim_start().split_once('\n')?;
+            Some(FileVersion {
+                commit: commit_row(record)?,
+                path: names.trim().rsplit('\t').next()?.to_owned(),
+            })
+        })
+        .collect())
+}
+
+/// Fichiers YAML de `commit` qui contiennent `text`.
+pub fn files_with(dir: &Path, commit: &str, text: &str) -> Result<Vec<String>, CoreError> {
+    let args = [
+        "-c",
+        "core.quotepath=false",
+        "grep",
+        "-l",
+        "-F",
+        "-e",
+        text,
+        commit,
+        "--",
+        "*.yaml",
+    ];
+    let out = output(&top(dir), &args)?;
+    // Code 1 : rien trouvé.
+    if !out.status.success() && out.status.code() != Some(1) {
+        return Err(failed(&args, String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|name| name.split_once(':'))
+        .map(|(_, path)| path.to_owned())
+        .collect())
+}
+
+/// Valeur de la configuration locale du dépôt.
+pub fn config_get(dir: &Path, key: &str) -> Option<String> {
+    run(dir, &["config", "--local", "--get", key]).ok()
+}
+
+pub fn config_set(dir: &Path, key: &str, value: &str) -> Result<(), CoreError> {
+    run(dir, &["config", "--local", key, value]).map(drop)
 }
 
 /// Pile `git stash push`.
@@ -883,6 +1138,31 @@ mod tests {
 
     fn git_ok(dir: &Path, args: &[&str]) {
         run(dir, args).unwrap();
+    }
+
+    #[test]
+    fn status_reads_renames_and_stage_works_from_a_subfolder() {
+        let dir = temp("rename");
+        let sub = dir.join("api");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("old.txt"), "a long enough line\n").unwrap();
+        repo_with_commit(&dir);
+        git_ok(&dir, &["mv", "api/old.txt", "api/new.txt"]);
+        std::fs::write(sub.join("other.txt"), "b").unwrap();
+        stage(&sub, &["api/other.txt".to_owned()]).unwrap();
+        let rows: Vec<(String, String)> = status(&sub)
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.index, row.path))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("R".to_owned(), "api/new.txt".to_owned()),
+                ("A".to_owned(), "api/other.txt".to_owned()),
+            ]
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

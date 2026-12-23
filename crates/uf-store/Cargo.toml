@@ -19,3 +19,7 @@ serde.workspace = true
 specta = { workspace = true, optional = true }
 rayon.workspace = true
 saphyr-parser.workspace = true
+diffy.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

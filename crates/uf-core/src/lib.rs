@@ -7,6 +7,7 @@ pub mod automation_export;
 pub mod body;
 pub mod collections;
 pub mod fonts;
+pub mod git_semantic;
 pub mod graphql;
 pub mod history;
 pub mod i18n;

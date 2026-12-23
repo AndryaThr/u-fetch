@@ -100,7 +100,7 @@ fn path_text(path: &Path) -> String {
         .into_owned()
 }
 
-fn io_error(path: &Path, err: std::io::Error) -> CoreError {
+pub(crate) fn io_error(path: &Path, err: std::io::Error) -> CoreError {
     CoreError::new("io")
         .arg("path", path.display().to_string())
         .arg("message", err.to_string())
