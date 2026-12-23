@@ -1225,3 +1225,163 @@ fn relay_connections_are_paged_to_the_end() {
     assert_eq!(requests, 5 + 1 + 2, "{:?}", sent("all"));
     assert!(sent("all").iter().sum::<usize>() >= 2, "{:?}", sent("all"));
 }
+
+/// SOAP de bout en bout (plan 46) : extraction XPath, valeur injectée dans
+/// l'enveloppe, pagination par numéro et par jeton, Fault en échec d'étape.
+#[test]
+fn soap_lists_are_paged_and_faults_fail_the_step() {
+    let fixture = fixture("soap");
+    let list = |element: &str| {
+        format!(
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:c=\"urn:catalog\"><s:Body><c:ListProductsRequest>{element}<c:pageSize>99</c:pageSize></c:ListProductsRequest></s:Body></s:Envelope>"
+        )
+    };
+    let get = |id: &str| {
+        format!(
+            "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\" xmlns:c=\"urn:catalog\"><s:Body><c:GetProductRequest><c:id>{id}</c:id></c:GetProductRequest></s:Body></s:Envelope>"
+        )
+    };
+    let storage = FsStorage::new(&fixture.root);
+    let mut file = "format: 1\nid: LIST\nname: List\nurl: \"{{baseUrl}}/soap\"\nsoapVersion: \"1.1\"\naction: \"urn:catalog#ListProducts\"\nenvelope: |\n  ".to_owned();
+    file.push_str(&list("<c:page>1</c:page>"));
+    file.push_str("\nscripts:\n  postResponse: |\n    pm.test(\"99 au plus\", () => pm.expect(uf.xml.xpath(\"count(//c:product)\")).to.be.below(100));\n    pm.test(\"corps\", () => pm.expect(uf.soap.body().ListProductsResponse.total).to.eql(\"1234\"));\n");
+    storage
+        .write("collection/list.soap.yaml", file.as_bytes())
+        .unwrap();
+    fixture.tree.reconcile().unwrap();
+    let played = fixture.play(
+        &format!(
+            "steps:
+  - id: pages
+    request: LIST
+    paginate: {{ type: page, param: page, limit: 99 }}
+    collect: //c:product
+  - id: tokens
+    soap:
+      url: \"{{{{baseUrl}}}}/soap\"
+      soapVersion: \"1.1\"
+      envelope: '{}'
+    paginate: {{ type: cursor, param: token, nextFrom: //c:nextToken }}
+    collect: //c:product/c:id
+  - id: first
+    soap:
+      url: \"{{{{baseUrl}}}}/soap\"
+      soapVersion: \"1.2\"
+      envelope: '{}'
+    extract: {{ name: {{ from: body, xpath: //c:product/c:name }} }}
+  - id: fault
+    onError: continue
+    soap:
+      url: \"{{{{baseUrl}}}}/soap?fault=200\"
+      soapVersion: \"1.1\"
+      envelope: '{}'
+",
+            list("<c:token/>"),
+            get("{{ steps.pages.collected[2].id }}"),
+            get("9999").replace(
+                "http://www.w3.org/2003/05/soap-envelope",
+                "http://schemas.xmlsoap.org/soap/envelope/"
+            ),
+        ),
+        "RUN",
+    );
+    let report = &played.report;
+    let last = |step: &str| {
+        let found = report.steps.iter().rfind(|s| s.step == step);
+        found.unwrap_or_else(|| panic!("{report:#?}"))
+    };
+    let collected = |step: &str| last(step).summary.as_ref().and_then(|s| s.collected);
+    assert_eq!(
+        (collected("pages"), collected("tokens")),
+        (Some(1234), Some(1234)),
+        "{report:#?}"
+    );
+    assert_eq!(last("first").state, StepState::Passed, "{report:#?}");
+    let steps = played.context.steps_json(true);
+    let name = steps["pages"]["collected"][2]["name"].clone();
+    assert!(name.is_string(), "{name}");
+    assert_eq!(steps["first"]["name"], name);
+    let fault = last("fault");
+    assert_eq!(fault.state, StepState::Failed, "{fault:#?}");
+    let test = fault.tests.iter().find(|t| t.name == "soap.fault").unwrap();
+    assert!(test.error.as_ref().unwrap().contains("9999"), "{test:?}");
+}
+
+/// Un projet SoapUI du corpus donne les mêmes résultats d'assertions que SoapUI
+/// 5.8.0 : `fixtures/soapui-results.json` vient de son `testrunner`, joué contre le
+/// même backend de test.
+#[test]
+fn soapui_projects_give_the_same_assertion_results() {
+    let fixture = fixture("soapui");
+    let project = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../uf-convert/tests/corpus/soapui/catalog-soapui-project.xml");
+    let input = uf_core::import::read_input(&project).unwrap();
+    let import = uf_core::import::preview_one(&input).unwrap();
+    let lost: Vec<&str> = import
+        .report
+        .ignored
+        .iter()
+        .map(|n| n.args["name"].as_str())
+        .collect();
+    assert_eq!(lost, ["Journal (groovy)"], "{:?}", import.report);
+    uf_core::import::apply_into(&fixture.tree, &import, None).unwrap();
+    let expected: Value =
+        serde_json::from_str(include_str!("fixtures/soapui-results.json")).unwrap();
+    let mut seen = 0;
+    for automation in &import.automations {
+        let case = automation.name.split_once(" - ").unwrap().1;
+        let path = format!(
+            "automations/{}.auto.yaml",
+            uf_model::slug::slugify(&automation.name)
+        );
+        let read = fixture.tree.read_automation(&path).unwrap();
+        let launch = Launch {
+            run_id: format!("RUN{seen}"),
+            inputs: [("Host".to_owned(), fixture.server.url().to_owned())]
+                .into_iter()
+                .filter(|(name, _)| read.inputs.iter().any(|i| i.name == *name))
+                .collect(),
+            ..Launch::default()
+        };
+        let played = fixture.play_with(&read, &Arc::new(Control::new()), launch);
+        // Les étapes sans requête de SoapUI n'ont pas d'assertion.
+        let theirs: Vec<(&String, &Value)> = expected[case]
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(name, _)| {
+                read.steps
+                    .iter()
+                    .any(|s| s.soap.as_ref().is_some_and(|r| r.0.name == **name))
+            })
+            .collect();
+        assert_eq!(
+            played.report.steps.len(),
+            theirs.len(),
+            "{:#?}",
+            played.report
+        );
+        for (step, (name, asserted)) in played.report.steps.iter().zip(theirs) {
+            assert_eq!(step.name, uf_model::slug::slugify(name));
+            assert!(step.error.is_none(), "{case} / {name} : {:?}", step.error);
+            for (assertion, status) in asserted.as_object().unwrap() {
+                let ours = match assertion.as_str() {
+                    "Schema Compliance" => "soap.schema",
+                    "SLA" => "expect.maxTimeMs",
+                    other => other,
+                };
+                let test = step.tests.iter().find(|t| t.name == ours);
+                let test =
+                    test.unwrap_or_else(|| panic!("{case} / {name} / {assertion} : {step:#?}"));
+                assert_eq!(test.passed, status == "VALID", "{case} / {name} : {test:?}");
+                seen += 1;
+            }
+            assert_eq!(
+                step.tests.len(),
+                asserted.as_object().unwrap().len(),
+                "{step:#?}"
+            );
+        }
+    }
+    assert_eq!(seen, 41);
+}

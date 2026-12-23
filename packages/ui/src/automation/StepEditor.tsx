@@ -317,7 +317,7 @@ function LoadedStep({
   const detach = () => {
     setError(undefined);
     // L'auth héritée du dossier de la requête n'atteint pas une requête intégrée : la copier.
-    const inherits = isSoap(draft) || !draft.auth || draft.auth.type === "inherit";
+    const inherits = !draft.auth || draft.auth.type === "inherit";
     const ready = inherits
       ? transport
           .requestAuth(collectionId, path, draft as never)
@@ -330,7 +330,10 @@ function LoadedStep({
         patch({
           request: undefined,
           override: undefined,
-          [isGraphql(draft) ? "graphql" : "http"]: inlineOf(request as AnyRequestDraft, true),
+          [isGraphql(draft) ? "graphql" : isSoap(draft) ? "soap" : "http"]: inlineOf(
+            request as AnyRequestDraft,
+            true,
+          ),
         }),
       )
       .catch((reason: CoreError) => setError(reason));
@@ -341,7 +344,7 @@ function LoadedStep({
       const name = draft.name || step.id;
       const created = await transport.itemCreate(
         collectionId,
-        own === "graphql" ? "graphql" : "request",
+        own === "http" || !own ? "request" : own,
         null,
         name,
       );
@@ -352,7 +355,7 @@ function LoadedStep({
         created,
         withFields({ ...draft, name: file.name } as RequestDraft, { format, id, order }) as never,
       );
-      patch({ http: undefined, graphql: undefined, request: id });
+      patch({ http: undefined, graphql: undefined, soap: undefined, request: id });
     } catch (reason) {
       setError(reason as CoreError);
     }
@@ -381,7 +384,7 @@ function LoadedStep({
             </Button>
           )}
           {shared ? (
-            <Button disabled={isSoap(draft)} title={t("automation-detach-hint")} onClick={detach}>
+            <Button title={t("automation-detach-hint")} onClick={detach}>
               {t("automation-detach")}
             </Button>
           ) : (

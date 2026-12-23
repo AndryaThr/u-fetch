@@ -628,8 +628,8 @@ pub fn graphql_request(
 pub fn soap_to_request(soap: &SoapRequest) -> Request {
     let mut out = request(soap.id.clone(), soap.name.clone(), "POST", soap.url.clone());
     out.headers = soap.headers.clone();
-    // Une requête SOAP n'hérite d'aucune auth : le dire, sinon la cible en ajoute une.
-    out.auth = Some(AuthConfig::None);
+    out.auth = soap.auth.clone();
+    out.scripts = soap.scripts.clone();
     match soap.soap_version {
         SoapVersion::V11 => {
             out.headers
@@ -689,31 +689,18 @@ fn soap_of(
     }
 }
 
-/// Reconnaît les requêtes SOAP d'un import à leur enveloppe. Le modèle SOAP n'a ni
-/// auth ni scripts : une requête qui en a, même hérités, reste une requête HTTP.
+/// Reconnaît les requêtes SOAP d'un import à leur enveloppe. Une requête SOAP n'a
+/// ni paramètres d'URL à part ni exemples : celle qui en a reste une requête HTTP.
 pub fn classify(import: &mut Import) {
-    let auth = applied(import.root.auth.as_ref(), false);
-    classify_items(&mut import.items, auth);
+    classify_items(&mut import.items);
 }
 
-/// Vrai si une auth s'applique, compte tenu de celle du dossier (`above`).
-fn applied(own: Option<&AuthConfig>, above: bool) -> bool {
-    own.map_or(above, |auth| {
-        !auth.is_none() && (above || !auth.is_inherit())
-    })
-}
-
-fn classify_items(items: &mut [ImportItem], above: bool) {
+fn classify_items(items: &mut [ImportItem]) {
     for item in items {
         match item {
-            ImportItem::Folder { folder, children } => {
-                classify_items(children, applied(folder.auth.as_ref(), above));
-            }
+            ImportItem::Folder { children, .. } => classify_items(children),
             ImportItem::Request { request, examples } => {
-                let plain = !applied(request.auth.as_ref(), above)
-                    && request.scripts.is_none()
-                    && request.params.is_empty()
-                    && examples.is_empty();
+                let plain = request.params.is_empty() && examples.is_empty();
                 let soap = soap_of(&request.method, &request.headers, request.body.as_ref());
                 if let Some((version, action)) = soap.filter(|_| plain) {
                     *item = soap_item(request.clone(), version, action);
@@ -725,13 +712,8 @@ fn classify_items(items: &mut [ImportItem], above: bool) {
 }
 
 fn soap_item(request: Request, soap_version: SoapVersion, action: Option<String>) -> ImportItem {
+    let envelope = request.body.and_then(|b| b.content).unwrap_or_default();
     ImportItem::Soap(SoapRequest {
-        format: request.format,
-        id: request.id,
-        name: request.name,
-        order: None,
-        url: request.url,
-        soap_version,
         action: action.filter(|a| !a.is_empty()),
         headers: request
             .headers
@@ -741,11 +723,19 @@ fn soap_item(request: Request, soap_version: SoapVersion, action: Option<String>
                     && !h.name.eq_ignore_ascii_case("content-type")
             })
             .collect(),
-        envelope: request.body.and_then(|b| b.content).unwrap_or_default(),
+        auth: request.auth,
+        scripts: request.scripts,
         settings: request.settings,
         expect: request.expect,
         docs: request.docs,
         extra: request.extra,
+        ..SoapRequest::new(
+            request.id,
+            request.name,
+            request.url,
+            soap_version,
+            envelope,
+        )
     })
 }
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SoapRequest",
-  "description": "Requête SOAP brute `*.soap.yaml` (plan 13, étendue par le plan 46).",
+  "description": "Requête SOAP `*.soap.yaml` : une enveloppe, guidée par un WSDL s'il y en a un.",
   "type": "object",
   "properties": {
     "format": {
@@ -21,11 +21,18 @@
     "url": {
       "type": "string"
     },
+    "wsdl": {
+      "description": "Fichier WSDL de la collection (`specs/x.wsdl`).",
+      "type": "string"
+    },
     "soapVersion": {
       "$ref": "#/$defs/SoapVersion"
     },
     "action": {
       "type": "string"
+    },
+    "soap": {
+      "$ref": "#/$defs/SoapOptions"
     },
     "headers": {
       "type": "array",
@@ -35,6 +42,12 @@
     },
     "envelope": {
       "type": "string"
+    },
+    "auth": {
+      "$ref": "#/$defs/Auth"
+    },
+    "scripts": {
+      "$ref": "#/$defs/Scripts"
     },
     "settings": {
       "$ref": "#/$defs/RequestDefaults"
@@ -63,6 +76,121 @@
         "1.2"
       ]
     },
+    "SoapOptions": {
+      "description": "Opération du WSDL et options d'envoi d'une requête SOAP.",
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string"
+        },
+        "port": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "security": {
+          "$ref": "#/$defs/SoapSecurity"
+        },
+        "addressing": {
+          "$ref": "#/$defs/SoapAddressing"
+        },
+        "acceptFault": {
+          "description": "Une Fault ne fait plus échouer l'envoi.",
+          "type": "boolean",
+          "default": false
+        },
+        "validateResponse": {
+          "description": "Compare la réponse au schéma du WSDL ; un écart est un test en échec.",
+          "type": "boolean",
+          "default": false
+        },
+        "mtom": {
+          "description": "Pièces jointes en XOP ; sinon à côté de l'enveloppe (SwA).",
+          "type": "boolean",
+          "default": false
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoapAttachment"
+          }
+        }
+      },
+      "required": [
+        "acceptFault",
+        "validateResponse",
+        "mtom"
+      ]
+    },
+    "SoapSecurity": {
+      "description": "WS-Security : `UsernameToken`, avec un `Timestamp` au besoin.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "passwordType": {
+          "$ref": "#/$defs/PasswordType"
+        },
+        "timestamp": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "passwordType",
+        "timestamp"
+      ]
+    },
+    "PasswordType": {
+      "description": "Écriture du mot de passe d'un `UsernameToken`.",
+      "type": "string",
+      "enum": [
+        "text",
+        "digest"
+      ]
+    },
+    "SoapAddressing": {
+      "description": "WS-Addressing ; `messageId: auto` tire un identifiant à chaque envoi.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "messageId": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "replyTo": {
+          "type": "string"
+        }
+      }
+    },
+    "SoapAttachment": {
+      "description": "Pièce jointe, citée dans l'enveloppe par `cid:<id>`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "contentType": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "src"
+      ]
+    },
     "KeyValue": {
       "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
       "type": "object",
@@ -85,6 +213,238 @@
         "name",
         "enabled"
       ]
+    },
+    "Auth": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "inherit"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "apikey"
+            },
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            },
+            "in": {
+              "type": "string",
+              "enum": [
+                "header",
+                "query"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "key",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "bearer"
+            },
+            "token": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "token"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "basic"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "password"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "digest"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "username",
+            "password"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "oauth2"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "oauth1"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "awsv4"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "ntlm"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "negotiate"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "hawk"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "edgegrid"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "asap"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "jwt"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "Scripts": {
+      "description": "Scripts d'un élément (plan 26).",
+      "type": "object",
+      "properties": {
+        "preRequest": {
+          "type": "string"
+        },
+        "postResponse": {
+          "type": "string"
+        },
+        "dialect": {
+          "description": "API des scripts : `pm` (défaut), `insomnia`, `bru` ou `jetbrains`.",
+          "type": "string"
+        }
+      }
     },
     "RequestDefaults": {
       "description": "Réglages par défaut des requêtes ; aussi la forme de `settings.requestDefaults`\nd'une collection, d'un dossier ou d'une requête.",

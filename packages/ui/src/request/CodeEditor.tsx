@@ -18,8 +18,8 @@ import { ufEditorTheme } from "../theme/codemirror";
 export type EditorLanguage = "json" | "xml" | "html" | "javascript";
 
 const LANGUAGES: Record<EditorLanguage, () => Extension> = { json, xml, html, javascript };
-const extensionOf = (language: EditorLanguage | undefined): Extension =>
-  language ? LANGUAGES[language]() : [];
+const extensionOf = (language: EditorLanguage | Extension | undefined): Extension =>
+  typeof language === "string" ? LANGUAGES[language as EditorLanguage]() : (language ?? []);
 
 /**
  * Éditeur CodeMirror 6 contrôlé : `value` fait foi, `onChange` remonte chaque
@@ -35,7 +35,8 @@ export function CodeEditor({
   onChange,
 }: {
   value: string;
-  language?: EditorLanguage;
+  /** Nom, ou langage déjà réglé (à garder identique entre deux rendus). */
+  language?: EditorLanguage | Extension;
   label: string;
   readOnly?: boolean;
   /** Aides propres à l'appelant (complétion, diagnostics…), lues à la création. */

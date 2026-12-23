@@ -68,6 +68,8 @@ export const commands = {
 	importText: (name: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary_Serialize>("import_text", { name, text }, options),
 	/** Télécharge `url` (saisie par l'utilisateur) puis en renvoie l'aperçu. */
 	importUrl: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary_Serialize>("import_url", { url }, options),
+	/** Télécharge les schémas que l'aperçu dit manquants, puis renvoie l'aperçu complété. */
+	importFetch: (options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary_Serialize>("import_fetch", undefined, options),
 	/**
 	 * Écrit l'import en attente : dans la collection `collection_id` (nouveau dossier
 	 * sous `parent`), ou dans une nouvelle collection du dossier par défaut.
@@ -228,6 +230,18 @@ export const commands = {
 	responseLines: (execId: number, pretty: boolean, options?: InvokeOptions) => __TAURI_INVOKE<LinesInfo>("response_lines", { execId, pretty }, options),
 	/** `data` et `errors` d'une réponse GraphQL (positions et chemins des erreurs). */
 	responseGraphql: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<GraphqlParts | null>("response_graphql", { execId }, options),
+	/** Services, ports et opérations d'un WSDL de la collection. */
+	soapDescribe: (collectionId: string, wsdl: string, options?: InvokeOptions) => __TAURI_INVOKE<SoapDescription_Serialize>("soap_describe", { collectionId, wsdl }, options),
+	/** Enveloppe d'exemple de l'opération choisie, avec ou sans ses éléments facultatifs. */
+	soapGenerate: (collectionId: string, path: string, request: JsonValue, optional: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("soap_generate", { collectionId, path, request, optional }, options),
+	/** Écarts entre l'enveloppe et le schéma de l'opération. */
+	soapValidate: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<SoapDiagnostic[]>("soap_validate", { collectionId, path, request }, options),
+	/** Éléments, attributs et valeurs que l'éditeur propose dans l'enveloppe. */
+	soapHints: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<SoapHint_Serialize[]>("soap_hints", { collectionId, path, request }, options),
+	/** Réindente un document XML sans toucher à ses balises. */
+	xmlFormat: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("xml_format", { text }, options),
+	/** Fault, arbre et JSON d'une réponse XML ; `null` si elle n'en est pas une. */
+	responseXml: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<XmlResponse_Serialize | null>("response_xml", { execId }, options),
 	/**
 	 * SDL du schéma d'une requête GraphQL : son fichier `schema:` s'il est donné,
 	 * sinon introspection envoyée avec l'URL, les headers et l'auth de la requête
@@ -1712,6 +1726,9 @@ export type ImportSummary_Deserialize = {
 	nodes: ImportNode_Deserialize[],
 	environments: string[],
 	files: string[],
+	automations: string[],
+	/**  Adresses à télécharger pour compléter l'import, sur demande. */
+	missing: string[],
 	/**  Nombre de valeurs secrètes rangées au trousseau. */
 	secrets: number,
 	approximations: ImportNote[],
@@ -1728,6 +1745,9 @@ export type ImportSummary_Serialize = {
 	nodes: ImportNode_Serialize[],
 	environments: string[],
 	files: string[],
+	automations: string[],
+	/**  Adresses à télécharger pour compléter l'import, sur demande. */
+	missing: string[],
 	/**  Nombre de valeurs secrètes rangées au trousseau. */
 	secrets: number,
 	approximations: ImportNote[],
@@ -2473,6 +2493,124 @@ export type SessionState = "connecting" | "open" | "reconnecting" | "closed" | "
 
 export type Side = "mine" | "theirs";
 
+/**  Services d'un WSDL de la collection. */
+export type SoapDescription = SoapDescription_Serialize | SoapDescription_Deserialize;
+
+/**  Services d'un WSDL de la collection. */
+export type SoapDescription_Deserialize = {
+	doc?: string | null,
+	services: SoapService_Deserialize[],
+	/**  Schémas cités et introuvables. */
+	missing: string[],
+};
+
+/**  Services d'un WSDL de la collection. */
+export type SoapDescription_Serialize = {
+	doc: string | null,
+	services: SoapService_Serialize[],
+	/**  Schémas cités et introuvables. */
+	missing: string[],
+};
+
+/**  Écart entre l'enveloppe et le schéma, placé dans le texte. */
+export type SoapDiagnostic = {
+	line: number,
+	column: number,
+	/**  Élément concerné ; vide si le XML ne se lit pas. */
+	element: string,
+	/**  Clé `error-<code>`, avec `args`. */
+	code: string,
+	args: { [key in string]: string },
+};
+
+/**  Fault d'une réponse, pour l'interface. */
+export type SoapFault = SoapFault_Serialize | SoapFault_Deserialize;
+
+/**  Fault d'une réponse, pour l'interface. */
+export type SoapFault_Deserialize = {
+	code: string,
+	subcode?: string | null,
+	reason: string,
+	actor?: string | null,
+	detail?: string | null,
+};
+
+/**  Fault d'une réponse, pour l'interface. */
+export type SoapFault_Serialize = {
+	code: string,
+	subcode: string | null,
+	reason: string,
+	actor: string | null,
+	detail: string | null,
+};
+
+/**  Élément proposé par l'éditeur. */
+export type SoapHint = SoapHint_Serialize | SoapHint_Deserialize;
+
+/**  Élément proposé par l'éditeur. */
+export type SoapHint_Deserialize = {
+	name: string,
+	doc?: string | null,
+	children: string[],
+	attributes: string[],
+	values: string[],
+};
+
+/**  Élément proposé par l'éditeur. */
+export type SoapHint_Serialize = {
+	name: string,
+	doc: string | null,
+	children: string[],
+	attributes: string[],
+	values: string[],
+};
+
+export type SoapOperation = SoapOperation_Serialize | SoapOperation_Deserialize;
+
+export type SoapOperation_Deserialize = {
+	name: string,
+	doc?: string | null,
+	action: string,
+};
+
+export type SoapOperation_Serialize = {
+	name: string,
+	doc: string | null,
+	action: string,
+};
+
+export type SoapPort = SoapPort_Serialize | SoapPort_Deserialize;
+
+export type SoapPort_Deserialize = {
+	name: string,
+	address: string,
+	/**  `1.1` ou `1.2`. */
+	version: string,
+	operations: SoapOperation_Deserialize[],
+};
+
+export type SoapPort_Serialize = {
+	name: string,
+	address: string,
+	/**  `1.1` ou `1.2`. */
+	version: string,
+	operations: SoapOperation_Serialize[],
+};
+
+export type SoapService = SoapService_Serialize | SoapService_Deserialize;
+
+export type SoapService_Deserialize = {
+	name: string,
+	doc?: string | null,
+	ports: SoapPort_Deserialize[],
+};
+
+export type SoapService_Serialize = {
+	name: string,
+	doc: string | null,
+	ports: SoapPort_Serialize[],
+};
+
 /**  Entrée de la pile de stash. */
 export type StashRow = {
 	index: number,
@@ -2880,6 +3018,48 @@ export type WatchTriggers_Serialize = {
 	paths: string[],
 	/**  Intervalle de relance ; `None` : aucun minuteur. */
 	interval: number | null,
+};
+
+/**  Élément ou attribut d'une réponse XML, avec son XPath. */
+export type XmlNode = XmlNode_Serialize | XmlNode_Deserialize;
+
+/**  Élément ou attribut d'une réponse XML, avec son XPath. */
+export type XmlNode_Deserialize = {
+	depth: number,
+	name: string,
+	path: string,
+	text?: string | null,
+};
+
+/**  Élément ou attribut d'une réponse XML, avec son XPath. */
+export type XmlNode_Serialize = {
+	depth: number,
+	name: string,
+	path: string,
+	text: string | null,
+};
+
+/**  Lectures d'une réponse XML : Fault, texte réindenté, arbre et JSON. */
+export type XmlResponse = XmlResponse_Serialize | XmlResponse_Deserialize;
+
+/**  Lectures d'une réponse XML : Fault, texte réindenté, arbre et JSON. */
+export type XmlResponse_Deserialize = {
+	fault?: SoapFault_Deserialize | null,
+	pretty: string,
+	nodes: XmlNode_Deserialize[],
+	/**  Il y a plus d'éléments que `nodes` n'en montre. */
+	truncated: boolean,
+	json: string,
+};
+
+/**  Lectures d'une réponse XML : Fault, texte réindenté, arbre et JSON. */
+export type XmlResponse_Serialize = {
+	fault: SoapFault_Serialize | null,
+	pretty: string,
+	nodes: XmlNode_Serialize[],
+	/**  Il y a plus d'éléments que `nodes` n'en montre. */
+	truncated: boolean,
+	json: string,
 };
 
 /* Tauri Specta runtime */

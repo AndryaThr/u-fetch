@@ -341,6 +341,50 @@ impl Sandbox {
     }
 }
 
+/// `uf.xml` et `uf.soap` (plan 46). `text` est la réponse ; `contentType` permet
+/// d'en sortir l'enveloppe si elle a des pièces jointes.
+fn read_xml(payload: &str) -> String {
+    use serde_json::{Value, json};
+    let read = || -> Result<Value, String> {
+        let call: Value = serde_json::from_str(payload).map_err(|e| e.to_string())?;
+        let field = |name: &str| call[name].as_str().unwrap_or_default();
+        let text = match uf_soap::mtom::envelope(field("contentType"), field("text").as_bytes()) {
+            Some(Ok(envelope)) => envelope,
+            _ => field("text").to_owned(),
+        };
+        match field("op") {
+            "xpath" => {
+                let namespaces: Vec<(String, String)> = call["namespaces"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|(prefix, uri)| Some((prefix.clone(), uri.as_str()?.to_owned())))
+                    .collect();
+                uf_soap::xpath::evaluate(field("path"), &text, &namespaces)
+                    .map(Option::unwrap_or_default)
+                    .map_err(|e| e.to_string())
+            }
+            "fault" => Ok(
+                uf_soap::envelope::fault(&text).map_or(Value::Null, |fault| {
+                    json!({
+                        "code": fault.code,
+                        "subcode": fault.subcode,
+                        "reason": fault.reason,
+                        "actor": fault.actor,
+                        "detail": fault.detail,
+                    })
+                }),
+            ),
+            _ => uf_soap::envelope::body_json(&text).map_err(|e| e.to_string()),
+        }
+    };
+    match read() {
+        Ok(value) => json!({ "value": value }),
+        Err(error) => json!({ "error": error }),
+    }
+    .to_string()
+}
+
 fn install_host<'js>(
     ctx: &Ctx<'js>,
     host: &Arc<dyn ScriptHost>,
@@ -376,6 +420,12 @@ fn install_host<'js>(
                 Err(error) => serde_json::json!({ "error": error.to_string() }),
             };
             answer.to_string()
+        })?,
+    )?;
+    object.set(
+        "xml",
+        Function::new(ctx.clone(), |payload: String| -> String {
+            read_xml(&payload)
         })?,
     )?;
     let live = host.clone();

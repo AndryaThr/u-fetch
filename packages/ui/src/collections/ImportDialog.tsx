@@ -42,7 +42,22 @@ export function ImportDialog({
     <Dialog title={t("import-title")} className="w-[min(680px,92vw)]" onClose={onClose}>
       <div className="flex min-h-0 flex-col gap-3 overflow-auto">
         {summary ? (
-          <Preview summary={summary} />
+          <>
+            <Preview summary={summary} />
+            {summary.missing.length > 0 && (
+              <div className="flex flex-col items-start gap-1.5">
+                <p>{t("import-missing")}</p>
+                <ul className="list-disc pl-5 break-all select-text">
+                  {summary.missing.map((address) => (
+                    <li key={address}>{address}</li>
+                  ))}
+                </ul>
+                <Button disabled={busy} onClick={() => void preview(transport.importFetch)}>
+                  {t("import-fetch")}
+                </Button>
+              </div>
+            )}
+          </>
         ) : (
           <>
             <Button
@@ -135,7 +150,7 @@ export function ImportDialog({
 
 function Preview({ summary }: { summary: ImportSummary }) {
   const { t } = useApp().i18n;
-  const { nodes, environments, files, secrets, approximations, ignored } = summary;
+  const { nodes, environments, automations, files, secrets, approximations, ignored } = summary;
   const format = t(`convert-format-${summary.format}`);
   return (
     <>
@@ -174,6 +189,9 @@ function Preview({ summary }: { summary: ImportSummary }) {
       )}
       {environments.length > 0 && (
         <p>{t("import-environments", { names: environments.join(", ") })}</p>
+      )}
+      {automations.length > 0 && (
+        <p>{t("import-automations", { names: automations.join(", ") })}</p>
       )}
       {files.length > 0 && <p>{t("import-files", { names: files.join(", ") })}</p>}
       {secrets > 0 && <p className="text-fg-muted">{t("import-secrets", { count: secrets })}</p>}

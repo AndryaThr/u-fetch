@@ -29,5 +29,6 @@ Importe un fichier ou une adresse dans une collection.
 - `--into <into>` : Ajoute le contenu à cette collection ou à ce dossier.
 - `--directory <directory>` : Dossier de la collection.
 - `--strict` : Échoue avant d’écrire si un élément ne peut pas être converti exactement.
+- `--fetch-schemas` : Télécharge les schémas que cite le WSDL, sans les lister avant.
 
 <!-- /options -->

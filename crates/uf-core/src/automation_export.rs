@@ -389,10 +389,15 @@ impl Writer<'_> {
                 r.name.clone_from(&name);
                 (&mut r.headers, &mut r.auth, &mut r.scripts, r.expect.take())
             }
-            _ => {
-                self.lost(&step.id, "soap");
-                return Ok(None);
+            Item::Soap(r) => {
+                if step.paginate.is_some() {
+                    self.lost(&step.id, "paginate");
+                }
+                r.id = new_id();
+                r.name.clone_from(&name);
+                (&mut r.headers, &mut r.auth, &mut r.scripts, r.expect.take())
             }
+            _ => return Ok(None),
         };
         self.response(step, expect.as_ref(), &mut post)?;
 
@@ -452,6 +457,7 @@ impl Writer<'_> {
                 examples: Vec::new(),
             },
             Item::Graphql(request) => ImportItem::Graphql(request),
+            Item::Soap(request) => ImportItem::Soap(request),
             _ => return Ok(None),
         }))
     }

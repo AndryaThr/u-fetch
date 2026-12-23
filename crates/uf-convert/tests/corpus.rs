@@ -40,6 +40,8 @@ fn every_corpus_file_imports_with_its_format() {
             "asyncapi" => Format::Asyncapi,
             "yaak" => Format::Yaak,
             "altair" => Format::Altair,
+            "wsdl" => Format::Wsdl,
+            "soapui" => Format::Soapui,
             other => panic!("dossier inconnu {other}"),
         };
         assert_eq!(uf_convert::detect(&input), Some(expected), "{name}");
@@ -561,4 +563,63 @@ fn altair_collections_are_imported() {
     assert_eq!(ticks.transport, uf_model::collection::GraphqlTransport::Ws);
     assert_eq!(ticks.url, "{{wsUrl}}/graphql");
     assert!(ticks.graphql.connection_init.is_some());
+}
+
+/// Un projet composite, réparti en dossiers, s'importe comme le projet en un fichier.
+#[test]
+fn composite_soapui_projects_are_assembled_in_order() {
+    let con = "xmlns:con=\"http://eviware.com/soapui/config\"";
+    let step = |name: &str| {
+        format!(
+            "<con:testStep type=\"request\" name=\"{name}\"><con:config><con:interface>I</con:interface><con:operation>Op</con:operation><con:request name=\"{name}\"><con:endpoint>http://h/</con:endpoint><con:request>&lt;e/></con:request></con:request></con:config></con:testStep>"
+        )
+    };
+    let mut input = Input::new(
+        "settings.xml",
+        format!("<con:soapui-project name=\"P\" compositeProjectFormat=\"1.3\" {con}/>"),
+    );
+    for (path, text) in [
+        ("element.order", "I\nS".to_owned()),
+        (
+            "I/settings.xml",
+            format!(
+                "<con:interface name=\"I\" soapVersion=\"1_2\" {con}><con:endpoints><con:endpoint>http://h/</con:endpoint></con:endpoints></con:interface>"
+            ),
+        ),
+        (
+            "I/Op.xml",
+            format!(
+                "<con:operation name=\"Op\" action=\"urn:op\" {con}><con:call name=\"R\"><con:request>&lt;e/></con:request></con:call></con:operation>"
+            ),
+        ),
+        (
+            "S/settings.xml",
+            format!("<con:testSuite name=\"S\" {con}/>"),
+        ),
+        ("S/element.order", "B.xml\nA.xml".to_owned()),
+        (
+            "S/A.xml",
+            format!(
+                "<con:testCase name=\"A\" {con}>{}</con:testCase>",
+                step("a")
+            ),
+        ),
+        (
+            "S/B.xml",
+            format!(
+                "<con:testCase name=\"B\" {con}>{}</con:testCase>",
+                step("b")
+            ),
+        ),
+        ("reports/settings.xml", "<x/>".to_owned()),
+    ] {
+        input.files.insert(path.to_owned(), text.into_bytes());
+    }
+    let out = uf_convert::import(&input, &mut counter()).unwrap();
+    assert_eq!(out.name, "P");
+    assert_eq!(out.requests(), 1);
+    let names: Vec<&str> = out.automations.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names, ["S - B", "S - A"]);
+    let request = &out.automations[0].steps[0].soap.as_ref().unwrap().0;
+    assert_eq!(request.action.as_deref(), Some("urn:op"));
 }

@@ -26,8 +26,8 @@ type TabName = "params" | "auth" | "headers" | "body" | "scripts" | "settings" |
 const ignore = () => {};
 
 const tabsOf = (draft: AnyRequestDraft): readonly TabName[] => {
-  if (isSoap(draft)) return ["body", "headers", "settings", "docs"];
-  if (isGraphql(draft)) return ["body", "auth", "headers", "scripts", "settings", "docs"];
+  if (isSoap(draft) || isGraphql(draft))
+    return ["body", "auth", "headers", "scripts", "settings", "docs"];
   return ["params", "auth", "headers", "body", "scripts", "settings", "docs"];
 };
 
@@ -167,7 +167,9 @@ export function RequestTabs({
           <TabsTrigger key={name} value={name}>
             {name === "body" && isGraphql(draft)
               ? t("graphql-tab-query")
-              : t(`request-tab-${name}`)}
+              : name === "body" && isSoap(draft)
+                ? t("soap-tab-envelope")
+                : t(`request-tab-${name}`)}
             {name === "params" && <Count value={count(http?.params)} />}
             {name === "headers" && <Count value={count(draft.headers)} />}
           </TabsTrigger>
@@ -218,25 +220,21 @@ export function RequestTabs({
           edit={edit}
         />
       </TabsContent>
-      {!isSoap(draft) && (
-        <TabsContent value="scripts" className="flex flex-col">
-          <ScriptsTab
-            collectionId={collectionId}
-            scripts={draft.scripts}
-            onChange={(scripts) => edit((d) => ({ ...d, scripts }))}
-          />
-        </TabsContent>
-      )}
-      {!isSoap(draft) && (
-        <TabsContent value="auth">
-          <AuthTab
-            collectionId={collectionId}
-            path={path}
-            draft={draft}
-            onChange={(auth) => edit((d) => (isSoap(d) ? d : { ...d, auth }))}
-          />
-        </TabsContent>
-      )}
+      <TabsContent value="scripts" className="flex flex-col">
+        <ScriptsTab
+          collectionId={collectionId}
+          scripts={draft.scripts}
+          onChange={(scripts) => edit((d) => ({ ...d, scripts }))}
+        />
+      </TabsContent>
+      <TabsContent value="auth">
+        <AuthTab
+          collectionId={collectionId}
+          path={path}
+          draft={draft}
+          onChange={(auth) => edit((d) => ({ ...d, auth }))}
+        />
+      </TabsContent>
       <TabsContent value="settings">
         <SettingsTab
           settings={draft.settings}

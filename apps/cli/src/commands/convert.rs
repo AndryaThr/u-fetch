@@ -21,10 +21,7 @@ use crate::ui::Ui;
 fn read(source: &str) -> Result<Input, CoreError> {
     if source.contains("://") {
         let engine = HttpEngine::start();
-        let bytes = import::download(&engine, source)?;
-        let path = source.split(['?', '#']).next().unwrap_or(source);
-        let name = path.rsplit('/').next().unwrap_or(path);
-        Ok(Input::new(name, bytes))
+        import::download_input(&engine, source)
     } else {
         import::read_input(&expand_home(source))
     }
@@ -83,7 +80,21 @@ fn done(ui: &Ui, summary: &ImportSummary, id: &str, place: &Path) {
 }
 
 pub fn import(ui: &Ui, args: &ImportArgs) -> Result<(), Stop> {
-    let imports = import::preview(&read(&args.source)?)?;
+    let mut input = read(&args.source)?;
+    let mut imports = import::preview(&input)?;
+    if args.fetch_schemas {
+        // Un schéma en cite d'autres : on s'arrête quand il n'en manque pas de nouveau.
+        let mut asked: Vec<String> = Vec::new();
+        loop {
+            let missing: Vec<String> = imports.iter().flat_map(|i| i.missing.clone()).collect();
+            if missing.iter().all(|address| asked.contains(address)) {
+                break;
+            }
+            import::fetch_missing(&HttpEngine::start(), &mut input, &missing)?;
+            imports = import::preview(&input)?;
+            asked.extend(missing);
+        }
+    }
     let summary = check_import(ui, &imports, args.strict)?;
     let collections = session::collections()?;
     let store = KeyringStore::new();

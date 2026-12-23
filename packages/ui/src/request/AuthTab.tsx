@@ -3,7 +3,7 @@ import type { EffectiveAuth } from "../bindings";
 import { useApp } from "../context";
 import { Field, Input, Select, Textarea } from "../ui/field";
 import { TokenSection } from "../tokens/TokenSection";
-import { isSoap, type AnyRequestDraft } from "./model";
+import type { AnyRequestDraft } from "./model";
 
 export interface AuthDraft {
   type: string;
@@ -242,7 +242,7 @@ export function AuthTab({
   onChange(auth: AuthDraft): void;
 }) {
   const { t } = useApp().i18n;
-  const auth: AuthDraft = (isSoap(draft) ? undefined : draft.auth) ?? { type: "inherit" };
+  const auth: AuthDraft = draft.auth ?? { type: "inherit" };
   const { type } = auth;
   const known = isKnown(type);
 

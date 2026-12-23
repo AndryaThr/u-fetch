@@ -10,6 +10,7 @@ description = "Scripts pre-request / post-response : QuickJS sandboxé, API pm.*
 specta = ["dep:specta"]
 
 [dependencies]
+uf-soap.workspace = true
 rquickjs = "0.15"
 serde.workspace = true
 serde_json.workspace = true

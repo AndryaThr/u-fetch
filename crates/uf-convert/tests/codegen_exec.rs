@@ -931,3 +931,128 @@ fn live_generators_hide_secrets() {
         assert!(!source.contains("jour"), "{id} : {source}");
     }
 }
+
+fn soap_request(server: &TestServer, v12: bool) -> CodegenRequest {
+    let (kind, namespace) = match v12 {
+        true => (
+            "application/soap+xml; charset=utf-8; action=\"urn:catalog#GetProduct\"",
+            "http://www.w3.org/2003/05/soap-envelope",
+        ),
+        false => (
+            "text/xml; charset=utf-8",
+            "http://schemas.xmlsoap.org/soap/envelope/",
+        ),
+    };
+    let header = |name: &str, value: &str| CodegenHeader {
+        name: name.into(),
+        value: value.into(),
+    };
+    let mut headers = vec![header("Content-Type", kind), header("X-Test", "bonjour")];
+    if !v12 {
+        headers.push(header("SOAPAction", "\"urn:catalog#GetProduct\""));
+    }
+    CodegenRequest {
+        method: "POST".into(),
+        url: format!("{}/soap", server.url()),
+        headers,
+        body: CodegenBody::Text(format!(
+            "<s:Envelope xmlns:s=\"{namespace}\" xmlns:c=\"urn:catalog\">\n  <s:Header><c:lang>é</c:lang></s:Header>\n  <s:Body><c:GetProductRequest><c:id>1</c:id></c:GetProductRequest></s:Body>\n</s:Envelope>"
+        )),
+    }
+}
+
+/// Joue le code généré en SOAP 1.1 puis 1.2 ; `play` reçoit la source.
+fn verify_soap(id: &str, play: impl Fn(&Path, &str) -> Output) {
+    for v12 in [false, true] {
+        let server = TestServer::start().unwrap();
+        let dir = TempDir::new(&format!("{id}-{v12}"));
+        let output = play(dir.path(), &generate(id, &soap_request(&server, v12)));
+        let entry = last_entry(&server);
+        let text = |name: &str| entry["headers"][name].as_str().unwrap_or_default();
+        let kind = text("content-type");
+        if v12 {
+            assert!(kind.starts_with("application/soap+xml"), "{id} : {kind}");
+            assert!(kind.contains("urn:catalog#GetProduct"), "{id} : {kind}");
+        } else {
+            assert!(kind.starts_with("text/xml"), "{id} : {kind}");
+            assert_eq!(text("soapaction"), "\"urn:catalog#GetProduct\"", "{id}");
+        }
+        assert_eq!(text("x-test"), "bonjour", "{id}");
+        let body = entry["body"].as_str().unwrap_or_default();
+        assert!(
+            body.contains("GetProductRequest") && body.contains('é'),
+            "{id} : {body}"
+        );
+        let shown = String::from_utf8_lossy(&output.stdout);
+        assert!(shown.contains("GetProductResponse"), "{id} : {shown}");
+    }
+}
+
+#[test]
+fn exec_soap_zeep() {
+    let Some(python) = python().filter(|python| python_has(python, "zeep")) else {
+        skip("soap-zeep", "python ou zeep introuvable");
+        return;
+    };
+    verify_soap("soap-zeep", |dir, source| {
+        std::fs::write(dir.join("main.py"), source).unwrap();
+        run(dir, python, &["-X", "utf8", "main.py"])
+    });
+}
+
+#[test]
+fn exec_soap_jaxws() {
+    let Some(classpath) = std::env::var_os("UF_JAXWS_CP") else {
+        skip("soap-jaxws", "classpath JAX-WS absent (UF_JAXWS_CP)");
+        return;
+    };
+    let classpath = classpath.to_string_lossy().into_owned();
+    verify_soap("soap-jaxws", |dir, source| {
+        std::fs::write(dir.join("Main.java"), source).unwrap();
+        let compile = [
+            "-encoding",
+            "UTF-8",
+            "-cp",
+            &classpath,
+            "-d",
+            ".",
+            "Main.java",
+        ];
+        run(dir, "javac", &compile);
+        let separator = if cfg!(windows) { ';' } else { ':' };
+        let classes = format!("{classpath}{separator}.");
+        run(dir, "java", &["-cp", &classes, "Main"])
+    });
+}
+
+#[test]
+fn exec_soap_wcf() {
+    let (Some(framework), Some(version)) = (
+        dotnet_framework(),
+        nuget_version("system.servicemodel.http"),
+    ) else {
+        skip(
+            "soap-wcf",
+            "SDK dotnet ou System.ServiceModel.Http introuvable",
+        );
+        return;
+    };
+    let project = csproj(&framework, Some(("System.ServiceModel.Http", &version)));
+    verify_soap("soap-wcf", |dir, source| {
+        std::fs::write(dir.join("probe.csproj"), &project).unwrap();
+        std::fs::write(dir.join("Program.cs"), source).unwrap();
+        run(dir, "dotnet", &["run", "--project", "probe.csproj"])
+    });
+}
+
+#[test]
+fn exec_soap_php() {
+    if !available("php", &["-r", "exit(class_exists('SoapClient') ? 0 : 1);"]) {
+        skip("soap-php", "php ou son extension soap introuvable");
+        return;
+    }
+    verify_soap("soap-php", |dir, source| {
+        std::fs::write(dir.join("main.php"), source).unwrap();
+        run(dir, "php", &["main.php"])
+    });
+}

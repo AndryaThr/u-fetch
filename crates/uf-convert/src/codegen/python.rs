@@ -126,7 +126,7 @@ fn httpx_form(parts: &[CodegenPart], level: usize, options: &CodegenOptions) -> 
     out
 }
 
-fn render_python_requests(request: &CodegenRequest, options: &CodegenOptions) -> String {
+pub(super) fn render_python_requests(request: &CodegenRequest, options: &CodegenOptions) -> String {
     let i1 = indent(options, 1);
     let headers = py_headers_block(request, 0, options);
     let mut out = format!(

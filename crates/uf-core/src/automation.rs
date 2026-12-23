@@ -12,6 +12,7 @@ use serde_json::Value;
 use uf_db::LocalDb;
 use uf_model::CoreError;
 use uf_model::automation::{Automation, PaginateKind, Patch, Step};
+use uf_model::collection::SoapRequest;
 use uf_model::node::{Map, Node};
 use uf_model::record::{FromNode, ToNode};
 use uf_script::{Limits, Phase, ScriptInfo, ScriptJob, ScriptSource};
@@ -170,6 +171,10 @@ pub fn step_request(
                 own(&mut r.id, &mut r.name, automation, step);
                 "gql"
             }
+            Item::Soap(r) => {
+                own(&mut r.id, &mut r.name, automation, step);
+                "soap"
+            }
             Item::Ws(r) => {
                 own(&mut r.id, &mut r.name, automation, step);
                 "ws"
@@ -198,6 +203,8 @@ pub fn step_request(
         inline(Item::Request(http.0.clone()))
     } else if let Some(graphql) = &step.graphql {
         inline(Item::Graphql(graphql.0.clone()))
+    } else if let Some(soap) = &step.soap {
+        inline(Item::Soap(soap.0.clone()))
     } else if let Some(ws) = &step.ws {
         inline(Item::Ws(ws.0.clone()))
     } else if let Some(sse) = &step.sse {
@@ -257,6 +264,10 @@ fn apply_page(
         }
         return Ok(Item::Graphql(request));
     }
+    if let Item::Soap(mut request) = item {
+        soap_page(&mut request, step, &page, &known)?;
+        return Ok(Item::Soap(request));
+    }
     let mut params: Vec<(&str, String)> = Vec::new();
     let mut node = item.to_node();
     let Node::Map(map) = &mut node else {
@@ -310,6 +321,40 @@ fn apply_page(
     Item::from_node(kind, node)
 }
 
+/// Page demandée par un élément de l'enveloppe : `param` est son nom.
+fn soap_page(
+    request: &mut SoapRequest,
+    step: &Step,
+    page: &dyn Fn(&str) -> String,
+    known: &dyn Fn(&str) -> bool,
+) -> Result<(), CoreError> {
+    let Some(paginate) = &step.paginate else {
+        return Ok(());
+    };
+    let value = match paginate.kind {
+        PaginateKind::Page => "number",
+        PaginateKind::Offset => "offset",
+        PaginateKind::Cursor => "cursor",
+        _ => return Err(CoreError::new("automation-pagination-soap").arg("step", &*step.id)),
+    };
+    let mut set = |name: &str, value: &str| {
+        let changed = uf_soap::envelope::set_text(&request.envelope, name, value)?;
+        request.envelope = changed.ok_or_else(|| {
+            CoreError::new("automation-pagination-element")
+                .arg("step", &*step.id)
+                .arg("name", name)
+        })?;
+        Ok::<_, CoreError>(())
+    };
+    if let Some(param) = paginate.param.as_deref().filter(|_| known(value)) {
+        set(param, &format!("{{{{{}}}}}", page(value)))?;
+    }
+    if let (Some(param), Some(limit)) = (&paginate.limit_param, paginate.limit) {
+        set(param, &limit.to_string())?;
+    }
+    Ok(())
+}
+
 /// Ajoute une variable au texte JSON des variables GraphQL. Il peut contenir des
 /// `{{…}}` et n'est donc pas analysé : écrite en dernier, elle l'emporte.
 fn set_variable(text: &mut String, name: &str, value: &str) {
@@ -326,7 +371,7 @@ fn set_variable(text: &mut String, name: &str, value: &str) {
 fn step_scopes(used: &Node, step: &Step, context: &RunContext) -> Result<Vec<Scope>, CoreError> {
     let mut tokens = Vec::new();
     node_references(used, &mut tokens);
-    let mut with = Scope::new(ScopeKind::Local, "with");
+    let mut with = Scope::new(ScopeKind::Local, crate::scripts::WITH_SCOPE);
     for (name, template) in &step.with.0 {
         tokens.extend(references(template));
         with = with.with(name.clone(), template.clone());

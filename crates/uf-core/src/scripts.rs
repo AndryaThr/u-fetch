@@ -71,6 +71,7 @@ pub fn collect(storage: &dyn Storage, path: &str, item: &Item) -> Result<ScriptS
     let own = match item {
         Item::Request(request) => request.scripts.as_ref(),
         Item::Graphql(gql) => gql.scripts.as_ref(),
+        Item::Soap(soap) => soap.scripts.as_ref(),
         _ => None,
     };
     add(path, own);
@@ -97,6 +98,9 @@ pub fn limits(resolved: &Resolved) -> Limits {
 /// Portée des références `{{steps.…}}` et `{{inputs.…}}` d'une automatisation.
 pub const STEPS_SCOPE: &str = "steps";
 
+/// Portée des variables `with` d'une étape.
+pub const WITH_SCOPE: &str = "with";
+
 /// Variables vues par les scripts, par portée.
 pub fn scopes(loaded: &LoadedVariables) -> Scopes {
     let mut out = Scopes::default();
@@ -114,9 +118,14 @@ pub fn scopes(loaded: &LoadedVariables) -> Scopes {
             ScopeKind::Dynamic => continue,
         };
         for (name, value) in &scope.vars {
+            // Une valeur `with` cite des étapes que les scripts ne savent pas lire.
+            let text = (scope.name == WITH_SCOPE)
+                .then(|| loaded.resolver.render(&value.text).ok())
+                .flatten()
+                .map_or_else(|| value.text.clone(), |rendered| rendered.text);
             match target.iter_mut().find(|(n, _)| n == name) {
-                Some(entry) => entry.1 = value.text.clone(),
-                None => target.push((name.clone(), value.text.clone())),
+                Some(entry) => entry.1 = text,
+                None => target.push((name.clone(), text)),
             }
         }
     }
@@ -564,6 +573,7 @@ impl ScriptHost for Host {
             client_cert: None,
             proxy: None,
             graphql: None,
+            decode: None,
         };
         self.network
             .apply(&mut resolved, &self.root)

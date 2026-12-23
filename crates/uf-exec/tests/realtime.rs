@@ -50,6 +50,7 @@ fn request(url: String) -> ResolvedRequest {
         client_cert: None,
         proxy: None,
         graphql: None,
+        decode: None,
     }
 }
 

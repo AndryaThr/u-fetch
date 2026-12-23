@@ -8722,6 +8722,7 @@ dependencies = [
  "oxc_span",
  "serde_json",
  "uf-model",
+ "uf-soap",
  "uf-store",
  "uf-testkit",
 ]
@@ -8762,6 +8763,7 @@ dependencies = [
  "uf-model",
  "uf-runner",
  "uf-script",
+ "uf-soap",
  "uf-store",
  "uf-testkit",
  "uf-vars",
@@ -8864,9 +8866,8 @@ dependencies = [
  "serde_json",
  "serde_json_path",
  "specta",
- "sxd-document",
- "sxd-xpath",
  "uf-model",
+ "uf-soap",
  "uf-store",
  "uf-vars",
  "url",
@@ -8881,7 +8882,23 @@ dependencies = [
  "serde_json",
  "specta",
  "uf-model",
+ "uf-soap",
  "uf-store",
+]
+
+[[package]]
+name = "uf-soap"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "quick-xml",
+ "regex",
+ "regex-syntax",
+ "serde_json",
+ "sha1 0.10.7",
+ "sxd-document",
+ "sxd-xpath",
+ "uf-model",
 ]
 
 [[package]]

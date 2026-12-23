@@ -5,7 +5,9 @@
 use std::collections::HashSet;
 
 use uf_model::CoreError;
-use uf_model::automation::{Automation, Loop, LoopSource, Output, OutputFormat, OutputMode, Step};
+use uf_model::automation::{
+    Automation, Loop, LoopSource, Output, OutputFormat, OutputMode, Step, is_xpath,
+};
 use uf_model::node::Node;
 use uf_model::record::ToNode;
 use uf_vars::token_names;
@@ -137,6 +139,7 @@ impl<'a> Checker<'a> {
             step.request.is_some(),
             step.http.is_some(),
             step.graphql.is_some(),
+            step.soap.is_some(),
             step.ws.is_some(),
             step.sse.is_some(),
             step.sio.is_some(),
@@ -236,6 +239,7 @@ impl<'a> Checker<'a> {
             step.sse.as_ref().map(ToNode::to_node),
             step.sio.as_ref().map(ToNode::to_node),
             step.graphql.as_ref().map(ToNode::to_node),
+            step.soap.as_ref().map(ToNode::to_node),
         ];
         for node in connections.iter().flatten() {
             node_references(node, &mut used);
@@ -259,7 +263,11 @@ impl<'a> Checker<'a> {
             extract::check(extractor).map_err(|error| error.arg("step", id))?;
         }
         if let Some(path) = &step.collect {
-            expr::jsonpath(path, &serde_json::Value::Null)?;
+            if is_xpath(path) {
+                uf_soap::xpath::check(path).map_err(|error| error.arg("step", id))?;
+            } else {
+                expr::jsonpath(path, &serde_json::Value::Null)?;
+            }
         }
         if let Some(paginate) = &step.paginate {
             paginate::check(step, paginate)?;

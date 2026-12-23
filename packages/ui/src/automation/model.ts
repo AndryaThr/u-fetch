@@ -140,6 +140,7 @@ export interface StepDraft extends TimingDraft {
   /** …requête propre à l'étape… */
   http?: PatchDraft;
   graphql?: PatchDraft;
+  soap?: PatchDraft;
   /** …connexion temps réel propre à l'étape… */
   ws?: PatchDraft;
   sse?: PatchDraft;
@@ -278,8 +279,15 @@ function diffRows(base: NamedRow[], next: NamedRow[]): PatchDraft[] {
 }
 
 /** Forme d'une requête propre à l'étape ; `undefined` : requête de la collection. */
-export const ownForm = (step: StepDraft): "http" | "graphql" | undefined =>
-  step.http ? "http" : step.graphql ? "graphql" : undefined;
+export const ownForm = (step: StepDraft) =>
+  (["http", "graphql", "soap"] as const).find((form) => step[form]);
+
+/** Ce que le format exige d'une requête intégrée incomplète. */
+const EMPTY = {
+  http: { method: "GET" },
+  graphql: { graphql: { query: "" } },
+  soap: { soapVersion: "1.1", envelope: "" },
+};
 
 /** Requête d'une étape telle qu'elle sera envoyée. */
 export function requestOf(
@@ -294,7 +302,7 @@ export function requestOf(
     return {
       format: 1,
       name: step.id,
-      ...(form === "http" ? { method: "GET" } : { graphql: { query: "" } }),
+      ...EMPTY[form],
       url: "",
       ...own,
       id: `${automation.id}/${step.id}`,

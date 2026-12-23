@@ -17,6 +17,6 @@ mod trust;
 
 pub use body::BodyStore;
 pub use http::{
-    ClientCert, ExecEvent, ExecId, FormPart, GraphqlSend, Header, HttpEngine, PartValue,
-    RequestBody, ResolvedRequest, ResponseMeta, Timings,
+    BodyDecoder, ClientCert, ExecEvent, ExecId, FormPart, GraphqlSend, Header, HttpEngine,
+    PartValue, RequestBody, ResolvedRequest, ResponseMeta, Timings,
 };

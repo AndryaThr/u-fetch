@@ -5,7 +5,7 @@ use super::{
 };
 
 /// Chaîne littérale PHP ou Ruby à guillemets simples (seuls \ et ' sont spéciaux).
-fn single_quoted(value: &str) -> String {
+pub(super) fn single_quoted(value: &str) -> String {
     format!("'{}'", value.replace('\\', "\\\\").replace('\'', "\\'"))
 }
 
@@ -167,7 +167,7 @@ fn php_curl_form(parts: &[CodegenPart], options: &CodegenOptions) -> String {
     out
 }
 
-fn render_php_curl(request: &CodegenRequest, options: &CodegenOptions) -> String {
+pub(super) fn render_php_curl(request: &CodegenRequest, options: &CodegenOptions) -> String {
     let i1 = indent(options, 1);
     let form = matches!(request.body, CodegenBody::Form(_));
     let mut out = String::from("<?php\n$ch = curl_init();\n");

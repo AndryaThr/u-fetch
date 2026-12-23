@@ -92,8 +92,19 @@ export interface SoapDraft {
   url: string;
   soapVersion: "1.1" | "1.2";
   action?: string;
+  /** Fichier WSDL de la collection. */
+  wsdl?: string;
+  soap?: {
+    service?: string;
+    port?: string;
+    operation?: string;
+    attachments?: { id: string; src: string; contentType?: string }[];
+    [key: string]: unknown;
+  };
   headers?: KeyValueDraft[];
   envelope: string;
+  auth?: { type: string; [key: string]: unknown };
+  scripts?: ScriptsDraft;
   settings?: RequestSettingsDraft;
   docs?: string;
   [key: string]: unknown;

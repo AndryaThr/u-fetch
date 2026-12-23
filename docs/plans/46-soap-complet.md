@@ -1,6 +1,6 @@
 # 46 : SOAP complet
 
-**Phase** P3 + lot P5 · **Statut** à faire · **Dépend de** 13 (SOAP brut, `.soap.yaml` minimal), 31
+**Phase** P3 + lot P5 · **Statut** fait (P3, Windows ; Linux à vérifier) ; lot P5 à faire · **Dépend de** 13 (SOAP brut, `.soap.yaml` minimal), 31
 
 ## But
 SOAP guidé par le WSDL : import WSDL/XSD, génération d'enveloppe, éditeur XML guidé par le XSD, vue Fault, WS-Security (bases), WS-Addressing, MTOM, XPath, import SoapUI. Lot P5 : WS-Security avancé.
@@ -64,10 +64,25 @@ SOAP 1.1 et 1.2 : `GET /soap?wsdl` (XSD importés), `GetProduct`, `ListProducts`
 - Fuzzing des parsers XML, WSDL, XSD (`cargo xtask fuzz`) ; tests XXE et « billion laughs » refusés.
 
 ## Critères d'acceptation
-- [ ] Au moins 20 WSDL réels du corpus (dont SAP, Salesforce, WCF, CXF) : chaque opération génère une enveloppe **valide contre son XSD**.
-- [ ] Un projet SoapUI du corpus s'importe et ses test suites donnent les mêmes résultats d'assertions.
-- [ ] Une automatisation SOAP avec extraction XPath et pagination tourne de bout en bout.
-- [ ] Les parsers XML, WSDL et XSD résistent au fuzzing et refusent XXE et « billion laughs ».
+- [x] Au moins 20 WSDL réels du corpus (dont SAP, Salesforce, WCF, CXF) : chaque opération génère une enveloppe **valide contre son XSD**. *(25 fichiers, 175 opérations ; le validateur est lui-même comparé à celui de .NET)*
+- [x] Un projet SoapUI du corpus s'importe et ses test suites donnent les mêmes résultats d'assertions. *(41 assertions, comparées à une exécution réelle de SoapUI 5.8.0 gardée dans `crates/uf-core/tests/fixtures/soapui-results.json`)*
+- [x] Une automatisation SOAP avec extraction XPath et pagination tourne de bout en bout.
+- [x] Les parsers XML, WSDL et XSD résistent au fuzzing et refusent XXE et « billion laughs ».
 
 ### Lot P5 : WS-Security avancé
 - [ ] Signature et chiffrement X.509 et SAML validés contre le backend de test. *(case ajoutée pour suivre le lot P5 de l'index)*
+
+## Réalisé
+- `crates/uf-soap` (portable) : XML sans DTD (profondeur et taille bornées), XSD, WSDL 1.1 et 2.0, enveloppes d'exemple, comparaison au schéma, XPath 1.0, MTOM/XOP et SwA, `UsernameToken`, `Timestamp`, WS-Addressing.
+- Format : `wsdl:`, `soap:` (service, port, opération, sécurité, adressage, pièces jointes, `mtom`, `acceptFault`, `validateResponse`), `auth:`, `scripts:` et `expect:`. La version, l'action et l'enveloppe restent à la racine comme au plan 13 : aucun fichier à migrer.
+- Une Fault fait échouer l'envoi (`soap.fault`), sauf `acceptFault` ou un `expect.status` d'erreur.
+- Scripts : `uf.xml.xpath()`, `uf.soap.fault()`, `uf.soap.body()`. Automatisations : étapes `soap:`, extraction, `collect` et `nextFrom` en XPath, pagination `page` et `cursor`.
+- Import WSDL (un dossier par service, une requête par opération) et SoapUI (simple ou composite). Les schémas distants manquants sont listés ; ils ne se téléchargent que sur demande (`--fetch-schemas`, bouton de l'aperçu).
+- Code généré : zeep, JAX-WS, WCF, `SoapClient`, et les générateurs HTTP. Les trois premiers sont exécutés contre le backend en SOAP 1.1 et 1.2 ; PHP n'est pas installé sur le poste, son code n'a pas été exécuté.
+- UI : `packages/ui/src/soap/` (services, options, écarts, complétion depuis le schéma, mise en forme) ; réponse XML : Fault, arbre dont chaque nœud donne son XPath, JSON, assertion en un clic.
+
+## Décisions et écarts
+- Comparaison au schéma jamais bloquante, et une valeur qui contient `{{…}}` est admise.
+- SoapUI : interfaces REST, mocks, tests de charge et scripts Groovy ne sont pas importés, et chacun est signalé.
+- Envoyer l'enveloppe telle quelle, même dans le code généré : les clients typés demanderaient de reconstruire les objets du WSDL.
+- UI vérifiée dans jsdom, pas encore dans l'application lancée.

@@ -2,9 +2,9 @@
 //! cookie, statut et expression régulière. Les scripts sont évalués par l'hôte.
 
 use serde_json::Value;
-use sxd_xpath::{Context, Factory};
 use uf_model::CoreError;
 use uf_model::automation::{ExtractFrom, Extractor};
+use uf_soap::xpath;
 
 use crate::expr;
 
@@ -53,7 +53,7 @@ pub fn check(extractor: &Extractor) -> Result<(), CoreError> {
                 expr::jsonpath(path, &Value::Null)?;
             }
             if let Some(xpath) = &extractor.xpath {
-                compile_xpath(xpath)?;
+                xpath::check(xpath)?;
             }
             Ok(())
         }
@@ -64,14 +64,6 @@ pub fn check(extractor: &Extractor) -> Result<(), CoreError> {
 fn pattern(text: &str) -> Result<regex::Regex, CoreError> {
     regex::Regex::new(text)
         .map_err(|_| CoreError::new("automation-regex-invalid").arg("pattern", text))
-}
-
-fn compile_xpath(text: &str) -> Result<sxd_xpath::XPath, CoreError> {
-    Factory::new()
-        .build(text)
-        .ok()
-        .flatten()
-        .ok_or_else(|| CoreError::new("automation-xpath-invalid").arg("path", text))
 }
 
 /// Valeur tirée de `response` ; `None` si elle est absente (ou `null`).
@@ -108,7 +100,9 @@ pub fn extract(extractor: &Extractor, response: &Response) -> Result<Option<Valu
                 })?;
                 expr::jsonpath(path, &body)?
             }
-            (None, Some(path)) => xpath(path, &response.text())?,
+            (None, Some(path)) => {
+                xpath::evaluate(path, &xml_text(response), &extractor.namespaces.0)?
+            }
             (None, None) => Some(Value::from(response.text())),
         },
         ExtractFrom::Script => None,
@@ -116,47 +110,13 @@ pub fn extract(extractor: &Extractor, response: &Response) -> Result<Option<Valu
     Ok(value.filter(|value| !value.is_null()))
 }
 
-/// Résultat d'un XPath 1.0 : texte, nombre ou booléen ; plusieurs nœuds donnent
-/// une liste. Les préfixes déclarés dans le document sont utilisables tels quels.
-fn xpath(path: &str, text: &str) -> Result<Option<Value>, CoreError> {
-    let compiled = compile_xpath(path)?;
-    let package = sxd_document::parser::parse(text.trim_start_matches('\u{feff}').trim())
-        .map_err(|_| CoreError::new("automation-response-not-xml"))?;
-    let document = package.as_document();
-    let mut context = Context::new();
-    let mut pending = document.root().children();
-    let mut elements = Vec::new();
-    while let Some(child) = pending.pop() {
-        if let sxd_document::dom::ChildOfRoot::Element(element) = child {
-            elements.push(element);
-        }
+/// Enveloppe d'une réponse SOAP à pièces jointes, sinon le texte reçu.
+pub(crate) fn xml_text(response: &Response) -> String {
+    let kind = response.header("content-type").unwrap_or_default();
+    match uf_soap::mtom::envelope(kind, &response.body) {
+        Some(Ok(text)) => text,
+        _ => response.text(),
     }
-    while let Some(element) = elements.pop() {
-        for namespace in element.namespaces_in_scope() {
-            context.set_namespace(namespace.prefix(), namespace.uri());
-        }
-        elements.extend(element.children().into_iter().filter_map(|c| c.element()));
-    }
-    let value = compiled
-        .evaluate(&context, document.root())
-        .map_err(|_| CoreError::new("automation-xpath-invalid").arg("path", path))?;
-    Ok(match value {
-        sxd_xpath::Value::Boolean(value) => Some(Value::Bool(value)),
-        sxd_xpath::Value::Number(value) => serde_json::Number::from_f64(value).map(Value::Number),
-        sxd_xpath::Value::String(value) => (!value.is_empty()).then_some(Value::String(value)),
-        sxd_xpath::Value::Nodeset(nodes) => {
-            let mut texts: Vec<Value> = nodes
-                .document_order()
-                .iter()
-                .map(|node| Value::String(node.string_value()))
-                .collect();
-            match texts.len() {
-                0 => None,
-                1 => texts.pop(),
-                _ => Some(Value::Array(texts)),
-            }
-        }
-    })
 }
 
 #[cfg(test)]
@@ -169,6 +129,7 @@ mod tests {
             from,
             path: None,
             xpath: None,
+            namespaces: Default::default(),
             name: None,
             pattern: None,
             group: None,

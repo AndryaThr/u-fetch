@@ -1227,6 +1227,11 @@ fn export_item(item: &ImportItem, path: &str, report: &mut Report) -> Value {
         ImportItem::Live(_) => {}
         ImportItem::Soap(soap) => {
             let mut ext = ext_object(&soap.extra);
+            put_scripts(&mut ext, soap.scripts.as_ref(), location, report);
+            let auth = soap
+                .auth
+                .as_ref()
+                .and_then(|a| auth_to_json(a, ext.remove("$auth"), location, report));
             let headers = soap_to_request(soap).headers;
             let body = json!({"mode": "raw", "raw": soap.envelope, "options": {"raw": {"language": "xml"}}});
             let body = merge_body(Some(body), ext.remove("$body"));
@@ -1237,7 +1242,7 @@ fn export_item(item: &ImportItem, path: &str, report: &mut Report) -> Value {
                     url_to_json(&soap.url, &[], &[]),
                     header_json(&headers),
                     body,
-                    Some(json!({"type": "noauth"})),
+                    auth,
                     ext.remove("$request"),
                 ),
             );

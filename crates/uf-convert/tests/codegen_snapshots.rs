@@ -83,6 +83,21 @@ fn graphql() -> CodegenRequest {
     }
 }
 
+fn soap() -> CodegenRequest {
+    CodegenRequest {
+        method: "POST".into(),
+        url: "https://example.test/soap".into(),
+        headers: vec![
+            header("Content-Type", "text/xml; charset=utf-8"),
+            header("SOAPAction", "\"urn:a#Get\""),
+            header("X-Qute", "it's $HOME"),
+        ],
+        body: CodegenBody::Text(
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <s:Body><n>l'été $x</n></s:Body>\n</s:Envelope>".into(),
+        ),
+    }
+}
+
 fn cases() -> Vec<(&'static str, CodegenRequest, CodegenOptions)> {
     let default = CodegenOptions::default();
     let four = CodegenOptions {
@@ -100,7 +115,11 @@ fn cases() -> Vec<(&'static str, CodegenRequest, CodegenOptions)> {
 
 fn snapshot_for(generator: &dyn codegen::CodeGen) -> String {
     let mut out = String::new();
-    for (name, request, options) in cases() {
+    let mut cases = cases();
+    if generator.id().starts_with("soap-") {
+        cases.push(("SOAP", soap(), CodegenOptions::default()));
+    }
+    for (name, request, options) in cases {
         out.push_str(&format!("===== {name} =====\n"));
         out.push_str(&generator.generate(&request, &options));
         out.push('\n');

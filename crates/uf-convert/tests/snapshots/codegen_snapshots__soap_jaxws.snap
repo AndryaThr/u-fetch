@@ -1,0 +1,159 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class Main {
+  public static void main(String[] args) throws Exception {
+    HttpClient client = HttpClient.newHttpClient();
+    HttpRequest request = HttpRequest.newBuilder()
+      .uri(URI.create("https://example.test/items?q=a%20b&lang=fr"))
+      .method("GET", HttpRequest.BodyPublishers.noBody())
+      .header("Accept", "application/json")
+      .header("X-Trace", "abc")
+      .build();
+    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    System.out.println(response.body());
+  }
+}
+
+===== POST JSON (valeurs piégées) =====
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class Main {
+  public static void main(String[] args) throws Exception {
+    HttpClient client = HttpClient.newHttpClient();
+    HttpRequest request = HttpRequest.newBuilder()
+      .uri(URI.create("https://example.test/echo?x=1"))
+      .method("POST", HttpRequest.BodyPublishers.ofString("{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"$HOME \\u{2019}\"}"))
+      .header("X-Qute", "it's a \"quote\" $HOME\nligne 2 — café ☕ ’")
+      .header("Content-Type", "application/json")
+      .build();
+    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    System.out.println(response.body());
+  }
+}
+
+===== multipart (indentation 4) =====
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class Main {
+    public static void main(String[] args) throws Exception {
+        HttpClient client = HttpClient.newHttpClient();
+        String boundary = "----ufetchBoundary";
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"champ\"\r\n\r\n" + "valeur avec espaces" + "\r\n").getBytes(StandardCharsets.UTF_8));
+        body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"fichier\"; filename=\"ufetch-demo.txt\"\r\nContent-Type: text/plain\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.write(Files.readAllBytes(Path.of("/tmp/ufetch-demo.txt")));
+        body.write("\r\n".getBytes(StandardCharsets.UTF_8));
+        body.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create("https://example.test/upload"))
+            .method("POST", HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
+            .header("X-Trace", "abc")
+            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+            .build();
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        System.out.println(response.body());
+    }
+}
+
+===== fichier =====
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class Main {
+  public static void main(String[] args) throws Exception {
+    HttpClient client = HttpClient.newHttpClient();
+    HttpRequest request = HttpRequest.newBuilder()
+      .uri(URI.create("https://example.test/file"))
+      .method("PUT", HttpRequest.BodyPublishers.ofFile(Path.of("/tmp/ufetch-demo.bin")))
+      .header("Content-Type", "application/octet-stream")
+      .build();
+    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    System.out.println(response.body());
+  }
+}
+
+===== GraphQL =====
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class Main {
+  public static void main(String[] args) throws Exception {
+    HttpClient client = HttpClient.newHttpClient();
+    HttpRequest request = HttpRequest.newBuilder()
+      .uri(URI.create("https://example.test/graphql"))
+      .method("POST", HttpRequest.BodyPublishers.ofString("{\"query\":\"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}"))
+      .header("Content-Type", "application/json")
+      .build();
+    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    System.out.println(response.body());
+  }
+}
+
+===== SOAP =====
+import jakarta.xml.soap.*;
+import jakarta.xml.ws.*;
+import jakarta.xml.ws.handler.MessageContext;
+import jakarta.xml.ws.soap.SOAPBinding;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import javax.xml.namespace.QName;
+
+public class Main {
+  public static void main(String[] args) throws Exception {
+    String envelope = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <s:Body><n>l'été $x</n></s:Body>\n</s:Envelope>";
+    QName port = new QName("urn:client", "Port");
+    Service service = Service.create(new QName("urn:client", "Service"));
+    service.addPort(port, SOAPBinding.SOAP11HTTP_BINDING, "https://example.test/soap");
+    Dispatch<SOAPMessage> dispatch =
+        service.createDispatch(port, SOAPMessage.class, Service.Mode.MESSAGE);
+    Map<String, List<String>> headers = new LinkedHashMap<>();
+    headers.put("X-Qute", List.of("it's $HOME"));
+    Map<String, Object> context = dispatch.getRequestContext();
+    context.put(MessageContext.HTTP_REQUEST_HEADERS, headers);
+    context.put(BindingProvider.SOAPACTION_USE_PROPERTY, true);
+    context.put(BindingProvider.SOAPACTION_URI_PROPERTY, "urn:a#Get");
+    SOAPMessage message = MessageFactory.newInstance(SOAPConstants.SOAP_1_1_PROTOCOL)
+        .createMessage(new MimeHeaders(),
+          new ByteArrayInputStream(envelope.getBytes(StandardCharsets.UTF_8)));
+    dispatch.invoke(message).writeTo(System.out);
+  }
+}

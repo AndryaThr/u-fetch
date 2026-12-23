@@ -36,21 +36,27 @@ export function expectedOf(kind: Assertion, value: JsonValue): JsonValue {
 
 type Result = { values: JsonValue[] } | { page: TablePage; path: string };
 
-/** JSONPath sur la réponse : filtrer, voir en tableau, ou générer une assertion. */
-export function JsonPathTools({
+/** JSONPath ou XPath sur la réponse : filtrer, voir en tableau, ou générer une assertion. */
+export function PathTools({
   execId,
+  xml = false,
+  start = xml ? "/*" : "$",
   onAssertion,
 }: {
   execId: number;
+  /** Réponse XML : le chemin est un XPath. */
+  xml?: boolean;
+  /** Chemin de départ. */
+  start?: string;
   /** Code JavaScript à ajouter au script post-réponse ; absent si la requête n'en a pas. */
   onAssertion?(code: string): void;
 }) {
   const { i18n, transport } = useApp();
   const { t } = i18n;
   const { busy, error, setError, run } = useTask();
-  const [path, setPath] = useState("$");
+  const [path, setPath] = useState(start);
   const [result, setResult] = useState<Result>();
-  const wanted = path.trim() || "$";
+  const wanted = path.trim() || start;
 
   const table = (from: string, offset: number) =>
     run(async () => {
@@ -85,17 +91,19 @@ export function JsonPathTools({
         <Input
           autoFocus
           className="min-w-40 flex-1 font-editor"
-          aria-label={t("viewer-jsonpath")}
-          placeholder={JSONPATH_PLACEHOLDER}
+          aria-label={t(xml ? "viewer-xpath" : "viewer-jsonpath")}
+          placeholder={xml ? undefined : JSONPATH_PLACEHOLDER}
           value={path}
           onChange={(e) => setPath(e.target.value)}
         />
         <Button type="submit" disabled={busy}>
           {t("viewer-filter")}
         </Button>
-        <Button disabled={busy} onClick={() => void table(wanted, 0)}>
-          {t("viewer-table")}
-        </Button>
+        {!xml && (
+          <Button disabled={busy} onClick={() => void table(wanted, 0)}>
+            {t("viewer-table")}
+          </Button>
+        )}
         {onAssertion && (
           <Menu
             trigger={

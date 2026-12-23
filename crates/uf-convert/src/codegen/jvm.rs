@@ -215,7 +215,7 @@ fn java_form_preamble(parts: &[CodegenPart], options: &CodegenOptions) -> String
     out
 }
 
-fn render_java_httpclient(request: &CodegenRequest, options: &CodegenOptions) -> String {
+pub(super) fn render_java_httpclient(request: &CodegenRequest, options: &CodegenOptions) -> String {
     let i1 = indent(options, 1);
     let i2 = indent(options, 2);
     let i3 = indent(options, 3);
@@ -285,7 +285,10 @@ pub(super) fn cs_string(value: &str) -> String {
     java_string(value)
 }
 
-fn render_csharp_httpclient(request: &CodegenRequest, options: &CodegenOptions) -> String {
+pub(super) fn render_csharp_httpclient(
+    request: &CodegenRequest,
+    options: &CodegenOptions,
+) -> String {
     let i1 = indent(options, 1);
     let i2 = indent(options, 2);
     let i3 = indent(options, 3);

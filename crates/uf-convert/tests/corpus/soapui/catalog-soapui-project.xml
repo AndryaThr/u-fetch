@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<con:soapui-project id="00000000-0000-4000-8000-000000000062" activeEnvironment="Default" name="Catalogue" resourceRoot="" soapui-version="5.8.0" abortOnError="false" runType="SEQUENTIAL" xmlns:con="http://eviware.com/soapui/config"><con:settings/><con:interface xsi:type="con:WsdlInterface" id="00000000-0000-4000-8000-000000000063" wsaVersion="NONE" name="CatalogSoap11" type="wsdl" bindingName="{urn:catalog}CatalogSoap11" soapVersion="1_1" anonymous="optional" definition="http://localhost:8080/catalog.wsdl" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:settings/><con:definitionCache type="TEXT" rootPart="http://localhost:8080/catalog.wsdl"><con:part><con:url>http://localhost:8080/catalog.wsdl</con:url><con:content><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions name="Catalog" targetNamespace="urn:catalog" xmlns:tns="urn:catalog" xmlns:cat="urn:catalog"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:soap12="http://schemas.xmlsoap.org/wsdl/soap12/">
+  <wsdl:types>
+    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+      <xs:import namespace="urn:catalog" schemaLocation="types.xsd"/>
+    </xs:schema>
+  </wsdl:types>
+  <wsdl:message name="GetProductIn"><wsdl:part name="body" element="tns:GetProductRequest"/></wsdl:message>
+  <wsdl:message name="GetProductOut"><wsdl:part name="body" element="tns:GetProductResponse"/></wsdl:message>
+  <wsdl:message name="ListProductsIn"><wsdl:part name="body" element="tns:ListProductsRequest"/></wsdl:message>
+  <wsdl:message name="ListProductsOut"><wsdl:part name="body" element="tns:ListProductsResponse"/></wsdl:message>
+  <wsdl:message name="CreateOrderIn"><wsdl:part name="body" element="tns:CreateOrderRequest"/></wsdl:message>
+  <wsdl:message name="CreateOrderOut"><wsdl:part name="body" element="tns:CreateOrderResponse"/></wsdl:message>
+  <wsdl:message name="GetAccountIn"><wsdl:part name="body" element="tns:GetAccountRequest"/></wsdl:message>
+  <wsdl:message name="GetAccountOut"><wsdl:part name="body" element="tns:GetAccountResponse"/></wsdl:message>
+  <wsdl:message name="GetPhotoIn"><wsdl:part name="body" element="tns:GetPhotoRequest"/></wsdl:message>
+  <wsdl:message name="GetPhotoOut"><wsdl:part name="body" element="tns:GetPhotoResponse"/></wsdl:message>
+  <wsdl:message name="SendPhotoIn"><wsdl:part name="body" element="tns:SendPhotoRequest"/></wsdl:message>
+  <wsdl:message name="SendPhotoOut"><wsdl:part name="body" element="tns:SendPhotoResponse"/></wsdl:message>
+  <wsdl:portType name="Catalog">
+    <wsdl:operation name="GetProduct">
+      <wsdl:documentation>Produit par identifiant ; Fault s'il n'existe pas</wsdl:documentation>
+      <wsdl:input message="tns:GetProductIn"/>
+      <wsdl:output message="tns:GetProductOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListProducts">
+      <wsdl:documentation>Page de produits, par numéro ou par jeton</wsdl:documentation>
+      <wsdl:input message="tns:ListProductsIn"/>
+      <wsdl:output message="tns:ListProductsOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="CreateOrder">
+      <wsdl:documentation>Commande d'un ou plusieurs produits</wsdl:documentation>
+      <wsdl:input message="tns:CreateOrderIn"/>
+      <wsdl:output message="tns:CreateOrderOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetAccount">
+      <wsdl:documentation>Compte du UsernameToken</wsdl:documentation>
+      <wsdl:input message="tns:GetAccountIn"/>
+      <wsdl:output message="tns:GetAccountOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetPhoto">
+      <wsdl:documentation>Photo en pièce jointe MTOM</wsdl:documentation>
+      <wsdl:input message="tns:GetPhotoIn"/>
+      <wsdl:output message="tns:GetPhotoOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="SendPhoto">
+      <wsdl:documentation>Empreinte de la photo reçue</wsdl:documentation>
+      <wsdl:input message="tns:SendPhotoIn"/>
+      <wsdl:output message="tns:SendPhotoOut"/>
+    </wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="CatalogSoap11" type="tns:Catalog">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="GetProduct">
+      <soap:operation soapAction="urn:catalog#GetProduct"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ListProducts">
+      <soap:operation soapAction="urn:catalog#ListProducts"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="CreateOrder">
+      <soap:operation soapAction="urn:catalog#CreateOrder"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetAccount">
+      <soap:operation soapAction="urn:catalog#GetAccount"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetPhoto">
+      <soap:operation soapAction="urn:catalog#GetPhoto"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="SendPhoto">
+      <soap:operation soapAction="urn:catalog#SendPhoto"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:binding name="CatalogSoap12" type="tns:Catalog">
+    <soap12:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="GetProduct">
+      <soap12:operation soapAction="urn:catalog#GetProduct"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ListProducts">
+      <soap12:operation soapAction="urn:catalog#ListProducts"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="CreateOrder">
+      <soap12:operation soapAction="urn:catalog#CreateOrder"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetAccount">
+      <soap12:operation soapAction="urn:catalog#GetAccount"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetPhoto">
+      <soap12:operation soapAction="urn:catalog#GetPhoto"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="SendPhoto">
+      <soap12:operation soapAction="urn:catalog#SendPhoto"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="CatalogService">
+    <wsdl:documentation>Catalogue de démonstration</wsdl:documentation>
+    <wsdl:port name="CatalogPort" binding="tns:CatalogSoap11"><soap:address location="http://localhost:8080/soap"/></wsdl:port>
+    <wsdl:port name="CatalogPort12" binding="tns:CatalogSoap12"><soap12:address location="http://localhost:8080/soap"/></wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>
+]]></con:content><con:type>http://schemas.xmlsoap.org/wsdl/</con:type></con:part><con:part><con:url>http://localhost:8080/types.xsd</con:url><con:content><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns="urn:catalog" targetNamespace="urn:catalog" elementFormDefault="qualified">
+  <xs:simpleType name="Category">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="BOOKS"/><xs:enumeration value="TOOLS"/><xs:enumeration value="CLOTHING"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Quantity">
+    <xs:restriction base="xs:int"><xs:minInclusive value="1"/><xs:maxInclusive value="99"/></xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="Product">
+    <xs:sequence>
+      <xs:element name="id" type="xs:int"/>
+      <xs:element name="name" type="xs:string"/>
+      <xs:element name="price" type="xs:decimal"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element name="GetProductRequest"><xs:complexType><xs:sequence>
+    <xs:element name="id" type="xs:int"><xs:annotation><xs:documentation>Identifiant du produit</xs:documentation></xs:annotation></xs:element>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="GetProductResponse"><xs:complexType><xs:sequence>
+    <xs:element name="product" type="Product"/>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="ListProductsRequest"><xs:complexType><xs:sequence>
+    <xs:element name="page" type="xs:int" minOccurs="0"/>
+    <xs:element name="token" type="xs:string" minOccurs="0"/>
+    <xs:element name="pageSize" type="Quantity" minOccurs="0"/>
+    <xs:element name="category" type="Category" minOccurs="0"/>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="ListProductsResponse"><xs:complexType><xs:sequence>
+    <xs:element name="product" type="Product" minOccurs="0" maxOccurs="unbounded"/>
+    <xs:element name="nextToken" type="xs:string" minOccurs="0"/>
+    <xs:element name="total" type="xs:date"/>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="CreateOrderRequest"><xs:complexType><xs:sequence>
+    <xs:element name="customer" type="xs:string"/>
+    <xs:element name="line" maxOccurs="unbounded"><xs:complexType>
+      <xs:attribute name="productId" type="xs:int" use="required"/>
+      <xs:attribute name="quantity" type="Quantity" use="required"/>
+    </xs:complexType></xs:element>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="CreateOrderResponse"><xs:complexType><xs:sequence>
+    <xs:element name="orderId" type="xs:string"/><xs:element name="lines" type="xs:int"/>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="GetAccountRequest"><xs:complexType/></xs:element>
+  <xs:element name="GetAccountResponse"><xs:complexType><xs:sequence>
+    <xs:element name="user" type="xs:string"/>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="GetPhotoRequest"><xs:complexType><xs:sequence>
+    <xs:element name="id" type="xs:int"/>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="GetPhotoResponse"><xs:complexType><xs:sequence>
+    <xs:element name="photo" type="xs:base64Binary"/>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="SendPhotoRequest"><xs:complexType><xs:sequence>
+    <xs:element name="photo" type="xs:base64Binary"/>
+  </xs:sequence></xs:complexType></xs:element>
+  <xs:element name="SendPhotoResponse"><xs:complexType><xs:sequence>
+    <xs:element name="sha256" type="xs:string"/><xs:element name="mtom" type="xs:boolean"/>
+  </xs:sequence></xs:complexType></xs:element>
+</xs:schema>
+]]></con:content><con:type>http://www.w3.org/2001/XMLSchema</con:type></con:part></con:definitionCache><con:endpoints><con:endpoint>${#Project#Host}/soap</con:endpoint></con:endpoints><con:operation isOneWay="false" action="urn:catalog#GetProduct" name="GetProduct" bindingOperationName="GetProduct" type="Request-Response" inputName="" receivesAttachments="false" sendsAttachments="false" anonymous="optional" id="00000000-0000-4000-8000-000000000064"><con:settings/><con:call name="Request 1" id="00000000-0000-4000-8000-000000000065"><con:settings/><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetProductRequest><cat:id>?</cat:id></cat:GetProductRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request></con:call></con:operation><con:operation isOneWay="false" action="urn:catalog#ListProducts" name="ListProducts" bindingOperationName="ListProducts" type="Request-Response" inputName="" receivesAttachments="false" sendsAttachments="false" anonymous="optional" id="00000000-0000-4000-8000-000000000066"><con:settings/><con:call name="Request 1" id="00000000-0000-4000-8000-000000000067"><con:settings/><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:ListProductsRequest></cat:ListProductsRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request></con:call></con:operation><con:operation isOneWay="false" action="urn:catalog#CreateOrder" name="CreateOrder" bindingOperationName="CreateOrder" type="Request-Response" inputName="" receivesAttachments="false" sendsAttachments="false" anonymous="optional" id="00000000-0000-4000-8000-000000000068"><con:settings/><con:call name="Request 1" id="00000000-0000-4000-8000-000000000069"><con:settings/><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:CreateOrderRequest><cat:customer>${#Project#Client}</cat:customer><cat:line productId="1" quantity="2"/></cat:CreateOrderRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request></con:call></con:operation><con:operation isOneWay="false" action="urn:catalog#GetAccount" name="GetAccount" bindingOperationName="GetAccount" type="Request-Response" inputName="" receivesAttachments="false" sendsAttachments="false" anonymous="optional" id="00000000-0000-4000-8000-000000000070"><con:settings/><con:call name="Request 1" id="00000000-0000-4000-8000-000000000071"><con:settings/><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetAccountRequest></cat:GetAccountRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request></con:call></con:operation></con:interface><con:testSuite name="Produits" id="00000000-0000-4000-8000-000000000075"><con:settings/><con:runType>SEQUENTIAL</con:runType><con:testCase failOnError="false" failTestCaseOnErrors="true" keepSession="false" maxResults="0" name="Lecture" searchProperties="true" id="00000000-0000-4000-8000-000000000072"><con:settings/><con:testStep type="properties" name="Valeurs" id="00000000-0000-4000-8000-000000000005"><con:settings/><con:config xsi:type="con:PropertiesStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:properties><con:property><con:name>id</con:name><con:value>7</con:value></con:property><con:property><con:name>page</con:name><con:value>2</con:value></con:property></con:properties></con:config></con:testStep><con:testStep type="request" name="Produit" id="00000000-0000-4000-8000-000000000026"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetProduct</con:operation><con:request name="Produit" id="00000000-0000-4000-8000-000000000027"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetProductRequest><cat:id>${Valeurs#id}</cat:id></cat:GetProductRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="SOAP Response" name="SOAP Response" id="00000000-0000-4000-8000-000000000001"></con:assertion><con:assertion type="Schema Compliance" name="Schema Compliance" id="00000000-0000-4000-8000-000000000002"><con:configuration/></con:assertion><con:assertion type="SOAP Fault Assertion" name="Not SOAP Fault" id="00000000-0000-4000-8000-000000000003"></con:assertion><con:assertion type="Simple Contains" name="Contient" id="00000000-0000-4000-8000-000000000006"><con:configuration><token>&lt;c:id&gt;${Valeurs#id}&lt;/c:id&gt;</token><ignoreCase>false</ignoreCase><useRegEx>false</useRegEx></con:configuration></con:assertion><con:assertion type="Simple Contains" name="Contient sans casse" id="00000000-0000-4000-8000-000000000007"><con:configuration><token>&lt;C:ID&gt;7</token><ignoreCase>true</ignoreCase><useRegEx>false</useRegEx></con:configuration></con:assertion><con:assertion type="Simple Contains" name="Contient (faux)" id="00000000-0000-4000-8000-000000000008"><con:configuration><token>absent</token><ignoreCase>false</ignoreCase><useRegEx>false</useRegEx></con:configuration></con:assertion><con:assertion type="Simple Contains" name="Expression" id="00000000-0000-4000-8000-000000000009"><con:configuration><token>&lt;c:id&gt;\d+&lt;/c:id&gt;.*&lt;c:price&gt;</token><ignoreCase>false</ignoreCase><useRegEx>true</useRegEx></con:configuration></con:assertion><con:assertion type="Simple Contains" name="Expression (fausse)" id="00000000-0000-4000-8000-000000000010"><con:configuration><token>&lt;c:id&gt;[a-z]+&lt;/c:id&gt;</token><ignoreCase>false</ignoreCase><useRegEx>true</useRegEx></con:configuration></con:assertion><con:assertion type="Simple NotContains" name="Ne contient pas" id="00000000-0000-4000-8000-000000000011"><con:configuration><token>Fault</token><ignoreCase>false</ignoreCase><useRegEx>false</useRegEx></con:configuration></con:assertion><con:assertion type="Simple NotContains" name="Ne contient pas (faux)" id="00000000-0000-4000-8000-000000000012"><con:configuration><token>PRODUCT</token><ignoreCase>true</ignoreCase><useRegEx>false</useRegEx></con:configuration></con:assertion><con:assertion type="XPath Match" name="XPath texte" id="00000000-0000-4000-8000-000000000013"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:product/cat:id/text()</path><content>7</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="XPath Match" name="XPath élément" id="00000000-0000-4000-8000-000000000014"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:product/cat:id</path><content>${Valeurs#id}</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="XPath Match" name="XPath nombre" id="00000000-0000-4000-8000-000000000015"><con:configuration><path>declare namespace cat='urn:catalog';
+count(//cat:product)</path><content>1</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="XPath Match" name="XPath booléen" id="00000000-0000-4000-8000-000000000016"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:id = 7</path><content>true</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="XPath Match" name="XPath faux" id="00000000-0000-4000-8000-000000000017"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:product/cat:id</path><content>8</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="XPath Match" name="XPath absent" id="00000000-0000-4000-8000-000000000018"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:absent</path><content></content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="XPath Match" name="XPath joker" id="00000000-0000-4000-8000-000000000019"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:product/cat:price</path><content>*.*</content><allowWildcards>true</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="XPath Match" name="XPath joker (faux)" id="00000000-0000-4000-8000-000000000020"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:product/cat:price</path><content>*,*</content><allowWildcards>true</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="Valid HTTP Status Codes" name="Statut" id="00000000-0000-4000-8000-000000000021"><con:configuration><codes>200, 201</codes></con:configuration></con:assertion><con:assertion type="Valid HTTP Status Codes" name="Statut (faux)" id="00000000-0000-4000-8000-000000000022"><con:configuration><codes>404</codes></con:configuration></con:assertion><con:assertion type="Invalid HTTP Status Codes" name="Statut exclu" id="00000000-0000-4000-8000-000000000023"><con:configuration><codes>400,500</codes></con:configuration></con:assertion><con:assertion type="Invalid HTTP Status Codes" name="Statut exclu (faux)" id="00000000-0000-4000-8000-000000000024"><con:configuration><codes>200</codes></con:configuration></con:assertion><con:assertion type="Response SLA Assertion" name="SLA" id="00000000-0000-4000-8000-000000000025"><con:configuration><SLA>20000</SLA></con:configuration></con:assertion><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:testStep type="transfer" name="Transferts" id="00000000-0000-4000-8000-000000000028"><con:settings/><con:config xsi:type="con:PropertyTransfersStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:transfers setNullOnMissingSource="true" transferTextContent="true" failOnError="true" ignoreEmpty="false" transferToAll="false" useXQuery="false" entitize="false" transferChildNodes="false"><con:name>nom</con:name><con:sourceType>Response</con:sourceType><con:sourceStep>Produit</con:sourceStep><con:sourcePath>declare namespace cat='urn:catalog';
+//cat:product/cat:id</con:sourcePath><con:targetType>connu</con:targetType><con:targetStep>#TestCase#</con:targetStep></con:transfers><con:transfers setNullOnMissingSource="true" transferTextContent="true" failOnError="true" ignoreEmpty="false" transferToAll="false" useXQuery="false" entitize="false" transferChildNodes="false"><con:name>page</con:name><con:sourceType>page</con:sourceType><con:sourceStep>Valeurs</con:sourceStep><con:targetType>Request</con:targetType><con:targetStep>Liste</con:targetStep><con:targetPath>declare namespace cat='urn:catalog';
+//cat:page</con:targetPath></con:transfers></con:config></con:testStep><con:testStep type="delay" name="Pause" id="00000000-0000-4000-8000-000000000029"><con:settings/><con:config><delay>20</delay></con:config></con:testStep><con:testStep type="request" name="Liste" id="00000000-0000-4000-8000-000000000033"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>ListProducts</con:operation><con:request name="Liste" id="00000000-0000-4000-8000-000000000034"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:ListProductsRequest><cat:page>1</cat:page><cat:pageSize>5</cat:pageSize></cat:ListProductsRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="Schema Compliance" name="Schema Compliance" id="00000000-0000-4000-8000-000000000002"><con:configuration/></con:assertion><con:assertion type="XPath Match" name="Cinq produits" id="00000000-0000-4000-8000-000000000030"><con:configuration><path>declare namespace cat='urn:catalog';
+count(//cat:product)</path><content>5</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="XPath Match" name="Un des produits" id="00000000-0000-4000-8000-000000000031"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:product/cat:id</path><content>${#TestCase#connu}</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:assertion type="XPath Match" name="Un des produits (faux)" id="00000000-0000-4000-8000-000000000032"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:product/cat:id</path><content>99</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:testStep type="request" name="Relecture" id="00000000-0000-4000-8000-000000000036"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetProduct</con:operation><con:request name="Relecture" id="00000000-0000-4000-8000-000000000037"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetProductRequest><cat:id>${Liste#Response#declare namespace cat='urn:catalog'; //cat:product[2]/cat:id}</cat:id></cat:GetProductRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="XPath Match" name="Septième" id="00000000-0000-4000-8000-000000000035"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:product/cat:id</path><content>${#TestSuite#attendu}</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:testStep type="groovy" name="Journal" id="00000000-0000-4000-8000-000000000038"><con:settings/><con:config><script>log.info "fini"</script></con:config></con:testStep><con:properties><con:property><con:name>trace</con:name><con:value>t-1</con:value></con:property><con:property><con:name>connu</con:name><con:value>0</con:value></con:property></con:properties></con:testCase><con:testCase failOnError="false" failTestCaseOnErrors="true" keepSession="false" maxResults="0" name="Erreurs" searchProperties="true" id="00000000-0000-4000-8000-000000000073"><con:settings/><con:testStep type="request" name="Inconnu" id="00000000-0000-4000-8000-000000000041"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetProduct</con:operation><con:request name="Inconnu" id="00000000-0000-4000-8000-000000000042"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetProductRequest><cat:id>0</cat:id></cat:GetProductRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="SOAP Response" name="SOAP Response" id="00000000-0000-4000-8000-000000000001"></con:assertion><con:assertion type="Not SOAP Fault Assertion" name="SOAP Fault" id="00000000-0000-4000-8000-000000000004"></con:assertion><con:assertion type="SOAP Fault Assertion" name="Not SOAP Fault" id="00000000-0000-4000-8000-000000000003"></con:assertion><con:assertion type="Simple Contains" name="Raison" id="00000000-0000-4000-8000-000000000039"><con:configuration><token>inconnu</token><ignoreCase>false</ignoreCase><useRegEx>false</useRegEx></con:configuration></con:assertion><con:assertion type="Valid HTTP Status Codes" name="Statut 500" id="00000000-0000-4000-8000-000000000040"><con:configuration><codes>500</codes></con:configuration></con:assertion><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:testStep type="request" name="Inconnu en 200" id="00000000-0000-4000-8000-000000000043"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetProduct</con:operation><con:request name="Inconnu en 200" id="00000000-0000-4000-8000-000000000044"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap?fault=200</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetProductRequest><cat:id>0</cat:id></cat:GetProductRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="Not SOAP Fault Assertion" name="SOAP Fault" id="00000000-0000-4000-8000-000000000004"></con:assertion><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:testStep type="request" name="Fault sans assertion" id="00000000-0000-4000-8000-000000000045"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetProduct</con:operation><con:request name="Fault sans assertion" id="00000000-0000-4000-8000-000000000046"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetProductRequest><cat:id>0</cat:id></cat:GetProductRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:testStep type="request" name="Pas de Fault" id="00000000-0000-4000-8000-000000000047"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetProduct</con:operation><con:request name="Pas de Fault" id="00000000-0000-4000-8000-000000000048"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetProductRequest><cat:id>1</cat:id></cat:GetProductRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="Not SOAP Fault Assertion" name="SOAP Fault" id="00000000-0000-4000-8000-000000000004"></con:assertion><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:properties><con:property><con:name>trace</con:name><con:value>t-2</con:value></con:property></con:properties></con:testCase><con:testCase failOnError="true" failTestCaseOnErrors="true" keepSession="false" maxResults="0" name="Arrêt au premier échec" searchProperties="true" id="00000000-0000-4000-8000-000000000074"><con:settings/><con:testStep type="request" name="Première" id="00000000-0000-4000-8000-000000000058"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetProduct</con:operation><con:request name="Première" id="00000000-0000-4000-8000-000000000059"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetProductRequest><cat:id>1</cat:id></cat:GetProductRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="Simple Contains" name="Faux" id="00000000-0000-4000-8000-000000000057"><con:configuration><token>absent</token><ignoreCase>false</ignoreCase><useRegEx>false</useRegEx></con:configuration></con:assertion><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:testStep type="request" name="Jamais" id="00000000-0000-4000-8000-000000000060"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetProduct</con:operation><con:request name="Jamais" id="00000000-0000-4000-8000-000000000061"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetProductRequest><cat:id>2</cat:id></cat:GetProductRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="SOAP Fault Assertion" name="Not SOAP Fault" id="00000000-0000-4000-8000-000000000003"></con:assertion><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:properties><con:property><con:name>trace</con:name><con:value>t-4</con:value></con:property></con:properties></con:testCase><con:properties><con:property><con:name>attendu</con:name><con:value>7</con:value></con:property></con:properties></con:testSuite><con:testSuite name="Comptes" id="00000000-0000-4000-8000-000000000077"><con:settings/><con:runType>SEQUENTIAL</con:runType><con:testCase failOnError="false" failTestCaseOnErrors="true" keepSession="false" maxResults="0" name="UsernameToken" searchProperties="true" id="00000000-0000-4000-8000-000000000076"><con:settings/><con:testStep type="request" name="Texte" id="00000000-0000-4000-8000-000000000050"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetAccount</con:operation><con:request name="Texte" id="00000000-0000-4000-8000-000000000051" wssPasswordType="PasswordText"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetAccountRequest></cat:GetAccountRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="SOAP Fault Assertion" name="Not SOAP Fault" id="00000000-0000-4000-8000-000000000003"></con:assertion><con:assertion type="XPath Match" name="Compte" id="00000000-0000-4000-8000-000000000049"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:user</path><content>demo</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:credentials><con:username>demo</con:username><con:password>s3cret</con:password><con:authType>No Authorization</con:authType></con:credentials><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:testStep type="request" name="Digest" id="00000000-0000-4000-8000-000000000053"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetAccount</con:operation><con:request name="Digest" id="00000000-0000-4000-8000-000000000054" wssPasswordType="PasswordDigest"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetAccountRequest></cat:GetAccountRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="SOAP Fault Assertion" name="Not SOAP Fault" id="00000000-0000-4000-8000-000000000003"></con:assertion><con:assertion type="XPath Match" name="Compte" id="00000000-0000-4000-8000-000000000052"><con:configuration><path>declare namespace cat='urn:catalog';
+//cat:user</path><content>demo</content><allowWildcards>false</allowWildcards><ignoreNamspaceDifferences>false</ignoreNamspaceDifferences><ignoreComments>false</ignoreComments></con:configuration></con:assertion><con:credentials><con:username>demo</con:username><con:password>s3cret</con:password><con:authType>No Authorization</con:authType></con:credentials><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:testStep type="request" name="Mauvais mot de passe" id="00000000-0000-4000-8000-000000000055"><con:settings/><con:config xsi:type="con:RequestStep" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><con:interface>CatalogSoap11</con:interface><con:operation>GetAccount</con:operation><con:request name="Mauvais mot de passe" id="00000000-0000-4000-8000-000000000056" wssPasswordType="PasswordText"><con:settings><con:setting id="com.eviware.soapui.impl.wsdl.WsdlRequest@request-headers">&lt;con:entry key="X-Trace" value="${#TestCase#trace}" xmlns:con="http://eviware.com/soapui/config"/&gt;</con:setting></con:settings><con:encoding>UTF-8</con:encoding><con:endpoint>${#Project#Host}/soap</con:endpoint><con:request><![CDATA[<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+   <soapenv:Header/>
+   <soapenv:Body>
+      <cat:GetAccountRequest></cat:GetAccountRequest>
+   </soapenv:Body>
+</soapenv:Envelope>]]></con:request><con:assertion type="SOAP Fault Assertion" name="Not SOAP Fault" id="00000000-0000-4000-8000-000000000003"></con:assertion><con:credentials><con:username>demo</con:username><con:password>faux</con:password><con:authType>No Authorization</con:authType></con:credentials><con:jmsConfig JMSDeliveryMode="PERSISTENT"/><con:wsaConfig mustUnderstand="NONE" version="200508"/><con:wsrmConfig version="1.2"/></con:request></con:config></con:testStep><con:properties><con:property><con:name>trace</con:name><con:value>t-3</con:value></con:property></con:properties></con:testCase><con:properties></con:properties></con:testSuite><con:properties><con:property><con:name>Host</con:name><con:value>http://localhost:8080</con:value></con:property><con:property><con:name>Client</con:name><con:value>Ada</con:value></con:property></con:properties><con:wssContainer/></con:soapui-project>

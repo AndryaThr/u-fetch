@@ -16,7 +16,7 @@ import { SecretPromptDialog } from "../variables/SecretPromptDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
 import { CodegenDialog } from "./CodegenDialog";
 import { MatrixDialog } from "./MatrixDialog";
-import { isSoap, isSubscription, type AnyRequestDraft } from "./model";
+import { isSubscription, type AnyRequestDraft } from "./model";
 import { ResponseDiffDialog } from "./ResponseDiffDialog";
 import { RequestBar, RequestTabs } from "./RequestEditor";
 import { ResponsePane } from "./ResponsePane";
@@ -254,16 +254,12 @@ export function RequestView({
             state={response}
             execId={execId}
             reports={reports}
-            onAssertion={
-              isSoap(draft)
-                ? undefined
-                : (code) =>
-                    edit((d) => {
-                      if (isSoap(d)) return d;
-                      const before = d.scripts?.postResponse?.trimEnd();
-                      const postResponse = before ? `${before}\n${code}` : code;
-                      return { ...d, scripts: { ...d.scripts, postResponse } };
-                    })
+            onAssertion={(code) =>
+              edit((d) => {
+                const before = d.scripts?.postResponse?.trimEnd();
+                const postResponse = before ? `${before}\n${code}` : code;
+                return { ...d, scripts: { ...d.scripts, postResponse } };
+              })
             }
             onSnapshot={(id, meta, name, ignore) =>
               transport.snapshotSave(collectionId, path, name, id, meta as JsonValue, ignore)

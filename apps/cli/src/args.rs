@@ -259,6 +259,8 @@ pub struct ImportArgs {
     pub directory: Option<PathBuf>,
     #[arg(long)]
     pub strict: bool,
+    #[arg(long)]
+    pub fetch_schemas: bool,
 }
 
 #[derive(Debug, Args)]

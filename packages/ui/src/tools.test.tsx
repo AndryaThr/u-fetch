@@ -781,13 +781,16 @@ describe("collections", () => {
       requests: 1,
       nodes: [{ depth: 0, kind: "request", name: "Lister", method: "GET" }],
       environments: [],
+      automations: ["Suite"],
       files: [],
+      missing: ["https://x.test/types.xsd"],
       secrets: 0,
       approximations: [],
       ignored: [{ code: "futur", args: {}, location: "" }],
     };
+    const importFetch = async () => ({ ...summary, missing: [] });
     const importApply = vi.fn<Transport["importApply"]>().mockResolvedValue({ collections: [] });
-    const context = setup({ importText: async () => summary, importApply });
+    const context = setup({ importText: async () => summary, importFetch, importApply });
     const { user } = context;
     const main = await shop(context);
     await user.click(within(main).getByRole("button", { name: "Import…" }));
@@ -796,6 +799,11 @@ describe("collections", () => {
     await user.click(within(dialog).getByRole("button", { name: "Preview" }));
     expect(await within(dialog).findByText("Lister")).toBeTruthy();
     expect(within(dialog).getByText(/futur/)).toBeTruthy();
+    expect(within(dialog).getByText("Automations: Suite")).toBeTruthy();
+    // L'adresse est montrée ; rien ne part avant le clic.
+    expect(within(dialog).getByText("https://x.test/types.xsd")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Download these schemas" }));
+    await waitFor(() => expect(within(dialog).queryByText("https://x.test/types.xsd")).toBeNull());
     expect(await axeViolations(dialog)).toEqual([]);
     await user.click(within(dialog).getAllByRole("button").at(-1)!);
     // Importé dans la collection ouverte, choix par défaut.

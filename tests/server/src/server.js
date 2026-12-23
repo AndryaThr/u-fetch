@@ -17,6 +17,7 @@ import { openapiRoutes } from "./routes/openapi.js";
 import { productsRoutes } from "./routes/products.js";
 import { oauthRoutes } from "./routes/oauth.js";
 import { signatureRoutes } from "./routes/signatures.js";
+import { soapRoutes } from "./routes/soap.js";
 import { socketioRoutes } from "./routes/socketio.js";
 import { sseRoutes } from "./routes/sse.js";
 import { refuse, wsRoutes } from "./routes/ws.js";
@@ -50,6 +51,7 @@ export function createTestServer(options = {}) {
   productsRoutes(router);
   oauthRoutes(router);
   signatureRoutes(router);
+  soapRoutes(router);
   sseRoutes(router);
 
   const onRequest = (req, res) => handle(req, res).catch((err) => fail(res, err));

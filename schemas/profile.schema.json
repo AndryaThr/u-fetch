@@ -387,6 +387,10 @@
           "type": "boolean",
           "description": "Fails before writing if something cannot be converted exactly."
         },
+        "fetch-schemas": {
+          "type": "boolean",
+          "description": "Downloads the schemas that the WSDL cites, without listing them first."
+        },
         "lang": {
           "enum": [
             "en",

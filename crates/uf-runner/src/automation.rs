@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uf_model::automation::{
     Automation, Delay, ExtractFrom, Input, Loop, LoopError, LoopSource, OnError, RateLimit, Reauth,
-    SaveTo, Step,
+    SaveTo, Step, is_xpath,
 };
 use uf_model::node::Node;
 use uf_model::{CoreError, ErrorArg};
@@ -1449,15 +1449,19 @@ impl Runner<'_> {
         let Some(response) = &output.response else {
             return Ok(());
         };
-        let body: Value = serde_json::from_slice(&response.body).map_err(|error| {
-            CoreError::new("response-not-json").arg("message", error.to_string())
-        })?;
-        let items = match expr::jsonpath(path, &body)? {
+        let found = if is_xpath(path) {
+            uf_soap::xpath::items(path, &extract::xml_text(response))?
+        } else {
+            let body: Value = serde_json::from_slice(&response.body).map_err(|error| {
+                CoreError::new("response-not-json").arg("message", error.to_string())
+            })?;
+            expr::jsonpath(path, &body)?
+        };
+        let items = match found {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(items)) => items,
             Some(value) => vec![value],
         };
-        drop(body);
         *output.count.get_or_insert(0) += items.len() as u64;
         if let Some(Value::Array(collected)) = &mut output.collected {
             collected.extend(items.iter().cloned());

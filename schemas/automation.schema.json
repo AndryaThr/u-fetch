@@ -157,7 +157,7 @@
       ]
     },
     "Step": {
-      "description": "Étape : une requête de la collection (`request`), une requête intégrée\n(`http`, `graphql`) ou un groupe d'étapes (`group`).",
+      "description": "Étape : une requête de la collection (`request`), une requête intégrée\n(`http`, `graphql`, `soap`) ou un groupe d'étapes (`group`).",
       "type": "object",
       "properties": {
         "id": {
@@ -187,6 +187,9 @@
         },
         "graphql": {
           "$ref": "#/$defs/InlineGraphqlRequest"
+        },
+        "soap": {
+          "$ref": "#/$defs/InlineSoapRequest"
         },
         "ws": {
           "description": "Connexions intégrées (plan 41).",
@@ -258,7 +261,7 @@
           "$ref": "#/$defs/OnError"
         },
         "collect": {
-          "description": "JSONPath des éléments à cumuler dans `steps.<id>.collected`.",
+          "description": "Éléments à cumuler dans `steps.<id>.collected` : JSONPath, ou XPath (`/…`).",
           "type": "string"
         },
         "paginate": {
@@ -1138,6 +1141,194 @@
         }
       }
     },
+    "InlineSoapRequest": {
+      "description": "Requête SOAP `*.soap.yaml` : une enveloppe, guidée par un WSDL s'il y en a un.",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "wsdl": {
+          "description": "Fichier WSDL de la collection (`specs/x.wsdl`).",
+          "type": "string"
+        },
+        "soapVersion": {
+          "$ref": "#/$defs/SoapVersion"
+        },
+        "action": {
+          "type": "string"
+        },
+        "soap": {
+          "$ref": "#/$defs/SoapOptions"
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "envelope": {
+          "type": "string"
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "scripts": {
+          "$ref": "#/$defs/Scripts"
+        },
+        "settings": {
+          "$ref": "#/$defs/RequestDefaults"
+        },
+        "expect": {
+          "$ref": "#/$defs/Expect"
+        },
+        "docs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "soapVersion",
+        "envelope"
+      ]
+    },
+    "SoapVersion": {
+      "description": "Version de SOAP.",
+      "type": "string",
+      "enum": [
+        "1.1",
+        "1.2"
+      ]
+    },
+    "SoapOptions": {
+      "description": "Opération du WSDL et options d'envoi d'une requête SOAP.",
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string"
+        },
+        "port": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "security": {
+          "$ref": "#/$defs/SoapSecurity"
+        },
+        "addressing": {
+          "$ref": "#/$defs/SoapAddressing"
+        },
+        "acceptFault": {
+          "description": "Une Fault ne fait plus échouer l'envoi.",
+          "type": "boolean",
+          "default": false
+        },
+        "validateResponse": {
+          "description": "Compare la réponse au schéma du WSDL ; un écart est un test en échec.",
+          "type": "boolean",
+          "default": false
+        },
+        "mtom": {
+          "description": "Pièces jointes en XOP ; sinon à côté de l'enveloppe (SwA).",
+          "type": "boolean",
+          "default": false
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoapAttachment"
+          }
+        }
+      },
+      "required": [
+        "acceptFault",
+        "validateResponse",
+        "mtom"
+      ]
+    },
+    "SoapSecurity": {
+      "description": "WS-Security : `UsernameToken`, avec un `Timestamp` au besoin.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "passwordType": {
+          "$ref": "#/$defs/PasswordType"
+        },
+        "timestamp": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "passwordType",
+        "timestamp"
+      ]
+    },
+    "PasswordType": {
+      "description": "Écriture du mot de passe d'un `UsernameToken`.",
+      "type": "string",
+      "enum": [
+        "text",
+        "digest"
+      ]
+    },
+    "SoapAddressing": {
+      "description": "WS-Addressing ; `messageId: auto` tire un identifiant à chaque envoi.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "messageId": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "replyTo": {
+          "type": "string"
+        }
+      }
+    },
+    "SoapAttachment": {
+      "description": "Pièce jointe, citée dans l'enveloppe par `cid:<id>`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "contentType": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "src"
+      ]
+    },
     "InlineWsRequest": {
       "description": "WebSocket `*.ws.yaml` (plan 42).",
       "type": "object",
@@ -1742,6 +1933,13 @@
         "xpath": {
           "description": "XPath du body XML.",
           "type": "string"
+        },
+        "namespaces": {
+          "description": "Préfixes du XPath. Ceux de la réponse sont déjà connus.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "name": {
           "description": "Nom du header ou du cookie.",

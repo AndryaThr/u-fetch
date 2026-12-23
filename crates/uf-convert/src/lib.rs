@@ -22,7 +22,9 @@ pub mod opencollection;
 pub mod postman;
 mod postman_v1;
 pub mod scripts;
+mod soapui;
 mod thunder;
+mod wsdl;
 mod yaak;
 
 use serde_json::Value;
@@ -30,6 +32,7 @@ use uf_model::CoreError;
 
 pub use common::Export;
 pub use ir::{Format, Ids, Import, ImportItem, Input, Note, Report};
+pub use soapui::{COMPOSITE, COMPOSITE_ORDER};
 
 /// Format d'une entrée : inspection du contenu, puis extension du nom.
 pub fn detect(input: &Input) -> Option<Format> {
@@ -37,6 +40,12 @@ pub fn detect(input: &Input) -> Option<Format> {
     let trimmed = text.trim_start();
     if curl::detect(trimmed) {
         return Some(Format::Curl);
+    }
+    if soapui::detect(trimmed) {
+        return Some(Format::Soapui);
+    }
+    if wsdl::detect(trimmed) {
+        return Some(Format::Wsdl);
     }
     let lower = input.name.to_ascii_lowercase();
     if http_file::detect(&input.name, trimmed) {
@@ -125,6 +134,8 @@ fn import_format(input: &Input, format: Option<Format>, ids: Ids<'_>) -> Result<
         Some(Format::Asyncapi) => asyncapi::import(input, ids),
         Some(Format::Yaak) => yaak::import(input, ids),
         Some(Format::Altair) => altair::import(input, ids),
+        Some(Format::Wsdl) => wsdl::import(input, ids),
+        Some(Format::Soapui) => soapui::import(input, ids),
         Some(Format::Har) => har::import(input, ids),
         Some(Format::GraphqlSchema) => graphql_schema::import(input, ids),
         Some(Format::PostmanDump) | None => Err(ir::unknown_format(input)),
@@ -158,6 +169,9 @@ pub fn export(import: &Import, to: Format) -> Option<Export> {
         _ => return None,
     };
     out.report.ignored.extend(lost);
+    for automation in &import.automations {
+        common::lost(&mut out.report, &automation.name, "automation");
+    }
     Some(out)
 }
 

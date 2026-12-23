@@ -679,6 +679,9 @@ export type ImportSummary = {
 	nodes: ImportNode[],
 	environments: string[],
 	files: string[],
+	automations: string[],
+	/**  Adresses à télécharger pour compléter l'import, sur demande. */
+	missing: string[],
 	/**  Nombre de valeurs secrètes rangées au trousseau. */
 	secrets: number,
 	approximations: ImportNote[],
@@ -1130,6 +1133,63 @@ export type SessionState = "connecting" | "open" | "reconnecting" | "closed" | "
 
 export type Side = "mine" | "theirs";
 
+/**  Services d'un WSDL de la collection. */
+export type SoapDescription = {
+	doc?: string | null,
+	services: SoapService[],
+	/**  Schémas cités et introuvables. */
+	missing: string[],
+};
+
+/**  Écart entre l'enveloppe et le schéma, placé dans le texte. */
+export type SoapDiagnostic = {
+	line: number,
+	column: number,
+	/**  Élément concerné ; vide si le XML ne se lit pas. */
+	element: string,
+	/**  Clé `error-<code>`, avec `args`. */
+	code: string,
+	args: { [key in string]: string },
+};
+
+/**  Fault d'une réponse, pour l'interface. */
+export type SoapFault = {
+	code: string,
+	subcode?: string | null,
+	reason: string,
+	actor?: string | null,
+	detail?: string | null,
+};
+
+/**  Élément proposé par l'éditeur. */
+export type SoapHint = {
+	name: string,
+	doc?: string | null,
+	children: string[],
+	attributes: string[],
+	values: string[],
+};
+
+export type SoapOperation = {
+	name: string,
+	doc?: string | null,
+	action: string,
+};
+
+export type SoapPort = {
+	name: string,
+	address: string,
+	/**  `1.1` ou `1.2`. */
+	version: string,
+	operations: SoapOperation[],
+};
+
+export type SoapService = {
+	name: string,
+	doc?: string | null,
+	ports: SoapPort[],
+};
+
 /**  Entrée de la pile de stash. */
 export type StashRow = {
 	index: number,
@@ -1353,4 +1413,22 @@ export type WatchTriggers = {
 	paths?: string[],
 	/**  Intervalle de relance ; `None` : aucun minuteur. */
 	interval?: number | null,
+};
+
+/**  Élément ou attribut d'une réponse XML, avec son XPath. */
+export type XmlNode = {
+	depth: number,
+	name: string,
+	path: string,
+	text?: string | null,
+};
+
+/**  Lectures d'une réponse XML : Fault, texte réindenté, arbre et JSON. */
+export type XmlResponse = {
+	fault?: SoapFault | null,
+	pretty: string,
+	nodes: XmlNode[],
+	/**  Il y a plus d'éléments que `nodes` n'en montre. */
+	truncated: boolean,
+	json: string,
 };

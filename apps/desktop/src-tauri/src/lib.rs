@@ -58,6 +58,7 @@ use uf_core::send::{Finished, Streams};
 use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
 };
+use uf_core::soap::{SoapDescription, SoapDiagnostic, SoapHint, SoapRequest, XmlResponse};
 use uf_core::team::{self, TeamState};
 use uf_core::theme::{Theme, ThemeInfo, ThemeSet};
 use uf_core::tree::{Tree, TreeSnapshot};
@@ -1738,6 +1739,92 @@ async fn response_graphql(
     .await
 }
 
+fn soap_item(path: &str, request: &JsonValue) -> Result<SoapRequest, CoreError> {
+    match item_from_json(path, &request.0)? {
+        uf_core::Item::Soap(soap) => Ok(soap),
+        _ => Err(CoreError::new("soap-not-soap")),
+    }
+}
+
+/// Services, ports et opérations d'un WSDL de la collection.
+#[tauri::command]
+async fn soap_describe(
+    app: tauri::AppHandle,
+    collection_id: String,
+    wsdl: String,
+) -> Result<SoapDescription, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::soap::describe(tree.storage(), &wsdl)
+    })
+    .await
+}
+
+/// Enveloppe d'exemple de l'opération choisie, avec ou sans ses éléments facultatifs.
+#[tauri::command]
+async fn soap_generate(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+    optional: bool,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::soap::generate(tree.storage(), &soap_item(&path, &request)?, optional)
+    })
+    .await
+}
+
+/// Écarts entre l'enveloppe et le schéma de l'opération.
+#[tauri::command]
+async fn soap_validate(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<Vec<SoapDiagnostic>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::soap::validate(tree.storage(), &soap_item(&path, &request)?)
+    })
+    .await
+}
+
+/// Éléments, attributs et valeurs que l'éditeur propose dans l'enveloppe.
+#[tauri::command]
+async fn soap_hints(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<Vec<SoapHint>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::soap::hints(tree.storage(), &soap_item(&path, &request)?)
+    })
+    .await
+}
+
+/// Réindente un document XML sans toucher à ses balises.
+#[tauri::command]
+fn xml_format(text: String) -> Result<String, CoreError> {
+    uf_core::soap::format(&text)
+}
+
+/// Fault, arbre et JSON d'une réponse XML ; `null` si elle n'en est pas une.
+#[tauri::command]
+async fn response_xml(
+    app: tauri::AppHandle,
+    exec_id: ExecId,
+) -> Result<Option<XmlResponse>, CoreError> {
+    blocking(move || {
+        let bytes = response_bytes(&app.state::<Http>(), exec_id)?;
+        Ok(uf_core::soap::response_xml(&bytes))
+    })
+    .await
+}
+
 /// Interrompt un envoi.
 #[tauri::command]
 fn request_cancel(http: State<'_, Http>, exec_id: ExecId) {
@@ -1894,8 +1981,10 @@ fn codegen_generators(path: String) -> Vec<String> {
     if !live.is_empty() {
         return live.iter().map(|id| (*id).to_owned()).collect();
     }
+    let soap = kind == Some("soap");
     codegen::ids()
         .into_iter()
+        .filter(|(id, _)| soap || !id.starts_with("soap-"))
         .map(|(id, _)| id.to_owned())
         .collect()
 }
@@ -4156,7 +4245,7 @@ async fn search_replace_undo(app: tauri::AppHandle) -> Result<ReplaceApplied, Co
 
 /// Import en attente : aperçu affiché, pas encore écrit (plan 22).
 #[derive(Default)]
-struct PendingImport(Mutex<Vec<uf_core::convert::Import>>);
+struct PendingImport(Mutex<(uf_core::convert::Input, Vec<uf_core::convert::Import>)>);
 
 /// Résultat d'un import appliqué : nouvelles collections, ou dossier créé.
 #[derive(Debug, Clone, serde::Serialize, specta::Type)]
@@ -4168,11 +4257,11 @@ struct ImportApplied {
 
 fn import_preview(
     app: &tauri::AppHandle,
-    input: &uf_core::convert::Input,
+    input: uf_core::convert::Input,
 ) -> Result<ImportSummary, CoreError> {
-    let imports = uf_core::import::preview(input)?;
+    let imports = uf_core::import::preview(&input)?;
     let summary = uf_core::import::summary_all(&imports);
-    *app.state::<PendingImport>().0.lock().expect("verrou") = imports;
+    *app.state::<PendingImport>().0.lock().expect("verrou") = (input, imports);
     Ok(summary)
 }
 
@@ -4189,7 +4278,7 @@ async fn import_pick_file(app: tauri::AppHandle) -> Result<Option<ImportSummary>
             return Ok(None);
         };
         let input = uf_core::import::read_input(&path)?;
-        import_preview(&app, &input).map(Some)
+        import_preview(&app, input).map(Some)
     })
     .await
 }
@@ -4201,21 +4290,34 @@ async fn import_text(
     name: String,
     text: String,
 ) -> Result<ImportSummary, CoreError> {
-    blocking(move || import_preview(&app, &uf_core::convert::Input::new(name, text))).await
+    blocking(move || import_preview(&app, uf_core::convert::Input::new(name, text))).await
 }
 
 /// Télécharge `url` (saisie par l'utilisateur) puis en renvoie l'aperçu.
 #[tauri::command]
 async fn import_url(app: tauri::AppHandle, url: String) -> Result<ImportSummary, CoreError> {
     blocking(move || {
-        let bytes = uf_core::import::download(&app.state::<Http>().engine, &url)?;
-        let name = url
-            .split(['?', '#'])
-            .next()
-            .and_then(|u| u.rsplit('/').find(|s| !s.is_empty()))
-            .unwrap_or("import")
-            .to_owned();
-        import_preview(&app, &uf_core::convert::Input::new(name, bytes))
+        let input = uf_core::import::download_input(&app.state::<Http>().engine, &url)?;
+        import_preview(&app, input)
+    })
+    .await
+}
+
+/// Télécharge les schémas que l'aperçu dit manquants, puis renvoie l'aperçu complété.
+#[tauri::command]
+async fn import_fetch(app: tauri::AppHandle) -> Result<ImportSummary, CoreError> {
+    blocking(move || {
+        let (mut input, missing) = {
+            let pending = app.state::<PendingImport>();
+            let pending = pending.0.lock().expect("verrou");
+            let missing: Vec<String> = pending.1.iter().flat_map(|i| i.missing.clone()).collect();
+            (pending.0.clone(), missing)
+        };
+        if missing.is_empty() {
+            return Err(CoreError::new("import-nothing-pending"));
+        }
+        uf_core::import::fetch_missing(&app.state::<Http>().engine, &mut input, &missing)?;
+        import_preview(&app, input)
     })
     .await
 }
@@ -4229,7 +4331,7 @@ async fn import_apply(
     parent: Option<String>,
 ) -> Result<ImportApplied, CoreError> {
     blocking(move || {
-        let imports = std::mem::take(&mut *app.state::<PendingImport>().0.lock().expect("verrou"));
+        let imports = std::mem::take(&mut app.state::<PendingImport>().0.lock().expect("verrou").1);
         if imports.is_empty() {
             return Err(CoreError::new("import-nothing-pending"));
         }
@@ -4403,6 +4505,7 @@ fn builder() -> Builder<tauri::Wry> {
                 import_pick_file,
                 import_text,
                 import_url,
+                import_fetch,
                 import_apply,
                 collection_export,
                 curl_to_request,
@@ -4466,6 +4569,12 @@ fn builder() -> Builder<tauri::Wry> {
                 response_table,
             response_lines,
             response_graphql,
+            soap_describe,
+            soap_generate,
+            soap_validate,
+            soap_hints,
+            xml_format,
+            response_xml,
             graphql_schema,
             graphql_validate,
             graphql_selection,
@@ -4697,6 +4806,10 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<LinesInfo>()
         .register::<GraphqlDiagnostic>()
         .register::<GraphqlParts>()
+        .register::<SoapDescription>()
+        .register::<SoapDiagnostic>()
+        .register::<SoapHint>()
+        .register::<XmlResponse>()
         .register::<GraphqlEdit>()
         .register::<GraphqlSelection>()
         .register::<GlobalVariable>()

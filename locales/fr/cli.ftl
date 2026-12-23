@@ -222,3 +222,4 @@ cli-watch-waiting = Mode watch : Ctrl+C pour arrêter.
 cli-watch-stopped = Mode watch arrêté : { $runs } exécutions.
 cli-watch-regression = Régression : { $tests }
 cli-watch-test-failed = ✗ { $name } — { $error }
+cli-option-import-fetch-schemas = Télécharge les schémas que cite le WSDL, sans les lister avant.

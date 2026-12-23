@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
+use uf_model::automation::Automation;
 use uf_model::collection::{
     Body, BodyType, Environment, Example, Folder, GraphqlRequest, KeyValue, Request, SoapRequest,
 };
@@ -16,6 +17,8 @@ use uf_model::{CoreError, order};
 pub struct Input {
     pub name: String,
     pub bytes: Vec<u8>,
+    /// Adresse ou chemin d'où vient l'entrée, base des imports relatifs d'un WSDL.
+    pub location: String,
     pub files: BTreeMap<String, Vec<u8>>,
 }
 
@@ -24,6 +27,7 @@ impl Input {
         Self {
             name: name.into(),
             bytes: bytes.into(),
+            location: String::new(),
             files: BTreeMap::new(),
         }
     }
@@ -117,6 +121,10 @@ pub struct Import {
     pub items: Vec<ImportItem>,
     pub environments: Vec<Environment>,
     pub files: Vec<(String, Vec<u8>)>,
+    /// Automatisations (suites de tests d'un projet SoapUI).
+    pub automations: Vec<Automation>,
+    /// Adresses citées et non lues : rien n'est téléchargé sans demande.
+    pub missing: Vec<String>,
     /// Valeurs secrètes, à ranger au trousseau (jamais dans un fichier).
     pub secrets: Vec<Secret>,
     pub report: Report,
@@ -140,6 +148,8 @@ impl Import {
             items: Vec::new(),
             environments: Vec::new(),
             files: Vec::new(),
+            automations: Vec::new(),
+            missing: Vec::new(),
             secrets: Vec::new(),
             report: Report::default(),
         }
@@ -195,6 +205,8 @@ pub enum Format {
     Asyncapi,
     Yaak,
     Altair,
+    Wsdl,
+    Soapui,
 }
 
 impl Format {
@@ -217,6 +229,8 @@ impl Format {
             Format::Asyncapi => "asyncapi",
             Format::Yaak => "yaak",
             Format::Altair => "altair",
+            Format::Wsdl => "wsdl",
+            Format::Soapui => "soapui",
         }
     }
 }

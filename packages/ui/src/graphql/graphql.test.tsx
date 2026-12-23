@@ -10,7 +10,8 @@ import { file, health, openRequest, setup, stubLayout } from "../testApp";
 import { axeViolations } from "../testing";
 import type { Transport } from "../transport";
 import type { GraphqlSelection } from "../bindings";
-import { graphqlExtensions, offsetOf } from "./GraphqlEditor";
+import { offsetOf } from "../editor/marks";
+import { graphqlExtensions } from "./GraphqlEditor";
 
 stubLayout();
 

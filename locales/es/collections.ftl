@@ -127,3 +127,5 @@ search-replace-undone = { $files } archivos restaurados.
 search-replace-undo = Deshacer
 tree-new-graphql = Nueva solicitud GraphQL
 tree-new-graphql-name = Nueva solicitud GraphQL
+tree-new-soap = Nueva solicitud SOAP
+tree-new-soap-name = Nueva solicitud SOAP

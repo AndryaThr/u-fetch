@@ -1,0 +1,76 @@
+{
+  "Lecture": {
+    "Valeurs": {},
+    "Produit": {
+      "SOAP Response": "VALID",
+      "Schema Compliance": "VALID",
+      "Not SOAP Fault": "VALID",
+      "Contient": "VALID",
+      "Contient sans casse": "VALID",
+      "Contient (faux)": "FAILED",
+      "Expression": "VALID",
+      "Expression (fausse)": "FAILED",
+      "Ne contient pas": "VALID",
+      "Ne contient pas (faux)": "FAILED",
+      "XPath texte": "VALID",
+      "XPath élément": "VALID",
+      "XPath nombre": "VALID",
+      "XPath booléen": "VALID",
+      "XPath faux": "FAILED",
+      "XPath absent": "FAILED",
+      "XPath joker": "VALID",
+      "XPath joker (faux)": "FAILED",
+      "Statut": "VALID",
+      "Statut (faux)": "FAILED",
+      "Statut exclu": "VALID",
+      "Statut exclu (faux)": "FAILED",
+      "SLA": "VALID"
+    },
+    "Transferts": {},
+    "Pause": {},
+    "Liste": {
+      "Schema Compliance": "FAILED",
+      "Cinq produits": "VALID",
+      "Un des produits": "VALID",
+      "Un des produits (faux)": "FAILED"
+    },
+    "Relecture": {
+      "Septième": "VALID"
+    },
+    "Journal": {}
+  },
+  "Erreurs": {
+    "Inconnu": {
+      "SOAP Response": "VALID",
+      "SOAP Fault": "VALID",
+      "Not SOAP Fault": "FAILED",
+      "Raison": "VALID",
+      "Statut 500": "VALID"
+    },
+    "Inconnu en 200": {
+      "SOAP Fault": "VALID"
+    },
+    "Fault sans assertion": {},
+    "Pas de Fault": {
+      "SOAP Fault": "FAILED"
+    }
+  },
+  "Arrêt au premier échec": {
+    "Première": {
+      "Faux": "FAILED"
+    }
+  },
+  "UsernameToken": {
+    "Texte": {
+      "Not SOAP Fault": "VALID",
+      "Compte": "VALID"
+    },
+    "Digest": {
+      "Not SOAP Fault": "VALID",
+      "Compte": "VALID"
+    },
+    "Mauvais mot de passe": {
+      "Not SOAP Fault": "FAILED"
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { buildSchema } from "graphql";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { CoreError, GraphqlDiagnostic, GraphqlParts } from "../bindings";
 import { useApp } from "../context";
+import type { EditorMark, EditorPlace } from "../editor/marks";
 import { createSignal, useSignal } from "../reactive";
 import { GRAPHQL_TRANSPORTS, type GraphqlDraft, type GraphqlTransport } from "../request/model";
 import { TemplateEditor } from "../request/TemplateEditor";
@@ -11,7 +12,7 @@ import { ErrorText } from "../ui/notice";
 import { Builder } from "./Builder";
 import { Explorer } from "./Explorer";
 import { GraphqlOptions } from "./GraphqlOptions";
-import { GraphqlEditor, type QueryMark } from "./GraphqlEditor";
+import { GraphqlEditor } from "./GraphqlEditor";
 
 /** Schémas (SDL) déjà chargés : ils passent une fois à l'UI et survivent au changement d'onglet. */
 const [schemas, setSchemas] = createSignal<Readonly<Record<string, string>>>({});
@@ -53,7 +54,7 @@ export default function GraphqlPanel({
   const [diagnostics, setDiagnostics] = useState<readonly GraphqlDiagnostic[]>([]);
   const [answer, setAnswer] = useState<{ id: number; parts: GraphqlParts | null }>();
   const [tool, setTool] = useState<Tool>();
-  const [focus, setFocus] = useState<{ line: number; column: number }>();
+  const [focus, setFocus] = useState<EditorPlace>();
 
   const { schema, invalid } = useMemo(() => {
     if (!sdl) return {};
@@ -126,7 +127,7 @@ export default function GraphqlPanel({
   const parts = answer && answer.id === answeredId ? answer.parts : null;
 
   const marks = useMemo(
-    (): QueryMark[] => [
+    (): EditorMark[] => [
       ...diagnostics.filter((d) => d.source === "query"),
       ...(parts?.errors ?? []).flatMap(({ message, locations }) =>
         locations.map(([line, column]) => ({ line, column, message })),

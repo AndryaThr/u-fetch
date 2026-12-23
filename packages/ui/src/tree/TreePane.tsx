@@ -19,8 +19,8 @@ import { visibleRows, type Row } from "./store";
 const END = 2 ** 32 - 1;
 
 /** Requêtes que l'arbre sait créer, dans l'ordre du menu. */
-const CREATED = ["request", "graphql", "ws", "sse", "sio"] as const;
-const REQUEST_KINDS: readonly EntryKind[] = [...CREATED, "soap"];
+const CREATED = ["request", "graphql", "soap", "ws", "sse", "sio"] as const;
+const REQUEST_KINDS: readonly EntryKind[] = CREATED;
 
 /** Éléments qui s'ouvrent dans l'éditeur de requête. */
 export const isRequestKind = (kind: EntryKind) => REQUEST_KINDS.includes(kind);

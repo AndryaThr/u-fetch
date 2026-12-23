@@ -51,3 +51,7 @@ codegen-sse-java = Java HttpClient
 codegen-sse-csharp = C# HttpClient
 codegen-sio-js = JavaScript socket.io-client
 codegen-sio-python = Python python-socketio
+codegen-soap-zeep = SOAP · Python zeep
+codegen-soap-jaxws = SOAP · Java JAX-WS
+codegen-soap-wcf = SOAP · C# WCF
+codegen-soap-php = SOAP · PHP SoapClient

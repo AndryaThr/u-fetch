@@ -127,3 +127,5 @@ search-replace-undone = Restored { $files } files.
 search-replace-undo = Undo
 tree-new-graphql = New GraphQL request
 tree-new-graphql-name = New GraphQL request
+tree-new-soap = New SOAP request
+tree-new-soap-name = New SOAP request

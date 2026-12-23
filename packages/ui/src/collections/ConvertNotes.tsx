@@ -28,6 +28,7 @@ const NOTES = new Set([
   "lost-folder",
   "lost-scripts",
   "lost-settings",
+  "lost-soap",
   "method-unsupported",
   "openapi-webhooks",
   "script-unread",
@@ -35,8 +36,18 @@ const NOTES = new Set([
   "scripts-kept",
   "secret-suggested",
   "secret-value-skipped",
+  "soapui-assertion",
+  "soapui-call-assertion",
+  "soapui-disabled",
+  "soapui-expansion",
+  "soapui-no-wsdl",
+  "soapui-part",
+  "soapui-step",
+  "soapui-transfer",
   "thunder-hooks",
   "thunder-tests",
+  "wsdl-no-soap",
+  "wsdl-schema-missing",
 ]);
 
 /** Ce qu'une conversion a changé ou laissé de côté, à l'import comme à l'export. */

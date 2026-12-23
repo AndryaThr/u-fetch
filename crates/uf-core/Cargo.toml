@@ -21,6 +21,7 @@ uf-convert.workspace = true
 uf-script.workspace = true
 uf-auth.workspace = true
 uf-runner.workspace = true
+uf-soap.workspace = true
 aes-gcm = "0.10"
 base64 = "0.22"
 sha2 = "0.10"

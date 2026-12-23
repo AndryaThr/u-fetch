@@ -1114,7 +1114,8 @@ fn spread_no_auth(items: &mut [ImportItem], none: bool) {
             }
             ImportItem::Request { request, .. } => own(&mut request.auth),
             ImportItem::Graphql(gql) => own(&mut gql.auth),
-            ImportItem::Soap(_) | ImportItem::Live(_) => {}
+            ImportItem::Soap(soap) => own(&mut soap.auth),
+            ImportItem::Live(_) => {}
         }
     }
 }

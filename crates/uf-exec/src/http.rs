@@ -98,7 +98,12 @@ pub struct ResolvedRequest {
     pub proxy: Option<uf_model::settings::ProxyConfig>,
     /// Particularités d'une réponse GraphQL (plan 45).
     pub graphql: Option<Box<GraphqlSend>>,
+    /// Réécriture d'une réponse complète (enveloppe d'une réponse MTOM, plan 46).
+    pub decode: Option<BodyDecoder>,
 }
+
+/// `(Content-Type, body)` → body à garder à la place ; `None` : inchangé.
+pub type BodyDecoder = fn(&str, &[u8]) -> Option<Vec<u8>>;
 
 /// Envoi GraphQL : une réponse incrémentale est lue en flux et réunie.
 #[derive(Debug, Clone, Default)]
@@ -460,12 +465,16 @@ impl StreamReader {
     }
 }
 
-fn incremental_boundary(headers: &[Header]) -> Option<String> {
-    let header = headers
+fn content_type(headers: &[Header]) -> Option<&str> {
+    headers
         .iter()
         .rev()
-        .find(|header| header.name.eq_ignore_ascii_case("content-type"))?;
-    incremental::boundary(&header.value)
+        .find(|header| header.name.eq_ignore_ascii_case("content-type"))
+        .map(|header| header.value.as_str())
+}
+
+fn incremental_boundary(headers: &[Header]) -> Option<String> {
+    incremental::boundary(content_type(headers)?)
 }
 
 /// Requête complète d'une requête persistée, et le proxy du premier envoi.
@@ -490,6 +499,7 @@ struct Transfer {
     /// Lecture d'un flux d'événements reçu par un envoi ordinaire.
     events: Option<StreamReader>,
     graphql: Option<GraphqlTransfer>,
+    decode: Option<BodyDecoder>,
     body: Option<BodySink>,
     upload: Option<File>,
     status: u16,
@@ -748,6 +758,7 @@ fn configure(
         live,
         events: None,
         graphql,
+        decode: req.decode,
         body: Some(BodySink::new(id, limit)),
         upload: None,
         status: 0,
@@ -1234,6 +1245,15 @@ fn finish(
                 {
                     size = merged.len() as u64;
                     on_disk = replace_body(store, id, &merged, transfer.limit)?;
+                }
+                if let Some(decode) = transfer.decode
+                    && let Some(kind) = content_type(&transfer.headers).map(str::to_owned)
+                    && kind.to_ascii_lowercase().contains("multipart/")
+                    && let Some(Ok(received)) = store.read(id, 0, size)
+                    && let Some(decoded) = decode(&kind, &received)
+                {
+                    size = decoded.len() as u64;
+                    on_disk = replace_body(store, id, &decoded, transfer.limit)?;
                 }
                 Ok(ResponseMeta {
                     status: transfer.status,

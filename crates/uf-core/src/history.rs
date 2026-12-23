@@ -97,6 +97,7 @@ impl StoredRequest {
             client_cert: None,
             proxy: None,
             graphql: None,
+            decode: None,
         })
     }
 }

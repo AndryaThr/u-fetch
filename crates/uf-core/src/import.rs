@@ -2,6 +2,8 @@
 //! les formats ; ce module écrit l'IR dans une collection (nouvelle ou ouverte) et
 //! relit une collection pour l'exporter.
 
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -179,8 +181,70 @@ fn write_items(storage: &dyn Storage, dir: &str, items: &[ImportItem]) -> Result
     Ok(())
 }
 
-/// Environnements et fichiers libres (`specs/…`), sans écraser l'existant.
+/// `specs/<dossier>/` déjà pris dans la collection : ancien préfixe → nouveau. Les
+/// fichiers d'un WSDL se citent entre eux : le dossier change, jamais leurs noms.
+fn moved_specs(storage: &dyn Storage, import: &Import) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut taken = BTreeSet::new();
+    for (path, _) in &import.files {
+        let Some((dir, _)) = path
+            .strip_prefix("specs/")
+            .and_then(|rest| rest.split_once('/'))
+        else {
+            continue;
+        };
+        let prefix = format!("specs/{dir}/");
+        if out.contains_key(&prefix) {
+            continue;
+        }
+        let own = slug::unique(dir, |s| {
+            storage.exists(&format!("specs/{s}")) || taken.contains(s)
+        });
+        taken.insert(own.clone());
+        out.insert(prefix, format!("specs/{own}/"));
+    }
+    out
+}
+
+/// Import dont les fichiers et les requêtes suivent [`moved_specs`].
+fn relocated<'i>(storage: &dyn Storage, import: &'i Import) -> Cow<'i, Import> {
+    let mut moved = moved_specs(storage, import);
+    moved.retain(|from, to| from != to);
+    if moved.is_empty() {
+        return Cow::Borrowed(import);
+    }
+    fn walk(items: &mut [ImportItem], rename: &dyn Fn(&mut String)) {
+        for item in items {
+            match item {
+                ImportItem::Folder { children, .. } => walk(children, rename),
+                ImportItem::Soap(request) => request.wsdl.iter_mut().for_each(rename),
+                _ => {}
+            }
+        }
+    }
+    let rename = |path: &mut String| {
+        if let Some((from, to)) = moved.iter().find(|(from, _)| path.starts_with(*from)) {
+            path.replace_range(..from.len(), to);
+        }
+    };
+    let mut import = import.clone();
+    import.files.iter_mut().for_each(|(path, _)| rename(path));
+    walk(&mut import.items, &rename);
+    for step in import.automations.iter_mut().flat_map(|a| &mut a.steps) {
+        if let Some(soap) = &mut step.soap {
+            soap.0.wsdl.iter_mut().for_each(rename);
+        }
+    }
+    Cow::Owned(import)
+}
+
+/// Environnements, automatisations et fichiers libres (`specs/…`), sans écraser
+/// l'existant.
 fn write_extras(storage: &dyn Storage, import: &Import) -> Result<(), CoreError> {
+    for automation in &import.automations {
+        let path = free(storage, "automations", &automation.name, ".auto.yaml");
+        write(storage, &path, Item::Automation(automation.clone()))?;
+    }
     for environment in &import.environments {
         let path = free(storage, "environments", &environment.name, ".yaml");
         write(storage, &path, Item::Environment(environment.clone()))?;
@@ -244,6 +308,7 @@ pub fn apply_new(import: &Import, dir: &Path) -> Result<Inspected, CoreError> {
 pub fn materialize(import: &Import, dir: &Path) -> Result<(), CoreError> {
     collections::scaffold(dir, &import.name)?;
     let storage = FsStorage::new(dir);
+    let import = &*relocated(&storage, import);
     let root_path = join(ROOT, FOLDER_FILE);
     let Item::Folder(current) = read_file(&storage, &root_path)?.item else {
         return Err(CoreError::new("item-unknown").arg("path", root_path));
@@ -321,10 +386,24 @@ pub fn read_input(path: &Path) -> Result<Input, CoreError> {
     let inside = path.join(BRUNO_ROOT);
     let path = if inside.is_file() { &inside } else { path };
     let mut input = Input::new(name(path), read(path)?);
+    let text = input.text();
+    if uf_convert::detect(&input) == Some(Format::Wsdl) {
+        read_schemas(path, &text, &mut input);
+        return Ok(input);
+    }
+    if input.name == uf_convert::COMPOSITE
+        && uf_convert::detect(&input) == Some(Format::Soapui)
+        && let Some(dir) = path.parent()
+    {
+        let wanted = |name: &str| name.ends_with(".xml") || name == uf_convert::COMPOSITE_ORDER;
+        read_folder(dir, "", uf_convert::COMPOSITE, &wanted, &mut input);
+        return Ok(input);
+    }
     if input.name == BRUNO_ROOT
         && let Some(dir) = path.parent()
     {
-        read_bruno(dir, "", &mut input);
+        let wanted = |name: &str| name.ends_with(".yml") || name.ends_with(".yaml");
+        read_folder(dir, "", BRUNO_ROOT, &wanted, &mut input);
         return Ok(input);
     }
     let neighbours = path.parent().and_then(|dir| {
@@ -352,8 +431,45 @@ pub fn read_input(path: &Path) -> Result<Input, CoreError> {
     Ok(input)
 }
 
-/// Fichiers YAML d'une collection Bruno, sous-dossiers compris.
-fn read_bruno(dir: &Path, prefix: &str, input: &mut Input) {
+/// Schémas cités par le WSDL `path`, de proche en proche. Un chemin peut remonter
+/// de deux dossiers : au-delà, le schéma est dit manquant.
+fn read_schemas(path: &Path, text: &str, input: &mut Input) {
+    const MAX_FILES: usize = 1_000;
+    const MAX_FILE: u64 = 16 * 1024 * 1024;
+    let full = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+    let base = full.ancestors().skip(1).take(3).last().unwrap_or(&full);
+    let location = full.strip_prefix(base).unwrap_or(&full);
+    input.location = location.to_string_lossy().replace('\\', "/");
+    let mut pending = vec![(input.location.clone(), text.to_owned())];
+    while let Some((from, text)) = pending.pop() {
+        let Ok(root) = uf_soap::xml::parse(&text) else {
+            continue;
+        };
+        for cited in uf_soap::wsdl::imports(&root) {
+            let cited = uf_soap::wsdl::resolve(&from, &cited);
+            let known = cited == input.location || input.files.contains_key(&cited);
+            if known || cited.contains("://") || input.files.len() >= MAX_FILES {
+                continue;
+            }
+            let file = base.join(&cited);
+            let small = std::fs::metadata(&file).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE);
+            if let Some(bytes) = small.then(|| std::fs::read(&file).ok()).flatten() {
+                pending.push((cited.clone(), uf_soap::xml::decode(&bytes)));
+                input.files.insert(cited, bytes);
+            }
+        }
+    }
+}
+
+/// Fichiers retenus par `wanted` sous `dir`, sous-dossiers compris, sauf `main`
+/// à la racine.
+fn read_folder(
+    dir: &Path,
+    prefix: &str,
+    main: &str,
+    wanted: &dyn Fn(&str) -> bool,
+    input: &mut Input,
+) {
     const MAX_FILES: usize = 20_000;
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -366,10 +482,10 @@ fn read_bruno(dir: &Path, prefix: &str, input: &mut Input) {
             return;
         }
         if kind.is_dir() && !name.starts_with('.') && name != "node_modules" {
-            read_bruno(&entry.path(), &path, input);
+            read_folder(&entry.path(), &path, main, wanted, input);
         } else if kind.is_file()
-            && (name.ends_with(".yml") || name.ends_with(".yaml"))
-            && path != BRUNO_ROOT
+            && wanted(&name)
+            && path != main
             && let Ok(bytes) = std::fs::read(entry.path())
         {
             input.files.insert(path, bytes);
@@ -387,6 +503,7 @@ pub fn apply_into(
     parent: Option<&str>,
 ) -> Result<Option<String>, CoreError> {
     let storage = tree.storage();
+    let import = &*relocated(storage, import);
     let folder_path = if import.items.is_empty() {
         None
     } else {
@@ -482,7 +599,8 @@ fn spread_dialect(items: &mut [ImportItem], above: &Option<String>) {
             ImportItem::Folder { folder, .. } => &mut folder.scripts,
             ImportItem::Request { request, .. } => &mut request.scripts,
             ImportItem::Graphql(request) => &mut request.scripts,
-            ImportItem::Soap(_) | ImportItem::Live(_) => continue,
+            ImportItem::Soap(request) => &mut request.scripts,
+            ImportItem::Live(_) => continue,
         };
         *slot = slot.take().map(|s| with_dialect(s, above));
         if let ImportItem::Folder { folder, children } = item {
@@ -610,6 +728,9 @@ pub struct ImportSummary {
     pub nodes: Vec<ImportNode>,
     pub environments: Vec<String>,
     pub files: Vec<String>,
+    pub automations: Vec<String>,
+    /// Adresses à télécharger pour compléter l'import, sur demande.
+    pub missing: Vec<String>,
     /// Nombre de valeurs secrètes rangées au trousseau.
     pub secrets: u32,
     pub approximations: Vec<ImportNote>,
@@ -669,6 +790,8 @@ pub fn summary(import: &Import) -> ImportSummary {
         nodes: list,
         environments: import.environments.iter().map(|e| e.name.clone()).collect(),
         files: import.files.iter().map(|(p, _)| p.clone()).collect(),
+        automations: import.automations.iter().map(|a| a.name.clone()).collect(),
+        missing: import.missing.clone(),
         secrets: u32::try_from(import.secrets.len()).unwrap_or(u32::MAX),
         approximations: notes(&import.report.approximations),
         ignored: notes(&import.report.ignored),
@@ -690,6 +813,8 @@ pub fn summary_all(imports: &[Import]) -> ImportSummary {
         nodes: Vec::new(),
         environments: Vec::new(),
         files: Vec::new(),
+        automations: Vec::new(),
+        missing: Vec::new(),
         secrets: 0,
         approximations: Vec::new(),
         ignored: Vec::new(),
@@ -722,12 +847,40 @@ pub fn summary_all(imports: &[Import]) -> ImportSummary {
             }
         }
         out.files.extend(one.files);
+        out.automations.extend(one.automations);
+        out.missing.extend(one.missing);
         out.approximations.append(&mut one.approximations);
         out.ignored.append(&mut one.ignored);
         names.push(one.name);
     }
     out.name = names.join(", ");
     out
+}
+
+/// Télécharge `url` pour l'importer ; ses imports relatifs partent de là.
+pub fn download_input(engine: &uf_exec::HttpEngine, url: &str) -> Result<Input, CoreError> {
+    let bytes = download(engine, url)?;
+    let name = url
+        .split(['?', '#'])
+        .next()
+        .and_then(|u| u.rsplit('/').find(|s| !s.is_empty()))
+        .unwrap_or("import");
+    let mut input = Input::new(name, bytes);
+    input.location = url.trim().to_owned();
+    Ok(input)
+}
+
+/// Télécharge ce que l'aperçu dit manquant, et rien d'autre.
+pub fn fetch_missing(
+    engine: &uf_exec::HttpEngine,
+    input: &mut Input,
+    missing: &[String],
+) -> Result<(), CoreError> {
+    for url in missing {
+        let bytes = download(engine, url)?;
+        input.files.insert(url.clone(), bytes);
+    }
+    Ok(())
 }
 
 /// Télécharge `url` (action explicite de l'utilisateur) par le moteur HTTP.
@@ -748,6 +901,7 @@ pub fn download(engine: &uf_exec::HttpEngine, url: &str) -> Result<Vec<u8>, Core
         client_cert: None,
         proxy: None,
         graphql: None,
+        decode: None,
     };
     let exchange = crate::send::wait(engine, request)?;
     if exchange.meta.status >= 400 {

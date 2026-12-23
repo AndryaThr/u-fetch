@@ -10,6 +10,7 @@ pub mod live;
 mod native;
 mod python;
 mod shell;
+mod soap;
 mod web;
 
 pub use dynamic::{DartHttp, PhpCurl, PhpGuzzle, RubyNetHttp};
@@ -17,6 +18,7 @@ pub use jvm::{CsharpHttpClient, CsharpRestSharp, JavaHttpClient, JavaOkHttp, Kot
 pub use native::{CCurl, GoNetHttp, RustReqwest, SwiftUrlSession};
 pub use python::{GraphqlGql, PythonHttpx, PythonRequests};
 pub use shell::{Curl, Httpie, Powershell, Wget, curl_args};
+pub use soap::{SoapJaxWs, SoapPhp, SoapWcf, SoapZeep};
 pub use web::{Axios, Fetch, GraphqlApollo, GraphqlUrql, NodeHttp};
 
 use uf_model::CoreError;
@@ -291,6 +293,10 @@ pub fn all() -> Vec<Box<dyn CodeGen>> {
         Box::new(GraphqlApollo),
         Box::new(GraphqlUrql),
         Box::new(GraphqlGql),
+        Box::new(SoapZeep),
+        Box::new(SoapJaxWs),
+        Box::new(SoapWcf),
+        Box::new(SoapPhp),
     ]
 }
 
@@ -396,6 +402,10 @@ mod tests {
             "graphql-apollo",
             "graphql-urql",
             "graphql-gql",
+            "soap-zeep",
+            "soap-jaxws",
+            "soap-wcf",
+            "soap-php",
         ] {
             assert!(get(id).is_some(), "générateur absent : {id}");
         }

@@ -29,5 +29,6 @@ Imports a file or a URL into a collection.
 - `--into <into>`: Adds the content to this collection or folder.
 - `--directory <directory>`: Folder of the collection.
 - `--strict`: Fails before writing if something cannot be converted exactly.
+- `--fetch-schemas`: Downloads the schemas that the WSDL cites, without listing them first.
 
 <!-- /options -->

@@ -43,6 +43,9 @@ impl AssertionKind {
 /// `pm.response.json()`. Les filtres et jokers ne désignent pas une valeur.
 fn response_expression(path: &str) -> Option<String> {
     let path = path.trim();
+    if uf_model::automation::is_xpath(path) {
+        return Some(format!("uf.xml.xpath({})", Value::from(path)));
+    }
     let rest = path.strip_prefix('$')?;
     let mut out = String::from("pm.response.json()");
     let chars: Vec<char> = rest.chars().collect();

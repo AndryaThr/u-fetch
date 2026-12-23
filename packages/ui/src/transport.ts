@@ -1,82 +1,85 @@
 import type {
   Added,
+  AppInfo,
   ArchivedSession,
-  Event as RealtimeEvent,
-  LiveUpdate,
-  SequenceRow,
   AutoEvent,
   AutomationAction,
   AutomationReport,
   AutomationStart,
-  AppInfo,
+  BranchRow,
   Change,
   CloneProgress,
   CodegenOptions,
   CollectionInfo,
+  CommitRow,
+  ConflictFile,
+  Converted,
   CookieDraft,
   CookieView,
-  Converted,
   Diagnostic,
   DiffSummary,
   Effective,
-  BranchRow,
-  CommitRow,
   EffectiveAuth,
   EntryKind,
-  ConflictFile,
+  EnvironmentsState,
+  Event as RealtimeEvent,
+  ExecEvent,
+  ExportWritten,
   FilePatch,
+  FileStatus,
   FileVersion,
   Finding,
-  ReflogEntry,
-  RemoteRow,
-  RepoExtras,
-  ResetMode,
-  RestorePreview,
-  StashRow,
-  TagRow,
-  ItemComparison,
-  ItemDiff,
-  Resolution,
-  FileStatus,
   GitOverview,
+  GlobalVariable,
   GraphPage,
   GraphqlDiagnostic,
   GraphqlEdit,
   GraphqlParts,
   GraphqlSelection,
-  ExecEvent,
-  EnvironmentsState,
-  GlobalVariable,
   HistoryDetail,
   HistoryQuery,
   HistoryRow,
   ImplicitHeader,
-  ExportWritten,
   ImportApplied,
   ImportReport,
   ImportSummary,
+  ItemComparison,
+  ItemDiff,
   ItemRef,
   JsonValue,
-  LinesInfo,
-  OAuthProgress,
-  OAuthTokenInfo,
   Layer,
+  LinesInfo,
+  LiveUpdate,
   Match,
   MatrixEvent,
+  OAuthProgress,
+  OAuthTokenInfo,
+  ReflogEntry,
+  RemoteRow,
+  ReplaceApplied,
+  ReplacePreview,
+  RepoExtras,
+  ResetMode,
+  Resolution,
   ResponseRef,
+  RestorePreview,
+  Resumable,
   RunData,
   RunEvent,
   RunRequest,
-  ScriptReport,
   ScanReport,
   ScriptConverted,
   ScriptDiagnostic,
+  ScriptReport,
   SearchHit,
-  ReplaceApplied,
-  ReplacePreview,
-  Resumable,
+  SequenceRow,
+  SoapDescription,
+  SoapDiagnostic,
+  SoapHint,
+  StashRow,
   StepResponse,
   TablePage,
+  TagRow,
   TeamState,
   TemplatePreview,
   Theme,
@@ -86,6 +89,7 @@ import type {
   WatchRecord,
   WatchRun,
   WatchTarget,
+  XmlResponse,
 } from "./bindings";
 
 /**
@@ -183,6 +187,8 @@ export interface Transport {
   importText(name: string, text: string): Promise<ImportSummary>;
   /** Télécharge `url` (action de l'utilisateur) puis en donne l'aperçu. */
   importUrl(url: string): Promise<ImportSummary>;
+  /** Télécharge les schémas que l'aperçu cite sans les avoir, puis redonne l'aperçu. */
+  importFetch(): Promise<ImportSummary>;
   /** Écrit l'aperçu : dans `collectionId` (dossier sous `parent`), sinon nouvelle collection. */
   importApply(collectionId: string | null, parent: string | null): Promise<ImportApplied>;
   /** Exporte la collection (ou un dossier) au format choisi ; `null` si annulé. */
@@ -340,6 +346,23 @@ export interface Transport {
   graphqlSaveSchema(collectionId: string, name: string, sdl: string): Promise<string>;
   /** `data`/`errors` d'une réponse GraphQL, ou `null`. */
   responseGraphql(execId: number): Promise<GraphqlParts | null>;
+  /** Services, ports et opérations d'un WSDL de la collection (plan 46). */
+  soapDescribe(collectionId: string, wsdl: string): Promise<SoapDescription>;
+  /** Enveloppe d'exemple de l'opération choisie. */
+  soapGenerate(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+    optional: boolean,
+  ): Promise<string>;
+  /** Écarts entre l'enveloppe et le schéma ; ils n'empêchent pas l'envoi. */
+  soapValidate(collectionId: string, path: string, request: JsonValue): Promise<SoapDiagnostic[]>;
+  /** Éléments, attributs et valeurs à proposer dans l'enveloppe. */
+  soapHints(collectionId: string, path: string, request: JsonValue): Promise<SoapHint[]>;
+  /** Réindente un document XML sans toucher à ses balises. */
+  xmlFormat(text: string): Promise<string>;
+  /** Fault, arbre et JSON d'une réponse XML, ou `null`. */
+  responseXml(execId: number): Promise<XmlResponse | null>;
   /** Page du tableau JSON d'une réponse ; `path` nul = racine. */
   responseTable(
     execId: number,

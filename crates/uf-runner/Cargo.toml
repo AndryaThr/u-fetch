@@ -13,14 +13,13 @@ specta = ["dep:specta", "uf-model/specta"]
 [dependencies]
 uf-model.workspace = true
 uf-vars.workspace = true
+uf-soap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 csv = "1"
 httpdate = "1"
 regex = "1"
 serde_json_path = "0.7"
-sxd-document = "0.3"
-sxd-xpath = "0.4"
 url = "2"
 specta = { workspace = true, optional = true }
 

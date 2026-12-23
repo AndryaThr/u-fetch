@@ -4,6 +4,7 @@
 //   __uf_host.lib(name)       → exports d'une bibliothèque embarquée (ou undefined)
 //   __uf_host.local(path)     → source d'une bibliothèque de la collection (ou null)
 //   __uf_host.send(json)      → réponse JSON d'une requête `pm.sendRequest`
+//   __uf_host.xml(json)       → XPath, Fault ou corps SOAP d'un texte XML
 //   __uf_host.sleep(ms)       → attend (borné par l'échéance du script)
 // et appelle `__uf.start(json)`, `__uf.run(i, fn)`, `__uf.tick()`, `__uf.finish()`.
 
@@ -1747,7 +1748,25 @@ function installGlobals() {
       },
       errors: (operation = 0) => graphqlAnswer(operation).errors || [],
     },
+    // XPath 1.0 : les préfixes de la réponse valent aussi dans l'expression.
+    xml: {
+      xpath: (path, namespaces, text) => readXml("xpath", text, { path: String(path), namespaces }),
+    },
+    soap: {
+      fault: (text) => readXml("fault", text),
+      body: (text) => readXml("body", text),
+    },
   };
+}
+
+function readXml(op, given, more) {
+  const { response } = globalThis.pm;
+  if (given === undefined && !response) throw new Error("uf.xml needs a response");
+  const contentType = given === undefined ? response.headers.get("Content-Type") : undefined;
+  const text = given === undefined ? response.text() : String(given);
+  const answer = JSON.parse(host.xml(JSON.stringify({ op, text, contentType, ...more })));
+  if (answer.error) throw new Error(answer.error);
+  return answer.value;
 }
 
 function graphqlAnswer(operation) {

@@ -47,6 +47,8 @@ pub struct EffectiveRequest {
     pub proxy: Option<ProxyConfig>,
     /// Présent pour une requête GraphQL hors session (plan 45).
     pub graphql: Option<GraphqlWire>,
+    /// Présent pour une requête SOAP (plan 46).
+    pub soap: Option<crate::soap::SoapWire>,
 }
 
 /// Forme d'envoi d'une requête GraphQL, appliquée une fois les variables rendues.
@@ -386,10 +388,12 @@ pub fn effective(
                 client_certificates: client_certificates.clone(),
                 proxy: proxy.clone(),
                 graphql: None,
+                soap: None,
             }
         }
         Item::Soap(r) => {
             merge_headers(&mut headers, &r.headers);
+            let (auth, auth_source) = own_auth(&r.auth, &r.id);
             let action = r.action.clone().unwrap_or_default();
             if !has_header(&headers, "content-type") {
                 headers.push(header(
@@ -418,13 +422,14 @@ pub fn effective(
                 }),
                 params: Vec::new(),
                 path_params: Vec::new(),
-                auth: None,
-                auth_source: None,
+                auth,
+                auth_source,
                 settings: defaults,
                 ca_certificates: ca_certificates.clone(),
                 client_certificates: client_certificates.clone(),
                 proxy: proxy.clone(),
                 graphql: None,
+                soap: Some(crate::soap::SoapWire::of(r)),
             }
         }
         Item::Graphql(r) => {
@@ -517,6 +522,7 @@ pub fn effective(
                         persisted: r.graphql.persisted_query
                             && r.transport != GraphqlTransport::Multipart,
                     }),
+                soap: None,
             }
         }
         Item::Ws(_) | Item::Sse(_) | Item::Sio(_) => {
@@ -557,6 +563,7 @@ pub fn effective(
                 client_certificates,
                 proxy,
                 graphql: None,
+                soap: None,
             }
         }
         _ => unreachable!("vérifié plus haut"),
@@ -1123,6 +1130,9 @@ pub fn render_variables(
     if let Some(auth) = &request.auth {
         out.auth = Some(render_auth(auth, loaded)?);
     }
+    if let Some(soap) = &mut out.soap {
+        soap.render(&|text| render_text(loaded, text))?;
+    }
     out.url = apply_query_params(&out.url, &out.params);
     let mut network = out.network();
     network.read_secrets(loaded);
@@ -1311,7 +1321,12 @@ fn build(request: &EffectiveRequest, root: &Path) -> Result<ResolvedRequest, Cor
         client_cert: None,
         proxy: None,
         graphql: None,
+        decode: request.soap.as_ref().map(|_| crate::soap::decode as _),
     };
+    // Avant l'auth : une signature porte sur l'enveloppe envoyée.
+    if let Some(soap) = &request.soap {
+        soap.apply(&mut resolved, root)?;
+    }
     request.network().apply(&mut resolved, root)?;
     if let Some(auth) = &request.auth {
         let context = uf_exec::auth::AuthContext {

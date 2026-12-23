@@ -24,6 +24,14 @@ pub fn pretty_json(bytes: &[u8]) -> Result<String, CoreError> {
 
 /// Résultats d'une expression JSONPath (`$`, `$.items[*].name`, filtres…).
 pub fn jsonpath(bytes: &[u8], expression: &str) -> Result<Vec<JsonValue>, CoreError> {
+    if uf_model::automation::is_xpath(expression) {
+        let found = uf_soap::xpath::items(expression, &uf_soap::xml::decode(bytes))?;
+        return Ok(match found {
+            None => Vec::new(),
+            Some(Value::Array(items)) => items.into_iter().map(JsonValue).collect(),
+            Some(value) => vec![JsonValue(value)],
+        });
+    }
     let value: Value = serde_json::from_slice(bytes).map_err(not_json)?;
     let path = JsonPath::parse(expression).map_err(|error| {
         CoreError::new("response-jsonpath-invalid").arg("message", error.to_string())

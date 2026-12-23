@@ -6,7 +6,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 
-use crate::collection::{FORMAT, GraphqlRequest, Request};
+use crate::collection::{FORMAT, GraphqlRequest, Request, SoapRequest};
 use crate::error::CoreError;
 use crate::expect::Expect;
 use crate::node::{Map, Node};
@@ -120,6 +120,9 @@ record! {
         opt path: Option<String> = "path",
         /// XPath du body XML.
         opt xpath: Option<String> = "xpath",
+        /// Préfixes du XPath. Ceux de la réponse sont déjà connus.
+        #[schemars(default)]
+        def(Named::default()) namespaces: Named<String> = "namespaces",
         /// Nom du header ou du cookie.
         opt name: Option<String> = "name",
         opt pattern: Option<String> = "pattern",
@@ -241,7 +244,7 @@ impl RealtimeAction {
 
 record! {
     /// Étape : une requête de la collection (`request`), une requête intégrée
-    /// (`http`, `graphql`) ou un groupe d'étapes (`group`).
+    /// (`http`, `graphql`, `soap`) ou un groupe d'étapes (`group`).
     pub struct Step {
         req id: String = "id",
         /// Condition `{{ … }}` : fausse, l'étape est ignorée.
@@ -256,6 +259,7 @@ record! {
         opt overrides: Option<Patch> = "override",
         opt http: Option<InlineRequest> = "http",
         opt graphql: Option<Inline<GraphqlRequest>> = "graphql",
+        opt soap: Option<Inline<SoapRequest>> = "soap",
         /// Connexions intégrées (plan 41).
         opt ws: Option<Inline<WsRequest>> = "ws",
         opt sse: Option<Inline<SseRequest>> = "sse",
@@ -282,7 +286,7 @@ record! {
         opt retry: Option<Retry> = "retry",
         opt reauth: Option<Reauth> = "reauth",
         opt on_error: Option<OnError> = "onError",
-        /// JSONPath des éléments à cumuler dans `steps.<id>.collected`.
+        /// Éléments à cumuler dans `steps.<id>.collected` : JSONPath, ou XPath (`/…`).
         opt collect: Option<String> = "collect",
         /// Parcours des pages d'une liste.
         opt paginate: Option<Paginate> = "paginate",
@@ -379,7 +383,12 @@ record! {
     }
 }
 
-/// Où lire la suite d'une pagination : JSONPath du body, ou extracteur complet.
+/// Vrai pour un XPath, là où un JSONPath (`$…`) est aussi admis.
+pub fn is_xpath(path: &str) -> bool {
+    path.trim_start().starts_with('/')
+}
+
+/// Où lire la suite d'une pagination : JSONPath ou XPath du body, ou extracteur complet.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NextFrom {
     Path(String),
@@ -392,8 +401,9 @@ impl NextFrom {
             NextFrom::Extractor(extractor) => Cow::Borrowed(extractor),
             NextFrom::Path(path) => Cow::Owned(Extractor {
                 from: ExtractFrom::Body,
-                path: Some(path.clone()),
-                xpath: None,
+                path: (!is_xpath(path)).then(|| path.clone()),
+                xpath: is_xpath(path).then(|| path.clone()),
+                namespaces: Named::default(),
                 name: None,
                 pattern: None,
                 group: None,

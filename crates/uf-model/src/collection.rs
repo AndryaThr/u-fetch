@@ -169,19 +169,84 @@ string_enum! {
     }
 }
 
+string_enum! {
+    /// Écriture du mot de passe d'un `UsernameToken`.
+    pub enum PasswordType {
+        Text = "text",
+        Digest = "digest",
+    }
+}
+
 record! {
-    /// Requête SOAP brute `*.soap.yaml` (plan 13, étendue par le plan 46).
+    /// WS-Security : `UsernameToken`, avec un `Timestamp` au besoin.
+    pub struct SoapSecurity {
+        opt username: Option<String> = "username",
+        opt password: Option<String> = "password",
+        def(PasswordType::Text) password_type: PasswordType = "passwordType",
+        #[schemars(extend("default" = false))]
+        def(false) timestamp: bool = "timestamp",
+    }
+}
+
+record! {
+    /// WS-Addressing ; `messageId: auto` tire un identifiant à chaque envoi.
+    pub struct SoapAddressing {
+        opt action: Option<String> = "action",
+        opt message_id: Option<String> = "messageId",
+        opt to: Option<String> = "to",
+        opt reply_to: Option<String> = "replyTo",
+    }
+}
+
+record! {
+    /// Pièce jointe, citée dans l'enveloppe par `cid:<id>`.
+    pub struct SoapAttachment {
+        req id: String = "id",
+        req src: String = "src",
+        opt content_type: Option<String> = "contentType",
+    }
+}
+
+record! {
+    /// Opération du WSDL et options d'envoi d'une requête SOAP.
+    pub struct SoapOptions {
+        opt service: Option<String> = "service",
+        opt port: Option<String> = "port",
+        opt operation: Option<String> = "operation",
+        opt security: Option<SoapSecurity> = "security",
+        opt addressing: Option<SoapAddressing> = "addressing",
+        /// Une Fault ne fait plus échouer l'envoi.
+        #[schemars(extend("default" = false))]
+        def(false) accept_fault: bool = "acceptFault",
+        /// Compare la réponse au schéma du WSDL ; un écart est un test en échec.
+        #[schemars(extend("default" = false))]
+        def(false) validate_response: bool = "validateResponse",
+        /// Pièces jointes en XOP ; sinon à côté de l'enveloppe (SwA).
+        #[schemars(extend("default" = false))]
+        def(false) mtom: bool = "mtom",
+        #[schemars(default)]
+        list attachments: Vec<SoapAttachment> = "attachments",
+    }
+}
+
+record! {
+    /// Requête SOAP `*.soap.yaml` : une enveloppe, guidée par un WSDL s'il y en a un.
     pub struct SoapRequest {
         req format: u32 = "format",
         req id: String = "id",
         req name: String = "name",
         opt order: Option<String> = "order",
         req url: String = "url",
+        /// Fichier WSDL de la collection (`specs/x.wsdl`).
+        opt wsdl: Option<String> = "wsdl",
         req soap_version: SoapVersion = "soapVersion",
         opt action: Option<String> = "action",
+        opt soap: Option<SoapOptions> = "soap",
         #[schemars(default)]
         list headers: Vec<KeyValue> = "headers",
         req envelope: String = "envelope",
+        opt auth: Option<Auth> = "auth",
+        opt scripts: Option<Scripts> = "scripts",
         opt settings: Option<RequestDefaults> = "settings",
         opt expect: Option<Expect> = "expect",
         opt docs: Option<String> = "docs",
@@ -240,6 +305,37 @@ record! {
         def(false) validate_response: bool = "validateResponse",
         /// Contenu de `connection_init` (transport `ws`).
         opt connection_init: Option<Any> = "connectionInit",
+    }
+}
+
+impl SoapRequest {
+    /// Requête sans WSDL ni option.
+    pub fn new(
+        id: String,
+        name: String,
+        url: String,
+        soap_version: SoapVersion,
+        envelope: String,
+    ) -> Self {
+        Self {
+            format: 1,
+            id,
+            name,
+            order: None,
+            url,
+            wsdl: None,
+            soap_version,
+            action: None,
+            soap: None,
+            headers: Vec::new(),
+            envelope,
+            auth: None,
+            scripts: None,
+            settings: None,
+            expect: None,
+            docs: None,
+            extra: Map::new(),
+        }
     }
 }
 

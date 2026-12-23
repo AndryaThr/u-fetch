@@ -137,6 +137,15 @@ pub(crate) fn without(items: &[ImportItem], path: &str, lost: &mut Vec<Note>) ->
                     folder: folder.clone(),
                     children: without(children, &location, lost),
                 }),
+                ImportItem::Soap(soap) => {
+                    let kept = soap.soap.as_ref().is_none_or(|o| {
+                        o.security.is_none() && o.addressing.is_none() && o.attachments.is_empty()
+                    });
+                    if !kept {
+                        lost.push(Note::new(location, "lost-soap"));
+                    }
+                    Some(item.clone())
+                }
                 other => Some(other.clone()),
             }
         })

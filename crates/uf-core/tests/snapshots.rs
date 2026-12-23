@@ -23,6 +23,7 @@ fn get(url: &str) -> ResolvedRequest {
         client_cert: None,
         proxy: None,
         graphql: None,
+        decode: None,
     }
 }
 

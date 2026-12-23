@@ -126,6 +126,8 @@ pub struct Tail {
     pub update_snapshots: bool,
     /// Schéma auquel comparer la réponse (`graphql.validateResponse`).
     pub graphql: Option<crate::graphql::ResponseCheck>,
+    /// Requête SOAP : Fault et schéma.
+    pub soap: Option<crate::soap::ResponseCheck>,
 }
 
 impl Default for Tail {
@@ -138,6 +140,7 @@ impl Default for Tail {
             snapshot_path: None,
             update_snapshots: false,
             graphql: None,
+            soap: None,
         }
     }
 }
@@ -520,6 +523,7 @@ impl Pipeline<'_> {
                 snapshot_path: Some(path.to_owned()),
                 update_snapshots: self.overrides.update_snapshots,
                 graphql: crate::graphql::ResponseCheck::of(item, self.tree.storage(), &loaded)?,
+                soap: crate::soap::ResponseCheck::of(item, self.tree.storage()),
             },
             skip,
             next_request,
@@ -580,6 +584,9 @@ pub(crate) fn validations(
     }
     if let Some(check) = &tail.graphql {
         found.extend(check.run(body));
+    }
+    if let Some(check) = &tail.soap {
+        found.extend(check.run(tail.expect.as_ref(), meta, body));
     }
     if let Some(path) = &tail.snapshot_path {
         let actual = crate::snapshot::response(meta, body);

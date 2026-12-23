@@ -14,12 +14,13 @@ import {
   type BodyType,
   type FormFieldDraft,
   type RequestDraft,
-  type SoapDraft,
 } from "./model";
 import { TemplateEditor } from "./TemplateEditor";
 
 /** Éditeur et moteur GraphQL, chargés à la première requête GraphQL. */
 const GraphqlPanel = lazy(() => import("../graphql/GraphqlPanel"));
+/** Éditeur SOAP, chargé à la première requête SOAP. */
+const SoapPanel = lazy(() => import("../soap/SoapPanel"));
 
 type Edit = (change: (draft: AnyRequestDraft) => AnyRequestDraft) => void;
 interface BodyProps<Draft> {
@@ -40,18 +41,20 @@ export function BodyTab({
   answeredId?: number;
 }) {
   const { t } = useApp().i18n;
-  if (isSoap(draft)) return <SoapBody {...props} draft={draft} />;
-  if (!isGraphql(draft)) return <HttpBody {...props} draft={draft} />;
+  if (!isGraphql(draft) && !isSoap(draft)) return <HttpBody {...props} draft={draft} />;
   const { collectionId, path, edit } = props;
+  const panel = {
+    collectionId,
+    path,
+    onChange: (patch: object) => edit((d) => ({ ...d, ...patch })),
+  };
   return (
     <Suspense fallback={<p className="p-4 text-fg-muted">{t("request-loading")}</p>}>
-      <GraphqlPanel
-        collectionId={collectionId}
-        path={path}
-        draft={draft}
-        answeredId={answeredId}
-        onChange={(patch) => edit((d) => ({ ...d, ...patch }))}
-      />
+      {isSoap(draft) ? (
+        <SoapPanel {...panel} draft={draft} />
+      ) : (
+        <GraphqlPanel {...panel} draft={draft} answeredId={answeredId} />
+      )}
     </Suspense>
   );
 }
@@ -194,42 +197,5 @@ function FormFields({
         {t("request-body-add-field")}
       </Button>
     </div>
-  );
-}
-
-function SoapBody({ collectionId, path, draft, edit }: BodyProps<SoapDraft>) {
-  const { t } = useApp().i18n;
-  return (
-    <>
-      <div className={bar}>
-        <Select
-          aria-label={t("request-soap-version")}
-          value={draft.soapVersion}
-          onChange={(e) =>
-            edit((d) => ({ ...d, soapVersion: e.target.value as SoapDraft["soapVersion"] }))
-          }
-        >
-          <option value="1.1">{"SOAP 1.1"}</option>
-          <option value="1.2">{"SOAP 1.2"}</option>
-        </Select>
-        <Input
-          className="flex-1"
-          aria-label={t("request-soap-action")}
-          placeholder={t("request-soap-action")}
-          value={draft.action ?? ""}
-          onChange={(e) => edit((d) => ({ ...d, action: e.target.value }))}
-        />
-      </div>
-      <div className="min-h-0 flex-1">
-        <TemplateEditor
-          collectionId={collectionId}
-          path={path}
-          label={t("request-soap-envelope")}
-          language="xml"
-          value={draft.envelope}
-          onChange={(envelope) => edit((d) => ({ ...d, envelope }))}
-        />
-      </div>
-    </>
   );
 }

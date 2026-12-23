@@ -17,7 +17,14 @@ mod package;
 mod tokens;
 
 /// Crates du cœur portable : elles doivent compiler en `wasm32-unknown-unknown` (version web).
-const PORTABLE_CRATES: &[&str] = &["uf-model", "uf-store", "uf-vars", "uf-convert", "uf-runner"];
+const PORTABLE_CRATES: &[&str] = &[
+    "uf-model",
+    "uf-store",
+    "uf-vars",
+    "uf-convert",
+    "uf-runner",
+    "uf-soap",
+];
 
 const USAGE: &str = "\
 usage : cargo xtask <commande>
@@ -537,8 +544,8 @@ fn fuzz(seconds: Option<&str>) -> Result {
     if seconds.parse::<u64>().is_err() {
         return Err(format!("durée invalide : {seconds}"));
     }
-    // Parseur YAML (uf-store), puis parseurs d'import (uf-convert, plan 22).
-    for package in ["uf-store", "uf-convert"] {
+    // Parseur YAML (uf-store), parseurs d'import (uf-convert, plan 22), XML, XSD et WSDL (uf-soap, plan 46).
+    for package in ["uf-store", "uf-convert", "uf-soap"] {
         let args: Vec<String> = [
             "test",
             "--release",

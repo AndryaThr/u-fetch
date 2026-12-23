@@ -5,6 +5,7 @@ import type {
   LinesInfo,
   ResponseMeta,
   ScriptReport,
+  XmlResponse,
 } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
@@ -24,9 +25,10 @@ import {
   statusColor,
   type ResponseViewState,
 } from "./response";
-import { JsonPathTools, SnapshotDialog } from "./responseTools";
+import { PathTools, SnapshotDialog } from "./responseTools";
 import { ScriptConsole } from "./ScriptConsole";
 import { VirtualViewer } from "./VirtualViewer";
+import { FaultView, XmlTree } from "./XmlResponse";
 
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
 
@@ -42,12 +44,19 @@ const contentType = (meta: ResponseMeta) =>
 function languageOf(type: string): EditorLanguage | undefined {
   if (type.includes("json")) return "json";
   if (type.includes("html")) return "html";
-  if (type.includes("xml")) return "xml";
+  // `multipart/related` : enveloppe SOAP dont le cœur a retiré les pièces jointes.
+  if (type.includes("xml") || type.startsWith("multipart/related")) return "xml";
   return type.includes("javascript") ? "javascript" : undefined;
 }
 
+/** Taille à partir de laquelle un body s'affiche par fenêtres. */
+function useThreshold(): number {
+  const { settings } = useApp();
+  return (settings.get<number>("response.virtualThresholdMb") ?? 5) * 1024 * 1024;
+}
+
 interface ResponseActions {
-  /** Ajoute une assertion au script post-réponse ; absent sans scripts (SOAP). */
+  /** Ajoute une assertion au script post-réponse ; absent sans scripts. */
   onAssertion?(code: string): void;
   onSnapshot(execId: number, meta: ResponseMeta, name: string, ignore: string[]): Promise<string>;
 }
@@ -164,6 +173,23 @@ function Done({
   const statusShape = cues.shapes[`status.${Math.floor(meta.status / 100)}xx`];
   const [saveError, setSaveError] = useState<CoreError>();
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [xpath, setXpath] = useState<string>();
+  const threshold = useThreshold();
+  const isXml = languageOf(contentType(meta)) === "xml";
+  const [xml, setXml] = useState<XmlResponse | null>();
+  // Une grande réponse ne s'affiche que par fenêtres : ni arbre ni JSON.
+  const readable = isXml && (meta.size ?? 0) <= threshold ? execId : undefined;
+  useEffect(() => {
+    if (readable === undefined) return;
+    let live = true;
+    transport
+      .responseXml(readable)
+      .catch(() => null)
+      .then((value) => live && setXml(value));
+    return () => {
+      live = false;
+    };
+  }, [transport, readable]);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const tests = reports.flatMap((report) => report.tests);
   const errors = reports.flatMap((report) => report.errors);
@@ -203,6 +229,13 @@ function Done({
             </TabsTrigger>
           )}
           <TabsTrigger value="pretty">{t("viewer-tab-pretty")}</TabsTrigger>
+          {xml?.fault && (
+            <TabsTrigger value="fault">
+              <span className="text-danger">{t("viewer-tab-fault")}</span>
+            </TabsTrigger>
+          )}
+          {xml && <TabsTrigger value="tree">{t("viewer-tab-tree")}</TabsTrigger>}
+          {xml && <TabsTrigger value="json">{t("viewer-tab-json")}</TabsTrigger>}
           <TabsTrigger value="raw">{t("viewer-tab-raw")}</TabsTrigger>
           <TabsTrigger value="hex">{t("viewer-tab-hex")}</TabsTrigger>
           <TabsTrigger value="preview">{t("viewer-tab-preview")}</TabsTrigger>
@@ -255,9 +288,9 @@ function Done({
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t("viewer-jsonpath")}
+              aria-label={t(isXml ? "viewer-xpath" : "viewer-jsonpath")}
               aria-pressed={toolsOpen}
-              title={t("viewer-jsonpath")}
+              title={t(isXml ? "viewer-xpath" : "viewer-jsonpath")}
               onClick={() => setToolsOpen(!toolsOpen)}
             >
               <Icon name="action.filter" />
@@ -289,7 +322,13 @@ function Done({
         </p>
       )}
       {toolsOpen && execId !== undefined && (
-        <JsonPathTools execId={execId} onAssertion={onAssertion} />
+        <PathTools
+          key={xpath}
+          execId={execId}
+          xml={isXml}
+          start={xpath}
+          onAssertion={onAssertion}
+        />
       )}
       {snapshotOpen && execId !== undefined && (
         <SnapshotDialog
@@ -304,9 +343,31 @@ function Done({
       )}
       {MODES.map((mode) => (
         <TabsContent key={mode} value={mode}>
-          <Body meta={meta} execId={execId} mode={mode} />
+          <Body meta={meta} execId={execId} mode={mode} pretty={xml?.pretty} />
         </TabsContent>
       ))}
+      {xml && (
+        <>
+          {xml.fault && (
+            <TabsContent value="fault" className="p-3">
+              <FaultView fault={xml.fault} />
+            </TabsContent>
+          )}
+          <TabsContent value="tree" className="p-3">
+            <XmlTree
+              nodes={xml.nodes}
+              truncated={xml.truncated}
+              onPick={(path) => {
+                setXpath(path);
+                setToolsOpen(true);
+              }}
+            />
+          </TabsContent>
+          <TabsContent value="json">
+            <CodeEditor readOnly label={t("viewer-tab-json")} language="json" value={xml.json} />
+          </TabsContent>
+        </>
+      )}
       <TabsContent value="headers" className="p-3">
         <Pairs rows={meta.headers.map((h) => [h.name, h.value])} />
       </TabsContent>
@@ -418,17 +479,24 @@ function Timings({ meta }: { meta: ResponseMeta }) {
 }
 
 /** Corps : en entier dans CodeMirror, ou par fenêtres au-delà du seuil. */
-function Body({ meta, execId, mode }: { meta: ResponseMeta; execId?: number; mode: Mode }) {
+interface BodyProps {
+  meta: ResponseMeta;
+  mode: Mode;
+  /** Texte déjà mis en forme par le cœur (XML). */
+  pretty?: string;
+}
+
+function Body({ execId, ...props }: BodyProps & { execId?: number }) {
   const { t } = useApp().i18n;
-  const { settings } = useApp();
+  const { meta, mode } = props;
   const size = meta.size ?? 0;
-  const threshold = (settings.get<number>("response.virtualThresholdMb") ?? 5) * 1024 * 1024;
+  const threshold = useThreshold();
   if (size === 0) return <p className="p-3 text-fg-muted">{t("request-response-body-empty")}</p>;
   if (execId === undefined) return null;
   return size > threshold && (mode === "pretty" || mode === "raw") ? (
     <LargeBody execId={execId} pretty={mode === "pretty"} />
   ) : (
-    <SmallBody meta={meta} execId={execId} mode={mode} />
+    <SmallBody {...props} execId={execId} />
   );
 }
 
@@ -465,7 +533,7 @@ function LargeBody({ execId, pretty }: { execId: number; pretty: boolean }) {
   );
 }
 
-function SmallBody({ meta, execId, mode }: { meta: ResponseMeta; execId: number; mode: Mode }) {
+function SmallBody({ meta, execId, mode, pretty }: BodyProps & { execId: number }) {
   const { i18n, language } = useApp();
   const { t } = i18n;
   const size = meta.size ?? 0;
@@ -490,12 +558,13 @@ function SmallBody({ meta, execId, mode }: { meta: ResponseMeta; execId: number;
     if (mode === "hex") return hexDump(bytes);
     const raw = new TextDecoder().decode(bytes);
     if (mode === "raw") return raw;
+    if (mode === "pretty" && pretty !== undefined) return pretty;
     try {
       return JSON.stringify(JSON.parse(raw), null, 2);
     } catch {
       return raw;
     }
-  }, [bytes, mode]);
+  }, [bytes, mode, pretty]);
 
   if (error) {
     return (
