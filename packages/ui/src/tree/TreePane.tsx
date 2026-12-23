@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 
 import type { CollectionInfo, CoreError, EntryKind, IndexEntry } from "../bindings";
 import { useApp } from "../context";
 import { ItemHistoryDialog } from "../git/ItemHistoryDialog";
-import { Icon, type IconName } from "../icons";
+import { Icon, icons, type IconName } from "../icons";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
 import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
@@ -18,9 +18,12 @@ import { visibleRows, type Row } from "./store";
 /** Position « à la fin » pour `itemMove`. */
 const END = 2 ** 32 - 1;
 
+/** Requêtes que l'arbre sait créer, dans l'ordre du menu. */
+const CREATED = ["request", "graphql", "ws", "sse", "sio"] as const;
+const REQUEST_KINDS: readonly EntryKind[] = [...CREATED, "soap"];
+
 /** Éléments qui s'ouvrent dans l'éditeur de requête. */
-export const isRequestKind = (kind: EntryKind) =>
-  kind === "request" || kind === "soap" || kind === "graphql";
+export const isRequestKind = (kind: EntryKind) => REQUEST_KINDS.includes(kind);
 
 /** Données d'un glisser-déposer : identifiant de la requête prise dans l'arbre. */
 export const REQUEST_MIME = "application/x-ufetch-request";
@@ -100,10 +103,10 @@ const isMovable = (entry: IndexEntry) => entry.kind !== "example" && entry.kind 
 
 const iconOf = (kind: EntryKind, open: boolean): IconName => {
   if (kind === "folder") return open ? "tree.folder-open" : "tree.folder";
-  if (kind === "soap") return "protocol.soap";
-  if (kind === "graphql") return "protocol.graphql";
   if (kind === "automation") return "app.automation";
-  return kind === "example" ? "tree.example" : "protocol.http";
+  if (kind === "example") return "tree.example";
+  const own = `protocol.${kind}`;
+  return own in icons ? (own as IconName) : "protocol.http";
 };
 
 /**
@@ -194,7 +197,10 @@ function Tree({
     else if (isRequestKind(row.entry.kind) || row.entry.kind === "automation")
       onOpenItem(row.entry);
   };
-  const create = (kind: "request" | "folder" | "graphql" | "automation", parent: string | null) =>
+  const create = (
+    kind: (typeof CREATED)[number] | "folder" | "automation",
+    parent: string | null,
+  ) =>
     run(async () => {
       const name = t(`tree-new-${kind}-name`);
       const path = await transport.itemCreate(collection.id, kind, parent, name);
@@ -302,14 +308,12 @@ function Tree({
             </Button>
           }
         >
-          <MenuItem onSelect={() => create("request", null)}>
-            <Icon name="protocol.http" />
-            {t("tree-new-request")}
-          </MenuItem>
-          <MenuItem onSelect={() => create("graphql", null)}>
-            <Icon name="protocol.graphql" />
-            {t("tree-new-graphql")}
-          </MenuItem>
+          {CREATED.map((kind) => (
+            <MenuItem key={kind} onSelect={() => create(kind, null)}>
+              <Icon name={iconOf(kind, false)} />
+              {t(`tree-new-${kind}`)}
+            </MenuItem>
+          ))}
           <MenuItem onSelect={() => create("folder", null)}>
             <Icon name="tree.new-folder" />
             {t("tree-new-folder")}

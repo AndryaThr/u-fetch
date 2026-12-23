@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 // Seul fichier autorisé à importer Lucide (règle oxlint).
 import {
+  Cable,
   ChevronDown,
   ChevronRight,
   CircleAlert,
@@ -114,6 +115,9 @@ export const icons = {
   "protocol.http": Network,
   "protocol.graphql": svgIcon("graphql"),
   "protocol.soap": svgIcon("soap"),
+  "protocol.ws": Cable,
+  "protocol.sse": svgIcon("sse"),
+  "protocol.sio": svgIcon("socketio"),
   "git.branch": GitBranch,
   "status.error": CircleAlert,
   "status.done": Check,

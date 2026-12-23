@@ -358,3 +358,4 @@ error-realtime-message-unknown = Cette requête n’a pas de message nommé « {
 error-sio-version = La version { $version } de Socket.IO n’est pas prise en charge.
 error-realtime-session-unknown = Cette session archivée n’existe plus.
 error-export-format-unknown = Format d’export inconnu : { $format }.
+error-realtime-replay-incomplete = Cette session ne peut pas être rejouée : une partie de ses messages est masquée ou n’a pas été gardée.

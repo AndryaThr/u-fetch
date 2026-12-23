@@ -1142,6 +1142,76 @@ pub fn compare(
     Ok(out)
 }
 
+/// Prépare `item` à rejouer la session `id` : ses envois remplacent les messages
+/// de l'ouverture, dans l'ordre.
+pub fn replay(root: &std::path::Path, id: f64, item: &mut Item) -> Result<(), CoreError> {
+    let sent: Vec<Event> = archived_events(root, id, 0, u32::MAX)?
+        .into_iter()
+        .filter(|event| {
+            event.direction == Direction::Sent
+                && matches!(&*event.kind, "text" | "binary" | "event")
+        })
+        .collect();
+    // Masqué ou non gardé : le vrai contenu est perdu, ne pas envoyer autre chose.
+    if sent
+        .iter()
+        .any(|event| event.text.contains("••••") || (event.text.is_empty() && event.size > 0))
+    {
+        return Err(CoreError::new("realtime-replay-incomplete"));
+    }
+    let name = |event: &Event| format!("#{}", event.seq);
+    match item {
+        Item::Ws(r) => {
+            r.on_open = sent
+                .iter()
+                .map(|event| OpenAction {
+                    message: Some(name(event)),
+                    emit: None,
+                    extra: Default::default(),
+                })
+                .collect();
+            r.messages.extend(sent.iter().map(|event| RealtimeMessage {
+                name: Some(name(event)),
+                kind: if event.binary {
+                    MessageType::Binary
+                } else {
+                    MessageType::Text
+                },
+                encoding: None,
+                content: Some(event.text.clone()),
+                src: None,
+                extra: Default::default(),
+            }));
+        }
+        Item::Sio(r) => {
+            r.on_open = sent
+                .iter()
+                .map(|event| OpenAction {
+                    message: None,
+                    emit: Some(name(event)),
+                    extra: Default::default(),
+                })
+                .collect();
+            r.emits.extend(sent.iter().map(|event| {
+                let args: Vec<Value> = serde_json::from_str(&event.text).unwrap_or_default();
+                SioEmit {
+                    name: Some(name(event)),
+                    event: event.name.clone().unwrap_or_default(),
+                    args: args
+                        .iter()
+                        .map(|arg| uf_model::protocol::Any(crate::settings::from_json(arg)))
+                        .collect(),
+                    ack: false,
+                    ack_timeout_ms: None,
+                    extra: Default::default(),
+                }
+            }));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Journal d'une session archivée en `jsonl`, `csv` ou `har`.
 pub fn export(root: &std::path::Path, id: f64, format: &str) -> Result<String, CoreError> {
     let events = archived_events(root, id, 0, u32::MAX)?;

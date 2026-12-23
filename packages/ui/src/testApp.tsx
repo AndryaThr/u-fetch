@@ -41,7 +41,7 @@ export function stubLayout() {
     Object.defineProperty(Element.prototype, "clientHeight", {
       configurable: true,
       get() {
-        return (this as Element).getAttribute("role") === "tree" ? 600 : 0;
+        return ["tree", "listbox"].includes((this as Element).getAttribute("role") ?? "") ? 600 : 0;
       },
     });
   });

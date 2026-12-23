@@ -282,7 +282,9 @@ export function entry(
 ): IndexEntry {
   const dir = parent ? parent.replace(/\/_folder\.yaml$/, "") : "collection";
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  const path = kind === "folder" ? `${dir}/${slug}/_folder.yaml` : `${dir}/${slug}.req.yaml`;
+  // Seuls les protocoles temps réel portent le nom de leur sorte dans le suffixe.
+  const suffix = ["ws", "sse", "sio", "grpc", "mqtt", "llm", "mcp"].includes(kind) ? kind : "req";
+  const path = kind === "folder" ? `${dir}/${slug}/_folder.yaml` : `${dir}/${slug}.${suffix}.yaml`;
   return {
     id: `id-${slug}`,
     path,

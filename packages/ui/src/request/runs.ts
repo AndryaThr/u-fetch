@@ -18,12 +18,17 @@ export interface Run {
   send(path: string, draft: AnyRequestDraft): void;
   cancel(): void;
   dismissSecret(): void;
+  /** Session temps réel de la requête (plan 41), créée une fois par sa vue, chargée à la demande. */
+  session<T extends { close(): void }>(create: () => T): T;
+  /** L'onglet est fermé. */
+  close(): void;
 }
 
 function createRun(transport: Transport, collectionId: string): Run {
   const [state, setState] = createSignal<RunState>({ response: initialResponse(), reports: [] });
   // Un envoi plus récent rend muets les événements du précédent.
   let current: { id?: number; cancelled: boolean } | undefined;
+  let session: { close(): void } | undefined;
 
   return {
     state,
@@ -61,6 +66,11 @@ function createRun(transport: Transport, collectionId: string): Run {
       current.cancelled = true;
       if (current.id !== undefined) transport.requestCancel(current.id).catch(() => {});
     },
+    session<T extends { close(): void }>(create: () => T): T {
+      session ??= create();
+      return session as T;
+    },
+    close: () => session?.close(),
     dismissSecret: () => setState((s) => ({ ...s, missingSecret: undefined })),
   };
 }
@@ -88,6 +98,7 @@ export function createRuns(transport: Transport) {
       for (const [key, run] of runs) {
         if (kept.has(key)) continue;
         if (run.state().response.phase === "sending") run.cancel();
+        run.close();
         runs.delete(key);
       }
     },

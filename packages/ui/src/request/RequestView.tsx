@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type KeyboardEvent } from "react";
 import type { CoreError, JsonValue } from "../bindings";
 import { useApp } from "../context";
 import { EnvironmentSelect, ProtectedConfirm } from "../environments/EnvironmentSelect";
@@ -21,6 +21,10 @@ import { RequestBar, RequestTabs } from "./RequestEditor";
 import { ResponsePane } from "./ResponsePane";
 import { UrlVariables } from "./UrlVariables";
 import { useDraft } from "./useRequest";
+
+const RealtimeView = lazy(() => import("../realtime/RealtimeView"));
+/** Fichiers dont la requête s'ouvre comme une session (plan 41). */
+const SESSION = /\.(ws|sse|sio)\.yaml$/;
 
 type OpenDialog = "variables" | "diagnostics" | "codegen";
 const ignore = () => {};
@@ -70,6 +74,34 @@ export function RequestView({
           </p>
         )}
       </Pane>
+    );
+  }
+
+  const protocol = SESSION.exec(path)?.[1];
+  if (protocol) {
+    return (
+      <Suspense
+        fallback={
+          <p role="status" className="p-4 text-fg-muted">
+            {t("request-loading")}
+          </p>
+        }
+      >
+        <RealtimeView
+          protocol={protocol as "ws" | "sse" | "sio"}
+          collectionId={collectionId}
+          path={path}
+          run={run}
+          draft={draft}
+          edit={edit}
+          save={save}
+          saveState={saveState}
+          saveError={saveError}
+          split={split}
+          onSplitToggle={onSplitToggle}
+          onSplitResize={onSplitResize}
+        />
+      </Suspense>
     );
   }
 

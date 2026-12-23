@@ -264,6 +264,8 @@ export interface Transport {
     collectionId: string,
     path: string,
     request: JsonValue,
+    /** Session archivée dont les envois sont rejoués à l'ouverture. */
+    replay: number | null,
     onUpdate: (update: LiveUpdate) => void,
   ): Promise<number>;
   /** Envoie `{ kind: "message" | "emit" | "ping", value }` ; rend son numéro. */

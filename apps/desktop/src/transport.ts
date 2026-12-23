@@ -96,8 +96,8 @@ export const tauriTransport: Transport = {
       channelOf(onEvent),
       channelOf(onScripts ?? (() => {})),
     ),
-  realtimeOpen: (collectionId, path, request, onUpdate) =>
-    commands.realtimeOpen(collectionId, path, request, channelOf(onUpdate)),
+  realtimeOpen: (collectionId, path, request, replay, onUpdate) =>
+    commands.realtimeOpen(collectionId, path, request, replay, channelOf(onUpdate)),
   realtimeSend: commands.realtimeSend,
   realtimeClose: async (session, code, reason) => {
     await commands.realtimeClose(session, code, reason);

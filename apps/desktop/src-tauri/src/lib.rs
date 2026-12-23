@@ -925,11 +925,15 @@ async fn realtime_open(
     collection_id: String,
     path: String,
     request: JsonValue,
+    replay: Option<f64>,
     on_update: Channel<LiveUpdate>,
 ) -> Result<u32, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        let item = item_from_json(&path, &request.0)?;
+        let mut item = item_from_json(&path, &request.0)?;
+        if let Some(id) = replay {
+            uf_core::realtime::replay(tree.root(), id, &mut item)?;
+        }
         let policy = {
             let settings = app.state::<Settings>();
             HistoryPolicy::from_resolved(&settings.store.resolve_for(tree.root(), Vec::new()))

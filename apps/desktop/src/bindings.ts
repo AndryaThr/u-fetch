@@ -184,7 +184,7 @@ export const commands = {
 	 * Ouvre la session du brouillon `request` ; rend son identifiant aussitôt, les
 	 * nouvelles arrivent par `on_update`.
 	 */
-	realtimeOpen: (collectionId: string, path: string, request: JsonValue, onUpdate: Channel<LiveUpdate_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("realtime_open", { collectionId, path, request, onUpdate }, options),
+	realtimeOpen: (collectionId: string, path: string, request: JsonValue, replay: number | null, onUpdate: Channel<LiveUpdate_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("realtime_open", { collectionId, path, request, replay, onUpdate }, options),
 	/** Envoie un message (`{ kind, value }`) ; rend son numéro dans le journal. */
 	realtimeSend: (session: number, message: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<number>("realtime_send", { session, message }, options),
 	realtimeClose: (session: number, code: number, reason: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("realtime_close", { session, code, reason }, options),

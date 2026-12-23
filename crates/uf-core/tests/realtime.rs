@@ -8,7 +8,7 @@ use uf_core::collections::Collections;
 use uf_core::exec::HttpEngine;
 use uf_core::exec::realtime::{Direction, Event, RealtimeEngine, SessionState};
 use uf_core::history::HistoryPolicy;
-use uf_core::realtime::{self, Live, LiveUpdate, Realtime};
+use uf_core::realtime::{self, Draft, Live, LiveUpdate, Realtime};
 use uf_core::runner::{Pipeline, SendContext};
 use uf_core::script::ScriptPool;
 use uf_core::secrets::MemSecretStore;
@@ -80,6 +80,14 @@ type Seen = Arc<Mutex<Vec<LiveUpdate>>>;
 
 impl Fixture {
     fn open(&self, path: &str) -> Result<(Arc<Live>, Seen), CoreError> {
+        self.open_item(path, &self.tree.read_request(path)?)
+    }
+
+    fn open_item(
+        &self,
+        path: &str,
+        item: &uf_store::file::Item,
+    ) -> Result<(Arc<Live>, Seen), CoreError> {
         let http = self.realtime.http.clone();
         let pipeline = Pipeline {
             tree: &self.tree,
@@ -93,12 +101,11 @@ impl Fixture {
         };
         let seen = Seen::default();
         let sink = seen.clone();
-        let item = self.tree.read_request(path)?;
         let live = realtime::open(
             &pipeline,
             &self.realtime,
             path,
-            &item,
+            item,
             &SendContext::default(),
             HistoryPolicy::default(),
             Arc::new(move |update| sink.lock().unwrap().push(update)),
@@ -349,4 +356,64 @@ fn a_flood_is_archived_without_loss() {
             .enumerate()
             .all(|(i, text)| *text == format!("{{\"seq\":{i}}}"))
     );
+}
+
+/// Une session archivée s'exporte et se rejoue à l'identique.
+#[test]
+fn an_archived_session_is_exported_and_replayed() {
+    let f = fixture(
+        "replay",
+        &[(
+            "collection/echo.ws.yaml",
+            "format: 1\nid: WS5\nname: Echo\nurl: \"{{wsUrl}}/ws/echo\"\n",
+        )],
+    );
+    let path = "collection/echo.ws.yaml";
+    let (live, seen) = f.open(path).unwrap();
+    live.session().wait_open(LIMIT, &|| false).unwrap();
+    for text in ["un", "deux, \"trois\""] {
+        live.send(&Draft::Message(uf_model::protocol::RealtimeMessage {
+            name: None,
+            kind: uf_model::protocol::MessageType::Text,
+            encoding: None,
+            content: Some(text.into()),
+            src: None,
+            extra: Default::default(),
+        }))
+        .unwrap();
+    }
+    let received = |seen: &Seen| {
+        events(seen)
+            .into_iter()
+            .filter(realtime::is_message)
+            .map(|event| event.text)
+            .collect::<Vec<_>>()
+    };
+    until("échos", || (received(&seen).len() == 2).then_some(()));
+    live.session().close(1000, "");
+    over(&live);
+    let id = live.archived().unwrap();
+    until("archive", || {
+        realtime::archive(&f.root, "WS5").unwrap()[0]
+            .ended_at
+            .is_some()
+            .then_some(())
+    });
+    let jsonl = realtime::export(&f.root, id, "jsonl").unwrap();
+    assert!(jsonl.lines().count() >= 4);
+    let csv = realtime::export(&f.root, id, "csv").unwrap();
+    assert!(csv.contains("\"deux, \"\"trois\"\"\""), "{csv}");
+    let har: serde_json::Value =
+        serde_json::from_str(&realtime::export(&f.root, id, "har").unwrap()).unwrap();
+    let entry = &har["log"]["entries"][0];
+    assert_eq!(entry["response"]["status"], 101);
+    assert_eq!(entry["_webSocketMessages"].as_array().unwrap().len(), 4);
+    assert_eq!(entry["_webSocketMessages"][0]["data"], "un");
+
+    let mut item = f.tree.read_request(path).unwrap();
+    realtime::replay(&f.root, id, &mut item).unwrap();
+    let (live, again) = f.open_item(path, &item).unwrap();
+    until("rejeu", || (received(&again).len() == 2).then_some(()));
+    assert_eq!(received(&again), received(&seen));
+    live.session().close(1000, "");
 }
