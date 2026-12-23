@@ -337,6 +337,77 @@ describe("outils de la collection", () => {
     expect(gitDriverInstall).toHaveBeenCalledWith("C1");
   });
 
+  it("Git : montre un secret indexé, bloque le commit et le convertit", async () => {
+    const finding = {
+      path: "collection/users.req.yaml",
+      line: 8,
+      column: 20,
+      rule: "github-pat",
+      fingerprint: "a".repeat(64),
+    };
+    let findings = [finding];
+    const gitCommit = vi
+      .fn<Transport["gitCommit"]>()
+      .mockRejectedValue({ code: "git-secret-scan", args: { count: 1 } });
+    const secretScanAllow = vi.fn<Transport["secretScanAllow"]>().mockResolvedValue([]);
+    const secretConvert = vi.fn<Transport["secretConvert"]>().mockImplementation(async () => {
+      findings = [];
+      return {
+        path: finding.path,
+        line: finding.line,
+        column: finding.column,
+        rule: finding.rule,
+        fingerprint: finding.fingerprint,
+        name: "MY_TOKEN",
+        environment: "ENV1",
+        environmentPath: "environments/dev.yaml",
+      };
+    });
+    const context = setup({
+      gitCommit,
+      secretScanAllow,
+      secretConvert,
+      secretScan: async () => ({ findings, files: 3 }),
+      environmentsList: async () => ({
+        environments: [
+          {
+            id: "ENV1",
+            name: "dev",
+            protected: false,
+            active: true,
+            path: "environments/dev.yaml",
+            draft: {},
+            variables: [],
+          },
+        ],
+        active: "ENV1",
+        globals: [],
+        collection: [],
+      }),
+    });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    expect(await within(dialog).findByText("GitHub personal access token")).toBeTruthy();
+    expect(within(dialog).getByText(/1 potential secret/)).toBeTruthy();
+    await user.type(within(dialog).getByLabelText("Commit message"), "test: secret");
+    await user.click(within(dialog).getByRole("button", { name: "Commit" }));
+    expect(gitCommit).toHaveBeenCalledWith("C1", "test: secret", false);
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/Commit blocked/);
+    await user.type(within(dialog).getByLabelText("Variable name (optional)"), "MY_TOKEN");
+    await user.click(within(dialog).getByRole("button", { name: "Convert to secret" }));
+    await waitFor(() =>
+      expect(secretConvert).toHaveBeenCalledWith("C1", finding, "ENV1", "MY_TOKEN"),
+    );
+    expect(await within(dialog).findByText("“MY_TOKEN” saved in the keychain.")).toBeTruthy();
+    expect(within(dialog).getByText("No secret in staged files.")).toBeTruthy();
+    // Le résultat a changé : on remet un secret pour tester l'allowlist.
+    findings = [finding];
+    await user.click(within(dialog).getByRole("button", { name: "Refresh" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Allow" }));
+    expect(secretScanAllow).toHaveBeenCalledWith("C1", finding.fingerprint, true);
+    expect(await axeViolations(dialog)).toEqual([]);
+  });
+
   it("Runner : ordre, résultats, échecs et relance", async () => {
     const plans: RunRequest[] = [];
     let emit: (event: RunEvent) => void = () => {};

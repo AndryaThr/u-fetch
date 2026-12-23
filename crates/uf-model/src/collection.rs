@@ -32,6 +32,15 @@ record! {
 }
 
 record! {
+    /// Exemptions du scan de secrets (plan 38) : empreintes SHA-256 de
+    /// `rule + valeur` à ne pas signaler.
+    pub struct SecretScan {
+        #[schemars(default)]
+        list allow: Vec<String> = "allow",
+    }
+}
+
+record! {
     /// Manifeste `ufetch.yaml`.
     pub struct Manifest {
         req format: u32 = "format",
@@ -40,6 +49,7 @@ record! {
         opt default_environment: Option<String> = "defaultEnvironment",
         #[schemars(default)]
         list recipients: Vec<Recipient> = "recipients",
+        opt secret_scan: Option<SecretScan> = "secretScan",
         opt settings: Option<CollectionSettings> = "settings",
     }
 }

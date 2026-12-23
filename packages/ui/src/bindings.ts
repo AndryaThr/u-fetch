@@ -172,6 +172,22 @@ export type ConflictFile = {
 	text?: string | null,
 };
 
+/**
+ *  Secret converti en variable secrète : de quoi rafraîchir l'UI sans révéler
+ *  la valeur, qui vit désormais dans le trousseau.
+ */
+export type Converted = {
+	path: string,
+	line: number,
+	column: number,
+	rule: string,
+	fingerprint: string,
+	name: string,
+	/**  Identifiant de l'environnement où la variable a été ajoutée. */
+	environment: string,
+	environmentPath: string,
+};
+
 /**  Brouillon d'ajout depuis le gestionnaire. */
 export type CookieDraft = {
 	name?: string,
@@ -337,6 +353,19 @@ export type FileVersion = {
 	commit: CommitRow,
 	/**  Relatif à la racine du dépôt. */
 	path: string,
+};
+
+/**  Résultat d'un scan : assez pour afficher et exempter, jamais la valeur. */
+export type Finding = {
+	path: string,
+	/**  Ligne depuis 1. */
+	line: number,
+	/**  Colonne depuis 1, en caractères. */
+	column: number,
+	/**  Identifiant stable de la règle (`aws-access-key-id`, `entropy-base64`…). */
+	rule: string,
+	/**  SHA-256 hexadécimal de `rule + valeur`, l'empreinte de `secretScan.allow`. */
+	fingerprint: string,
 };
 
 export type GitOverview = {
@@ -777,6 +806,12 @@ export type RunnerTest = {
 	passed: boolean,
 	skipped?: boolean,
 	error?: string | null,
+};
+
+/**  Résultat d'un scan : les détections et le nombre de fichiers lus. */
+export type ScanReport = {
+	findings: Finding[],
+	files: number,
 };
 
 /**  Script converti, et ce qui reste à reprendre à la main. */

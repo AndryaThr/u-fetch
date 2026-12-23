@@ -1,0 +1,25 @@
+# Descriptions des règles de `ufetch scan` (plan 38).
+scan-rule-aws-access-key-id = Identifiant de clé d’accès AWS
+scan-rule-aws-secret-access-key = Clé d’accès secrète AWS
+scan-rule-github-pat = Jeton d’accès personnel GitHub
+scan-rule-github-fine-grained-pat = Jeton GitHub à portée restreinte
+scan-rule-gitlab-pat = Jeton d’accès personnel GitLab
+scan-rule-slack-token = Jeton Slack
+scan-rule-slack-app-token = Jeton d’application Slack
+scan-rule-stripe-secret-key = Clé secrète live Stripe
+scan-rule-google-api-key = Clé d’API Google
+scan-rule-jwt = Jeton web JSON
+scan-rule-private-key = Clé privée PEM
+scan-rule-npm-token = Jeton d’accès npm
+scan-rule-pypi-token = Jeton d’API PyPI
+scan-rule-sendgrid-api-key = Clé d’API SendGrid
+scan-rule-digitalocean-token = Jeton d’API DigitalOcean
+scan-rule-huggingface-token = Jeton d’accès Hugging Face
+scan-rule-anthropic-api-key = Clé d’API Anthropic
+scan-rule-openai-api-key = Clé d’API OpenAI
+scan-rule-vault-token = Jeton HashiCorp Vault
+scan-rule-telegram-bot-token = Jeton de bot Telegram
+scan-rule-postman-api-key = Clé d’API Postman
+scan-rule-url-password = Mot de passe dans une URL
+scan-rule-entropy-base64 = Valeur à forte entropie (base64)
+scan-rule-entropy-hex = Valeur à forte entropie (hexadécimal)

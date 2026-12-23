@@ -556,8 +556,7 @@ fn fuzz(seconds: Option<&str>) -> Result {
     Ok(())
 }
 
-const PRE_COMMIT: &str =
-    "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo fmt --all --check\nyarn lint\n";
+const PRE_COMMIT: &str = "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo fmt --all --check\nyarn lint\n# Le corpus de secrets doit rester juste (plan 38).\ncargo run --quiet -p ufetch -- scan tests/corpus/secrets/negatives >/dev/null\nif cargo run --quiet -p ufetch -- scan tests/corpus/secrets/positives >/dev/null; then\n  echo 'scan des secrets : le corpus positif n’est pas détecté' >&2\n  exit 1\nfi\n";
 const PRE_PUSH: &str = "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo xtask check\ncargo xtask bench\n";
 
 fn hooks() -> Result {

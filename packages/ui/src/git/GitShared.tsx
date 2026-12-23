@@ -2,11 +2,13 @@ import type {
   BranchRow,
   ConflictFile,
   CoreError,
+  EnvironmentsState,
   FileStatus,
   GitOverview,
   GraphPage,
   ReflogEntry,
   RemoteRow,
+  ScanReport,
   RepoExtras,
   RestorePreview,
   StashRow,
@@ -29,6 +31,8 @@ export interface GitSnapshot {
   reflog: ReflogEntry[];
   ignore: string;
   remoteBranches: string[];
+  scan: ScanReport;
+  environments: EnvironmentsState;
 }
 
 type Action = () => Promise<unknown>;

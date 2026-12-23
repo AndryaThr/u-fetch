@@ -1,0 +1,25 @@
+# Descriptions des règles de `ufetch scan` (plan 38).
+scan-rule-aws-access-key-id = AWS access key identifier
+scan-rule-aws-secret-access-key = AWS secret access key
+scan-rule-github-pat = GitHub personal access token
+scan-rule-github-fine-grained-pat = GitHub fine-grained token
+scan-rule-gitlab-pat = GitLab personal access token
+scan-rule-slack-token = Slack token
+scan-rule-slack-app-token = Slack app-level token
+scan-rule-stripe-secret-key = Stripe live secret key
+scan-rule-google-api-key = Google API key
+scan-rule-jwt = JSON Web Token
+scan-rule-private-key = PEM private key
+scan-rule-npm-token = npm access token
+scan-rule-pypi-token = PyPI API token
+scan-rule-sendgrid-api-key = SendGrid API key
+scan-rule-digitalocean-token = DigitalOcean API token
+scan-rule-huggingface-token = Hugging Face access token
+scan-rule-anthropic-api-key = Anthropic API key
+scan-rule-openai-api-key = OpenAI API key
+scan-rule-vault-token = HashiCorp Vault token
+scan-rule-telegram-bot-token = Telegram bot token
+scan-rule-postman-api-key = Postman API key
+scan-rule-url-password = Password in a URL
+scan-rule-entropy-base64 = High-entropy value (base64)
+scan-rule-entropy-hex = High-entropy value (hexadecimal)

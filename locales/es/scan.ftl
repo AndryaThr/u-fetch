@@ -1,0 +1,25 @@
+# Descriptions des règles de `ufetch scan` (plan 38).
+scan-rule-aws-access-key-id = Identificador de clave de acceso de AWS
+scan-rule-aws-secret-access-key = Clave de acceso secreta de AWS
+scan-rule-github-pat = Token de acceso personal de GitHub
+scan-rule-github-fine-grained-pat = Token detallado de GitHub
+scan-rule-gitlab-pat = Token de acceso personal de GitLab
+scan-rule-slack-token = Token de Slack
+scan-rule-slack-app-token = Token de aplicación de Slack
+scan-rule-stripe-secret-key = Clave secreta live de Stripe
+scan-rule-google-api-key = Clave de API de Google
+scan-rule-jwt = Token web JSON
+scan-rule-private-key = Clave privada PEM
+scan-rule-npm-token = Token de acceso de npm
+scan-rule-pypi-token = Token de API de PyPI
+scan-rule-sendgrid-api-key = Clave de API de SendGrid
+scan-rule-digitalocean-token = Token de API de DigitalOcean
+scan-rule-huggingface-token = Token de acceso de Hugging Face
+scan-rule-anthropic-api-key = Clave de API de Anthropic
+scan-rule-openai-api-key = Clave de API de OpenAI
+scan-rule-vault-token = Token de HashiCorp Vault
+scan-rule-telegram-bot-token = Token de bot de Telegram
+scan-rule-postman-api-key = Clave de API de Postman
+scan-rule-url-password = Contraseña en una URL
+scan-rule-entropy-base64 = Valor de alta entropía (base64)
+scan-rule-entropy-hex = Valor de alta entropía (hexadecimal)

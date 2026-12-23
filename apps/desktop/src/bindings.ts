@@ -281,6 +281,15 @@ export const commands = {
 	gitDriverInstalled: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("git_driver_installed", { collectionId }, options),
 	/** Déclare le driver de merge dans le dépôt. */
 	gitDriverInstall: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_driver_install", { collectionId }, options),
+	/** Scanne les secrets de la collection, ou seulement de son index git. */
+	secretScan: (collectionId: string, staged: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ScanReport>("secret_scan", { collectionId, staged }, options),
+	/** Ajoute ou retire une empreinte de `ufetch.yaml > secretScan.allow`. */
+	secretScanAllow: (collectionId: string, fingerprint: string, allow: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("secret_scan_allow", { collectionId, fingerprint, allow }, options),
+	/**
+	 * Convertit une détection en variable secrète : valeur au trousseau, `{{nom}}`
+	 * dans le fichier, variable `secret: true` dans l'environnement choisi.
+	 */
+	secretConvert: (collectionId: string, finding: Finding, environment: string, name: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Converted>("secret_convert", { collectionId, finding, environment, name }, options),
 	/** Versions d'un élément, suivi par son identifiant. */
 	itemHistory: (collectionId: string, path: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<FileVersion[]>("item_history", { collectionId, path, limit }, options),
 	/** Un élément dans deux versions ; sans `to`, la seconde est la copie de travail. */
@@ -714,6 +723,22 @@ export type ConflictFile_Serialize = {
 	text: string | null,
 };
 
+/**
+ *  Secret converti en variable secrète : de quoi rafraîchir l'UI sans révéler
+ *  la valeur, qui vit désormais dans le trousseau.
+ */
+export type Converted = {
+	path: string,
+	line: number,
+	column: number,
+	rule: string,
+	fingerprint: string,
+	name: string,
+	/**  Identifiant de l'environnement où la variable a été ajoutée. */
+	environment: string,
+	environmentPath: string,
+};
+
 /**  Brouillon d'ajout depuis le gestionnaire. */
 export type CookieDraft = CookieDraft_Serialize | CookieDraft_Deserialize;
 
@@ -973,6 +998,19 @@ export type FileVersion = {
 	commit: CommitRow,
 	/**  Relatif à la racine du dépôt. */
 	path: string,
+};
+
+/**  Résultat d'un scan : assez pour afficher et exempter, jamais la valeur. */
+export type Finding = {
+	path: string,
+	/**  Ligne depuis 1. */
+	line: number,
+	/**  Colonne depuis 1, en caractères. */
+	column: number,
+	/**  Identifiant stable de la règle (`aws-access-key-id`, `entropy-base64`…). */
+	rule: string,
+	/**  SHA-256 hexadécimal de `rule + valeur`, l'empreinte de `secretScan.allow`. */
+	fingerprint: string,
 };
 
 export type GitOverview = GitOverview_Serialize | GitOverview_Deserialize;
@@ -1738,6 +1776,12 @@ export type RunnerTest_Serialize = {
 	passed: boolean,
 	skipped: boolean,
 	error: string | null,
+};
+
+/**  Résultat d'un scan : les détections et le nombre de fichiers lus. */
+export type ScanReport = {
+	findings: Finding[],
+	files: number,
 };
 
 /**  Script converti, et ce qui reste à reprendre à la main. */

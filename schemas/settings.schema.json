@@ -459,6 +459,10 @@
         },
         "autoFetch": {
           "type": "boolean"
+        },
+        "scanBeforeCommit": {
+          "description": "Scanner les fichiers indexés avant chaque commit (plan 38).",
+          "type": "boolean"
         }
       }
     },

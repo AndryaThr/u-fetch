@@ -205,3 +205,9 @@ cli-secret-edited =
     }
 cli-public-key = Votre clé publique : { $key }
 cli-configured = Profil écrit pour { $command } : { $file }
+# scan
+cli-command-scan = Détecte les secrets dans des fichiers ou dans l’index git.
+cli-option-paths = Fichiers ou dossiers à scanner. Par défaut, le dossier courant.
+cli-option-staged = Ne scanner que les fichiers indexés dans git.
+cli-scan-clean = Aucun secret trouvé dans { $files } fichiers.
+cli-scan-found = { $count } secret(s) trouvé(s) dans { $files } fichiers.

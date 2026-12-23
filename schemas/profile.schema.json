@@ -1865,6 +1865,65 @@
       "additionalProperties": false
     },
     {
+      "title": "scan",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "scan"
+        },
+        "paths": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Files or folders to scan. By default, the current folder."
+        },
+        "staged": {
+          "type": "boolean",
+          "description": "Scans only the files staged in git."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
       "title": "completions",
       "type": "object",
       "properties": {

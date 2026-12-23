@@ -19,7 +19,7 @@ Tout se vérifie en local avec `cargo xtask` :
 | `cargo xtask check` | Format, clippy, tests Rust et TS, lint TS, portabilité wasm du cœur, licences et audits. **À passer avant chaque commit.** |
 | `cargo xtask gen`   | Régénère les types TypeScript depuis les types Rust (après toute modification d'une commande ou d'un type exposé à l'UI)   |
 | `cargo xtask e2e`   | NTLM et Negotiate contre un domaine Samba en conteneur (Docker démarré). À passer après une modification de ces schémas.   |
-| `cargo xtask hooks` | Installe les hooks git facultatifs (`pre-commit` : format et lint ; `pre-push` : `check`)                                  |
+| `cargo xtask hooks` | Installe les hooks git facultatifs (`pre-commit` : format, lint et corpus du scan de secrets ; `pre-push` : `check`)       |
 
 ## Règles d'architecture
 

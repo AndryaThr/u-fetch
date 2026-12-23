@@ -49,6 +49,7 @@ use uf_core::scripts::ScriptReport;
 use uf_core::search::{
     FileEdit, Match, ReplaceApplied, ReplacePlan, ReplaceSkip, ReplaceSource, SearchHit,
 };
+use uf_core::secret_scan::{Converted, Finding, ScanReport};
 use uf_core::secrets::{KeyringStore, SecretStore};
 use uf_core::send::{Finished, Streams};
 use uf_core::settings::{
@@ -2300,11 +2301,28 @@ async fn git_commit(
     amend: bool,
     sign_off: bool,
 ) -> Result<GitOverview, CoreError> {
+    let scan_before_commit = app
+        .state::<Settings>()
+        .store
+        .resolve()
+        .settings
+        .git
+        .and_then(|git| git.scan_before_commit)
+        .unwrap_or(true);
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        // Point d'entrée du scan de secrets avant commit (plan 38) : le contrôle
-        // reçoit les fichiers indexés et pourra bloquer le commit.
-        uf_core::git::commit_checked(tree.root(), &message, amend, sign_off, |_| Ok(()))?;
+        // Le contrôle reçoit les fichiers indexés et bloque le commit si le
+        // réglage git.scanBeforeCommit est actif et qu'un secret est trouvé.
+        uf_core::git::commit_checked(tree.root(), &message, amend, sign_off, |_| {
+            if scan_before_commit {
+                let report = uf_core::secret_scan::scan_staged(tree.root(), tree.storage())?;
+                if !report.findings.is_empty() {
+                    return Err(CoreError::new("git-secret-scan")
+                        .arg("count", report.findings.len() as u32));
+                }
+            }
+            Ok(())
+        })?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -2541,6 +2559,64 @@ async fn git_driver_install(app: tauri::AppHandle, collection_id: String) -> Res
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         uf_core::git_semantic::install_driver(tree.root())
+    })
+    .await
+}
+
+/// Scanne les secrets de la collection, ou seulement de son index git.
+#[tauri::command]
+async fn secret_scan(
+    app: tauri::AppHandle,
+    collection_id: String,
+    staged: bool,
+) -> Result<ScanReport, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        if staged {
+            uf_core::secret_scan::scan_staged(tree.root(), tree.storage())
+        } else {
+            uf_core::secret_scan::scan_collection(tree.storage())
+        }
+    })
+    .await
+}
+
+/// Ajoute ou retire une empreinte de `ufetch.yaml > secretScan.allow`.
+#[tauri::command]
+async fn secret_scan_allow(
+    app: tauri::AppHandle,
+    collection_id: String,
+    fingerprint: String,
+    allow: bool,
+) -> Result<Vec<String>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::secret_scan::set_allowed(tree.storage(), &fingerprint, allow)
+    })
+    .await
+}
+
+/// Convertit une détection en variable secrète : valeur au trousseau, `{{nom}}`
+/// dans le fichier, variable `secret: true` dans l'environnement choisi.
+#[tauri::command]
+async fn secret_convert(
+    app: tauri::AppHandle,
+    collection_id: String,
+    finding: Finding,
+    environment: String,
+    name: Option<String>,
+) -> Result<Converted, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let secrets = app.state::<AppSecrets>();
+        uf_core::secret_scan::convert_to_secret(
+            tree.storage(),
+            secrets.store.as_ref(),
+            &collection_id,
+            &environment,
+            &finding,
+            name.as_deref(),
+        )
     })
     .await
 }
@@ -4091,6 +4167,9 @@ fn builder() -> Builder<tauri::Wry> {
                 git_abort,
                 git_driver_installed,
                 git_driver_install,
+                secret_scan,
+                secret_scan_allow,
+                secret_convert,
                 git_file_diff,
                 git_stage_lines,
                 git_checkout,

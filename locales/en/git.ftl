@@ -227,3 +227,14 @@ git-submodules-warning = Submodules detected (not handled by u-fetch): { $list }
 git-extras-title = Repository detection
 git-rebase-run = Rebase
 git-reflog-restore-entry = Go back to { $selector }
+# Scan de secrets (plan 38)
+git-secrets = Secrets
+git-secrets-none = No secret in staged files.
+git-secrets-found = { $count } potential secret(s) in staged files. Commit is blocked.
+git-secrets-hint = The secret value is never shown. Allow a fingerprint or move the value to the keychain.
+git-secrets-allow = Allow
+git-secrets-convert = Convert to secret
+git-secrets-environment = Environment
+git-secrets-name = Variable name (optional)
+git-secrets-no-environment = Create an environment to convert a secret.
+git-secrets-converted = “{ $name }” saved in the keychain.

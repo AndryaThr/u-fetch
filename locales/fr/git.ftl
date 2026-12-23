@@ -227,3 +227,14 @@ git-submodules-warning = Sous-modules détectés (non gérés par u-fetch) : { $
 git-extras-title = Détection du dépôt
 git-rebase-run = Rebaser
 git-reflog-restore-entry = Revenir à { $selector }
+# Scan de secrets (plan 38)
+git-secrets = Secrets
+git-secrets-none = Aucun secret dans les fichiers indexés.
+git-secrets-found = { $count } secret(s) potentiel(s) dans les fichiers indexés. Le commit est bloqué.
+git-secrets-hint = La valeur n’est jamais affichée. Exemptez une empreinte ou déplacez la valeur dans le trousseau.
+git-secrets-allow = Autoriser
+git-secrets-convert = Convertir en secret
+git-secrets-environment = Environnement
+git-secrets-name = Nom de la variable (facultatif)
+git-secrets-no-environment = Créez un environnement pour convertir un secret.
+git-secrets-converted = « { $name } » enregistrée dans le trousseau.

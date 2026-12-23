@@ -2,6 +2,7 @@ import axe from "axe-core";
 import schema from "../../../schemas/settings.schema.json?raw";
 import type {
   CollectionInfo,
+  Converted,
   Diagnostic,
   Effective,
   ImportSummary,
@@ -832,6 +833,9 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     gitAbort: async () => null,
     gitDriverInstalled: async () => true,
     gitDriverInstall: async () => null,
+    secretScan: async () => ({ findings: [], files: 0 }),
+    secretScanAllow: async () => [],
+    secretConvert: async () => ({}) as Converted,
     gitFileDiff: async () => ({ path: "", staged: false, binary: false, hunks: [] }),
     gitStageLines: async () => ({}) as GitOverview,
     gitCheckout: async () => ({}) as GitOverview,

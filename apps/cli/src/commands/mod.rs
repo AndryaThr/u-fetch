@@ -5,6 +5,7 @@ mod convert;
 mod files;
 mod manage;
 mod run;
+mod scan;
 mod secrets;
 mod send;
 
@@ -28,6 +29,7 @@ pub fn dispatch(ui: &Ui, parsed: Parsed) -> Result<(), Stop> {
         Action::Configure(args) => configure::run(ui, args, &parsed),
         Action::Settings(action) => manage::settings(ui, action),
         Action::Collections(action) => manage::collections(ui, action),
+        Action::Scan(args) => scan::scan(ui, args),
         Action::Secrets(action) => secrets::secrets(ui, action),
         Action::Completions(args) => {
             let mut command = crate::args::command(&ui.words);

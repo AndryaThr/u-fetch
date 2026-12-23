@@ -227,3 +227,14 @@ git-submodules-warning = Submódulos detectados (no gestionados por u-fetch): { 
 git-extras-title = Detección del repositorio
 git-rebase-run = Rebasar
 git-reflog-restore-entry = Volver a { $selector }
+# Scan de secrets (plan 38)
+git-secrets = Secretos
+git-secrets-none = Ningún secreto en los archivos preparados.
+git-secrets-found = { $count } secreto(s) potencial(es) en los archivos preparados. El commit está bloqueado.
+git-secrets-hint = El valor nunca se muestra. Permita una huella o mueva el valor al llavero.
+git-secrets-allow = Permitir
+git-secrets-convert = Convertir en secreto
+git-secrets-environment = Entorno
+git-secrets-name = Nombre de la variable (opcional)
+git-secrets-no-environment = Cree un entorno para convertir un secreto.
+git-secrets-converted = «{ $name }» guardado en el llavero.

@@ -42,6 +42,8 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
       reflog,
       ignore,
       remoteBranches,
+      scan,
+      environments,
     ] = await Promise.all([
       transport.gitOverview(collectionId),
       transport.gitStatus(collectionId),
@@ -56,6 +58,8 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
       transport.gitReflog(collectionId, 50),
       transport.gitReadIgnore(collectionId),
       transport.gitRemoteBranches(collectionId),
+      transport.secretScan(collectionId, true),
+      transport.environmentsList(collectionId),
     ]);
     return {
       overview,
@@ -71,6 +75,8 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
       reflog,
       ignore,
       remoteBranches,
+      scan,
+      environments,
     };
   }, [transport, collectionId]);
 

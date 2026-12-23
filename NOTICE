@@ -7,3 +7,7 @@ au choix de l'utilisateur.
 Les composants tiers inclus dans les installeurs (bibliothèques Rust et
 JavaScript, icônes Lucide sous licence ISC, polices sous licence SIL OFL 1.1)
 sont listés avec leur licence dans THIRD-PARTY.txt.
+
+Les règles du scan de secrets (crates/uf-git/src/rules.rs, plan 38) s'inspirent
+de gitleaks (https://github.com/gitleaks/gitleaks, © 2019 Zachary Rice et
+contributeurs, licence MIT reproduite dans crates/uf-git/LICENSE-GITLEAKS.txt).

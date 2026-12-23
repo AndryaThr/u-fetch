@@ -5,6 +5,7 @@ import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Input, Select, Textarea } from "../ui/field";
 import type { GitPanelProps } from "./GitShared";
+import { GitSecrets } from "./GitSecrets";
 
 const TYPES = [
   "feat",
@@ -354,6 +355,14 @@ export function GitChanges({ collectionId, snapshot, busy, act, run }: GitPanelP
           </Button>
         </div>
       </section>
+      <GitSecrets
+        collectionId={collectionId}
+        snapshot={snapshot}
+        busy={busy}
+        act={act}
+        run={run}
+        setError={setError}
+      />
     </div>
   );
 }

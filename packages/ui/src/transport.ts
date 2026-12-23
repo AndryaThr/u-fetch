@@ -10,6 +10,7 @@ import type {
   CollectionInfo,
   CookieDraft,
   CookieView,
+  Converted,
   Diagnostic,
   DiffSummary,
   Effective,
@@ -20,6 +21,7 @@ import type {
   ConflictFile,
   FilePatch,
   FileVersion,
+  Finding,
   ReflogEntry,
   RemoteRow,
   RepoExtras,
@@ -59,6 +61,7 @@ import type {
   RunEvent,
   RunRequest,
   ScriptReport,
+  ScanReport,
   ScriptConverted,
   ScriptDiagnostic,
   SearchHit,
@@ -406,6 +409,17 @@ export interface Transport {
   /** Vrai si `git merge` en ligne de commande passe par u-fetch dans ce dépôt. */
   gitDriverInstalled(collectionId: string): Promise<boolean>;
   gitDriverInstall(collectionId: string): Promise<null>;
+  /** Scanne les secrets de la collection, ou seulement de son index git (plan 38). */
+  secretScan(collectionId: string, staged: boolean): Promise<ScanReport>;
+  /** Ajoute ou retire une empreinte de `ufetch.yaml > secretScan.allow`. */
+  secretScanAllow(collectionId: string, fingerprint: string, allow: boolean): Promise<string[]>;
+  /** Convertit une détection en variable secrète (valeur au trousseau, `{{nom}}` dans le fichier). */
+  secretConvert(
+    collectionId: string,
+    finding: Finding,
+    environment: string,
+    name: string | null,
+  ): Promise<Converted>;
   /** Diff d'un fichier, en blocs et lignes sélectionnables (plan 37). */
   gitFileDiff(collectionId: string, path: string, staged: boolean): Promise<FilePatch>;
   gitStageLines(collectionId: string, path: string, lines: number[]): Promise<GitOverview>;

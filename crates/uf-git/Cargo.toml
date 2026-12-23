@@ -11,7 +11,10 @@ specta = ["dep:specta"]
 
 [dependencies]
 uf-model.workspace = true
+uf-store.workspace = true
+regex = "1"
 serde.workspace = true
+sha2 = "0.10"
 specta = { workspace = true, optional = true }
 
 [lints]

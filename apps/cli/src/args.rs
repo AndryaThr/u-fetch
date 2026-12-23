@@ -131,6 +131,7 @@ pub enum Action {
     Collections(CollectionsAction),
     #[command(subcommand)]
     Secrets(SecretsAction),
+    Scan(ScanArgs),
     Completions(CompletionsArgs),
 }
 
@@ -410,6 +411,16 @@ pub enum RecipientsAction {
         #[command(flatten)]
         at: AtArgs,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct ScanArgs {
+    /// Fichiers ou dossiers à scanner ; par défaut, le dossier courant.
+    #[arg(value_hint = ValueHint::AnyPath)]
+    pub paths: Vec<PathBuf>,
+    /// Ne scanner que les fichiers indexés dans git.
+    #[arg(long)]
+    pub staged: bool,
 }
 
 #[derive(Debug, Args)]

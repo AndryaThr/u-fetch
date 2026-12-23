@@ -237,6 +237,8 @@ record! {
         opt default_branch: Option<String> = "defaultBranch",
         opt pull_mode: Option<PullMode> = "pullMode",
         opt auto_fetch: Option<bool> = "autoFetch",
+        /// Scanner les fichiers indexés avant chaque commit (plan 38).
+        opt scan_before_commit: Option<bool> = "scanBeforeCommit",
     }
 }
 
@@ -407,6 +409,7 @@ pub fn builtin(version: &str) -> AppSettings {
             default_branch: Some("main".into()),
             pull_mode: Some(PullMode::Merge),
             auto_fetch: Some(false),
+            scan_before_commit: Some(true),
             extra: Default::default(),
         }),
         security: Some(SecuritySettings {

@@ -24,6 +24,9 @@
         "$ref": "#/$defs/Recipient"
       }
     },
+    "secretScan": {
+      "$ref": "#/$defs/SecretScan"
+    },
     "settings": {
       "$ref": "#/$defs/CollectionSettings"
     }
@@ -49,6 +52,19 @@
         "name",
         "publicKey"
       ]
+    },
+    "SecretScan": {
+      "description": "Exemptions du scan de secrets (plan 38) : empreintes SHA-256 de\n`rule + valeur` à ne pas signaler.",
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      }
     },
     "CollectionSettings": {
       "description": "`ufetch.yaml > settings` : seulement ce qu'une collection partage (jamais l'apparence).",

@@ -23,6 +23,7 @@ pub mod response;
 pub mod runner;
 pub mod scripts;
 pub mod search;
+pub mod secret_scan;
 pub mod secrets;
 pub mod send;
 pub mod settings;

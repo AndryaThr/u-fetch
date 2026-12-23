@@ -191,6 +191,7 @@ pub fn scaffold(dir: &Path, name: &str) -> Result<(), CoreError> {
             name: name.to_owned(),
             default_environment: None,
             recipients: Vec::new(),
+            secret_scan: None,
             settings: None,
             extra: Map::new(),
         }),
