@@ -25,7 +25,8 @@ usage : cargo xtask <commande>
   check     format, lint, tests, portabilité wasm, licences et audits (Rust et TS)
   gen       régénère les fichiers dérivés de Rust (bindings TypeScript, JSON Schemas)
   bench     bancs de performance comparés à la référence (--only <nom>, --save-baseline)
-  e2e       NTLM et Negotiate contre un domaine Samba en conteneur (Docker requis)
+  e2e       parité avec Newman, puis NTLM et Negotiate contre un domaine Samba
+            (Docker requis ; --newman : Newman seul)
   icons     génère icônes et images (ICO, PNG, BMP, favicon, PWA) depuis assets/*.svg
   package [--test] [--cli] [--docker]  construit les paquets et leurs SHA256 (--cli : le CLI seul)
   fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
@@ -37,7 +38,7 @@ fn main() -> ExitCode {
         Some("check") => check(),
         Some("gen") => generate(),
         Some("bench") => bench(&args[1..]),
-        Some("e2e") => e2e::e2e(),
+        Some("e2e") => e2e::e2e(args.iter().any(|arg| arg == "--newman")),
         Some("icons") => icons(),
         Some("package") => package::package(&args[1..]),
         Some("fuzz") => fuzz(args.get(1).map(String::as_str)),
@@ -83,10 +84,10 @@ fn step(label: &str, program: &'static str, args: &[&str]) -> Step {
 }
 
 fn command(program: &str, args: &[String]) -> Command {
-    // Sous Windows, yarn est un script `.cmd` que `Command` ne résout pas seul.
-    let mut cmd = if cfg!(windows) && program == "yarn" {
+    // Sous Windows, npm et yarn sont des scripts `.cmd` que `Command` ne résout pas seul.
+    let mut cmd = if cfg!(windows) && matches!(program, "npm" | "yarn") {
         let mut cmd = Command::new("cmd");
-        cmd.args(["/C", "yarn"]);
+        cmd.args(["/C", program]);
         cmd
     } else {
         Command::new(program)

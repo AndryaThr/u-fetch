@@ -1,5 +1,6 @@
-//! `cargo xtask e2e` : tests qui exigent un service en conteneur, donc hors de
-//! `check`. Pour l'instant NTLM et Negotiate, contre `tests/samba` (plan 28).
+//! `cargo xtask e2e` : tests qui exigent un outil téléchargé ou un service en
+//! conteneur, donc hors de `check` : parité avec Newman (plans 30, 33 et 35), puis
+//! NTLM et Negotiate contre `tests/samba` (plan 28). `--newman` s'arrête à Newman.
 
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -27,7 +28,56 @@ impl Drop for Container {
     }
 }
 
-pub fn e2e() -> Result {
+/// Version comparée : les écarts trouvés dépendent d'elle.
+const NEWMAN: &str = "newman@6.2.3";
+
+/// Installe Newman dans `target/`, puis compare les requêtes reçues.
+fn newman() -> Result {
+    println!("cargo xtask e2e : parité avec Newman");
+    let dir = root().join("target/e2e/newman");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("package.json"), "{\"private\":true}").map_err(|e| e.to_string())?;
+    let prefix = dir.display().to_string();
+    run_status(
+        "npm",
+        &[
+            "install",
+            "--prefix",
+            &prefix,
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            NEWMAN,
+        ],
+    )?;
+    let status = command("cargo", &[])
+        .args([
+            "test",
+            "-p",
+            "ufetch",
+            "--test",
+            "newman",
+            "--",
+            "--ignored",
+        ])
+        .env(
+            "UFETCH_NEWMAN",
+            dir.join("node_modules/newman/bin/newman.js"),
+        )
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("les requêtes diffèrent de celles de Newman".into())
+    }
+}
+
+pub fn e2e(only_newman: bool) -> Result {
+    newman()?;
+    if only_newman {
+        return Ok(());
+    }
     require_tool("docker", &["version"], "Docker, puis démarrer son moteur")?;
     println!("cargo xtask e2e : domaine Samba");
     // Compilés avant de démarrer le conteneur, qui n'attend ainsi personne.
