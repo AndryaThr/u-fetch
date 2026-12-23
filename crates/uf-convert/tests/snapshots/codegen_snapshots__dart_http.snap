@@ -1,0 +1,61 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+import 'package:http/http.dart' as http;
+
+Future<void> main() async {
+  final request = http.Request("GET", Uri.parse("https://example.test/items?q=a%20b&lang=fr"));
+  request.headers["Accept"] = "application/json";
+  request.headers["X-Trace"] = "abc";
+  final response = await http.Response.fromStream(await request.send());
+  print(response.body);
+}
+
+===== POST JSON (valeurs piégées) =====
+import 'package:http/http.dart' as http;
+
+Future<void> main() async {
+  final request = http.Request("POST", Uri.parse("https://example.test/echo?x=1"));
+  request.headers["Content-Type"] = "application/json";
+  request.headers["X-Qute"] = "it's a \"quote\" \$HOME\nligne 2 — café ☕ ’";
+  request.body = "{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"\$HOME \\u{2019}\"}";
+  final response = await http.Response.fromStream(await request.send());
+  print(response.body);
+}
+
+===== multipart (indentation 4) =====
+import 'package:http/http.dart' as http;
+
+Future<void> main() async {
+    final request = http.MultipartRequest("POST", Uri.parse("https://example.test/upload"));
+    request.headers["X-Trace"] = "abc";
+    request.fields["champ"] = "valeur avec espaces";
+    request.files.add(await http.MultipartFile.fromPath("fichier", "/tmp/ufetch-demo.txt"));
+    final response = await http.Response.fromStream(await request.send());
+    print(response.body);
+}
+
+===== fichier =====
+import 'package:http/http.dart' as http;
+import 'dart:io';
+
+Future<void> main() async {
+  final request = http.Request("PUT", Uri.parse("https://example.test/file"));
+  request.headers["Content-Type"] = "application/octet-stream";
+  request.bodyBytes = await File("/tmp/ufetch-demo.bin").readAsBytes();
+  final response = await http.Response.fromStream(await request.send());
+  print(response.body);
+}
+
+===== GraphQL =====
+import 'package:http/http.dart' as http;
+
+Future<void> main() async {
+  final request = http.Request("POST", Uri.parse("https://example.test/graphql"));
+  request.headers["Content-Type"] = "application/json";
+  request.body = "{\"query\":\"query Q(\$id: ID!) {\\n  node(id: \$id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}";
+  final response = await http.Response.fromStream(await request.send());
+  print(response.body);
+}

@@ -1,0 +1,164 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+#include <curl/curl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+  CURL *curl = curl_easy_init();
+  if (!curl) {
+    return 1;
+  }
+  struct curl_slist *headers = NULL;
+  headers = curl_slist_append(headers, "Accept: application/json");
+  headers = curl_slist_append(headers, "X-Trace: abc");
+  curl_easy_setopt(curl, CURLOPT_URL, "https://example.test/items?q=a%20b&lang=fr");
+  curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "GET");
+  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+  CURLcode result = curl_easy_perform(curl);
+  if (result != CURLE_OK) {
+    fprintf(stderr, "%s\n", curl_easy_strerror(result));
+  }
+  curl_slist_free_all(headers);
+  curl_easy_cleanup(curl);
+  return result == CURLE_OK ? 0 : 1;
+}
+
+===== POST JSON (valeurs piégées) =====
+#include <curl/curl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+  CURL *curl = curl_easy_init();
+  if (!curl) {
+    return 1;
+  }
+  struct curl_slist *headers = NULL;
+  headers = curl_slist_append(headers, "Content-Type: application/json");
+  headers = curl_slist_append(headers, "X-Qute: it's a \"quote\" $HOME\nligne 2 — café ☕ ’");
+  curl_easy_setopt(curl, CURLOPT_URL, "https://example.test/echo?x=1");
+  curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "POST");
+  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+  char body[] = "{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"$HOME \\u{2019}\"}";
+  curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body);
+  curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)(sizeof(body) - 1));
+  CURLcode result = curl_easy_perform(curl);
+  if (result != CURLE_OK) {
+    fprintf(stderr, "%s\n", curl_easy_strerror(result));
+  }
+  curl_slist_free_all(headers);
+  curl_easy_cleanup(curl);
+  return result == CURLE_OK ? 0 : 1;
+}
+
+===== multipart (indentation 4) =====
+#include <curl/curl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+    CURL *curl = curl_easy_init();
+    if (!curl) {
+        return 1;
+    }
+    struct curl_slist *headers = NULL;
+    headers = curl_slist_append(headers, "X-Trace: abc");
+    curl_easy_setopt(curl, CURLOPT_URL, "https://example.test/upload");
+    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "POST");
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_mime *mime = curl_mime_init(curl);
+    curl_mimepart *part = NULL;
+    part = curl_mime_addpart(mime);
+    curl_mime_name(part, "champ");
+    curl_mime_data(part, "valeur avec espaces", CURL_ZERO_TERMINATED);
+    part = curl_mime_addpart(mime);
+    curl_mime_name(part, "fichier");
+    curl_mime_filedata(part, "/tmp/ufetch-demo.txt");
+    curl_mime_filename(part, "ufetch-demo.txt");
+    curl_mime_type(part, "text/plain");
+    curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime);
+    CURLcode result = curl_easy_perform(curl);
+    if (result != CURLE_OK) {
+        fprintf(stderr, "%s\n", curl_easy_strerror(result));
+    }
+    curl_mime_free(mime);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+    return result == CURLE_OK ? 0 : 1;
+}
+
+===== fichier =====
+#include <curl/curl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+  CURL *curl = curl_easy_init();
+  if (!curl) {
+    return 1;
+  }
+  struct curl_slist *headers = NULL;
+  headers = curl_slist_append(headers, "Content-Type: application/octet-stream");
+  curl_easy_setopt(curl, CURLOPT_URL, "https://example.test/file");
+  curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PUT");
+  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+  FILE *file = fopen("/tmp/ufetch-demo.bin", "rb");
+  if (!file) {
+    return 1;
+  }
+  fseek(file, 0, SEEK_END);
+  long size = ftell(file);
+  fseek(file, 0, SEEK_SET);
+  char *body = (char *)malloc((size_t)size + 1);
+  if (!body) {
+    return 1;
+  }
+  fread(body, 1, (size_t)size, file);
+  fclose(file);
+  curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body);
+  curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, size);
+  CURLcode result = curl_easy_perform(curl);
+  if (result != CURLE_OK) {
+    fprintf(stderr, "%s\n", curl_easy_strerror(result));
+  }
+  free(body);
+  curl_slist_free_all(headers);
+  curl_easy_cleanup(curl);
+  return result == CURLE_OK ? 0 : 1;
+}
+
+===== GraphQL =====
+#include <curl/curl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+  CURL *curl = curl_easy_init();
+  if (!curl) {
+    return 1;
+  }
+  struct curl_slist *headers = NULL;
+  headers = curl_slist_append(headers, "Content-Type: application/json");
+  curl_easy_setopt(curl, CURLOPT_URL, "https://example.test/graphql");
+  curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "POST");
+  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+  char body[] = "{\"query\":\"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}";
+  curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body);
+  curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)(sizeof(body) - 1));
+  CURLcode result = curl_easy_perform(curl);
+  if (result != CURLE_OK) {
+    fprintf(stderr, "%s\n", curl_easy_strerror(result));
+  }
+  curl_slist_free_all(headers);
+  curl_easy_cleanup(curl);
+  return result == CURLE_OK ? 0 : 1;
+}

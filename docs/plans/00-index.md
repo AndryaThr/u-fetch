@@ -178,7 +178,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [x] [10 Schémas de couleurs, lot 2](10-schemas-couleurs.md#lot-2-p2)
 - [x] [12 Rechercher et remplacer](12-arbre-collection.md#lot-p2--rechercher-et-remplacer) (Windows ; app lancée à vérifier)
 - [x] [15 Secrets d'équipe `age`](15-secrets.md#lot-p2--secrets-déquipe-age) (Windows ; Linux et app lancée à vérifier ; édition CLI/UI testée)
-- [ ] [23 Génération de code, lot 2](23-generation-code.md#lot-2-p2)
+- [x] [23 Génération de code, lot 2](23-generation-code.md#lot-2-p2) (Windows ; tests d'exécution ignorés pour les runtimes/bibliothèques absents)
 
 Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus ; `ufetch` < 30 Mo ; cas de référence des automatisations (login, pagination, délai, timeout, export CSV) ; merge sans conflit de deux champs différents.
 

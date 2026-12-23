@@ -101,7 +101,9 @@ export const tauriTransport: Transport = {
   scriptConvert: commands.scriptConvert,
   assertionGenerate: commands.assertionGenerate,
   snapshotSave: commands.snapshotSave,
-  codegen: commands.codegen,
+  codegen: (collectionId, path, request, generator, options) =>
+    commands.codegen(collectionId, path, request, generator, options ?? null),
+  codegenGenerators: commands.codegenGenerators,
   oauthTokenStatus: commands.oauthTokenStatus,
   oauthTokenObtain: (collectionId, path, request, page, onProgress) =>
     commands.oauthTokenObtain(

@@ -1,0 +1,71 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+import axios from "axios";
+
+const response = await axios.request({
+  method: "GET",
+  url: "https://example.test/items?q=a%20b&lang=fr",
+  headers: {
+    "Accept": "application/json",
+    "X-Trace": "abc",
+  }
+});
+console.log(response.data);
+===== POST JSON (valeurs piégées) =====
+import axios from "axios";
+
+const response = await axios.request({
+  method: "POST",
+  url: "https://example.test/echo?x=1",
+  headers: {
+    "Content-Type": "application/json",
+    "X-Qute": "it's a \"quote\" $HOME\nligne 2 — café ☕ ’",
+  },
+  data: "{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"$HOME \\u{2019}\"}"
+});
+console.log(response.data);
+===== multipart (indentation 4) =====
+import axios from "axios";
+import { readFileSync } from "node:fs";
+
+const form = new FormData();
+form.append("champ", "valeur avec espaces");
+form.append("fichier", new Blob([readFileSync("/tmp/ufetch-demo.txt")]), "ufetch-demo.txt");
+
+const response = await axios.request({
+    method: "POST",
+    url: "https://example.test/upload",
+    headers: {
+        "X-Trace": "abc",
+    },
+    data: form
+});
+console.log(response.data);
+===== fichier =====
+import axios from "axios";
+import { readFileSync } from "node:fs";
+
+const response = await axios.request({
+  method: "PUT",
+  url: "https://example.test/file",
+  headers: {
+    "Content-Type": "application/octet-stream",
+  },
+  data: readFileSync("/tmp/ufetch-demo.bin")
+});
+console.log(response.data);
+===== GraphQL =====
+import axios from "axios";
+
+const response = await axios.request({
+  method: "POST",
+  url: "https://example.test/graphql",
+  headers: {
+    "Content-Type": "application/json",
+  },
+  data: "{\"query\":\"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}"
+});
+console.log(response.data);

@@ -1,0 +1,78 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+<?php
+$ch = curl_init();
+curl_setopt($ch, CURLOPT_URL, 'https://example.test/items?q=a%20b&lang=fr');
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'GET');
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+  'Accept: application/json',
+  'X-Trace: abc',
+]);
+$response = curl_exec($ch);
+curl_close($ch);
+echo $response;
+
+===== POST JSON (valeurs piégées) =====
+<?php
+$ch = curl_init();
+curl_setopt($ch, CURLOPT_URL, 'https://example.test/echo?x=1');
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+  'Content-Type: application/json',
+  'X-Qute: it\'s a "quote" $HOME
+ligne 2 — café ☕ ’',
+]);
+curl_setopt($ch, CURLOPT_POSTFIELDS, '{"a": "é", "b": "ligne\\nsuivante", "c": "$HOME \\u{2019}"}');
+$response = curl_exec($ch);
+curl_close($ch);
+echo $response;
+
+===== multipart (indentation 4) =====
+<?php
+$ch = curl_init();
+curl_setopt($ch, CURLOPT_URL, 'https://example.test/upload');
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+    'X-Trace: abc',
+]);
+curl_setopt($ch, CURLOPT_POSTFIELDS, [
+    'champ' => 'valeur avec espaces',
+    'fichier' => new CURLFile('/tmp/ufetch-demo.txt', 'text/plain', 'ufetch-demo.txt'),
+]);
+$response = curl_exec($ch);
+curl_close($ch);
+echo $response;
+
+===== fichier =====
+<?php
+$ch = curl_init();
+curl_setopt($ch, CURLOPT_URL, 'https://example.test/file');
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PUT');
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+  'Content-Type: application/octet-stream',
+]);
+curl_setopt($ch, CURLOPT_POSTFIELDS, file_get_contents('/tmp/ufetch-demo.bin'));
+$response = curl_exec($ch);
+curl_close($ch);
+echo $response;
+
+===== GraphQL =====
+<?php
+$ch = curl_init();
+curl_setopt($ch, CURLOPT_URL, 'https://example.test/graphql');
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
+curl_setopt($ch, CURLOPT_HTTPHEADER, [
+  'Content-Type: application/json',
+]);
+curl_setopt($ch, CURLOPT_POSTFIELDS, '{"query":"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}","variables":{"id":"a\\"b\\\\c"},"operationName":"Q"}');
+$response = curl_exec($ch);
+curl_close($ch);
+echo $response;

@@ -7,6 +7,7 @@ import type {
   AppInfo,
   Change,
   CloneProgress,
+  CodegenOptions,
   CollectionInfo,
   CookieDraft,
   CookieView,
@@ -264,13 +265,16 @@ export interface Transport {
     meta: JsonValue,
     ignore: string[],
   ): Promise<string>;
-  /** Code généré (curl, fetch, python-requests) pour la requête résolue (plan 23). */
+  /** Code généré pour la requête résolue (plan 23). */
   codegen(
     collectionId: string,
     path: string,
     request: JsonValue,
     generator: string,
+    options?: CodegenOptions,
   ): Promise<string>;
+  /** Générateurs de code disponibles, dans l'ordre du registre (plan 23). */
+  codegenGenerators(): Promise<string[]>;
   /** Filtre JSONPath sur le body d'une réponse (plan 17). */
   responseJsonpath(execId: number, expression: string): Promise<JsonValue[]>;
   /** Prépare la vue par lignes d'un gros body (lue ensuite par `uf://…/lines/`). */

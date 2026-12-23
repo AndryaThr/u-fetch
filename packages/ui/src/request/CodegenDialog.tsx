@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import type { CoreError } from "../bindings";
+import type { CodegenOptions, CoreError } from "../bindings";
 import { useApp } from "../context";
 import { Button } from "../ui/button";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Field, Select } from "../ui/field";
 import type { AnyRequestDraft } from "./model";
 
-const GENERATORS = ["curl", "fetch", "python-requests"] as const;
+const INDENTS = ["2", "4", "8"] as const;
 
 /** « Copier comme… » : code généré pour la requête résolue (plan 23). */
 export function CodegenDialog({
@@ -22,39 +22,99 @@ export function CodegenDialog({
 }) {
   const { i18n, transport } = useApp();
   const { t } = i18n;
-  const [generator, setGenerator] = useState<string>(GENERATORS[0]);
-  const [result, setResult] = useState<{ id: string; source?: string; error?: CoreError }>();
+  const [generators, setGenerators] = useState<string[]>([]);
+  const [generator, setGenerator] = useState("");
+  const [indent, setIndent] = useState("2");
+  const [variables, setVariables] = useState<"resolved" | "placeholders">("resolved");
+  const [listFailed, setListFailed] = useState(false);
+  const [result, setResult] = useState<{ key: string; source?: string; error?: CoreError }>();
   const [copied, setCopied] = useState(false);
+  const key = generator + ":" + indent + ":" + variables;
+
   useEffect(() => {
     let live = true;
     transport
-      .codegen(collectionId, path, draft, generator)
-      .then((source) => live && setResult({ id: generator, source }))
-      .catch((error: CoreError) => live && setResult({ id: generator, error }));
+      .codegenGenerators()
+      .then((ids) => {
+        if (!live) return;
+        setGenerators(ids);
+        setGenerator((current) => (ids.includes(current) ? current : (ids[0] ?? "")));
+      })
+      .catch(() => {
+        if (live) setListFailed(true);
+      });
     return () => {
       live = false;
     };
-  }, [transport, collectionId, path, draft, generator]);
-  const shown = result?.id === generator ? result : undefined;
+  }, [transport]);
+
+  useEffect(() => {
+    if (!generator) return;
+    let live = true;
+    const options: CodegenOptions = { indent: Number(indent), variables };
+    transport
+      .codegen(collectionId, path, draft, generator, options)
+      .then((source) => live && setResult({ key, source }))
+      .catch((error: CoreError) => live && setResult({ key, error }));
+    return () => {
+      live = false;
+    };
+  }, [transport, collectionId, path, draft, generator, indent, variables, key]);
+  const shown = result?.key === key ? result : undefined;
 
   return (
     <Dialog title={t("codegen-title")} className="w-[min(760px,92vw)]" onClose={onClose}>
       <Field label={t("codegen-generator")}>
         <Select
           value={generator}
+          disabled={generators.length === 0}
           onChange={(e) => {
             setGenerator(e.target.value);
             setCopied(false);
           }}
         >
-          {GENERATORS.map((id) => (
+          {generators.map((id) => (
             <option key={id} value={id}>
-              {t(`codegen-${id}`)}
+              {t("codegen-" + id)}
             </option>
           ))}
         </Select>
       </Field>
-      {!shown && (
+      <div className="flex gap-3">
+        <Field label={t("codegen-indent")}>
+          <Select
+            value={indent}
+            onChange={(e) => {
+              setIndent(e.target.value);
+              setCopied(false);
+            }}
+          >
+            {INDENTS.map((value) => (
+              <option key={value} value={value}>
+                {t("codegen-indent-" + value)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t("codegen-variables")}>
+          <Select
+            value={variables}
+            onChange={(e) => {
+              setVariables(e.target.value as "resolved" | "placeholders");
+              setCopied(false);
+            }}
+          >
+            <option value="resolved">{t("codegen-variables-resolved")}</option>
+            <option value="placeholders">{t("codegen-variables-placeholders")}</option>
+          </Select>
+        </Field>
+      </div>
+      {listFailed && (
+        <p role="alert" className="text-danger">
+          {t("codegen-list-failed")}
+        </p>
+      )}
+      {!shown && generator !== "" && (
         <p role="status" className="text-fg-muted">
           {t("codegen-loading")}
         </p>

@@ -1,0 +1,130 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+const http = require("node:https");
+
+const req = http.request("https://example.test/items?q=a%20b&lang=fr", {
+  method: "GET",
+  headers: {
+    "Accept": "application/json",
+    "X-Trace": "abc",
+  },
+}, (res) => {
+    let data = "";
+    res.setEncoding("utf8");
+    res.on("data", (chunk) => {
+      data += chunk;
+    });
+    res.on("end", () => {
+      console.log(data);
+    });
+});
+req.on("error", console.error);
+req.end();
+===== POST JSON (valeurs piégées) =====
+const http = require("node:https");
+
+const body = "{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"$HOME \\u{2019}\"}";
+
+const req = http.request("https://example.test/echo?x=1", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "X-Qute": "it's a \"quote\" $HOME\nligne 2 — café ☕ ’",
+  },
+}, (res) => {
+    let data = "";
+    res.setEncoding("utf8");
+    res.on("data", (chunk) => {
+      data += chunk;
+    });
+    res.on("end", () => {
+      console.log(data);
+    });
+});
+req.on("error", console.error);
+req.write(body);
+req.end();
+===== multipart (indentation 4) =====
+const { readFileSync } = require("node:fs");
+
+const http = require("node:https");
+
+const boundary = "----ufetchBoundary";
+const chunks = [];
+chunks.push(Buffer.from("------ufetchBoundary\r\nContent-Disposition: form-data; name=\"champ\"\r\n\r\nvaleur avec espaces\r\n"));
+chunks.push(Buffer.from("------ufetchBoundary\r\nContent-Disposition: form-data; name=\"fichier\"; filename=\"ufetch-demo.txt\"\r\nContent-Type: text/plain\r\n\r\n"));
+chunks.push(readFileSync("/tmp/ufetch-demo.txt"));
+chunks.push(Buffer.from("\r\n"));
+chunks.push(Buffer.from("------ufetchBoundary--\r\n"));
+const body = Buffer.concat(chunks);
+
+const req = http.request("https://example.test/upload", {
+    method: "POST",
+    headers: {
+        "X-Trace": "abc",
+        "Content-Type": "multipart/form-data; boundary=----ufetchBoundary",
+    },
+}, (res) => {
+        let data = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+            data += chunk;
+        });
+        res.on("end", () => {
+            console.log(data);
+        });
+});
+req.on("error", console.error);
+req.write(body);
+req.end();
+===== fichier =====
+const { readFileSync } = require("node:fs");
+
+const http = require("node:https");
+
+const body = readFileSync("/tmp/ufetch-demo.bin");
+
+const req = http.request("https://example.test/file", {
+  method: "PUT",
+  headers: {
+    "Content-Type": "application/octet-stream",
+  },
+}, (res) => {
+    let data = "";
+    res.setEncoding("utf8");
+    res.on("data", (chunk) => {
+      data += chunk;
+    });
+    res.on("end", () => {
+      console.log(data);
+    });
+});
+req.on("error", console.error);
+req.write(body);
+req.end();
+===== GraphQL =====
+const http = require("node:https");
+
+const body = "{\"query\":\"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}";
+
+const req = http.request("https://example.test/graphql", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+  },
+}, (res) => {
+    let data = "";
+    res.setEncoding("utf8");
+    res.on("data", (chunk) => {
+      data += chunk;
+    });
+    res.on("end", () => {
+      console.log(data);
+    });
+});
+req.on("error", console.error);
+req.write(body);
+req.end();

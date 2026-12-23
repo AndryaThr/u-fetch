@@ -1573,7 +1573,26 @@ async fn oauth_token_delete(
     .await
 }
 
-/// Génère du code (curl, fetch, python-requests) pour la requête résolue.
+/// Options de « Copier comme… » (plan 23).
+#[derive(Debug, Clone, Default, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct CodegenOptions {
+    /// Espaces par niveau d'indentation (2 par défaut).
+    indent: Option<u8>,
+    /// "resolved" (défaut) ou "placeholders" pour laisser les variables.
+    variables: Option<String>,
+}
+
+/// Générateurs de code disponibles, dans l'ordre du registre.
+#[tauri::command]
+fn codegen_generators() -> Vec<String> {
+    uf_core::convert::codegen::ids()
+        .into_iter()
+        .map(|(id, _)| id.to_owned())
+        .collect()
+}
+
+/// Génère du code pour la requête résolue (ou avec ses variables laissées).
 #[tauri::command]
 async fn codegen(
     app: tauri::AppHandle,
@@ -1581,6 +1600,7 @@ async fn codegen(
     path: String,
     request: JsonValue,
     generator: String,
+    codegen_options: Option<CodegenOptions>,
 ) -> Result<String, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
@@ -1590,12 +1610,20 @@ async fn codegen(
             tree.effective(&path, &item, settings)?
         };
         let loaded = load_variables(&app, &tree, &collection_id, &path)?;
-        let rendered = uf_core::request::render_variables(&effective, &loaded)?;
-        let rendered = uf_core::oauth::with_placeholder(rendered);
-        let resolved = uf_core::request::resolve(&rendered, tree.root())?;
-        let request = uf_core::request::codegen_request(&resolved);
+        let ipc = codegen_options.unwrap_or_default();
+        let keep_variables = ipc.variables.as_deref() == Some("placeholders");
         let options = uf_core::convert::codegen::CodegenOptions {
             secrets: uf_core::variables::secret_entries(&loaded),
+            indent: ipc.indent.unwrap_or(2).max(1) as usize,
+            keep_variables,
+        };
+        let request = if keep_variables {
+            uf_core::request::codegen_request_unrendered(&effective, tree.root())?
+        } else {
+            let rendered = uf_core::request::render_variables(&effective, &loaded)?;
+            let rendered = uf_core::oauth::with_placeholder(rendered);
+            let resolved = uf_core::request::resolve(&rendered, tree.root())?;
+            uf_core::request::codegen_request(&resolved)
         };
         uf_core::convert::codegen::generate(&generator, &request, &options)
     })
@@ -4108,6 +4136,7 @@ fn builder() -> Builder<tauri::Wry> {
                 request_cancel,
                 request_auth,
                 codegen,
+                codegen_generators,
                 oauth_token_status,
                 oauth_token_obtain,
                 oauth_token_cancel,
@@ -4290,6 +4319,7 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<ImportApplied>()
         .register::<ExportWritten>()
         .register::<ScriptConverted>()
+        .register::<CodegenOptions>()
         .register::<ItemRef>()
         .register::<CloneProgress>()
         .register::<TreeSnapshot>()

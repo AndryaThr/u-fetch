@@ -1,0 +1,115 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+using System;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.Tasks;
+
+class Program
+{
+  static async Task Main()
+  {
+    using var client = new HttpClient();
+    using var request = new HttpRequestMessage(new HttpMethod("GET"), "https://example.test/items?q=a%20b&lang=fr");
+    request.Headers.TryAddWithoutValidation("Accept", "application/json");
+    request.Headers.TryAddWithoutValidation("X-Trace", "abc");
+    using var response = await client.SendAsync(request);
+    Console.WriteLine(await response.Content.ReadAsStringAsync());
+  }
+}
+
+===== POST JSON (valeurs piégées) =====
+using System;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.Tasks;
+
+class Program
+{
+  static async Task Main()
+  {
+    using var client = new HttpClient();
+    using var request = new HttpRequestMessage(new HttpMethod("POST"), "https://example.test/echo?x=1");
+    request.Headers.TryAddWithoutValidation("X-Qute", "it's a \"quote\" $HOME\nligne 2 — café ☕ ’");
+    request.Content = new ByteArrayContent(Encoding.UTF8.GetBytes("{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"$HOME \\u{2019}\"}"));
+    request.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json");
+    using var response = await client.SendAsync(request);
+    Console.WriteLine(await response.Content.ReadAsStringAsync());
+  }
+}
+
+===== multipart (indentation 4) =====
+using System;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.Tasks;
+
+class Program
+{
+    static async Task Main()
+    {
+        using var client = new HttpClient();
+        using var request = new HttpRequestMessage(new HttpMethod("POST"), "https://example.test/upload");
+        request.Headers.TryAddWithoutValidation("X-Trace", "abc");
+        var multipart = new MultipartFormDataContent();
+        var part0 = new StringContent("valeur avec espaces");
+        multipart.Add(part0, "champ");
+        var filePart1 = new ByteArrayContent(File.ReadAllBytes("/tmp/ufetch-demo.txt"));
+        filePart1.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        multipart.Add(filePart1, "fichier", "ufetch-demo.txt");
+        request.Content = multipart;
+        using var response = await client.SendAsync(request);
+        Console.WriteLine(await response.Content.ReadAsStringAsync());
+    }
+}
+
+===== fichier =====
+using System;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.Tasks;
+
+class Program
+{
+  static async Task Main()
+  {
+    using var client = new HttpClient();
+    using var request = new HttpRequestMessage(new HttpMethod("PUT"), "https://example.test/file");
+    request.Content = new ByteArrayContent(File.ReadAllBytes("/tmp/ufetch-demo.bin"));
+    request.Content.Headers.TryAddWithoutValidation("Content-Type", "application/octet-stream");
+    using var response = await client.SendAsync(request);
+    Console.WriteLine(await response.Content.ReadAsStringAsync());
+  }
+}
+
+===== GraphQL =====
+using System;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.Tasks;
+
+class Program
+{
+  static async Task Main()
+  {
+    using var client = new HttpClient();
+    using var request = new HttpRequestMessage(new HttpMethod("POST"), "https://example.test/graphql");
+    request.Content = new ByteArrayContent(Encoding.UTF8.GetBytes("{\"query\":\"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}"));
+    request.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json");
+    using var response = await client.SendAsync(request);
+    Console.WriteLine(await response.Content.ReadAsStringAsync());
+  }
+}

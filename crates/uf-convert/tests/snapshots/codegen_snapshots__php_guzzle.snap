@@ -1,0 +1,91 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+<?php
+require 'vendor/autoload.php';
+
+$client = new \GuzzleHttp\Client();
+$response = $client->request('GET', 'https://example.test/items?q=a%20b&lang=fr',
+  [
+    'headers' => [
+      'Accept' => 'application/json',
+      'X-Trace' => 'abc',
+    ],
+  ]
+);
+echo $response->getBody();
+
+===== POST JSON (valeurs piégées) =====
+<?php
+require 'vendor/autoload.php';
+
+$client = new \GuzzleHttp\Client();
+$response = $client->request('POST', 'https://example.test/echo?x=1',
+  [
+    'headers' => [
+      'Content-Type' => 'application/json',
+      'X-Qute' => 'it\'s a "quote" $HOME
+ligne 2 — café ☕ ’',
+    ],
+    'body' => '{"a": "é", "b": "ligne\\nsuivante", "c": "$HOME \\u{2019}"}',
+  ]
+);
+echo $response->getBody();
+
+===== multipart (indentation 4) =====
+<?php
+require 'vendor/autoload.php';
+
+$client = new \GuzzleHttp\Client();
+$response = $client->request('POST', 'https://example.test/upload',
+    [
+        'headers' => [
+            'X-Trace' => 'abc',
+        ],
+        'multipart' => [
+            [
+                'name' => 'champ',
+                'contents' => 'valeur avec espaces',
+            ],
+            [
+                'name' => 'fichier',
+                'contents' => fopen('/tmp/ufetch-demo.txt', 'r'),
+                'filename' => 'ufetch-demo.txt',
+                'headers' => ['Content-Type' => 'text/plain'],
+            ],
+        ],
+    ]
+);
+echo $response->getBody();
+
+===== fichier =====
+<?php
+require 'vendor/autoload.php';
+
+$client = new \GuzzleHttp\Client();
+$response = $client->request('PUT', 'https://example.test/file',
+  [
+    'headers' => [
+      'Content-Type' => 'application/octet-stream',
+    ],
+    'body' => fopen('/tmp/ufetch-demo.bin', 'r'),
+  ]
+);
+echo $response->getBody();
+
+===== GraphQL =====
+<?php
+require 'vendor/autoload.php';
+
+$client = new \GuzzleHttp\Client();
+$response = $client->request('POST', 'https://example.test/graphql',
+  [
+    'headers' => [
+      'Content-Type' => 'application/json',
+    ],
+    'body' => '{"query":"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}","variables":{"id":"a\\"b\\\\c"},"operationName":"Q"}',
+  ]
+);
+echo $response->getBody();

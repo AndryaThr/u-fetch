@@ -1,0 +1,115 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+import java.io.File
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+
+fun main() {
+  val client = OkHttpClient()
+  val request = Request.Builder()
+    .url("https://example.test/items?q=a%20b&lang=fr")
+    .method("GET", null)
+    .header("Accept", "application/json")
+    .header("X-Trace", "abc")
+    .build()
+  client.newCall(request).execute().use { response ->
+    println(response.body?.string())
+  }
+}
+
+===== POST JSON (valeurs piégées) =====
+import java.io.File
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+
+fun main() {
+  val client = OkHttpClient()
+  val body = "{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"\$HOME \\u{2019}\"}".toRequestBody("application/json".toMediaType())
+  val request = Request.Builder()
+    .url("https://example.test/echo?x=1")
+    .method("POST", body)
+    .header("X-Qute", "it's a \"quote\" \$HOME\nligne 2 — café ☕ ’")
+    .build()
+  client.newCall(request).execute().use { response ->
+    println(response.body?.string())
+  }
+}
+
+===== multipart (indentation 4) =====
+import java.io.File
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+
+fun main() {
+    val client = OkHttpClient()
+    val body = MultipartBody.Builder()
+        .setType(MultipartBody.FORM)
+        .addFormDataPart("champ", "valeur avec espaces")
+        .addFormDataPart("fichier", "ufetch-demo.txt", File("/tmp/ufetch-demo.txt").asRequestBody("text/plain".toMediaType()))
+        .build()
+    val request = Request.Builder()
+        .url("https://example.test/upload")
+        .method("POST", body)
+        .header("X-Trace", "abc")
+        .build()
+    client.newCall(request).execute().use { response ->
+        println(response.body?.string())
+    }
+}
+
+===== fichier =====
+import java.io.File
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+
+fun main() {
+  val client = OkHttpClient()
+  val body = File("/tmp/ufetch-demo.bin").asRequestBody("application/octet-stream".toMediaType())
+  val request = Request.Builder()
+    .url("https://example.test/file")
+    .method("PUT", body)
+    .build()
+  client.newCall(request).execute().use { response ->
+    println(response.body?.string())
+  }
+}
+
+===== GraphQL =====
+import java.io.File
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+
+fun main() {
+  val client = OkHttpClient()
+  val body = "{\"query\":\"query Q(\$id: ID!) {\\n  node(id: \$id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}".toRequestBody("application/json".toMediaType())
+  val request = Request.Builder()
+    .url("https://example.test/graphql")
+    .method("POST", body)
+    .build()
+  client.newCall(request).execute().use { response ->
+    println(response.body?.string())
+  }
+}

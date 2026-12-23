@@ -1,0 +1,60 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+const response = await fetch("https://example.test/items?q=a%20b&lang=fr", {
+  method: "GET",
+  headers: {
+    "Accept": "application/json",
+    "X-Trace": "abc",
+  }
+});
+const data = await response.text();
+console.log(data);
+===== POST JSON (valeurs piégées) =====
+const response = await fetch("https://example.test/echo?x=1", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "X-Qute": "it's a \"quote\" $HOME\nligne 2 — café ☕ ’",
+  },
+  body: "{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"$HOME \\u{2019}\"}",
+});
+const data = await response.text();
+console.log(data);
+===== multipart (indentation 4) =====
+const response = await fetch("https://example.test/upload", {
+    method: "POST",
+    headers: {
+        "X-Trace": "abc",
+    },
+    body: (() => {
+        const form = new FormData();
+        form.append("champ", "valeur avec espaces");
+        form.append("fichier", new Blob([await Deno.readFile("/tmp/ufetch-demo.txt")]), "ufetch-demo.txt");
+        return form;
+    })(),
+});
+const data = await response.text();
+console.log(data);
+===== fichier =====
+const response = await fetch("https://example.test/file", {
+  method: "PUT",
+  headers: {
+    "Content-Type": "application/octet-stream",
+  },
+  body: await Deno.readFile("/tmp/ufetch-demo.bin"),
+});
+const data = await response.text();
+console.log(data);
+===== GraphQL =====
+const response = await fetch("https://example.test/graphql", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+  },
+  body: "{\"query\":\"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}",
+});
+const data = await response.text();
+console.log(data);

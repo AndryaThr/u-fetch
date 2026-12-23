@@ -1,0 +1,97 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+import Foundation
+
+var request = URLRequest(url: URL(string: "https://example.test/items?q=a%20b&lang=fr")!)
+request.httpMethod = "GET"
+request.setValue("application/json", forHTTPHeaderField: "Accept")
+request.setValue("abc", forHTTPHeaderField: "X-Trace")
+let semaphore = DispatchSemaphore(value: 0)
+let task = URLSession.shared.dataTask(with: request) { data, response, error in
+  if let data = data {
+    print(String(decoding: data, as: UTF8.self))
+  }
+  semaphore.signal()
+}
+task.resume()
+semaphore.wait()
+
+===== POST JSON (valeurs piégées) =====
+import Foundation
+
+var request = URLRequest(url: URL(string: "https://example.test/echo?x=1")!)
+request.httpMethod = "POST"
+request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+request.setValue("it's a \"quote\" $HOME\nligne 2 — café ☕ ’", forHTTPHeaderField: "X-Qute")
+request.httpBody = "{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"$HOME \\u{2019}\"}".data(using: .utf8)
+let semaphore = DispatchSemaphore(value: 0)
+let task = URLSession.shared.dataTask(with: request) { data, response, error in
+  if let data = data {
+    print(String(decoding: data, as: UTF8.self))
+  }
+  semaphore.signal()
+}
+task.resume()
+semaphore.wait()
+
+===== multipart (indentation 4) =====
+import Foundation
+
+var request = URLRequest(url: URL(string: "https://example.test/upload")!)
+request.httpMethod = "POST"
+request.setValue("abc", forHTTPHeaderField: "X-Trace")
+let boundary = "----ufetchBoundary"
+var body = Data()
+body.append(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"champ\"\r\n\r\nvaleur avec espaces\r\n").data(using: .utf8)!)
+body.append(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"fichier\"; filename=\"ufetch-demo.txt\"\r\nContent-Type: text/plain\r\n\r\n").data(using: .utf8)!)
+body.append(try! Data(contentsOf: URL(fileURLWithPath: "/tmp/ufetch-demo.txt")))
+body.append("\r\n".data(using: .utf8)!)
+body.append("--\(boundary)--\r\n".data(using: .utf8)!)
+request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+request.httpBody = body
+let semaphore = DispatchSemaphore(value: 0)
+let task = URLSession.shared.dataTask(with: request) { data, response, error in
+    if let data = data {
+        print(String(decoding: data, as: UTF8.self))
+    }
+    semaphore.signal()
+}
+task.resume()
+semaphore.wait()
+
+===== fichier =====
+import Foundation
+
+var request = URLRequest(url: URL(string: "https://example.test/file")!)
+request.httpMethod = "PUT"
+request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+request.httpBody = try! Data(contentsOf: URL(fileURLWithPath: "/tmp/ufetch-demo.bin"))
+let semaphore = DispatchSemaphore(value: 0)
+let task = URLSession.shared.dataTask(with: request) { data, response, error in
+  if let data = data {
+    print(String(decoding: data, as: UTF8.self))
+  }
+  semaphore.signal()
+}
+task.resume()
+semaphore.wait()
+
+===== GraphQL =====
+import Foundation
+
+var request = URLRequest(url: URL(string: "https://example.test/graphql")!)
+request.httpMethod = "POST"
+request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+request.httpBody = "{\"query\":\"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}".data(using: .utf8)
+let semaphore = DispatchSemaphore(value: 0)
+let task = URLSession.shared.dataTask(with: request) { data, response, error in
+  if let data = data {
+    print(String(decoding: data, as: UTF8.self))
+  }
+  semaphore.signal()
+}
+task.resume()
+semaphore.wait()

@@ -1,0 +1,103 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using RestSharp;
+
+class Program
+{
+  static async Task Main()
+  {
+    var options = new RestClientOptions("https://example.test");
+    using var client = new RestClient(options);
+    var request = new RestRequest("/items?q=a%20b&lang=fr", Method.Get);
+    request.AddHeader("Accept", "application/json");
+    request.AddHeader("X-Trace", "abc");
+    var response = await client.ExecuteAsync(request);
+    Console.WriteLine(response.Content);
+  }
+}
+
+===== POST JSON (valeurs piégées) =====
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using RestSharp;
+
+class Program
+{
+  static async Task Main()
+  {
+    var options = new RestClientOptions("https://example.test");
+    using var client = new RestClient(options);
+    var request = new RestRequest("/echo?x=1", Method.Post);
+    request.AddHeader("X-Qute", "it's a \"quote\" $HOME\nligne 2 — café ☕ ’");
+    request.AddStringBody("{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"$HOME \\u{2019}\"}", "application/json");
+    var response = await client.ExecuteAsync(request);
+    Console.WriteLine(response.Content);
+  }
+}
+
+===== multipart (indentation 4) =====
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using RestSharp;
+
+class Program
+{
+    static async Task Main()
+    {
+        var options = new RestClientOptions("https://example.test");
+        using var client = new RestClient(options);
+        var request = new RestRequest("/upload", Method.Post);
+        request.AddHeader("X-Trace", "abc");
+        request.AlwaysMultipartFormData = true;
+        request.AddParameter("champ", "valeur avec espaces");
+        request.AddFile("fichier", "/tmp/ufetch-demo.txt", "text/plain");
+        var response = await client.ExecuteAsync(request);
+        Console.WriteLine(response.Content);
+    }
+}
+
+===== fichier =====
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using RestSharp;
+
+class Program
+{
+  static async Task Main()
+  {
+    var options = new RestClientOptions("https://example.test");
+    using var client = new RestClient(options);
+    var request = new RestRequest("/file", Method.Put);
+    request.AddParameter("application/octet-stream", File.ReadAllBytes("/tmp/ufetch-demo.bin"), ParameterType.RequestBody);
+    var response = await client.ExecuteAsync(request);
+    Console.WriteLine(response.Content);
+  }
+}
+
+===== GraphQL =====
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using RestSharp;
+
+class Program
+{
+  static async Task Main()
+  {
+    var options = new RestClientOptions("https://example.test");
+    using var client = new RestClient(options);
+    var request = new RestRequest("/graphql", Method.Post);
+    request.AddStringBody("{\"query\":\"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}", "application/json");
+    var response = await client.ExecuteAsync(request);
+    Console.WriteLine(response.Content);
+  }
+}

@@ -1,0 +1,30 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+$headers = @{
+  'Accept' = 'application/json'
+  'X-Trace' = 'abc'
+}
+Invoke-RestMethod -Method 'GET' -Uri 'https://example.test/items?q=a%20b&lang=fr' -Headers $headers
+===== POST JSON (valeurs piégées) =====
+$headers = @{
+  'X-Qute' = ([System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('aXQncyBhICJxdW90ZSIgJEhPTUUKbGlnbmUgMiDigJQgY2Fmw6kg4piVIOKAmQ==')))
+}
+$body = [System.Text.Encoding]::UTF8.GetBytes('{"a": "é", "b": "ligne\nsuivante", "c": "$HOME \u{2019}"}')
+Invoke-RestMethod -Method 'POST' -Uri 'https://example.test/echo?x=1' -Headers $headers -ContentType 'application/json' -Body $body
+===== multipart (indentation 4) =====
+$headers = @{
+    'X-Trace' = 'abc'
+}
+$form = @{
+    'champ' = 'valeur avec espaces'
+    'fichier' = Get-Item -LiteralPath '/tmp/ufetch-demo.txt'
+}
+Invoke-RestMethod -Method 'POST' -Uri 'https://example.test/upload' -Headers $headers -Form $form
+===== fichier =====
+Invoke-RestMethod -Method 'PUT' -Uri 'https://example.test/file' -ContentType 'application/octet-stream' -InFile '/tmp/ufetch-demo.bin'
+===== GraphQL =====
+$body = [System.Text.Encoding]::UTF8.GetBytes('{"query":"query Q($id: ID!) {\n  node(id: $id) {\n    id\n    name\n  }\n}","variables":{"id":"a\"b\\c"},"operationName":"Q"}')
+Invoke-RestMethod -Method 'POST' -Uri 'https://example.test/graphql' -ContentType 'application/json' -Body $body

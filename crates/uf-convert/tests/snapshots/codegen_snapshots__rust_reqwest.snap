@@ -1,0 +1,77 @@
+---
+source: crates/uf-convert/tests/codegen_snapshots.rs
+expression: snapshot_for(generator.as_ref())
+---
+===== GET =====
+use reqwest::Method;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+  let client = reqwest::Client::new();
+  let mut request = client.request(Method::from_bytes("GET".as_bytes())?, "https://example.test/items?q=a%20b&lang=fr");
+  request = request.header("Accept", "application/json");
+  request = request.header("X-Trace", "abc");
+  let response = request.send().await?;
+  println!("{}", response.text().await?);
+  Ok(())
+}
+
+===== POST JSON (valeurs piégées) =====
+use reqwest::Method;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+  let client = reqwest::Client::new();
+  let mut request = client.request(Method::from_bytes("POST".as_bytes())?, "https://example.test/echo?x=1");
+  request = request.header("Content-Type", "application/json");
+  request = request.header("X-Qute", "it's a \"quote\" $HOME\nligne 2 — café ☕ ’");
+  request = request.body("{\"a\": \"é\", \"b\": \"ligne\\nsuivante\", \"c\": \"$HOME \\u{2019}\"}");
+  let response = request.send().await?;
+  println!("{}", response.text().await?);
+  Ok(())
+}
+
+===== multipart (indentation 4) =====
+use reqwest::Method;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = reqwest::Client::new();
+    let mut request = client.request(Method::from_bytes("POST".as_bytes())?, "https://example.test/upload");
+    request = request.header("X-Trace", "abc");
+    let mut form = reqwest::multipart::Form::new();
+    form = form.text("champ", "valeur avec espaces");
+    form = form.part("fichier", reqwest::multipart::Part::bytes(std::fs::read("/tmp/ufetch-demo.txt")?).file_name("ufetch-demo.txt").mime_str("text/plain")?);
+    request = request.multipart(form);
+    let response = request.send().await?;
+    println!("{}", response.text().await?);
+    Ok(())
+}
+
+===== fichier =====
+use reqwest::Method;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+  let client = reqwest::Client::new();
+  let mut request = client.request(Method::from_bytes("PUT".as_bytes())?, "https://example.test/file");
+  request = request.header("Content-Type", "application/octet-stream");
+  request = request.body(std::fs::read("/tmp/ufetch-demo.bin")?);
+  let response = request.send().await?;
+  println!("{}", response.text().await?);
+  Ok(())
+}
+
+===== GraphQL =====
+use reqwest::Method;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+  let client = reqwest::Client::new();
+  let mut request = client.request(Method::from_bytes("POST".as_bytes())?, "https://example.test/graphql");
+  request = request.header("Content-Type", "application/json");
+  request = request.body("{\"query\":\"query Q($id: ID!) {\\n  node(id: $id) {\\n    id\\n    name\\n  }\\n}\",\"variables\":{\"id\":\"a\\\"b\\\\c\"},\"operationName\":\"Q\"}");
+  let response = request.send().await?;
+  println!("{}", response.text().await?);
+  Ok(())
+}

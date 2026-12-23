@@ -1062,6 +1062,24 @@ pub fn codegen_request(request: &ResolvedRequest) -> uf_convert::codegen::Codege
     }
 }
 
+/// Convertit une requête effective dont les variables n'ont pas été rendues :
+/// les marqueurs {{nom}} restent dans l'URL, les en-têtes et le body.
+pub fn codegen_request_unrendered(
+    request: &EffectiveRequest,
+    root: &Path,
+) -> Result<uf_convert::codegen::CodegenRequest, CoreError> {
+    let mut effective = request.clone();
+    // apply_query_params encode les accolades ; on les rétablit pour laisser
+    // les variables visibles dans l'URL générée.
+    effective.url = apply_query_params(&effective.url, &effective.params)
+        .replace("%7B%7B", "{{")
+        .replace("%7D%7D", "}}");
+    effective.params.clear();
+    effective.settings.encode_url = Some(false);
+    let resolved = resolve(&effective, root)?;
+    Ok(codegen_request(&resolved))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1111,6 +1129,43 @@ mod tests {
         assert_eq!(e.settings.follow_redirects, Some(false));
         // Défaut intégré non surchargé.
         assert_eq!(e.settings.max_redirects, Some(10));
+    }
+
+    #[test]
+    fn codegen_unrendered_keeps_variable_markers() {
+        let (s, settings) = store();
+        let mut request = eff(&s, &settings, "collection/users/get.req.yaml");
+        request.url = "http://h/{{base}}/users?q={{deja}}".into();
+        request.params.push(KeyValue {
+            name: "x".into(),
+            value: Some("{{valeur}}".into()),
+            enabled: true,
+            description: None,
+            extra: Map::new(),
+        });
+        request.headers.push(KeyValue {
+            name: "X-Auth".into(),
+            value: Some("Bearer {{jeton}}".into()),
+            enabled: true,
+            description: None,
+            extra: Map::new(),
+        });
+        request.body = Some(Body {
+            kind: BodyType::Json,
+            content: Some("{\"a\":\"{{variable}}\"}".into()),
+            src: None,
+            fields: Vec::new(),
+            extra: Map::new(),
+        });
+        let codegen = codegen_request_unrendered(&request, Path::new("absent-root")).unwrap();
+        assert!(codegen.url.contains("{{base}}"), "{}", codegen.url);
+        assert!(codegen.url.contains("q={{deja}}"), "{}", codegen.url);
+        assert!(codegen.url.contains("x={{valeur}}"), "{}", codegen.url);
+        let auth = codegen.headers.iter().find(|h| h.name == "X-Auth").unwrap();
+        assert_eq!(auth.value, "Bearer {{jeton}}");
+        assert!(
+            matches!(&codegen.body, uf_convert::codegen::CodegenBody::Text(text) if text.contains("{{variable}}"))
+        );
     }
 
     #[test]

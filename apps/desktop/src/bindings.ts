@@ -151,8 +151,10 @@ export const commands = {
 	requestCancel: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("request_cancel", { execId }, options),
 	/** Auth effective (héritage résolu) et sa provenance pour l'onglet Auth. */
 	requestAuth: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveAuth_Serialize>("request_auth", { collectionId, path, request }, options),
-	/** Génère du code (curl, fetch, python-requests) pour la requête résolue. */
-	codegen: (collectionId: string, path: string, request: JsonValue, generator: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("codegen", { collectionId, path, request, generator }, options),
+	/** Génère du code pour la requête résolue (ou avec ses variables laissées). */
+	codegen: (collectionId: string, path: string, request: JsonValue, generator: string, codegenOptions: CodegenOptions_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("codegen", { collectionId, path, request, generator, codegenOptions }, options),
+	/** Générateurs de code disponibles, dans l'ordre du registre. */
+	codegenGenerators: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("codegen_generators", undefined, options),
 	/** Jeton OAuth 2 enregistré pour cette requête. */
 	oauthTokenStatus: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<OAuthTokenInfo_Serialize | null>("oauth_token_status", { collectionId, path, request }, options),
 	/**
@@ -598,6 +600,25 @@ export type CloneProgress = {
 	/**  Phase nommée par git (`Receiving objects`…). */
 	phase: string,
 	percent: number,
+};
+
+/**  Options de « Copier comme… » (plan 23). */
+export type CodegenOptions = CodegenOptions_Serialize | CodegenOptions_Deserialize;
+
+/**  Options de « Copier comme… » (plan 23). */
+export type CodegenOptions_Deserialize = {
+	/**  Espaces par niveau d'indentation (2 par défaut). */
+	indent?: number | null,
+	/**  "resolved" (défaut) ou "placeholders" pour laisser les variables. */
+	variables?: string | null,
+};
+
+/**  Options de « Copier comme… » (plan 23). */
+export type CodegenOptions_Serialize = {
+	/**  Espaces par niveau d'indentation (2 par défaut). */
+	indent: number | null,
+	/**  "resolved" (défaut) ou "placeholders" pour laisser les variables. */
+	variables: string | null,
 };
 
 /**  Collection de la liste, telle que l'affiche l'écran d'accueil. */

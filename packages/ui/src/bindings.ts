@@ -110,6 +110,14 @@ export type CloneProgress = {
 	percent: number,
 };
 
+/**  Options de « Copier comme… » (plan 23). */
+export type CodegenOptions = {
+	/**  Espaces par niveau d'indentation (2 par défaut). */
+	indent?: number | null,
+	/**  "resolved" (défaut) ou "placeholders" pour laisser les variables. */
+	variables?: string | null,
+};
+
 /**  Collection de la liste, telle que l'affiche l'écran d'accueil. */
 export type CollectionInfo = {
 	/**  Dossier ou manifeste introuvable : proposer de relocaliser. */

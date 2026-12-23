@@ -18,6 +18,7 @@ oxc_semantic.workspace = true
 oxc_span.workspace = true
 
 [dev-dependencies]
+insta = "1"
 uf-testkit.workspace = true
 
 [lints]
