@@ -10,7 +10,7 @@ use crate::collection::{FORMAT, GraphqlRequest, Request, SoapRequest};
 use crate::error::CoreError;
 use crate::expect::Expect;
 use crate::node::{Map, Node};
-use crate::protocol::{RealtimeMessage, SioEmit, SioRequest, SseRequest, WsRequest};
+use crate::protocol::{GrpcRequest, RealtimeMessage, SioEmit, SioRequest, SseRequest, WsRequest};
 use crate::record::{FromNode, Named, ToNode, child, invalid, mapping};
 use crate::{record, string_enum};
 
@@ -223,6 +223,8 @@ record! {
         opt emit: Option<SioEmit> = "emit",
         opt expect: Option<RealtimeExpect> = "expect",
         opt wait: Option<RealtimeWait> = "wait",
+        /// `true` : plus de messages du client, la réponse suit (streaming gRPC).
+        opt end: Option<bool> = "end",
         opt close: Option<RealtimeClose> = "close",
     }
 }
@@ -236,6 +238,7 @@ impl RealtimeAction {
             self.emit.is_some(),
             self.expect.is_some(),
             self.wait.is_some(),
+            self.end.is_some(),
             self.close.is_some(),
         ];
         keys.into_iter().filter(|key| *key).count() == 1
@@ -264,6 +267,8 @@ record! {
         opt ws: Option<Inline<WsRequest>> = "ws",
         opt sse: Option<Inline<SseRequest>> = "sse",
         opt sio: Option<Inline<SioRequest>> = "sio",
+        /// Appel gRPC intégré (plan 47).
+        opt grpc: Option<Inline<GrpcRequest>> = "grpc",
         /// Nom d'une connexion gardée ouverte après l'étape. Sans requête,
         /// l'étape reprend cette connexion.
         opt connection: Option<String> = "connection",

@@ -1,0 +1,19 @@
+[package]
+name = "uf-proto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Schémas protobuf et messages gRPC dynamiques, sans disque ni réseau (plan 47)"
+
+[dependencies]
+uf-model.workspace = true
+base64 = "0.22"
+prost = "0.14"
+prost-reflect = { version = "0.16", features = ["serde"] }
+prost-types = "0.14"
+protox = { version = "0.10", default-features = false }
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+[lints]
+workspace = true

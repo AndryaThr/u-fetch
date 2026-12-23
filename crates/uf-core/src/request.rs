@@ -21,6 +21,7 @@ use uf_store::file::{Item, Kind};
 use uf_store::index::ROOT_DIR;
 use uf_store::storage::Storage;
 
+use crate::grpc;
 use crate::settings::{self, Layer, SettingsStore};
 
 /// Requête après fusion des dossiers et des réglages, avant variables et auth.
@@ -319,6 +320,7 @@ pub fn effective(
         Item::Sse(r) => r.settings.clone(),
         Item::Ws(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
         Item::Sio(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
+        Item::Grpc(r) => r.settings.as_ref().map(grpc_defaults).transpose()?,
         _ => return Err(CoreError::new("item-unknown").arg("path", path)),
     };
     layers.extend(own.as_ref().map(|s| (Layer::Request, wrap(s))));
@@ -566,6 +568,26 @@ pub fn effective(
                 soap: None,
             }
         }
+        Item::Grpc(r) => {
+            merge_headers(&mut headers, &r.metadata);
+            let (auth, auth_source) = own_auth(&r.auth, &r.id);
+            EffectiveRequest {
+                method: "POST".to_owned(),
+                url: grpc::address(r),
+                headers,
+                body: None,
+                params: Vec::new(),
+                path_params: Vec::new(),
+                auth,
+                auth_source,
+                settings: defaults,
+                ca_certificates,
+                client_certificates,
+                proxy,
+                graphql: None,
+                soap: None,
+            }
+        }
         _ => unreachable!("vérifié plus haut"),
     })
 }
@@ -791,8 +813,25 @@ fn realtime_defaults(
     RequestDefaults::from_node(Node::Map(map), "settings")
 }
 
+/// Réglages réseau d'un appel gRPC, dans la forme commune.
+fn grpc_defaults(
+    settings: &uf_model::protocol::GrpcSettings,
+) -> Result<RequestDefaults, CoreError> {
+    let mut map = Map::new();
+    if let Some(ms) = settings.connect_timeout_ms {
+        map.push("connectTimeoutMs", ms.to_node());
+    }
+    if let Some(verify) = settings.verify_tls {
+        map.push("verifyTls", verify.to_node());
+    }
+    RequestDefaults::from_node(Node::Map(map), "settings")
+}
+
 /// `ws://` et `wss://` s'ouvrent comme `http://` et `https://`.
 fn http_scheme(url: String) -> String {
+    if let Some(url) = grpc::http_url(&url) {
+        return url;
+    }
     for (scheme, http) in [("ws://", "http://"), ("wss://", "https://")] {
         if url
             .get(..scheme.len())

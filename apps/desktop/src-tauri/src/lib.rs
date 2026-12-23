@@ -33,6 +33,7 @@ use uf_core::git::{
 use uf_core::git_semantic::{ConflictFile, ItemComparison, ItemDiff, Resolution};
 use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
 use uf_core::graphql_builder::{GraphqlEdit, GraphqlSelection};
+use uf_core::grpc::{GrpcMessage, GrpcRequest, GrpcService, Reflected};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery};
 use uf_core::i18n::{Lang, Localizer};
 use uf_core::import::ImportSummary;
@@ -1744,6 +1745,73 @@ fn soap_item(path: &str, request: &JsonValue) -> Result<SoapRequest, CoreError> 
         uf_core::Item::Soap(soap) => Ok(soap),
         _ => Err(CoreError::new("soap-not-soap")),
     }
+}
+
+fn grpc_item(path: &str, request: &JsonValue) -> Result<GrpcRequest, CoreError> {
+    match item_from_json(path, &request.0)? {
+        uf_core::Item::Grpc(grpc) => Ok(grpc),
+        _ => Err(CoreError::new("item-unknown").arg("path", path)),
+    }
+}
+
+/// Services du `.proto` choisi ou du schéma déjà donné par le serveur ; `null` :
+/// inconnus. `reflect` demande le schéma au serveur.
+#[tauri::command]
+async fn grpc_describe(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+    reflect: bool,
+) -> Result<Option<Vec<GrpcService>>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let request = grpc_item(&path, &request)?;
+        let known = app.state::<Reflected>();
+        if reflect {
+            uf_core::grpc::reflect(
+                &pipeline(&app, &tree, &collection_id),
+                &path,
+                &request,
+                &SendContext::default(),
+                &known,
+            )?;
+        }
+        uf_core::grpc::describe(tree.storage(), &request, &known)
+    })
+    .await
+}
+
+/// Exemple et schéma du message de la méthode choisie.
+#[tauri::command]
+async fn grpc_message(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<Option<GrpcMessage>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let request = grpc_item(&path, &request)?;
+        uf_core::grpc::message(tree.storage(), &request, &app.state::<Reflected>())
+    })
+    .await
+}
+
+/// Garde dans `protos/` le schéma donné par le serveur ; rend son chemin.
+#[tauri::command]
+async fn grpc_save_schema(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let request = grpc_item(&path, &request)?;
+        uf_core::grpc::save_schema(tree.storage(), &request, &app.state::<Reflected>())
+    })
+    .await
 }
 
 /// Services, ports et opérations d'un WSDL de la collection.
@@ -4569,6 +4637,9 @@ fn builder() -> Builder<tauri::Wry> {
                 response_table,
             response_lines,
             response_graphql,
+            grpc_describe,
+            grpc_message,
+            grpc_save_schema,
             soap_describe,
             soap_generate,
             soap_validate,
@@ -4806,6 +4877,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<LinesInfo>()
         .register::<GraphqlDiagnostic>()
         .register::<GraphqlParts>()
+        .register::<Vec<GrpcService>>()
+        .register::<GrpcMessage>()
         .register::<SoapDescription>()
         .register::<SoapDiagnostic>()
         .register::<SoapHint>()
@@ -4886,6 +4959,7 @@ pub fn run() {
         .manage(AppSecrets {
             store: secrets.clone(),
         })
+        .manage(Reflected::default())
         .manage(LiveSessions {
             realtime: Realtime {
                 engine: Arc::new(RealtimeEngine::start()),

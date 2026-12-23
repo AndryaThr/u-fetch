@@ -3,6 +3,7 @@
 //! [`TestServer`] lance le backend de test Node.js (`tests/server`) sur un port
 //! libre, et l'arrête quand la valeur est libérée : une instance par test.
 
+use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
@@ -17,11 +18,8 @@ const START_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug)]
 pub struct TestServer {
     url: String,
-    https_url: Option<String>,
-    mtls_url: Option<String>,
-    expired_url: Option<String>,
-    selfsigned_url: Option<String>,
-    proxy_url: Option<String>,
+    /// URL des autres ports ouverts, par nom (`https`, `proxy`, `grpc`…).
+    others: HashMap<String, String>,
     addr: String,
     child: Child,
 }
@@ -56,16 +54,8 @@ impl TestServer {
             .map_err(|e| io::Error::new(e.kind(), format!("lancement de `node` : {e}")))?;
 
         let stdout = child.stdout.take().expect("stdout capturé");
-        let wanted = 1 + [
-            "HTTPS_PORT",
-            "MTLS_PORT",
-            "EXPIRED_PORT",
-            "SELFSIGNED_PORT",
-            "PROXY_PORT",
-        ]
-        .iter()
-        .filter(|key| env.iter().any(|(k, _)| k == *key))
-        .count();
+        // `PORT` est toujours donné ; tout autre `*_PORT` ouvre un port de plus.
+        let wanted = 1 + env.iter().filter(|(key, _)| key.ends_with("_PORT")).count();
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
@@ -85,47 +75,27 @@ impl TestServer {
                     )));
                 }
             };
-            if line.split_whitespace().any(|word| word.starts_with("http")) {
+            if line.contains("://") {
                 lines.push(line);
             }
         }
-        let url_in = |line: &str| {
-            line.split_whitespace()
-                .find(|word| word.starts_with("http"))
-                .unwrap_or_default()
-                .to_owned()
-        };
-        let mut url = None;
-        let mut https_url = None;
-        let mut mtls_url = None;
-        let mut expired_url = None;
-        let mut selfsigned_url = None;
-        let mut proxy_url = None;
-        for line in lines {
-            let candidate = url_in(&line);
-            if line.contains("(https)") {
-                https_url = Some(candidate);
-            } else if line.contains("(mtls)") {
-                mtls_url = Some(candidate);
-            } else if line.contains("(expired)") {
-                expired_url = Some(candidate);
-            } else if line.contains("(selfsigned)") {
-                selfsigned_url = Some(candidate);
-            } else if line.contains("(proxy)") {
-                proxy_url = Some(candidate);
-            } else {
-                url = Some(candidate);
-            }
-        }
-        let url = url.expect("URL de base du backend");
+        // `u-fetch test server (nom) : url`, sans nom pour le port principal.
+        let mut others: HashMap<String, String> = lines
+            .iter()
+            .filter_map(|line| {
+                let url = line.split_whitespace().find(|word| word.contains("://"))?;
+                let name = line
+                    .split_once('(')
+                    .and_then(|(_, rest)| rest.split_once(')'));
+                let name = name.map_or("", |(name, _)| name);
+                Some((name.to_owned(), url.to_owned()))
+            })
+            .collect();
+        let url = others.remove("").expect("URL de base du backend");
         let addr = url.trim_start_matches("http://").to_owned();
         let server = Self {
             url,
-            https_url,
-            mtls_url,
-            expired_url,
-            selfsigned_url,
-            proxy_url,
+            others,
             addr,
             child,
         };
@@ -141,7 +111,22 @@ impl TestServer {
 
     /// URL HTTPS, si l'instance a été démarrée avec [`start_https`](Self::start_https).
     pub fn https_url(&self) -> Option<&str> {
-        self.https_url.as_deref()
+        self.others.get("https").map(String::as_str)
+    }
+
+    /// Démarre avec le service gRPC, en clair et en TLS (plan 47).
+    pub fn start_grpc() -> io::Result<Self> {
+        Self::start_with_env(&[("GRPC_PORT", "0"), ("GRPCS_PORT", "0")])
+    }
+
+    /// `grpc://…`, si l'instance a été démarrée avec [`start_grpc`](Self::start_grpc).
+    pub fn grpc_url(&self) -> Option<&str> {
+        self.others.get("grpc").map(String::as_str)
+    }
+
+    /// `grpcs://…`, certificat de test : voir [`ca_cert`].
+    pub fn grpcs_url(&self) -> Option<&str> {
+        self.others.get("grpcs").map(String::as_str)
     }
 
     /// Démarre HTTP, HTTPS, mTLS, certificats invalides et proxy sur des ports libres.
@@ -156,19 +141,19 @@ impl TestServer {
     }
 
     pub fn mtls_url(&self) -> Option<&str> {
-        self.mtls_url.as_deref()
+        self.others.get("mtls").map(String::as_str)
     }
 
     pub fn expired_url(&self) -> Option<&str> {
-        self.expired_url.as_deref()
+        self.others.get("expired").map(String::as_str)
     }
 
     pub fn selfsigned_url(&self) -> Option<&str> {
-        self.selfsigned_url.as_deref()
+        self.others.get("selfsigned").map(String::as_str)
     }
 
     pub fn proxy_url(&self) -> Option<&str> {
-        self.proxy_url.as_deref()
+        self.others.get("proxy").map(String::as_str)
     }
 
     /// URL de base, par exemple `http://127.0.0.1:53124`.

@@ -21,6 +21,7 @@ uf-vars = { path = "crates/uf-vars" }
 uf-convert = { path = "crates/uf-convert" }
 uf-script = { path = "crates/uf-script" }
 uf-auth = { path = "crates/uf-auth" }
+uf-proto = { path = "crates/uf-proto" }
 uf-soap = { path = "crates/uf-soap" }
 uf-runner = { path = "crates/uf-runner" }
 uf-testkit = { path = "crates/uf-testkit" }

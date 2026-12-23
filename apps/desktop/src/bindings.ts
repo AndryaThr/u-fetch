@@ -230,6 +230,15 @@ export const commands = {
 	responseLines: (execId: number, pretty: boolean, options?: InvokeOptions) => __TAURI_INVOKE<LinesInfo>("response_lines", { execId, pretty }, options),
 	/** `data` et `errors` d'une réponse GraphQL (positions et chemins des erreurs). */
 	responseGraphql: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<GraphqlParts | null>("response_graphql", { execId }, options),
+	/**
+	 * Services du `.proto` choisi ou du schéma déjà donné par le serveur ; `null` :
+	 * inconnus. `reflect` demande le schéma au serveur.
+	 */
+	grpcDescribe: (collectionId: string, path: string, request: JsonValue, reflect: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GrpcService_Serialize[] | null>("grpc_describe", { collectionId, path, request, reflect }, options),
+	/** Exemple et schéma du message de la méthode choisie. */
+	grpcMessage: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<GrpcMessage | null>("grpc_message", { collectionId, path, request }, options),
+	/** Garde dans `protos/` le schéma donné par le serveur ; rend son chemin. */
+	grpcSaveSchema: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<string>("grpc_save_schema", { collectionId, path, request }, options),
 	/** Services, ports et opérations d'un WSDL de la collection. */
 	soapDescribe: (collectionId: string, wsdl: string, options?: InvokeOptions) => __TAURI_INVOKE<SoapDescription_Serialize>("soap_describe", { collectionId, wsdl }, options),
 	/** Enveloppe d'exemple de l'opération choisie, avec ou sans ses éléments facultatifs. */
@@ -1496,6 +1505,40 @@ export type GraphqlSelection_Serialize = {
 	kind: string,
 	name: string | null,
 	fields: GraphqlSelected[],
+};
+
+/**  Message d'une méthode : exemple et schéma JSON pour la complétion. */
+export type GrpcMessage = {
+	sample: string,
+	schema: JsonValue,
+};
+
+export type GrpcMethod = GrpcMethod_Serialize | GrpcMethod_Deserialize;
+
+export type GrpcMethod_Deserialize = {
+	name: string,
+	doc?: string | null,
+	clientStreaming: boolean,
+	serverStreaming: boolean,
+};
+
+export type GrpcMethod_Serialize = {
+	name: string,
+	doc: string | null,
+	clientStreaming: boolean,
+	serverStreaming: boolean,
+};
+
+export type GrpcService = GrpcService_Serialize | GrpcService_Deserialize;
+
+export type GrpcService_Deserialize = {
+	name: string,
+	methods: GrpcMethod_Deserialize[],
+};
+
+export type GrpcService_Serialize = {
+	name: string,
+	methods: GrpcMethod_Serialize[],
 };
 
 /**  Ouverture d'une connexion, telle qu'elle s'est passée. */

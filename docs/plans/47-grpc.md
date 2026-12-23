@@ -1,6 +1,6 @@
 # 47 : gRPC
 
-**Phase** P3 · **Statut** à faire · **Dépend de** 13, 41 (journal pour le streaming)
+**Phase** P3 · **Statut** fait (Windows ; Linux à vérifier) · **Dépend de** 13, 41 (journal pour le streaming)
 
 ## But
 Appels gRPC unary et les trois modes de streaming, schéma depuis `.proto` ou server reflection, messages dynamiques.
@@ -36,5 +36,20 @@ messages: []                       # streaming client : messages enregistrés
 Service gRPC (unary + 3 modes de streaming) avec server reflection (`@grpc/grpc-js`, `@grpc/proto-loader`, `@grpc/reflection`) ; `.proto` dans `tests/server/protos/` ; port dédié `GRPC_PORT`. Erreurs avec détails. Tests `node:test`.
 
 ## Critères d'acceptation
-- [ ] Les quatre modes fonctionnent contre le backend, par `.proto` et par reflection.
-- [ ] Un statut d'erreur gRPC s'affiche avec ses détails.
+- [x] Les quatre modes fonctionnent contre le backend, par `.proto` et par reflection. *(`crates/uf-exec/tests/grpc.rs`, reflection v1 et v1alpha)*
+- [x] Un statut d'erreur gRPC s'affiche avec ses détails. *(détails décodés contre le backend ; affichage vérifié dans jsdom)*
+
+## Réalisé
+- `crates/uf-proto` (portable) : compilation des `.proto` sans `protoc`, imports résolus dans la collection, messages dynamiques JSON ↔ protobuf, exemple et schéma JSON d'une méthode, statut et détails (`google.rpc.*`), lecture de la server reflection.
+- `crates/uf-exec/src/realtime/grpc.rs` : les quatre modes, TLS, proxy, délai, taille maximale, métadonnées et trailers. Tout appel, unaire compris, est une session du plan 41 : journal, scripts, archive et rejeu.
+- Un statut autre que `OK` n'est pas un échec de session : ce sont les tests qui décident, comme pour un 404.
+- Reflection : jamais sans action de l'utilisateur dans l'éditeur ; le schéma s'enregistre dans `protos/*.protoset`. Sans `proto`, l'appel lui-même interroge le serveur.
+- Automatisations : étapes `grpc:`, action `end`. Scripts : `uf.grpc` (`message`, `send`, `end`, `cancel`, `status()`).
+- Import des `.proto` (un dossier par service) et code `grpcurl`, exécuté contre le backend pour l'unaire et les deux flux simples.
+- UI : `packages/ui/src/grpc/` (schéma, service et méthode, exemple, messages d'un flux, statut) ; complétion des clés et des valeurs par `editor/jsonSchema.ts`.
+
+## Décisions et écarts
+- `h2` et un découpage de trames maison au lieu de `tonic` : tonic attend des types connus à la compilation, et aurait doublé la connexion, le TLS et le proxy du plan 41 (ADR 12).
+- `@grpc/reflection` (Node) omet les imports de ses descripteurs : ils sont déduits des types utilisés. `grpcurl` refuse ces mêmes descripteurs, donc sa commande par reflection n'a pas pu être exécutée contre le backend.
+- mTLS et messages compressés : non testés contre le backend.
+- UI vérifiée dans jsdom, pas encore dans l'application lancée.

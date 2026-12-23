@@ -1,6 +1,6 @@
 # Backend de test d'u-fetch
 
-Serveur HTTP **local** (`127.0.0.1` uniquement) qui sert de cible aux tests d'intégration, E2E, de compatibilité et de performance ([plan 04](../../docs/plans/04-backend-de-test.md)). Aucune dépendance : Node ≥ 22 suffit.
+Serveur HTTP **local** (`127.0.0.1` uniquement) qui sert de cible aux tests d'intégration, E2E, de compatibilité et de performance ([plan 04](../../docs/plans/04-backend-de-test.md)). Node ≥ 22 suffit pour le HTTP ; seul le service gRPC dépend de paquets npm (`yarn install` à la racine).
 
 ```sh
 cd tests/server
@@ -14,14 +14,16 @@ Depuis Rust, la fixture `uf-testkit` démarre une instance sur un port libre (`P
 
 Au démarrage par variables d'environnement, puis à chaud par `PATCH /__admin/config` :
 
-| Variable        | Clé            | Défaut              | Effet                                               |
-| --------------- | -------------- | ------------------- | --------------------------------------------------- |
-| `PORT`, `HOST`  | —              | `4010`, `127.0.0.1` | Adresse d'écoute (`PORT=0` : port libre)            |
-| `TOKEN_TTL_MS`  | `tokenTtlMs`   | `3600000`           | Durée de vie des jetons                             |
-| `PRODUCT_COUNT` | `productCount` | `1234`              | Taille du catalogue (≤ 2 000 000)                   |
-| `LATENCY_MS`    | `latencyMs`    | `0`                 | Latence ajoutée à chaque requête                    |
-| `FAIL_RATE`     | `failRate`     | `0`                 | Probabilité d'un 503 (tirage déterministe)          |
-| `RATE_LIMIT`    | `rateLimit`    | `null`              | `{"requests":N,"windowMs":M}` → 429 + `Retry-After` |
+| Variable        | Clé            | Défaut              | Effet                                                  |
+| --------------- | -------------- | ------------------- | ------------------------------------------------------ |
+| `PORT`, `HOST`  | —              | `4010`, `127.0.0.1` | Adresse d'écoute (`PORT=0` : port libre)               |
+| `TOKEN_TTL_MS`  | `tokenTtlMs`   | `3600000`           | Durée de vie des jetons                                |
+| `PRODUCT_COUNT` | `productCount` | `1234`              | Taille du catalogue (≤ 2 000 000)                      |
+| `LATENCY_MS`    | `latencyMs`    | `0`                 | Latence ajoutée à chaque requête                       |
+| `FAIL_RATE`     | `failRate`     | `0`                 | Probabilité d'un 503 (tirage déterministe)             |
+| `RATE_LIMIT`    | `rateLimit`    | `null`              | `{"requests":N,"windowMs":M}` → 429 + `Retry-After`    |
+| `GRPC_PORT`     | —              | —                   | Ouvre le service gRPC en clair sur ce port (0 : libre) |
+| `GRPCS_PORT`    | —              | —                   | Même service en TLS                                    |
 
 Une clé inconnue ou une valeur invalide donne un 400.
 
@@ -41,6 +43,18 @@ Une clé inconnue ou une valeur invalide donne un 400.
 | `GET /categories`, `GET /products?category=` | Les 8 catégories ; catalogue paginé (Bearer requis), entier ou d'une catégorie                             |
 | `GET /products/{offset,cursor,link,next}`    | Même catalogue par décalage, curseur, header `Link` ou URL complète (Bearer requis)                        |
 | `POST /jobs`, `GET /jobs/:id`                | Tâche longue : `{"durationMs","fail"}` → 202 + `Location`, puis `pending` → `running` → `done` ou `failed` |
+
+### gRPC
+
+`orders.v1.OrderService` (`protos/orders.proto`), avec server reflection (v1 et v1alpha en clair, v1alpha seule en TLS).
+
+| Méthode       | Mode           | Effet                                                    |
+| ------------- | -------------- | -------------------------------------------------------- |
+| `GetOrder`    | unaire         | Une commande, ou une erreur avec détails `google.rpc`    |
+| `WatchOrders` | flux serveur   | Plusieurs commandes                                      |
+| `RecordLines` | flux client    | Total des lignes reçues                                  |
+| `Chat`        | bidirectionnel | Renvoie chaque message                                   |
+| `Inspect`     | unaire         | Métadonnées reçues, réponse de taille voulue et trailers |
 
 ### Administration
 

@@ -25,6 +25,8 @@ for (const [name, method] of [
   ["MTLS_PORT", "listenMtls"],
   ["EXPIRED_PORT", "listenExpired"],
   ["SELFSIGNED_PORT", "listenSelfSigned"],
+  ["GRPC_PORT", "listenGrpc"],
+  ["GRPCS_PORT", "listenGrpcs"],
 ]) {
   if (process.env[name] !== undefined) {
     const url = await server[method](Number(process.env[name]), host);

@@ -1737,6 +1737,10 @@ function installGlobals() {
     },
     steps: (state.context && state.context.steps) || {},
     rt: state.context && state.context.realtime ? realtime(state.context.realtime) : undefined,
+    grpc:
+      state.context && state.context.realtime && state.context.realtime.grpc
+        ? grpcCall(state.context.realtime)
+        : undefined,
     // Réponse GraphQL ; `operation` : position dans un lot.
     graphql: {
       data(path, operation = 0) {
@@ -1777,12 +1781,26 @@ function graphqlAnswer(operation) {
 
 // ---------------------------------------------------------------- uf.rt (session temps réel)
 
-function realtime(context) {
-  const call = (payload) => {
-    const answer = JSON.parse(host.realtime(JSON.stringify(payload)));
-    if (answer.error) throw new Error(answer.error);
-    return answer.value;
+function callSession(payload) {
+  const answer = JSON.parse(host.realtime(JSON.stringify(payload)));
+  if (answer.error) throw new Error(answer.error);
+  return answer.value;
+}
+
+// Appel gRPC : messages en JSON, statut `{ code, name, message, details }` à la fin.
+function grpcCall(context) {
+  const { send, message, close } = realtime(context);
+  return {
+    message: message && message.kind === "text" ? message.json() : undefined,
+    send: (data) => send(data),
+    end: () => Promise.resolve(callSession({ op: "end" })),
+    cancel: () => close(),
+    status: () => callSession({ op: "status" }) || undefined,
   };
+}
+
+function realtime(context) {
+  const call = callSession;
   // L'hôte répond de façon bloquante ; l'API reste en promesses.
   const later = (run) => {
     try {

@@ -100,3 +100,5 @@ convert-lost-soap = el formato no conserva WS-Security, WS-Addressing ni los adj
 import-automations = Automatizaciones: { $names }
 import-missing = Esquemas que descargar desde:
 import-fetch = Descargar estos esquemas
+convert-format-proto = Protocol Buffers (.proto)
+convert-proto-no-service = este archivo .proto no describe ningún servicio

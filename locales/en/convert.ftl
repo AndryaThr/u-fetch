@@ -100,3 +100,5 @@ convert-lost-soap = the format does not keep WS-Security, WS-Addressing or attac
 import-automations = Automations: { $names }
 import-missing = Schemas to download from:
 import-fetch = Download these schemas
+convert-format-proto = Protocol Buffers (.proto)
+convert-proto-no-service = this .proto file describes no service

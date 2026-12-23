@@ -187,6 +187,10 @@ pub fn step_request(
                 own(&mut r.id, &mut r.name, automation, step);
                 "sio"
             }
+            Item::Grpc(r) => {
+                own(&mut r.id, &mut r.name, automation, step);
+                "grpc"
+            }
             _ => unreachable!("forme d'étape inconnue"),
         };
         (format!("collection/{}.{suffix}.yaml", step.id), item)
@@ -211,6 +215,8 @@ pub fn step_request(
         inline(Item::Sse(sse.0.clone()))
     } else if let Some(sio) = &step.sio {
         inline(Item::Sio(sio.0.clone()))
+    } else if let Some(grpc) = &step.grpc {
+        inline(Item::Grpc(grpc.0.clone()))
     } else {
         return Err(CoreError::new("automation-step-form").arg("step", step.id.as_str()));
     };
@@ -469,9 +475,11 @@ fn step_form(step: &Step) -> Option<()> {
     let own = step.request.is_some()
         || step.http.is_some()
         || step.graphql.is_some()
+        || step.soap.is_some()
         || step.ws.is_some()
         || step.sse.is_some()
-        || step.sio.is_some();
+        || step.sio.is_some()
+        || step.grpc.is_some();
     own.then_some(())
 }
 
@@ -546,6 +554,7 @@ impl Host<'_> {
         if keep.is_none() {
             talk.finish();
         }
+        let lost = talk.lost();
         let exchange = talk.exchange();
         let response = response_of(exchange.meta.clone(), exchange.body.clone());
         attempt.secrets = talk.secrets().to_vec();
@@ -577,7 +586,7 @@ impl Host<'_> {
         if let Some(name) = keep {
             connections.insert(name.clone(), talk);
         }
-        attempt.error = result.err().or(failure);
+        attempt.error = result.err().or(lost).or(failure);
         Ok(())
     }
 
@@ -688,6 +697,7 @@ impl StepExecutor for Host<'_> {
                 .or_else(|| step.ws.as_ref().and_then(|ws| own(&ws.0.name)))
                 .or_else(|| step.sse.as_ref().and_then(|sse| own(&sse.0.name)))
                 .or_else(|| step.sio.as_ref().and_then(|sio| own(&sio.0.name)))
+                .or_else(|| step.grpc.as_ref().and_then(|grpc| own(&grpc.0.name)))
                 .or_else(|| step.connection.clone())
         };
         named.unwrap_or_else(|| step.id.clone())

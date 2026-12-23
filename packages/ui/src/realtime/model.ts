@@ -1,7 +1,7 @@
 import type { KeyValueDraft } from "../request/model";
 
-/** Protocoles qui s'ouvrent comme une session (plans 42 à 44). */
-export type Protocol = "ws" | "sse" | "sio" | "graphql";
+/** Protocoles qui s'ouvrent comme une session (plans 42 à 47). */
+export type Protocol = "ws" | "sse" | "sio" | "graphql" | "grpc";
 
 /** Message enregistré (`messages:`). */
 export interface MessageDraft {
@@ -37,6 +37,18 @@ export interface RealtimeDraft {
   scripts?: Record<string, unknown>;
   docs?: string;
   [key: string]: unknown;
+}
+
+/** Clés propres à un appel gRPC (plan 47) ; ses messages sont du JSON. */
+export interface GrpcDraft {
+  id: string;
+  url: string;
+  proto?: string;
+  service: string;
+  method: string;
+  message?: string;
+  messages?: string[];
+  metadata?: KeyValueDraft[];
 }
 
 /** `text`, `number`, `boolean`, `list` (séparée par des virgules), `json`, ou les valeurs admises. */
@@ -93,6 +105,13 @@ export const OPTIONS: Record<Protocol, readonly FieldSpec[]> = {
     ...network("settings"),
   ],
   graphql: network("settings"),
+  grpc: [
+    { path: "settings.deadlineMs", kind: "number" },
+    { path: "settings.tls", kind: "boolean" },
+    { path: "settings.maxMessageBytes", kind: "number" },
+    // Le proxy vient des réglages généraux : le format gRPC n'en a pas.
+    ...network("settings").slice(0, 2),
+  ],
   sio: [
     { path: "socketio.version", kind: ["2", "3", "4"] },
     { path: "socketio.path", kind: "text" },

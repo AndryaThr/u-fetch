@@ -42,6 +42,7 @@ fn every_corpus_file_imports_with_its_format() {
             "altair" => Format::Altair,
             "wsdl" => Format::Wsdl,
             "soapui" => Format::Soapui,
+            "proto" => Format::Proto,
             other => panic!("dossier inconnu {other}"),
         };
         assert_eq!(uf_convert::detect(&input), Some(expected), "{name}");

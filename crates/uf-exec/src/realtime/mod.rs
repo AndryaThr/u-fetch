@@ -6,6 +6,7 @@
 
 mod frame;
 mod graphql;
+mod grpc;
 mod socketio;
 pub(crate) mod sse;
 mod ws;
@@ -25,6 +26,7 @@ use uf_model::CoreError;
 use crate::http::{ExecEvent, Header, HttpEngine, ResolvedRequest, ResponseMeta, Timings};
 
 pub use graphql::GraphqlConnection;
+pub use grpc::GrpcConnection;
 pub use socketio::{BINARY_KEY, SioConnection, Transport};
 pub use sse::{SseConnection, SseEvent, SseParser};
 pub use ws::WsConnection;
@@ -586,6 +588,12 @@ impl Link {
         self.session.lock().handshake = Some(handshake);
         self.system("open", String::new());
         self.session.set_state(SessionState::Open, 0, None);
+    }
+
+    /// Complète ce qui n'était pas connu à l'ouverture (réponse gRPC) ; montré avec
+    /// l'état suivant.
+    pub fn handshake(&self, change: impl FnOnce(&mut Handshake)) {
+        change(self.session.lock().handshake.get_or_insert_default());
     }
 
     pub fn event(&self, direction: Direction, kind: &str, data: Data<'_>) -> Event {

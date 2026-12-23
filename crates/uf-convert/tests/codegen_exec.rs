@@ -828,6 +828,67 @@ fn exec_live_js() {
     printed("sse-js", &run(dir.path(), "node", &["sse.mjs"]), "é");
 }
 
+/// `UF_GRPCURL` : chemin de grpcurl s'il n'est pas dans le `PATH`.
+#[test]
+fn exec_live_grpcurl() {
+    let tool = std::env::var("UF_GRPCURL").unwrap_or_else(|_| "grpcurl".into());
+    if !available("sh", &["-c", "true"]) || !available(&tool, &["-version"]) {
+        skip("grpc-grpcurl", "sh ou grpcurl introuvable");
+        return;
+    }
+    let server = TestServer::start_grpc().unwrap();
+    let protos = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/server/protos");
+    let dir = TempDir::new("live-grpcurl");
+    for file in ["orders.proto", "common/money.proto"] {
+        let text = std::fs::read_to_string(protos.join(file)).unwrap();
+        dir.write(&format!("protos/{file}"), &text);
+    }
+    let call = |method: &str, proto: Option<&str>, messages: &[&str]| CodegenLive {
+        request: CodegenRequest {
+            method: "POST".into(),
+            url: format!(
+                "{}/orders.v1.OrderService/{method}",
+                server.grpc_url().unwrap().replace("grpc", "http")
+            ),
+            headers: vec![CodegenHeader {
+                name: "x-tenant".into(),
+                value: "l'acme".into(),
+            }],
+            body: CodegenBody::None,
+        },
+        kind: LiveKind::Grpc {
+            service: "orders.v1.OrderService".into(),
+            method: method.into(),
+            proto: proto.map(str::to_owned),
+            messages: messages.iter().map(|m| (*m).to_owned()).collect(),
+            deadline_ms: Some(5000),
+            verify: true,
+        },
+    };
+    let cases = [
+        ("GetOrder", vec!["{ \"id\": \"d'été\" }"], "d'été"),
+        (
+            "RecordLines",
+            vec!["{\"quantity\": 2}", "{\"quantity\": 5}"],
+            "\"quantity\": 7",
+        ),
+        ("WatchOrders", vec!["{ \"count\": 2 }"], "order-2"),
+    ];
+    for (method, messages, expected) in cases {
+        // Sans `.proto`, la server reflection de Node décrit des fichiers sans leurs
+        // imports, que grpcurl refuse : seul le fichier est vérifié ici.
+        let source = live_source(
+            "grpc-grpcurl",
+            &call(method, Some("protos/orders.proto"), &messages),
+        );
+        let source = source.replacen("grpcurl", &format!("'{tool}'"), 1);
+        dir.write("call.sh", &source);
+        printed(method, &run(dir.path(), "sh", &["call.sh"]), expected);
+    }
+    let reflected = live_source("grpc-grpcurl", &call("GetOrder", None, &["{}"]));
+    assert!(!reflected.contains("proto "), "{reflected}");
+}
+
 #[test]
 fn exec_live_curl() {
     if !available("sh", &["-c", "curl --version"]) {

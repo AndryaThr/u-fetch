@@ -34,7 +34,7 @@ ufetch (CLI, binaire unique) : run, import, export, mock, docs, scan, mcp, load,
 | WebSocket | RFC 6455 et 7692 maison, Tokio + rustls | plan 42, ADR 10 |
 | SSE | parser maison sur libcurl en streaming | plan 43 |
 | Socket.IO | Engine.IO 3/4 et Socket.IO maison | plan 44, ADR 10 |
-| gRPC | `tonic` + `prost-reflect` (+ `protox`) | plan 47 |
+| gRPC | `h2` + trames maison, `prost-reflect` + `protox` | plan 47, ADR 12 |
 | GraphQL | `apollo-compiler` + `apollo-parser` ; `cm6-graphql` (UI, à la demande) | plans 20, 45 |
 | XML / SOAP | `quick-xml` sans DTD + WSDL/XSD maison + `sxd-xpath` | plan 46, ADR 11 |
 | MQTT | `rumqttc` | plan 48 |
@@ -61,6 +61,7 @@ ufetch (CLI, binaire unique) : run, import, export, mock, docs, scan, mcp, load,
 | `uf-vars` | portées, templates, dynamiques | oui | vide (plan 14) |
 | `uf-exec` | exécution : http, graphql, soap, temps réel, grpc, mqtt, mcp client | non | vide (plan 13) |
 | `uf-soap` | XML sans DTD, XSD, WSDL, enveloppes, XPath, MTOM, WS-Security (bases) | oui | fait (plan 46) |
+| `uf-proto` | schémas protobuf, messages dynamiques, statut et reflection gRPC | oui | fait (plan 47) |
 | `uf-convert` | import/export, codegen, docs, contrats | oui | vide (plan 22) |
 | `uf-db` | SQLite global et local, migrations | non | vide (plan 11) |
 | `uf-core` | façade : app_info, i18n, body ; assemble tout | non | partiel |
@@ -120,6 +121,7 @@ Annulation : `cancel(exec_id)` retire le handle du multi, sans attendre le timeo
 | 09 | React 19 + shadcn/ui + Radix + Tailwind 4 + TanStack, à la place de SolidJS | retenu | écosystème requis par les plans 58 (Flows) et 59 (Visualizer) ; système de design au lieu de 1 805 lignes de CSS écrites à la main. Coût : ≈ 8 500 lignes de rendu et 23 suites de tests réécrites. Contrepartie : perte de la réactivité fine, absorbée par les barèmes détendus du plan 00 et compensée par une mémoïsation et une virtualisation écrites d'emblée. Exécution : [plan 77](77-refonte-interface.md) |
 | 10 | Trames WebSocket et Socket.IO maison | validé sous Windows (compression, v2 à v4, deux transports, 30 000 messages sans perte) | `tungstenite` n'a pas `permessage-deflate` ; `rust_socketio` ne couvre pas Engine.IO 3. WebSocket sur HTTP/2 non couvert. `crates/uf-exec/src/realtime/` |
 | 11 | WSDL et XSD maison sur `quick-xml`, XPath par `sxd-xpath` | validé (25 WSDL réels, 175 opérations dont l'enveloppe est valide ; contrôle croisé avec .NET : 258 valides, 0 refusée ; mêmes 41 assertions que SoapUI 5.8.0) | aucune crate ne lit WSDL 1.1 et 2.0 avec leurs schémas. `sxd-xpath` : XPath 1.0 seulement. `crates/uf-soap/` |
+| 12 | gRPC sur `h2`, messages par `prost-reflect` et `protox` | validé sous Windows (quatre modes, `.proto` et reflection v1/v1alpha, TLS, proxy, délai) | `tonic` attend des types connus à la compilation et apporte sa propre connexion : le connecteur du moteur temps réel (TLS, proxy) aurait été doublé. `crates/uf-proto/`, `crates/uf-exec/src/realtime/grpc.rs` |
 
 Ajouter une ligne (ou compléter le statut) à chaque spike des plans 42, 44, 46, 49, 66.
 

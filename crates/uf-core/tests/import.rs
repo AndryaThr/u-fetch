@@ -438,3 +438,40 @@ fn a_bruno_folder_is_read_with_its_files() {
     assert_eq!(children[0].name(), "List");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_proto_is_read_with_its_imports_and_keeps_them_apart() {
+    let protos = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/server/protos");
+    let input = import::read_input(&protos.join("orders.proto")).unwrap();
+    let preview = import::preview_one(&input).unwrap();
+    assert_eq!((preview.format, preview.requests()), (Format::Proto, 5));
+    let root = temp("proto");
+    uf_core::collections::create(&root, "Existing").unwrap();
+    let tree = Tree::open(&root);
+    // Deux fois : le second jeu de fichiers ne remplace pas le premier.
+    import::apply_into(&tree, &preview, None).unwrap();
+    import::apply_into(&tree, &preview, None).unwrap();
+    let mut protos = Vec::new();
+    tree.reconcile().unwrap();
+    let entries = tree.snapshot().entries.into_iter();
+    for path in entries
+        .filter(|e| e.kind == EntryKind::Grpc)
+        .map(|e| e.path)
+    {
+        let Item::Grpc(request) = read_file(tree.storage(), &path).unwrap().item else {
+            panic!("{path}");
+        };
+        let proto = request.proto.unwrap();
+        let schema = uf_core::grpc::schema(tree.storage(), &proto).unwrap();
+        schema.method(&request.service, &request.method).unwrap();
+        protos.push(proto);
+    }
+    protos.sort_unstable();
+    protos.dedup();
+    assert_eq!(
+        protos,
+        ["protos/orders-2/orders.proto", "protos/orders/orders.proto"]
+    );
+    tree.close();
+    let _ = std::fs::remove_dir_all(&root);
+}

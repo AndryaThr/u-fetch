@@ -10,7 +10,7 @@ use uf_model::automation::{RealtimeAction, RealtimeExpect};
 use uf_store::file::Item;
 
 use crate::history::HistoryPolicy;
-use crate::realtime::{Draft, Live, LiveUpdate, exchange, is_message, json_path, open, transcript};
+use crate::realtime::{Draft, Live, LiveUpdate, exchange, is_message, json_path, open, outcome};
 use crate::request::render_text;
 use crate::runner::{Pipeline, SendContext, Tail, validations};
 use crate::scripts::ScriptReport;
@@ -48,6 +48,33 @@ pub(crate) struct Conversation {
     /// Premier message de l'étape en cours.
     start: u32,
     reports: Arc<Mutex<Vec<ScriptReport>>>,
+    /// Comment la session se termine d'elle-même.
+    ending: Ending,
+}
+
+/// Fin attendue d'une session sans condition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ending {
+    /// Personne ne la ferme : un silence suffit.
+    Quiet,
+    /// Le serveur la ferme : elle est lue jusque-là, dans la limite commune.
+    Stream,
+    /// Une seule réponse, attendue comme celle d'une requête HTTP.
+    Reply,
+}
+
+impl Ending {
+    fn of(item: &Item, protocol: Option<&str>) -> Self {
+        match (item, protocol) {
+            (Item::Sse(_), _) | (Item::Grpc(_), Some("server")) => Ending::Stream,
+            (Item::Grpc(_), Some("unary")) => Ending::Reply,
+            // Sans messages enregistrés, l'envoi reste ouvert.
+            (Item::Grpc(r), _) if r.messages.is_empty() => Ending::Quiet,
+            (Item::Grpc(_), Some("client")) => Ending::Reply,
+            (Item::Grpc(_), _) => Ending::Stream,
+            _ => Ending::Quiet,
+        }
+    }
 }
 
 impl Conversation {
@@ -78,7 +105,9 @@ impl Conversation {
             live.finish();
             return Err(error);
         }
+        let protocol = live.session().handshake().and_then(|h| h.protocol);
         Ok(Self {
+            ending: Ending::of(item, protocol.as_deref()),
             live,
             path: path.to_owned(),
             cursor: 0,
@@ -99,6 +128,14 @@ impl Conversation {
         !self.live.session().state().is_over()
     }
 
+    /// Erreur qui a coupé la session, s'il y en a une.
+    pub(crate) fn lost(&self) -> Option<CoreError> {
+        let session = self.live.session();
+        (session.state() == SessionState::Failed)
+            .then(|| session.error())
+            .flatten()
+    }
+
     pub(crate) fn finish(&self) {
         self.live.finish();
     }
@@ -113,7 +150,9 @@ impl Conversation {
         let events = self.live.session().events_after(self.start);
         exchange(
             self.live.session(),
-            transcript(&events).to_string().into_bytes(),
+            outcome(self.live.session(), &events)
+                .to_string()
+                .into_bytes(),
         )
     }
 
@@ -160,7 +199,7 @@ impl Conversation {
                     event
                 } else {
                     session.wait_for(self.cursor, limit, cancelled, |event| {
-                        is_message(event) && wanted.accepts(event)
+                        (is_message(event) || event.kind == "status") && wanted.accepts(event)
                     })?
                 };
                 self.cursor = self.cursor.max(found.seq);
@@ -179,6 +218,8 @@ impl Conversation {
                     let event = session.wait_for(self.cursor, left, cancelled, is_message)?;
                     self.cursor = event.seq;
                 }
+            } else if action.end == Some(true) {
+                sent = self.live.send_with(&loaded, &Draft::End)?;
             } else if let Some(close) = &action.close {
                 let reason = render_text(&loaded, close.reason.as_deref().unwrap_or_default())?;
                 session.close(close.code.unwrap_or(1000), &reason);
@@ -190,13 +231,16 @@ impl Conversation {
 }
 
 impl Conversation {
-    /// Laisse vivre la session jusqu'à `until`. Sans condition : un flux SSE est
-    /// lu jusqu'à sa fin, une autre session jusqu'à une seconde de silence ;
-    /// trente secondes au plus.
+    /// Laisse vivre la session jusqu'à `until`. Sans condition : un flux est lu
+    /// jusqu'à sa fin, une autre session jusqu'à une seconde de silence ; trente
+    /// secondes au plus, sauf pour une réponse unique.
     pub(crate) fn settle(&self, until: &Until, cancelled: &dyn Fn() -> bool) {
         let session = self.live.session();
-        let cap = until.duration.unwrap_or(WAIT);
-        let quiet = until.duration.is_none() && !self.path.ends_with(".sse.yaml");
+        let cap = until.duration.unwrap_or(match self.ending {
+            Ending::Reply => Duration::MAX,
+            _ => WAIT,
+        });
+        let quiet = until.duration.is_none() && self.ending == Ending::Quiet;
         let opened = Instant::now();
         let (mut last, mut changed) = (0, Instant::now());
         while !session.state().is_over() && !cancelled() && opened.elapsed() < cap {
@@ -293,10 +337,7 @@ pub fn play(
     let begun = Instant::now();
     let talk = Conversation::open(pipeline, path, item, context, policy, cancelled)?;
     talk.settle(until, cancelled);
-    let session = talk.live.session();
-    let lost = (session.state() == SessionState::Failed)
-        .then(|| session.error())
-        .flatten();
+    let lost = talk.lost();
     talk.finish();
     let exchange = talk.exchange();
     for bilan in talk.reports() {

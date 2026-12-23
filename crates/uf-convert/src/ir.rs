@@ -207,6 +207,7 @@ pub enum Format {
     Altair,
     Wsdl,
     Soapui,
+    Proto,
 }
 
 impl Format {
@@ -231,6 +232,7 @@ impl Format {
             Format::Altair => "altair",
             Format::Wsdl => "wsdl",
             Format::Soapui => "soapui",
+            Format::Proto => "proto",
         }
     }
 }

@@ -14,8 +14,8 @@ use uf_convert::codegen::live::{CodegenEmit, CodegenLive, LiveKind};
 use uf_db::LocalDb;
 use uf_exec::realtime::{
     BINARY_KEY, Backoff, DEFAULT_LOG_SIZE, DEFAULT_MAX_MESSAGE, Direction, Event,
-    GraphqlConnection, Handshake, Options, OutMessage, RealtimeEngine, Session, SessionState,
-    SioConnection, SseConnection, Transport, Update, WsConnection,
+    GraphqlConnection, GrpcConnection, Handshake, Options, OutMessage, RealtimeEngine, Session,
+    SessionState, SioConnection, SseConnection, Transport, Update, WsConnection,
 };
 use uf_exec::{HttpEngine, ResponseMeta};
 use uf_model::CoreError;
@@ -77,6 +77,8 @@ pub enum Draft {
     Message(RealtimeMessage),
     Emit(SioEmit),
     Ping,
+    /// Fin des messages du client (gRPC).
+    End,
 }
 
 /// Session ouverte depuis un fichier de la collection.
@@ -164,12 +166,13 @@ pub(crate) fn json_path(path: &str, text: &str) -> Option<String> {
 }
 
 impl Draft {
-    /// Brouillon de l'interface : `{ kind: "message" | "emit" | "ping", … }`.
+    /// Brouillon de l'interface : `{ kind: "message" | "emit" | "ping" | "end", … }`.
     pub fn from_json(value: &Value) -> Result<Self, CoreError> {
         use uf_model::record::FromNode;
         let node = crate::settings::from_json(&value["value"]);
         match value["kind"].as_str().unwrap_or_default() {
             "ping" => Ok(Draft::Ping),
+            "end" => Ok(Draft::End),
             "emit" => Ok(Draft::Emit(SioEmit::from_node(node, "emit")?)),
             _ => Ok(Draft::Message(RealtimeMessage::from_node(node, "message")?)),
         }
@@ -251,6 +254,7 @@ impl Live {
     fn compose(&self, loaded: &LoadedVariables, draft: &Draft) -> Result<OutMessage, CoreError> {
         Ok(match draft {
             Draft::Ping => OutMessage::Ping,
+            Draft::End => OutMessage::End,
             Draft::Emit(emit) => {
                 let args = emit
                     .args
@@ -478,6 +482,20 @@ fn parts(item: &Item) -> Option<Parts> {
             correlation: None,
             scripts: r.scripts.clone(),
         },
+        Item::Grpc(r) => {
+            // Un appel ne se rejoue pas de lui-même : il peut avoir eu un effet.
+            let mut options = Options::default();
+            options.reconnect.enabled = false;
+            Parts {
+                protocol: "grpc",
+                options,
+                messages: Vec::new(),
+                emits: Vec::new(),
+                on_open: Vec::new(),
+                correlation: None,
+                scripts: r.scripts.clone(),
+            }
+        }
         Item::Graphql(_) if is_session(item) => Parts {
             protocol: "graphql",
             options: Options::default(),
@@ -494,7 +512,7 @@ fn parts(item: &Item) -> Option<Parts> {
 /// Vrai si `item` s'ouvre comme une session.
 pub fn is_session(item: &Item) -> bool {
     match item {
-        Item::Ws(_) | Item::Sse(_) | Item::Sio(_) => true,
+        Item::Ws(_) | Item::Sse(_) | Item::Sio(_) | Item::Grpc(_) => true,
         // Transport des subscriptions (plan 45).
         Item::Graphql(r) => matches!(r.transport, GraphqlTransport::Ws | GraphqlTransport::Sse),
         _ => false,
@@ -507,7 +525,7 @@ pub fn is_session(item: &Item) -> bool {
 /// d'écriture commune aux langages : il est laissé de côté.
 pub fn codegen(
     item: &Item,
-    request: uf_convert::codegen::CodegenRequest,
+    mut request: uf_convert::codegen::CodegenRequest,
     loaded: Option<&LoadedVariables>,
 ) -> Result<Option<CodegenLive>, CoreError> {
     let text = |text: &str| match loaded {
@@ -582,6 +600,27 @@ pub fn codegen(
                         })
                     })
                     .collect::<Result<_, CoreError>>()?,
+            }
+        }
+        Item::Grpc(r) => {
+            // Variables laissées : le schéma se lit quand même dans ce qui est écrit.
+            if let Some(url) = crate::grpc::http_url(&request.url) {
+                request.url = url;
+            }
+            let mut messages = r.messages.clone();
+            if messages.is_empty() {
+                messages.extend(r.message.clone());
+            }
+            LiveKind::Grpc {
+                service: text(&r.service)?,
+                method: text(&r.method)?,
+                proto: r.proto.as_deref().map(text).transpose()?,
+                messages: messages
+                    .iter()
+                    .map(|message| text(message.trim()))
+                    .collect::<Result<_, _>>()?,
+                deadline_ms: r.settings.as_ref().and_then(|s| s.deadline_ms),
+                verify: r.settings.as_ref().and_then(|s| s.verify_tls) != Some(false),
             }
         }
         // L'échange (`connection_ack` avant `subscribe`) n'a pas de modèle de code.
@@ -668,6 +707,7 @@ pub fn open(
     };
     let session = connect(
         realtime,
+        pipeline.tree.storage(),
         item,
         request,
         &loaded,
@@ -705,6 +745,7 @@ pub fn open(
         limits: crate::scripts::limits(&pipeline.settings.resolve_for(&root, Vec::new())),
         location: crate::scripts::location(path, &name),
         item: (item_id, name),
+        grpc: matches!(item, Item::Grpc(_)),
         host: Arc::new(crate::scripts::Host::new(
             &root,
             pipeline
@@ -725,6 +766,7 @@ pub fn open(
 
 fn connect(
     realtime: &Realtime,
+    storage: &dyn uf_store::storage::Storage,
     item: &Item,
     request: uf_exec::ResolvedRequest,
     loaded: &LoadedVariables,
@@ -819,6 +861,33 @@ fn connect(
                     listen: sio.map_or(Ok(Vec::new()), |sio| render(&sio.listen))?,
                     compression: settings.and_then(|s| s.compression).unwrap_or(true),
                     max_message: limit(settings),
+                },
+                options,
+                sink,
+            )
+        }
+        Item::Grpc(r) => {
+            let settings = r.settings.as_ref();
+            let schema = r
+                .proto
+                .as_deref()
+                .map(|proto| crate::grpc::schema(storage, &render_text(loaded, proto)?))
+                .transpose()?;
+            engine.open_grpc(
+                GrpcConnection {
+                    request,
+                    schema: schema.map(Arc::new),
+                    service: render_text(loaded, r.service.trim())?,
+                    method: render_text(loaded, r.method.trim())?,
+                    message: render_text(loaded, r.message.as_deref().unwrap_or_default())?,
+                    messages: render(&r.messages)?,
+                    deadline: settings
+                        .and_then(|s| s.deadline_ms)
+                        .filter(|ms| *ms > 0)
+                        .map(Duration::from_millis),
+                    max_message: settings
+                        .and_then(|s| s.max_message_bytes)
+                        .map_or(DEFAULT_MAX_MESSAGE, |n| n as usize),
                 },
                 options,
                 sink,
@@ -952,7 +1021,7 @@ impl Feed {
                             Direction::System => {}
                         }
                         let message = event.direction == Direction::Received
-                            && matches!(&*event.kind, "text" | "binary" | "event");
+                            && matches!(&*event.kind, "text" | "binary" | "event" | "status");
                         if self.watched
                             && message
                             && let Some(tx) = &self.trigger
@@ -1002,6 +1071,8 @@ struct Scripts {
     location: Vec<String>,
     item: (String, String),
     host: Arc<crate::scripts::Host>,
+    /// `uf.grpc` existe.
+    grpc: bool,
 }
 
 impl Scripts {
@@ -1022,7 +1093,10 @@ impl Scripts {
                     self.script(&live, "onOpen", |s| s.on_open.as_ref(), None);
                 }
                 Trigger::Message(event) => {
-                    self.script(&live, "onMessage", |s| s.on_message.as_ref(), Some(&event));
+                    // Le statut final n'est pas un message : `onEvent: { status: … }`.
+                    if event.kind != "status" {
+                        self.script(&live, "onMessage", |s| s.on_message.as_ref(), Some(&event));
+                    }
                     if let Some(name) = &event.name {
                         let find = |s: &RealtimeScripts| {
                             let list = &s.on_event.0;
@@ -1079,7 +1153,7 @@ impl Scripts {
                     request_name: Some(self.item.1.clone()),
                     request_id: Some(self.item.0.clone()),
                 },
-                realtime: json!({ "message": event.map(message_view) }),
+                realtime: json!({ "message": event.map(message_view), "grpc": self.grpc }),
                 ..Default::default()
             },
             limits: self.limits,
@@ -1172,6 +1246,8 @@ impl ScriptHost for LiveHost {
                     .map(|event| message_view(&event))
                     .map_err(code)
             }
+            "end" => session.send(OutMessage::End).map(Value::from).map_err(code),
+            "status" => Ok(status_of(&session.events_after(0)).unwrap_or(Value::Null)),
             "close" => {
                 let close = call["code"].as_u64().unwrap_or(1000);
                 session.close(u16::try_from(close).unwrap_or(1000), &text("reason"));
@@ -1186,6 +1262,28 @@ impl ScriptHost for LiveHost {
 pub fn is_message(event: &Event) -> bool {
     event.direction == Direction::Received
         && matches!(&*event.kind, "text" | "binary" | "event" | "message")
+}
+
+/// Statut final d'un appel gRPC.
+fn status_of(events: &[Event]) -> Option<Value> {
+    let event = events.iter().rfind(|event| event.kind == "status")?;
+    serde_json::from_str(&event.text).ok()
+}
+
+/// Ce que valident les tests d'une session, vue comme une réponse. Un appel gRPC à
+/// réponse unique rend cette réponse ; une erreur, son statut.
+pub(crate) fn outcome(session: &Session, events: &[Event]) -> Value {
+    let status = status_of(events).filter(|status| status["code"] != 0);
+    let protocol = session.handshake().and_then(|h| h.protocol);
+    let mut all = transcript(events);
+    if matches!(protocol.as_deref(), Some("unary" | "client")) {
+        let last = all.as_array_mut().and_then(Vec::pop);
+        return status.or(last).unwrap_or(Value::Null);
+    }
+    if let (Some(status), Some(list)) = (status, all.as_array_mut()) {
+        list.push(json!({ "event": "status", "data": status }));
+    }
+    all
 }
 
 /// Messages reçus en une valeur : ce que valident `expect:`, snapshots et scripts
@@ -1405,6 +1503,11 @@ pub fn replay(root: &std::path::Path, id: f64, item: &mut Item) -> Result<(), Co
                     extra: Default::default(),
                 }
             }));
+        }
+        Item::Grpc(r) => {
+            // Un seul message sans streaming client : le même des deux façons.
+            r.message = sent.first().map(|event| event.text.clone());
+            r.messages = sent.iter().map(|event| event.text.clone()).collect();
         }
         _ => {}
     }

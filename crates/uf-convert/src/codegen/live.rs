@@ -36,6 +36,15 @@ pub enum LiveKind {
         auth: Option<Value>,
         emits: Vec<CodegenEmit>,
     },
+    Grpc {
+        service: String,
+        method: String,
+        /// Fichier de la collection ; absent : server reflection.
+        proto: Option<String>,
+        messages: Vec<String>,
+        deadline_ms: Option<u64>,
+        verify: bool,
+    },
 }
 
 /// Session prête à être traduite (auth et variables déjà résolues).
@@ -63,13 +72,15 @@ const SSE: &[&str] = &[
     "sse-csharp",
 ];
 const SIO: &[&str] = &["sio-js", "sio-python"];
+const GRPC: &[&str] = &["grpc-grpcurl"];
 
-/// Générateurs d'une requête d'après son extension (`ws`, `sse`, `sio`).
+/// Générateurs d'une requête d'après son extension (`ws`, `sse`, `sio`, `grpc`).
 pub fn ids(kind: &str) -> &'static [&'static str] {
     match kind {
         "ws" => WS,
         "sse" => SSE,
         "sio" => SIO,
+        "grpc" => GRPC,
         _ => &[],
     }
 }
@@ -91,6 +102,9 @@ pub fn generate(
     match &mut kind {
         LiveKind::Ws { messages, .. } => messages.iter_mut().for_each(|m| mask_text(m, options)),
         LiveKind::Sse => {}
+        LiveKind::Grpc { messages, .. } => {
+            messages.iter_mut().for_each(|m| mask_text(m, options));
+        }
         LiveKind::Sio { auth, emits, .. } => {
             auth.iter_mut().for_each(mask_value);
             emits
@@ -133,6 +147,8 @@ pub fn generate(
             "sse-csharp" => sse_csharp(&request, options),
             _ => return Err(unknown(id)),
         },
+        LiveKind::Grpc { .. } if id == "grpc-grpcurl" => grpcurl(&request, &kind),
+        LiveKind::Grpc { .. } => return Err(unknown(id)),
         LiveKind::Sio {
             path,
             namespace,
@@ -145,6 +161,86 @@ pub fn generate(
         },
     };
     Ok(apply_secrets(out, options))
+}
+
+/// À lancer depuis le dossier de la collection, où se trouve le `.proto`.
+fn grpcurl(request: &CodegenRequest, kind: &LiveKind) -> String {
+    let LiveKind::Grpc {
+        service,
+        method,
+        proto,
+        messages,
+        deadline_ms,
+        verify,
+    } = kind
+    else {
+        unreachable!("appelée pour gRPC")
+    };
+    let (scheme, rest) = request.url.split_once("://").unwrap_or(("", &request.url));
+    let tls = scheme == "https";
+    let host = rest.split('/').next().unwrap_or_default();
+    let mut lines = vec!["grpcurl".to_owned()];
+    if !tls {
+        lines.push("-plaintext".into());
+    } else if !verify {
+        lines.push("-insecure".into());
+    }
+    if let Some(ms) = deadline_ms {
+        lines.push(format!("-max-time {}", *ms as f64 / 1000.0));
+    }
+    match proto {
+        Some(proto) if proto.ends_with(".proto") => {
+            // Un import se cherche depuis chaque dossier parent, comme ici.
+            let mut end = proto.rfind('/');
+            while let Some(at) = end {
+                lines.push(format!("-import-path {}", quote(&proto[..at])));
+                end = proto[..at].rfind('/');
+            }
+            lines.push("-import-path .".into());
+            let name = proto.rsplit('/').next().unwrap_or(proto);
+            lines.push(format!("-proto {}", quote(name)));
+        }
+        Some(set) => lines.push(format!("-protoset {}", quote(set))),
+        None => {}
+    }
+    for header in &request.headers {
+        // Posés par grpcurl lui-même.
+        if ![
+            "host",
+            "content-type",
+            "accept",
+            "accept-encoding",
+            "user-agent",
+        ]
+        .contains(&&*header.name.to_ascii_lowercase())
+        {
+            lines.push(format!(
+                "-H {}",
+                quote(&format!("{}: {}", header.name, header.value))
+            ));
+        }
+    }
+    if !messages.is_empty() {
+        lines.push(format!("-d {}", quote(&messages.join("\n"))));
+    }
+    lines.push(format!(
+        "{} {}",
+        quote_host(host, tls),
+        quote(&format!("{service}/{method}"))
+    ));
+    lines.join(" \\\n  ") + "\n"
+}
+
+/// grpcurl veut un port.
+fn quote_host(host: &str, tls: bool) -> String {
+    let ported = host
+        .rsplit_once(':')
+        .is_some_and(|(_, port)| !port.is_empty() && !port.contains(']'));
+    if ported {
+        quote(host)
+    } else {
+        quote(&format!("{host}:{}", if tls { 443 } else { 80 }))
+    }
 }
 
 fn unknown(id: &str) -> CoreError {

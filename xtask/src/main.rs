@@ -23,6 +23,7 @@ const PORTABLE_CRATES: &[&str] = &[
     "uf-vars",
     "uf-convert",
     "uf-runner",
+    "uf-proto",
     "uf-soap",
 ];
 

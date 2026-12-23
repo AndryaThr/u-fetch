@@ -567,6 +567,24 @@ export type GraphqlSelection = {
 	fields: GraphqlSelected[],
 };
 
+/**  Message d'une méthode : exemple et schéma JSON pour la complétion. */
+export type GrpcMessage = {
+	sample: string,
+	schema: JsonValue,
+};
+
+export type GrpcMethod = {
+	name: string,
+	doc?: string | null,
+	clientStreaming: boolean,
+	serverStreaming: boolean,
+};
+
+export type GrpcService = {
+	name: string,
+	methods: GrpcMethod[],
+};
+
 /**  Ouverture d'une connexion, telle qu'elle s'est passée. */
 export type Handshake = {
 	url: string,

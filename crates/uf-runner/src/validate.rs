@@ -143,6 +143,7 @@ impl<'a> Checker<'a> {
             step.ws.is_some(),
             step.sse.is_some(),
             step.sio.is_some(),
+            step.grpc.is_some(),
             step.group.is_some(),
         ];
         let forms = forms.into_iter().filter(|form| *form).count();
@@ -238,6 +239,7 @@ impl<'a> Checker<'a> {
             step.ws.as_ref().map(ToNode::to_node),
             step.sse.as_ref().map(ToNode::to_node),
             step.sio.as_ref().map(ToNode::to_node),
+            step.grpc.as_ref().map(ToNode::to_node),
             step.graphql.as_ref().map(ToNode::to_node),
             step.soap.as_ref().map(ToNode::to_node),
         ];

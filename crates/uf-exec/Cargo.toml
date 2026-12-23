@@ -13,6 +13,7 @@ specta = ["dep:specta", "uf-model/specta"]
 [dependencies]
 uf-model.workspace = true
 uf-auth.workspace = true
+uf-proto.workspace = true
 curl.workspace = true
 flate2 = "1"
 brotli = "8"
@@ -30,6 +31,9 @@ sec1 = "0.8"
 
 # Protocoles temps réel, gRPC et HTTP/3 : connexions Tokio et rustls.
 base64 = "0.22"
+bytes = "1"
+h2 = "0.4"
+http = "1"
 httparse = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json.workspace = true

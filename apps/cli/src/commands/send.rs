@@ -82,6 +82,7 @@ fn with_headers(item: &mut Item, headers: &[Pair]) {
         Item::Ws(request) => &mut request.headers,
         Item::Sse(request) => &mut request.headers,
         Item::Sio(request) => &mut request.headers,
+        Item::Grpc(request) => &mut request.metadata,
         _ => return,
     };
     for header in headers {

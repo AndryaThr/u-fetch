@@ -2,6 +2,8 @@ import { useState, type KeyboardEvent } from "react";
 import type { CoreError } from "../bindings";
 import { useApp } from "../context";
 import { EnvironmentSelect, ProtectedConfirm } from "../environments/EnvironmentSelect";
+import { CallStatus } from "../grpc/CallStatus";
+import { GrpcPanel } from "../grpc/GrpcPanel";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
 import { AuthTab } from "../request/AuthTab";
@@ -26,7 +28,7 @@ import type { RequestSplit } from "../uiState";
 import { EmitComposer, MessageComposer } from "./Composer";
 import { Journal } from "./Journal";
 import { assemble, createLive, isOpen, type LiveState } from "./live";
-import { OPTIONS, readPath, type Protocol, type RealtimeDraft } from "./model";
+import { OPTIONS, readPath, type GrpcDraft, type Protocol, type RealtimeDraft } from "./model";
 import { OptionsForm } from "./OptionsForm";
 import { RealtimeScripts } from "./RealtimeScripts";
 import { Sessions } from "./Sessions";
@@ -36,6 +38,7 @@ const TABS: Record<Protocol, readonly string[]> = {
   sse: ["params", "headers", "auth", "body", "scripts", "options", "docs"],
   sio: ["message", "params", "headers", "auth", "scripts", "options", "docs"],
   graphql: ["body", "headers", "auth", "options", "docs"],
+  grpc: ["message", "metadata", "auth", "scripts", "options", "docs"],
 };
 
 /** Poignée de main : demande, réponse et temps. */
@@ -74,7 +77,7 @@ function HandshakeDetails({ state }: { state: LiveState }) {
   );
 }
 
-/** Éditeur et session d'un fichier WebSocket, SSE ou Socket.IO, ou d'une subscription GraphQL. */
+/** Éditeur et session d'un fichier WebSocket, SSE, Socket.IO ou gRPC, ou d'une subscription GraphQL. */
 export default function RealtimeView({
   protocol,
   collectionId,
@@ -213,7 +216,9 @@ export default function RealtimeView({
                 edit((d) => ({
                   ...d,
                   url,
-                  ...(protocol === "graphql" ? {} : { params: paramsFromUrl(url, d.params) }),
+                  ...(protocol === "graphql" || protocol === "grpc"
+                    ? {}
+                    : { params: paramsFromUrl(url, d.params) }),
                   ...(protocol === "sse" ? { pathParams: syncPathParams(url, d.pathParams) } : {}),
                 }))
               }
@@ -224,12 +229,12 @@ export default function RealtimeView({
           </span>
           {active ? (
             <Button className="h-9 min-w-28" onClick={live.stop}>
-              {t("realtime-disconnect")}
+              {t(protocol === "grpc" ? "grpc-cancel" : "realtime-disconnect")}
             </Button>
           ) : (
             <Button variant="primary" className="h-9 min-w-28" onClick={tryConnect}>
               <Icon name="action.send" />
-              {t("realtime-connect")}
+              {t(protocol === "grpc" ? "grpc-call" : "realtime-connect")}
             </Button>
           )}
         </div>
@@ -252,7 +257,7 @@ export default function RealtimeView({
                 {TABS[protocol].map((name) => (
                   <TabsTrigger key={name} value={name}>
                     {t(
-                      name === "message" || name === "options"
+                      name === "message" || name === "options" || name === "metadata"
                         ? `realtime-tab-${name}`
                         : name === "body" && protocol === "graphql"
                           ? "graphql-tab-query"
@@ -264,7 +269,30 @@ export default function RealtimeView({
               <TabsContent value="message">
                 {protocol === "ws" && <MessageComposer {...composer} />}
                 {protocol === "sio" && <EmitComposer {...composer} />}
+                {protocol === "grpc" && (
+                  <GrpcPanel
+                    collectionId={collectionId}
+                    path={path}
+                    draft={anyDraft as unknown as GrpcDraft}
+                    edit={(change) =>
+                      editAny(
+                        (d) => change(d as unknown as GrpcDraft) as unknown as AnyRequestDraft,
+                      )
+                    }
+                    state={state}
+                    onSend={live.send}
+                  />
+                )}
               </TabsContent>
+              {protocol === "grpc" && (
+                <TabsContent value="metadata" className="p-3">
+                  <KeyValueTable
+                    label={t("realtime-tab-metadata")}
+                    rows={(anyDraft as unknown as GrpcDraft).metadata ?? []}
+                    onChange={(metadata) => edit((d) => ({ ...d, metadata }))}
+                  />
+                </TabsContent>
+              )}
               <TabsContent value="params" className="flex flex-col gap-4 p-3">
                 <KeyValueTable
                   label={t("request-tab-params")}
@@ -356,8 +384,11 @@ export default function RealtimeView({
                   </TabsTrigger>
                 ))}
               </TabsList>
-              <TabsContent value="messages">
-                <Journal state={state} onClear={live.clear} />
+              <TabsContent value="messages" className="flex flex-col">
+                {protocol === "grpc" && <CallStatus events={state.events} />}
+                <div className="min-h-0 flex-1">
+                  <Journal state={state} onClear={live.clear} />
+                </div>
               </TabsContent>
               {assembled !== undefined && (
                 <TabsContent value="assembled">

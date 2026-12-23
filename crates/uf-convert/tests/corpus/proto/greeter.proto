@@ -1,0 +1,24 @@
+// Un service, ses deux méthodes et un import fourni par le compilateur.
+syntax = "proto3";
+
+package greet.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/duration.proto";
+
+service Greeter {
+  // Salue une personne.
+  rpc Hello(HelloRequest) returns (HelloReply) {
+    option (google.api.http) = { post: "/v1/hello" body: "*" };
+  }
+  rpc Talk(stream HelloRequest) returns (stream HelloReply);
+}
+
+message HelloRequest {
+  string name = 1;
+  google.protobuf.Duration patience = 2;
+}
+
+message HelloReply {
+  string text = 1;
+}

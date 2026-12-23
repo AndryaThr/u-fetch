@@ -31,6 +31,7 @@ const NOTES = new Set([
   "lost-soap",
   "method-unsupported",
   "openapi-webhooks",
+  "proto-no-service",
   "script-unread",
   "script-untranslated",
   "scripts-kept",

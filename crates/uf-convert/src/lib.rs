@@ -21,6 +21,7 @@ pub mod openapi;
 pub mod opencollection;
 pub mod postman;
 mod postman_v1;
+mod proto;
 pub mod scripts;
 mod soapui;
 mod thunder;
@@ -48,6 +49,9 @@ pub fn detect(input: &Input) -> Option<Format> {
         return Some(Format::Wsdl);
     }
     let lower = input.name.to_ascii_lowercase();
+    if proto::detect(&lower) {
+        return Some(Format::Proto);
+    }
     if http_file::detect(&input.name, trimmed) {
         return Some(Format::HttpFile);
     }
@@ -136,6 +140,7 @@ fn import_format(input: &Input, format: Option<Format>, ids: Ids<'_>) -> Result<
         Some(Format::Altair) => altair::import(input, ids),
         Some(Format::Wsdl) => wsdl::import(input, ids),
         Some(Format::Soapui) => soapui::import(input, ids),
+        Some(Format::Proto) => proto::import(input, ids),
         Some(Format::Har) => har::import(input, ids),
         Some(Format::GraphqlSchema) => graphql_schema::import(input, ids),
         Some(Format::PostmanDump) | None => Err(ir::unknown_format(input)),

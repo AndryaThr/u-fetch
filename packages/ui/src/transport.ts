@@ -1,4 +1,6 @@
 import type {
+  GrpcMessage,
+  GrpcService,
   Added,
   AppInfo,
   ArchivedSession,
@@ -359,6 +361,17 @@ export interface Transport {
   soapValidate(collectionId: string, path: string, request: JsonValue): Promise<SoapDiagnostic[]>;
   /** Éléments, attributs et valeurs à proposer dans l'enveloppe. */
   soapHints(collectionId: string, path: string, request: JsonValue): Promise<SoapHint[]>;
+  /** Services d'un appel gRPC (plan 47) ; `reflect` interroge le serveur, sinon `null` si inconnus. */
+  grpcDescribe(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+    reflect: boolean,
+  ): Promise<GrpcService[] | null>;
+  /** Exemple et schéma JSON du message de la méthode choisie. */
+  grpcMessage(collectionId: string, path: string, request: JsonValue): Promise<GrpcMessage | null>;
+  /** Enregistre le schéma donné par le serveur dans `protos/` ; renvoie son chemin. */
+  grpcSaveSchema(collectionId: string, path: string, request: JsonValue): Promise<string>;
   /** Réindente un document XML sans toucher à ses balises. */
   xmlFormat(text: string): Promise<string>;
   /** Fault, arbre et JSON d'une réponse XML, ou `null`. */

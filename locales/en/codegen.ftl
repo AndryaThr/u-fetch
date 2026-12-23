@@ -55,3 +55,4 @@ codegen-soap-zeep = SOAP · Python zeep
 codegen-soap-jaxws = SOAP · Java JAX-WS
 codegen-soap-wcf = SOAP · C# WCF
 codegen-soap-php = SOAP · PHP SoapClient
+codegen-grpc-grpcurl = grpcurl

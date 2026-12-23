@@ -10,6 +10,7 @@ pub mod fonts;
 pub mod git_semantic;
 pub mod graphql;
 pub mod graphql_builder;
+pub mod grpc;
 pub mod history;
 pub mod i18n;
 pub mod import;

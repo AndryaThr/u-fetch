@@ -60,11 +60,13 @@ export function StepEditor(props: StepEditorProps) {
   const { step, entry } = props;
   if (step.group) return <GroupEditor {...props} />;
   const session =
-    step.ws || step.sse || step.sio || (entry && SESSIONS.includes(entry.kind)) || !hasForm(step);
+    SESSIONS.some((kind) => step[kind]) ||
+    (entry && (SESSIONS as readonly EntryKind[]).includes(entry.kind)) ||
+    !hasForm(step);
   return session ? <SessionStep {...props} /> : <RequestStep {...props} />;
 }
 
-const SESSIONS: readonly EntryKind[] = ["ws", "sse", "sio"];
+const SESSIONS = ["ws", "sse", "sio", "grpc"] as const;
 const hasForm = (step: StepDraft) => step.request !== undefined || ownForm(step) !== undefined;
 
 /** Étape sur une connexion temps réel : son nom, puis ses actions en JSON (plan 41). */
@@ -78,9 +80,9 @@ function SessionStep({
 }: StepEditorProps) {
   const { t } = useApp().i18n;
   const patch = (fields: Partial<StepDraft>) => onChange(withFields(step, fields));
-  const { ws, sse, sio, override, actions = [] } = step;
+  const { ws, sse, sio, grpc, override, actions = [] } = step;
   const [text, setText] = useState(() =>
-    JSON.stringify({ ws, sse, sio, override, actions }, null, 2),
+    JSON.stringify({ ws, sse, sio, grpc, override, actions }, null, 2),
   );
   const invalid = parseSession(text) === undefined;
   return (
@@ -121,8 +123,8 @@ function SessionStep({
                 setText(next);
                 const parsed = parseSession(next);
                 if (parsed) {
-                  const none = { ws: undefined, sse: undefined, sio: undefined };
-                  patch({ ...none, override: undefined, actions: undefined, ...parsed });
+                  const none = Object.fromEntries(SESSION_KEYS.map((key) => [key, undefined]));
+                  patch({ ...none, ...parsed });
                 }
               }}
             />
@@ -153,7 +155,7 @@ function SessionStep({
   );
 }
 
-const SESSION_KEYS = ["ws", "sse", "sio", "override", "actions"] as const;
+const SESSION_KEYS = [...SESSIONS, "override", "actions"] as const;
 
 /** Clés de session d'un texte JSON ; `undefined` s'il est incomplet ou inconnu. */
 function parseSession(text: string) {

@@ -201,6 +201,10 @@
         "sio": {
           "$ref": "#/$defs/InlineSioRequest"
         },
+        "grpc": {
+          "description": "Appel gRPC intégré (plan 47).",
+          "$ref": "#/$defs/InlineGrpcRequest"
+        },
         "connection": {
           "description": "Nom d'une connexion gardée ouverte après l'étape. Sans requête,\nl'étape reprend cette connexion.",
           "type": "string"
@@ -1819,6 +1823,101 @@
         "ack"
       ]
     },
+    "InlineGrpcRequest": {
+      "description": "Appel gRPC `*.grpc.yaml` (plan 47).",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "proto": {
+          "description": "Fichier `.proto` de la collection ; absent : server reflection.",
+          "type": "string"
+        },
+        "service": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "settings": {
+          "$ref": "#/$defs/GrpcSettings"
+        },
+        "message": {
+          "type": "string"
+        },
+        "messages": {
+          "description": "Messages envoyés l'un après l'autre (streaming client).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "scripts": {
+          "$ref": "#/$defs/RealtimeScripts"
+        },
+        "docs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "service",
+        "method"
+      ]
+    },
+    "GrpcSettings": {
+      "description": "Réglages d'un appel gRPC.",
+      "type": "object",
+      "properties": {
+        "deadlineMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tls": {
+          "description": "Absent : d'après le schéma de l'URL, TLS sur le port 443.",
+          "type": "boolean"
+        },
+        "verifyTls": {
+          "type": "boolean"
+        },
+        "maxMessageBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      }
+    },
     "RealtimeAction": {
       "description": "Action d'une étape sur sa connexion ; une seule clé par action.",
       "type": "object",
@@ -1838,6 +1937,10 @@
         },
         "wait": {
           "$ref": "#/$defs/RealtimeWait"
+        },
+        "end": {
+          "description": "`true` : plus de messages du client, la réponse suit (streaming gRPC).",
+          "type": "boolean"
         },
         "close": {
           "$ref": "#/$defs/RealtimeClose"

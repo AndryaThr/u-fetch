@@ -35,7 +35,7 @@ export interface LiveState {
 export interface LiveStore {
   state: Accessor<LiveState>;
   open(path: string, draft: RealtimeDraft, replay?: number): void;
-  send(message: { kind: "message" | "emit" | "ping"; value?: unknown }): void;
+  send(message: { kind: "message" | "emit" | "ping" | "end"; value?: unknown }): void;
   stop(): void;
   clear(): void;
   /** Montre une session de l'archive. */

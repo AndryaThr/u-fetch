@@ -181,27 +181,28 @@ fn write_items(storage: &dyn Storage, dir: &str, items: &[ImportItem]) -> Result
     Ok(())
 }
 
-/// `specs/<dossier>/` déjà pris dans la collection : ancien préfixe → nouveau. Les
-/// fichiers d'un WSDL se citent entre eux : le dossier change, jamais leurs noms.
+/// `specs/<dossier>/` et `protos/<dossier>/` déjà pris dans la collection : ancien
+/// préfixe → nouveau. Les fichiers d'un WSDL ou d'un `.proto` se citent entre eux :
+/// le dossier change, jamais leurs noms.
 fn moved_specs(storage: &dyn Storage, import: &Import) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let mut taken = BTreeSet::new();
     for (path, _) in &import.files {
-        let Some((dir, _)) = path
-            .strip_prefix("specs/")
-            .and_then(|rest| rest.split_once('/'))
+        let mut parts = path.splitn(3, '/');
+        let (Some(top @ ("specs" | "protos")), Some(dir), Some(_)) =
+            (parts.next(), parts.next(), parts.next())
         else {
             continue;
         };
-        let prefix = format!("specs/{dir}/");
+        let prefix = format!("{top}/{dir}/");
         if out.contains_key(&prefix) {
             continue;
         }
         let own = slug::unique(dir, |s| {
-            storage.exists(&format!("specs/{s}")) || taken.contains(s)
+            storage.exists(&format!("{top}/{s}")) || taken.contains(&format!("{top}/{s}"))
         });
-        taken.insert(own.clone());
-        out.insert(prefix, format!("specs/{own}/"));
+        taken.insert(format!("{top}/{own}"));
+        out.insert(prefix, format!("{top}/{own}/"));
     }
     out
 }
@@ -218,6 +219,11 @@ fn relocated<'i>(storage: &dyn Storage, import: &'i Import) -> Cow<'i, Import> {
             match item {
                 ImportItem::Folder { children, .. } => walk(children, rename),
                 ImportItem::Soap(request) => request.wsdl.iter_mut().for_each(rename),
+                ImportItem::Live(live) => {
+                    if let Live::Grpc(request) = live.as_mut() {
+                        request.proto.iter_mut().for_each(rename);
+                    }
+                }
                 _ => {}
             }
         }
@@ -391,6 +397,10 @@ pub fn read_input(path: &Path) -> Result<Input, CoreError> {
         read_schemas(path, &text, &mut input);
         return Ok(input);
     }
+    if uf_convert::detect(&input) == Some(Format::Proto) {
+        read_protos(path, &mut input);
+        return Ok(input);
+    }
     if input.name == uf_convert::COMPOSITE
         && uf_convert::detect(&input) == Some(Format::Soapui)
         && let Some(dir) = path.parent()
@@ -429,6 +439,25 @@ pub fn read_input(path: &Path) -> Result<Input, CoreError> {
         }
     }
     Ok(input)
+}
+
+/// Fichiers importés par le `.proto` `path`, cherchés depuis ses dossiers parents
+/// (six au plus). Un import absent est dit par la compilation.
+fn read_protos(path: &Path, input: &mut Input) {
+    const MAX_FILE: u64 = 16 * 1024 * 1024;
+    let full = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+    let base = full.ancestors().skip(1).take(6).last().unwrap_or(&full);
+    let location = full.strip_prefix(base).unwrap_or(&full);
+    input.location = location.to_string_lossy().replace('\\', "/");
+    let found = std::cell::RefCell::new(BTreeMap::new());
+    let _ = uf_proto::Schema::compile(&input.location, &|wanted| {
+        let file = base.join(wanted);
+        let small = std::fs::metadata(&file).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE);
+        let bytes = small.then(|| std::fs::read(&file).ok()).flatten()?;
+        found.borrow_mut().insert(wanted.to_owned(), bytes.clone());
+        Some(bytes)
+    });
+    input.files = found.into_inner();
 }
 
 /// Schémas cités par le WSDL `path`, de proche en proche. Un chemin peut remonter

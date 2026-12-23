@@ -189,7 +189,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [x] [44 Socket.IO](44-socketio.md) (Windows)
 - [x] [45 GraphQL avancé](45-graphql-avance.md) (Windows ; débit de l'UI : plan 65)
 - [x] [46 SOAP complet](46-soap-complet.md) (Windows)
-- [ ] [47 gRPC](47-grpc.md)
+- [x] [47 gRPC](47-grpc.md) (Windows)
 - [ ] [48 MQTT](48-mqtt.md)
 - [ ] [49 HTTP/3 et inspection](49-http3-inspection.md)
 - [ ] [50 Requêtes LLM](50-requetes-llm.md)

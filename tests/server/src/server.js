@@ -12,6 +12,7 @@ import { catalogRoutes } from "./routes/catalog.js";
 import { contentRoutes } from "./routes/content.js";
 import { cookiesRoutes } from "./routes/cookies.js";
 import { graphqlRoutes } from "./routes/graphql.js";
+import { grpcServer } from "./routes/grpc.js";
 import { httpRoutes } from "./routes/http.js";
 import { openapiRoutes } from "./routes/openapi.js";
 import { productsRoutes } from "./routes/products.js";
@@ -76,6 +77,12 @@ export function createTestServer(options = {}) {
   let secure = null;
   const sessions = new Set();
   const extraServers = [];
+  const grpcServers = [];
+  const listenGrpc = (tls, port, host) => {
+    const server = grpcServer({ tls });
+    grpcServers.push(server);
+    return server.listen(port, host);
+  };
 
   async function handle(req, res) {
     const receivedAt = now();
@@ -260,7 +267,12 @@ export function createTestServer(options = {}) {
       });
       return listenExtra(proxy, port, host, "http");
     },
+    /** Service gRPC en clair ; renvoie `grpc://…`. */
+    listenGrpc: (port = 0, host = "127.0.0.1") => listenGrpc(false, port, host),
+    /** Service gRPC avec le certificat de test ; renvoie `grpcs://…`. */
+    listenGrpcs: (port = 0, host = "127.0.0.1") => listenGrpc(true, port, host),
     close() {
+      for (const server of grpcServers) server.close();
       ws.close();
       sio.close();
       server.closeAllConnections();
