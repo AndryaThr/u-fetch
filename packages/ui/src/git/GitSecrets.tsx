@@ -64,11 +64,7 @@ export function GitSecrets({ collectionId, snapshot, busy, act }: GitPanelProps)
                   {finding.fingerprint}
                 </span>
                 <div className="flex flex-wrap gap-1">
-                  <Button
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => allowFinding(finding)}
-                  >
+                  <Button variant="ghost" disabled={busy} onClick={() => allowFinding(finding)}>
                     {t("git-secrets-allow")}
                   </Button>
                   <Button

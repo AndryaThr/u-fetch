@@ -30,58 +30,58 @@
     "gitDecoration.addedResourceForeground": "#98c379",
     "gitDecoration.modifiedResourceForeground": "#e5c07b",
     "gitDecoration.deletedResourceForeground": "#e06c75",
-    "gitDecoration.conflictingResourceForeground": "#c678dd",
+    "gitDecoration.conflictingResourceForeground": "#c678dd"
   },
   "tokenColors": [
     {
       "name": "Comment",
       "scope": ["comment", "punctuation.definition.comment"],
-      "settings": { "foreground": "#5c6370", "fontStyle": "italic" },
+      "settings": { "foreground": "#5c6370", "fontStyle": "italic" }
     },
     {
       "name": "String",
       "scope": ["string", "string.quoted"],
-      "settings": { "foreground": "#98c379" },
+      "settings": { "foreground": "#98c379" }
     },
     {
       "name": "Number",
       "scope": "constant.numeric",
-      "settings": { "foreground": "#d19a66" },
+      "settings": { "foreground": "#d19a66" }
     },
     {
       "name": "Keyword",
       "scope": ["keyword", "storage.type"],
-      "settings": { "foreground": "#c678dd" },
+      "settings": { "foreground": "#c678dd" }
     },
     {
       "name": "Function",
       "scope": ["entity.name.function", "support.function"],
-      "settings": { "foreground": "#61afef" },
+      "settings": { "foreground": "#61afef" }
     },
     {
       "name": "Tag",
       "scope": "entity.name.tag",
-      "settings": { "foreground": "#e06c75" },
+      "settings": { "foreground": "#e06c75" }
     },
     {
       "name": "Attribute",
       "scope": "entity.other.attribute-name",
-      "settings": { "foreground": "#d19a66" },
+      "settings": { "foreground": "#d19a66" }
     },
     {
       "name": "Property",
       "scope": "support.type.property-name",
-      "settings": { "foreground": "#e06c75" },
+      "settings": { "foreground": "#e06c75" }
     },
     {
       "name": "Variable",
       "scope": "variable.other",
-      "settings": { "foreground": "#e06c75" },
+      "settings": { "foreground": "#e06c75" }
     },
     {
       "name": "Punctuation",
       "scope": "punctuation",
-      "settings": { "foreground": "#abb2bf" },
-    },
-  ],
+      "settings": { "foreground": "#abb2bf" }
+    }
+  ]
 }

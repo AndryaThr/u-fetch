@@ -81,7 +81,7 @@ export function PreviewSummary({ preview }: { preview: RestorePreview }) {
           })}
         </span>
       ))}
-      {preview.files.length > shown.length && <span className="block">…</span>}
+      {shown.length < preview.files.length && <span className="block">…</span>}
     </>
   );
 }

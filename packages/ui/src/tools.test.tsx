@@ -366,7 +366,7 @@ describe("outils de la collection", () => {
     const context = setup({
       gitCommit,
       gitStatus: async () => [
-        { path: "collection/users.req.yaml", index: "M", worktree: " " },
+        { path: "collection/users.req.yaml", index: "M", worktree: " ", conflict: false },
       ],
       secretScanAllow,
       secretConvert,
