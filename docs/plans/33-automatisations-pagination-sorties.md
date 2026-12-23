@@ -56,7 +56,7 @@ SOAP (avec 46) : `page`/`cursor` + extracteur `xpath`, injection dans l'envelopp
 - [x] Le cas de référence (plan 31) tourne de bout en bout avec les 5 types de pagination, un 401 en page 37 (login relancé, reprise en page 37) et des 429 avec `Retry-After`.
 - [x] Export de 1 million d'éléments en `jsonl` et `csv` à mémoire bornée (< +100 Mo). Mesuré : +6,0 Mo et +6,2 Mo.
 - [x] Interrompre puis relancer avec `--resume` produit exactement le même fichier qu'une exécution sans interruption.
-- [ ] L'export vers Postman du cas de référence s'exécute sous Newman avec les mêmes requêtes émises (hors écriture de fichier).
+- [x] L'export vers Postman du cas de référence s'exécute sous Newman avec les mêmes requêtes émises (hors écriture de fichier). Vérifié pour les 5 types de pagination (`cargo xtask e2e --newman`).
 
 Le troisième critère est vérifié sur le moteur et dans l'app (arrêt en page 11, « Reprendre à la page 12 », 1 234 éléments sans doublon) ; il sera coché avec l'option `--resume` du plan 34.
 
@@ -73,6 +73,6 @@ Le troisième critère est vérifié sur le moteur et dans l'app (arrêt en page
 
 ## Reste
 - `--resume`, `--output` et les bancs `automation/export_1m_*_rss` : faits au plan 34.
-- Export Postman avec `setNextRequest`, exécuté sous Newman : plan 35.
+- Export Postman avec `setNextRequest`, exécuté sous Newman : fait au plan 35, sans `reauth` ni `retry`.
 - `relay` : plan 45. Pagination SOAP : plan 46.
 - Pas de reprise pour une pagination dans une boucle, ni si une étape relit `collected`.

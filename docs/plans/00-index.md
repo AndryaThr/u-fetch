@@ -114,7 +114,7 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 - Les icônes ne s'affichaient pas dans l'app lancée alors que Vitest passait (`lucide-solid` + optimiseur de dépendances Vite) : diagnostic et parade au [plan 77](77-refonte-interface.md), §10. Enseignement retenu : une vérification à l'œil dans l'app lancée est exigée, les tests ne la remplacent pas.
 - Les barèmes de performance ont été détendus d'un facteur 1,5 à 2 le 22/12/2026, pour absorber le passage à React et rendre atteignables les deux budgets dépassés (RSS au démarrage, mémoire de la webview sur un body de 500 Mo).
 - NTLM est activé dans libcurl statique (define `CURL_ENABLE_NTLM` via CFLAGS, plan 28), et Negotiate sous Linux par la feature `spnego` ; les deux sont validés contre un domaine Samba par `cargo xtask e2e`. Reste à essayer : Negotiate sous Windows, sur un poste relié à un domaine.
-- Plan 30 partiel : glisser-déposer de l'ordre dans l'UI, Newman et validation JUnit en CI restent à faire.
+- Plan 30 partiel : glisser-déposer de l'ordre dans l'UI, Newman sur la collection `auth` et validation JUnit en CI restent à faire.
 - `yarn npm audit` est vert depuis le 22/12/2026 : `css-what`, `parse5` et `domutils` sont imposés à `cheerio` par `resolutions` (`package.json`), `csv-parse` et `uuid` sont à jour. Seul l'avis « `crypto-js` n'est plus maintenu » est ignoré (`.yarnrc.yml`) : les scripts Postman l'exigent. Une faille publiée ferait échouer l'audit.
 - Webview : +110 à +150 Mo sur un body de 500 Mo (budget relevé à +200, plan 17) : tient désormais dans le budget, à reconfirmer après la refonte (plan 77).
 - RSS au démarrage : 368 Mo mesurés (arbre WebView2, pages partagées comptées) contre 250 Mo visés : mesurer la mémoire privée plutôt que l'arbre partagé, puis réduire (plans 77, 65).
@@ -164,12 +164,12 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [x] [27 Tests, assertions, snapshots](27-tests-assertions.md) (Windows ; Linux et app lancée à vérifier)
 - [x] [28 Authentification avancée](28-auth-avancee.md)
 - [x] [29 Certificats et proxy](29-certificats-proxy.md) (WPAD et rejeu : voir écarts)
-- [ ] [30 Collection Runner](30-runner.md) (partiel : boucle, données, contrôles, rapports, intégration au cœur, UI et CLI ; Newman et banc à faire)
+- [ ] [30 Collection Runner](30-runner.md) (partiel : boucle, données, contrôles, rapports, intégration au cœur, UI et CLI ; Newman vérifié sauf la collection `auth`, banc à faire)
 - [x] [31 Automatisations : étapes](31-automatisations-etapes.md) (export aux plans 22/35, banc au plan 65)
 - [x] [32 Automatisations : boucles](32-automatisations-boucles.md)
-- [x] [33 Automatisations : pagination, sorties](33-automatisations-pagination-sorties.md) (export Newman au plan 35)
+- [x] [33 Automatisations : pagination, sorties](33-automatisations-pagination-sorties.md) (export vérifié sous Newman au plan 35)
 - [x] [34 CLI `ufetch` et profils](34-cli-profils.md) (images Docker et installeurs du bureau à reconstruire)
-- [ ] [35 Import / export étendu](35-import-export-etendu.md)
+- [x] [35 Import / export étendu](35-import-export-etendu.md) (Linux à vérifier ; Paw et RAML : lot P5)
 - [ ] [36 Diff et merge sémantiques](36-diff-merge-semantiques.md)
 - [ ] [37 Gestionnaire git avancé](37-git-gestionnaire-avance.md)
 - [ ] [38 Scan de secrets](38-scan-secrets.md)
