@@ -8664,6 +8664,7 @@ dependencies = [
  "notify",
  "nucleo-matcher",
  "rayon",
+ "regex",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -8716,6 +8717,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-specta",
  "uf-core",
+ "uf-store",
 ]
 
 [[package]]

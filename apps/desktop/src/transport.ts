@@ -68,6 +68,9 @@ export const tauriTransport: Transport = {
   search: (query, collectionId, onHit) =>
     commands.search(query, collectionId, channelOf<SearchHit>(onHit)),
   searchCancel: commands.searchCancel,
+  searchReplacePlan: commands.searchReplacePlan,
+  searchReplaceApply: commands.searchReplaceApply,
+  searchReplaceUndo: commands.searchReplaceUndo,
   requestRead: commands.requestRead,
   requestSave: commands.requestSave,
   requestImplicitHeaders: commands.requestImplicitHeaders,

@@ -44,7 +44,9 @@ use uf_core::runner::{
 };
 use uf_core::script::ScriptPool;
 use uf_core::scripts::ScriptReport;
-use uf_core::search::{Match, SearchHit};
+use uf_core::search::{
+    FileEdit, Match, ReplaceApplied, ReplacePlan, ReplaceSkip, ReplaceSource, SearchHit,
+};
 use uf_core::secrets::{KeyringStore, SecretStore};
 use uf_core::send::{Finished, Streams};
 use uf_core::settings::{
@@ -55,6 +57,7 @@ use uf_core::tree::{Tree, TreeSnapshot};
 use uf_core::variables::{self, EnvironmentsState, TemplatePreview};
 use uf_core::watch::Watcher as TreeWatcher;
 use uf_core::{CoreError, EntryKind};
+use uf_store::storage::FsStorage;
 
 /// Renvoie le nom et la version de l'application.
 #[tauri::command]
@@ -2743,6 +2746,173 @@ fn search_cancel(trees: State<'_, Trees>) {
     trees.search_cancel.store(true, Ordering::Relaxed);
 }
 
+/// Aperçu du dernier remplacement : plan gardé côté cœur jusqu'à l'application.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct ReplacePreview {
+    id: u32,
+    edits: Vec<FileEdit>,
+    skipped: Vec<ReplaceSkip>,
+}
+
+/// Dernier aperçu en attente et dernier remplacement annulable (plan et
+/// indices appliqués, avec le contenu d'origine en mémoire).
+#[derive(Default)]
+struct Replacements {
+    state: Mutex<ReplacementsState>,
+}
+
+#[derive(Default)]
+struct ReplacementsState {
+    next_id: u32,
+    pending: Option<(u32, ReplacePlan)>,
+    undo: Option<(ReplacePlan, Vec<usize>)>,
+}
+
+/// Stockages des collections touchées par un remplacement.
+struct ReplaceStorages {
+    roots: Vec<(String, PathBuf)>,
+    storages: Vec<FsStorage>,
+}
+
+impl ReplaceStorages {
+    fn new(roots: Vec<(String, PathBuf)>) -> Self {
+        let storages = roots.iter().map(|(_, root)| FsStorage::new(root)).collect();
+        Self { roots, storages }
+    }
+
+    fn sources(&self) -> Vec<ReplaceSource<'_>> {
+        self.roots
+            .iter()
+            .zip(&self.storages)
+            .map(|((id, _), storage)| ReplaceSource {
+                collection_id: id,
+                storage,
+            })
+            .collect()
+    }
+}
+
+fn replace_storages(
+    collections: &Collections,
+    ids: &[String],
+) -> Result<ReplaceStorages, CoreError> {
+    let roots = ids
+        .iter()
+        .map(|id| {
+            collections
+                .row(id)
+                .map(|row| (id.clone(), PathBuf::from(row.path)))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(ReplaceStorages::new(roots))
+}
+
+fn replace_ids(plan: &ReplacePlan) -> Vec<String> {
+    let mut ids: Vec<String> = plan
+        .edits
+        .iter()
+        .map(|edit| edit.collection_id.clone())
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+/// Prépare un remplacement dans une collection ou toutes : aperçu par fichier
+/// (lignes avant/après), sans écrire. Le plan reste en mémoire pour l'application.
+#[tauri::command]
+async fn search_replace_plan(
+    app: tauri::AppHandle,
+    query: String,
+    replacement: String,
+    regex: bool,
+    collection_id: Option<String>,
+) -> Result<ReplacePreview, CoreError> {
+    blocking(move || {
+        let manager = app.state::<CollectionsState>();
+        let ids: Vec<String> = match collection_id {
+            Some(id) => vec![id],
+            None => manager
+                .collections
+                .rows()?
+                .into_iter()
+                .map(|row| row.id)
+                .collect(),
+        };
+        let storages = replace_storages(&manager.collections, &ids)?;
+        let sources = storages.sources();
+        let plan = uf_core::search::replace_plan(&sources, &query, &replacement, regex)?;
+        let edits = plan.edits.clone();
+        let skipped = plan.skipped.clone();
+        let replacements = app.state::<Replacements>();
+        let mut session = replacements.state.lock().expect("verrou");
+        session.next_id = session.next_id.wrapping_add(1);
+        if session.next_id == 0 {
+            session.next_id = 1;
+        }
+        let id = session.next_id;
+        session.pending = Some((id, plan));
+        Ok(ReplacePreview { id, edits, skipped })
+    })
+    .await
+}
+
+/// Applique les fichiers sélectionnés (indices dans les aperçus) du plan en
+/// attente. Refuse un plan périmé ou un fichier modifié depuis l'aperçu.
+#[tauri::command]
+async fn search_replace_apply(
+    app: tauri::AppHandle,
+    id: u32,
+    selected: Vec<u32>,
+) -> Result<ReplaceApplied, CoreError> {
+    blocking(move || {
+        let manager = app.state::<CollectionsState>();
+        let replacements = app.state::<Replacements>();
+        let mut session = replacements.state.lock().expect("verrou");
+        let Some((pending_id, plan)) = session.pending.as_ref() else {
+            return Err(CoreError::new("replace-plan-unknown"));
+        };
+        if *pending_id != id {
+            return Err(CoreError::new("replace-plan-unknown"));
+        }
+        let storages = replace_storages(&manager.collections, &replace_ids(plan))?;
+        let sources = storages.sources();
+        let selected: Vec<usize> = selected.into_iter().map(|index| index as usize).collect();
+        let applied = plan.apply(&sources, &selected)?;
+        let plan = session
+            .pending
+            .take()
+            .map(|(_, plan)| plan)
+            .expect("plan en attente");
+        session.undo = Some((plan, selected));
+        Ok(applied)
+    })
+    .await
+}
+
+/// Annule le dernier remplacement appliqué en réécrivant le contenu d'origine
+/// gardé en mémoire ; refuse si un fichier a changé depuis.
+#[tauri::command]
+async fn search_replace_undo(app: tauri::AppHandle) -> Result<ReplaceApplied, CoreError> {
+    blocking(move || {
+        let manager = app.state::<CollectionsState>();
+        let replacements = app.state::<Replacements>();
+        let mut session = replacements.state.lock().expect("verrou");
+        let Some((plan, applied)) = session.undo.as_ref() else {
+            return Err(CoreError::new("replace-nothing-pending"));
+        };
+        let storages = replace_storages(&manager.collections, &replace_ids(plan))?;
+        let sources = storages.sources();
+        let result = plan.undo(&sources, applied)?;
+        session.undo = None;
+        // Un aperçu calculé après le remplacement ne vaut plus rien.
+        session.pending = None;
+        Ok(result)
+    })
+    .await
+}
+
 /// Import en attente : aperçu affiché, pas encore écrit (plan 22).
 #[derive(Default)]
 struct PendingImport(Mutex<Vec<uf_core::convert::Import>>);
@@ -3014,6 +3184,9 @@ fn builder() -> Builder<tauri::Wry> {
                 item_move,
                 search,
                 search_cancel,
+                search_replace_plan,
+                search_replace_apply,
+                search_replace_undo,
                 request_read,
                 request_save,
                 request_implicit_headers,
@@ -3165,6 +3338,10 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<CloneProgress>()
         .register::<TreeSnapshot>()
         .register::<SearchHit>()
+        .register::<FileEdit>()
+        .register::<ReplaceSkip>()
+        .register::<ReplaceApplied>()
+        .register::<ReplacePreview>()
         .register::<ExecEvent>()
         .register::<OAuthTokenInfo>()
         .register::<OAuthProgress>()
@@ -3239,6 +3416,7 @@ pub fn run() {
             cancel: AtomicBool::new(false),
         })
         .manage(Trees::default())
+        .manage(Replacements::default())
         .manage(Runs::default())
         .manage(OAuthLogin::default())
         .manage(PendingImport::default())

@@ -50,6 +50,8 @@ import type {
   ScriptConverted,
   ScriptDiagnostic,
   SearchHit,
+  ReplaceApplied,
+  ReplacePreview,
   Resumable,
   StepResponse,
   TablePage,
@@ -173,6 +175,17 @@ export interface Transport {
     onHit: (hit: SearchHit) => void,
   ): Promise<number>;
   searchCancel(): Promise<void>;
+  /** Prépare un remplacement query → replacement (aperçu par fichier, sans écrire). */
+  searchReplacePlan(
+    query: string,
+    replacement: string,
+    regex: boolean,
+    collectionId: string | null,
+  ): Promise<ReplacePreview>;
+  /** Applique les fichiers sélectionnés (indices de l'aperçu) ; refuse un aperçu périmé. */
+  searchReplaceApply(id: number, selected: number[]): Promise<ReplaceApplied>;
+  /** Annule le dernier remplacement appliqué en réécrivant le contenu d'origine gardé en mémoire. */
+  searchReplaceUndo(): Promise<ReplaceApplied>;
 
   // Requêtes et envoi HTTP (plan 13).
   /** Contenu d'un fichier de requête (`.req.yaml`, `.soap.yaml`), en JSON. */

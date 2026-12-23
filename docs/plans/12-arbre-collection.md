@@ -1,6 +1,6 @@
 # 12 : Arbre de la collection et recherche
 
-**Phase** P1 + lot P2 (remplacement) · **Statut** lot P1 fait (Windows ; Linux et app lancée à vérifier) · **Dépend de** 03, 11
+**Phase** P1 + lot P2 (remplacement) · **Statut** lot P1 fait (Windows ; Linux et app lancée à vérifier), lot P2 fait (Windows ; app lancée à vérifier) · **Dépend de** 03, 11
 
 ## But
 Arbre virtualisé des éléments d'une collection, synchronisé avec le disque (cache d'index + watcher), recherche dans une ou toutes les collections. Lot P2 : rechercher et remplacer.
@@ -36,6 +36,10 @@ Arbre virtualisé des éléments d'une collection, synchronisé avec le disque (
 ### Lot P2 : rechercher et remplacer
 - `search::replace_plan(query, replacement, regex: bool) -> Vec<FileEdit>` (aperçu par fichier, lignes avant/après) puis `apply(plan)` ; annulation = réécrire le contenu d'origine conservé en mémoire (et `git checkout` possible). Seuls les fichiers concernés sont écrits, en forme canonique.
 
+Réalisé dans `crates/uf-core/src/search.rs` : `replace_plan(sources, query, replacement, regex) -> Result<ReplacePlan, CoreError>`, avec `ReplacePlan.edits: Vec<FileEdit>` (collection, chemin, nombre, lignes `before`/`after`), `skipped` (fichiers écartés avec leur erreur), `ReplacePlan::apply(sources, &[indices])` et `ReplacePlan::undo(sources, &[indices])`. L'aperçu n'écrit rien et les contenus d'origine sont gardés dans le plan en mémoire. `apply` vérifie que le fichier est resté celui de l'aperçu (`replace-stale`), n'écrit que les indices choisis et annule ses écritures déjà faites en cas d'échec ; `undo` réécrit les octets d'origine. Les fichiers reconnus sont réécrits en forme canonique (`uf_store::file::write`) ; un body externalisé est remplacé tel quel. Mode littéral : insensible à la casse ASCII comme `content`, remplacement inséré tel quel. Mode regex : insensible à la casse, groupes `$1`/`${nom}` dans le remplacement. Les fichiers non UTF-8 ou dont le résultat n'est pas un document valide sont écartés (`skipped`), jamais à moitié écrits.
+
+Côté desktop/UI : commandes `search_replace_plan(query, replacement, regex, collection_id) -> ReplacePreview { id, edits, skipped }`, `search_replace_apply(id, selected: Vec<u32>) -> ReplaceApplied` et `search_replace_undo() -> ReplaceApplied` (état `Replacements` en mémoire : aperçu en attente et dernier remplacement annulable). Dans `SearchView`, bouton « Remplacer », saisie du remplacement, case regex, « Aperçu », cases par fichier avec « Tout sélectionner » / « Aucun », « Remplacer la sélection », puis « Annuler ». Clés `search-replace-*` et erreurs `replace-*` en fr/en/es ; bindings régénérés.
+
 ## Banc
 - `store/open_10000_cold` (sans cache) et `store/open_10000_warm` (cache valide) dans `bench/benches/store.rs` ; budgets 1,5 s et 500 ms dans `bench/budgets.json`.
 - Latence watcher : test d'intégration qui modifie un fichier et mesure l'arrivée de l'événement (< 200 ms).
@@ -45,6 +49,7 @@ Arbre virtualisé des éléments d'une collection, synchronisé avec le disque (
 - Cache : seuls les fichiers modifiés sont relus (compter les lectures avec un `Storage` instrumenté).
 - Watcher : 2 000 modifications → une seule réconciliation.
 - Déplacer = un seul fichier modifié (`MemStorage::snapshot` avant/après).
+- Remplacement (P2) : aperçu exact (avant/après canoniques, compte), seul le fichier sélectionné est écrit, annulation qui restaure les octets d'origine (texte non canonique compris), refus si le fichier a changé depuis l'aperçu, regex + captures + regex invalide, `$`/`\` littéraux, casse ASCII, recherche vide ou absente, fichiers écartés (YAML invalide, format trop récent).
 
 ## Critères d'acceptation
 - [ ] Ouverture d'une collection de 10 000 requêtes en < 1,5 s à froid, < 500 ms à chaud avec cache (banc, plan 05). Banc reporté au plan 65 (performance vérifiée à la fin).
@@ -64,4 +69,11 @@ Arbre virtualisé des éléments d'une collection, synchronisé avec le disque (
 - Entrée sur une requête ne l'ouvre pas encore (plan 13). Badges git : plan 21.
 
 ### Lot P2 : rechercher et remplacer
-- [ ] Lot P2 : remplacement avec aperçu, sans toucher aux fichiers non concernés.
+- [x] Lot P2 : remplacement avec aperçu, sans toucher aux fichiers non concernés. Vérifié par les tests cœur `replace_previews_each_file_in_canonical_form`, `apply_writes_only_the_selected_file_and_undo_restores_its_bytes`, `refuses_to_overwrite_a_file_changed_since_the_preview`, `regex_uses_captures_and_reports_invalid_patterns`, `literal_replacement_is_verbatim_and_case_insensitive`, `skips_files_whose_replacement_is_not_valid_yaml` et par `packages/ui/src/views/search.test.tsx` (UI ; app lancée à vérifier).
+
+### Écarts (lot P2)
+- L'annulation ne porte que sur le dernier `apply` et vit en mémoire (plan gardé côté app) : elle est perdue au redémarrage ; `git checkout` reste possible. `apply`/`undo` refusent d'écraser un fichier modifié depuis (code `replace-stale`).
+- La réécriture canonique supprime les commentaires hors en-tête des fichiers YAML, comme partout ailleurs ; elle est refusée (`skipped`, code `format-too-new`) pour un fichier en lecture seule.
+- Fichiers non UTF-8 ou dont le remplacement ne donne pas un document valide : écartés et signalés dans `skipped` (aucune écriture partielle sur ce fichier). Une occurrence dans un commentaire peut aboutir à un texte canonique identique et le fichier est alors omis de l'aperçu.
+- Le mode regex utilise la sensibilité à la casse Unicode du moteur `regex` (le littéral reste insensible à la casse ASCII, comme la recherche P1) ; le remplacement regex suit la syntaxe `$1`/`${nom}`/`$$` de `regex` et le littéral est inséré tel quel (aucune expansion).
+- L'aperçu parcourt les mêmes fichiers que la recherche P1 (éléments connus et bodies externalisés sous `collection/`), en parallèle ; pas de progression ni d'annulation en cours d'aperçu. « Annuler » dans l'UI désigne l'annulation d'un remplacement appliqué (undo), pas l'interruption de l'aperçu.

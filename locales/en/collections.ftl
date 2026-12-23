@@ -95,5 +95,35 @@ search-names = Names
 search-content = Content
 search-location = { $collection } · { $path }:{ $line }:{ $column }
 search-empty = Nothing found.
+search-replace-toggle = Replace
+search-replace-with = Replace with
+search-replace-regex = Regular expression
+search-replace-preview = Preview
+search-replace-preview-title = Replacement preview
+search-replace-select-all = Select all
+search-replace-select-none = None
+search-replace-apply = Replace selected
+search-replace-before = Before
+search-replace-after = After
+search-replace-count = { $count ->
+    [one] 1 replacement
+   *[other] { $count } replacements
+}
+search-replace-summary = { $files ->
+    [one] One file
+   *[other] { $files } files
+} · { $count ->
+    [one] one replacement
+   *[other] { $count } replacements
+}
+search-replace-empty = Nothing to replace.
+search-replace-skipped = { $count ->
+    [one] 1 file skipped
+   *[other] { $count } files skipped
+}
+search-replace-skipped-entry = { $path }: { $error }
+search-replace-applied = Changed { $files } files · { $count } replacements.
+search-replace-undone = Restored { $files } files.
+search-replace-undo = Undo
 tree-new-graphql = New GraphQL request
 tree-new-graphql-name = New GraphQL request

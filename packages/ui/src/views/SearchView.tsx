@@ -3,8 +3,10 @@ import type { CoreError, IndexEntry, SearchHit } from "../bindings";
 import { useApp } from "../context";
 import { useSignal } from "../reactive";
 import { Pane } from "../ui/pane";
+import { Button } from "../ui/button";
 import { Empty } from "../ui/empty";
 import { Input, Select } from "../ui/field";
+import { SearchReplace } from "./SearchReplace";
 
 const MAX_HITS = 500;
 
@@ -28,6 +30,7 @@ export function SearchView({
   const list = useSignal(collections.list);
   const [scope, setScope] = useState(collectionId ?? "");
   const [query, setQuery] = useState("");
+  const [replacing, setReplacing] = useState(false);
   const [results, setResults] = useState<Results>();
   const wanted = query.trim();
   const key = `${scope}\n${wanted}`;
@@ -94,7 +97,15 @@ export function SearchView({
             </option>
           ))}
         </Select>
+        <Button
+          variant="ghost"
+          aria-pressed={replacing}
+          onClick={() => setReplacing((open) => !open)}
+        >
+          {t("search-replace-toggle")}
+        </Button>
       </Pane>
+      {replacing && <SearchReplace query={wanted} scope={scope} collections={list} />}
       <Pane className="flex-1">
         <p role="status" className="px-4 pt-3 text-fg-muted empty:hidden">
           {wanted && !shown && t("search-running")}

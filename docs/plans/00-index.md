@@ -176,7 +176,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [ ] [39 Comparaison de réponses](39-comparaison-reponses.md)
 - [ ] [40 Mode watch](40-mode-watch.md)
 - [ ] [10 Schémas de couleurs, lot 2](10-schemas-couleurs.md#lot-2-p2)
-- [ ] [12 Rechercher et remplacer](12-arbre-collection.md#lot-p2--rechercher-et-remplacer)
+- [x] [12 Rechercher et remplacer](12-arbre-collection.md#lot-p2--rechercher-et-remplacer) (Windows ; app lancée à vérifier)
 - [x] [15 Secrets d'équipe `age`](15-secrets.md#lot-p2--secrets-déquipe-age) (Windows ; Linux et app lancée à vérifier)
 - [ ] [23 Génération de code, lot 2](23-generation-code.md#lot-2-p2)
 

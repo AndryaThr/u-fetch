@@ -374,6 +374,9 @@ export function fakeTrees(initial: Record<string, IndexEntry[]> = {}, hits: Sear
       searchCancel: async () => {
         calls.push(["cancel"]);
       },
+      searchReplacePlan: async () => ({ id: 1, edits: [], skipped: [] }),
+      searchReplaceApply: async () => ({ files: 0, count: 0 }),
+      searchReplaceUndo: async () => ({ files: 0, count: 0 }),
     } satisfies Partial<Transport>,
   };
 }

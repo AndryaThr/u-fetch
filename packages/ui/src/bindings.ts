@@ -307,6 +307,18 @@ export type FileDiff = {
 	patch: string,
 };
 
+/**  Remplacement effectué dans un fichier, avec son aperçu. */
+export type FileEdit = {
+	collectionId: string,
+	path: string,
+	/**  Nombre de remplacements dans ce fichier. */
+	count: number,
+	/**  Lignes du fichier avant le remplacement. */
+	before: string[],
+	/**  Lignes du fichier après le remplacement : ce qui sera écrit (forme canonique). */
+	after: string[],
+};
+
 /**  Fichier de collection illisible, avec son erreur. */
 export type FileIssue = {
 	path: string,
@@ -637,6 +649,31 @@ export type Phase = "preRequest" | "postResponse";
 export type RecipientView = {
 	name: string,
 	publicKey: string,
+};
+
+/**  Bilan d'un remplacement appliqué ou annulé. */
+export type ReplaceApplied = {
+	/**  Nombre de fichiers écrits. */
+	files: number,
+	/**  Nombre d'occurrences remplacées. */
+	count: number,
+};
+
+/**  Aperçu du dernier remplacement : plan gardé côté cœur jusqu'à l'application. */
+export type ReplacePreview = {
+	id: number,
+	edits: FileEdit[],
+	skipped: ReplaceSkip[],
+};
+
+/**
+ *  Fichier contenant des occurrences mais laissé intact (illisible, format en
+ *  lecture seule ou texte remplacé invalide).
+ */
+export type ReplaceSkip = {
+	collectionId: string,
+	path: string,
+	error: CoreError,
 };
 
 /**  Résolution d'un fichier en conflit. */

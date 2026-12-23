@@ -126,6 +126,21 @@ export const commands = {
 	search: (query: string, collectionId: string | null, onHit: Channel<SearchHit_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("search", { query, collectionId, onHit }, options),
 	/** Annule la recherche en cours. */
 	searchCancel: (options?: InvokeOptions) => __TAURI_INVOKE<void>("search_cancel", undefined, options),
+	/**
+	 * Prépare un remplacement dans une collection ou toutes : aperçu par fichier
+	 * (lignes avant/après), sans écrire. Le plan reste en mémoire pour l'application.
+	 */
+	searchReplacePlan: (query: string, replacement: string, regex: boolean, collectionId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ReplacePreview>("search_replace_plan", { query, replacement, regex, collectionId }, options),
+	/**
+	 * Applique les fichiers sélectionnés (indices dans les aperçus) du plan en
+	 * attente. Refuse un plan périmé ou un fichier modifié depuis l'aperçu.
+	 */
+	searchReplaceApply: (id: number, selected: number[], options?: InvokeOptions) => __TAURI_INVOKE<ReplaceApplied>("search_replace_apply", { id, selected }, options),
+	/**
+	 * Annule le dernier remplacement appliqué en réécrivant le contenu d'origine
+	 * gardé en mémoire ; refuse si un fichier a changé depuis.
+	 */
+	searchReplaceUndo: (options?: InvokeOptions) => __TAURI_INVOKE<ReplaceApplied>("search_replace_undo", undefined, options),
 	/** Contenu d'une requête (`.req.yaml`, `.soap.yaml`), en JSON. */
 	requestRead: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue>("request_read", { collectionId, path }, options),
 	/** Enregistre une requête éditée (forme canonique), puis diffuse l'arbre. */
@@ -928,6 +943,18 @@ export type FileDiff_Serialize = {
 	patch: string,
 };
 
+/**  Remplacement effectué dans un fichier, avec son aperçu. */
+export type FileEdit = {
+	collectionId: string,
+	path: string,
+	/**  Nombre de remplacements dans ce fichier. */
+	count: number,
+	/**  Lignes du fichier avant le remplacement. */
+	before: string[],
+	/**  Lignes du fichier après le remplacement : ce qui sera écrit (forme canonique). */
+	after: string[],
+};
+
 /**  Fichier de collection illisible, avec son erreur. */
 export type FileIssue = {
 	path: string,
@@ -1495,6 +1522,31 @@ export type Phase = "preRequest" | "postResponse";
 export type RecipientView = {
 	name: string,
 	publicKey: string,
+};
+
+/**  Bilan d'un remplacement appliqué ou annulé. */
+export type ReplaceApplied = {
+	/**  Nombre de fichiers écrits. */
+	files: number,
+	/**  Nombre d'occurrences remplacées. */
+	count: number,
+};
+
+/**  Aperçu du dernier remplacement : plan gardé côté cœur jusqu'à l'application. */
+export type ReplacePreview = {
+	id: number,
+	edits: FileEdit[],
+	skipped: ReplaceSkip[],
+};
+
+/**
+ *  Fichier contenant des occurrences mais laissé intact (illisible, format en
+ *  lecture seule ou texte remplacé invalide).
+ */
+export type ReplaceSkip = {
+	collectionId: string,
+	path: string,
+	error: CoreError,
 };
 
 /**  Résolution d'un fichier en conflit. */

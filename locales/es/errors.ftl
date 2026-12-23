@@ -299,3 +299,7 @@ error-merge-unresolved = Conflicto aún por resolver: { $path }
 error-merge-markers = «{ $path }» todavía contiene marcadores de conflicto (<<<<<<< y >>>>>>>).
 error-merge-driver-not-found = No se encuentra el comando ufetch, ni junto a la aplicación ni en el PATH.
 error-version-not-found = «{ $path }» no existe en esta versión.
+error-replace-regex-invalid = Expresión regular no válida: { $message }
+error-replace-stale = Este archivo cambió desde la vista previa: { $path }. Vuelve a previsualizar.
+error-replace-plan-unknown = Esta vista previa de sustitución ya no es válida. Vuelve a previsualizar.
+error-replace-nothing-pending = No hay ninguna sustitución que deshacer.

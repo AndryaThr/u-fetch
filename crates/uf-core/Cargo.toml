@@ -36,6 +36,7 @@ zip.workspace = true
 fontdb.workspace = true
 memchr.workspace = true
 notify.workspace = true
+regex = "1"
 nucleo-matcher.workspace = true
 rayon.workspace = true
 schemars.workspace = true
