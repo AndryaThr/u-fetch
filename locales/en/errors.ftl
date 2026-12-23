@@ -87,9 +87,13 @@ error-graphql-introspection-failed = Introspection failed: { $message }
 error-graphql-schema-path = The schema file “{ $path }” must be inside the collection.
 error-graphql-schema-read = Cannot read the schema “{ $path }”: { $message }
 error-import-invalid = Cannot read this { $format } file: { $message }
-error-import-unknown-format = Unrecognized format for “{ $name }” (supported: Postman, Insomnia, OpenAPI, Swagger, HAR, cURL, GraphQL schema).
+error-import-unknown-format = Unrecognized format for “{ $name }” (supported: Postman, Insomnia, Bruno, Hoppscotch, Thunder Client, HTTPie, .http, OpenAPI, Swagger, HAR, cURL, GraphQL schema).
 error-import-download-status = Download of { $url } failed with status { $status }.
 error-import-nothing-pending = Nothing to import: preview a file first.
+error-import-several = This file holds { $count } collections, and only one is expected here. Import it instead.
+error-import-too-large = { $name } is too large to import.
+error-export-unknown-format = Unknown export format: { $format }.
+error-export-file-exists = { $path } already exists. Choose another folder.
 error-script-skipped = The request was skipped by a pre-request script.
 error-assertion-kind-unknown = Unknown assertion kind: { $kind }.
 error-snapshot-invalid = Invalid snapshot file: { $path }.
@@ -279,6 +283,7 @@ error-cli-request-unknown =
 error-cli-request-ambiguous = Several requests are named “{ $name }”: { $first }, { $second }… Use one of these paths.
 error-cli-convert-strict = Nothing was written: { $count } differences with the original.
 error-cli-convert-same = This collection is already in the u-fetch format.
+error-cli-export-environment = An environment is exported alone only for Postman, not for { $format }. Export the whole collection.
 error-cli-setting-unknown =
     Unknown setting “{ $key }”.{ $suggestion ->
         [none] { "" }

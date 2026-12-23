@@ -161,7 +161,14 @@ pub const NAMES: &[&str] = &[
 
 /// Vrai si \`name\` est une variable dynamique Postman connue.
 pub fn is_dynamic(name: &str) -> bool {
-    NAMES.contains(&name)
+    NAMES.contains(&name) || random_int(name).is_some()
+}
+
+/// Bornes de `$randomInt min max` (fichiers `.http`), la seconde exclue.
+fn random_int(name: &str) -> Option<(i64, i64)> {
+    let mut parts = name.strip_prefix("$randomInt ")?.split_whitespace();
+    let (min, max) = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    (parts.next().is_none() && min < max).then_some((min, max))
 }
 
 macro_rules! data {
@@ -344,6 +351,10 @@ fn svg_data_uri(rng: &mut Rng) -> String {
 
 /// Produit la valeur d'une variable dynamique, ou \`None\` si le nom est inconnu.
 pub fn generate(name: &str, rng: &mut Rng) -> Option<String> {
+    if let Some((min, max)) = random_int(name) {
+        let span = u64::try_from(i128::from(max) - i128::from(min)).unwrap_or(u64::MAX);
+        return Some((i128::from(min) + i128::from(rng.below(span))).to_string());
+    }
     let now = now_secs();
     let value = match name {
         "$guid" | "$randomUUID" => uuid(rng),

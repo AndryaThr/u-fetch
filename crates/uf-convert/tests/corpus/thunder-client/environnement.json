@@ -1,0 +1,1 @@
+{ "clientName": "Thunder Client", "environmentName": "Dev", "environmentId": "e", "variables": [{ "name": "host", "value": "http://localhost" }, { "name": "token", "value": "t", "isSecret": true }], "version": "1.2" }

@@ -6,7 +6,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use uf_core::convert::ir::{ImportItem, Input};
+use uf_core::convert::ir::{Format, ImportItem, Input};
 use uf_core::exec::{ExecEvent, HttpEngine};
 use uf_core::import;
 use uf_core::request::{effective, render_variables, resolve};
@@ -113,7 +113,7 @@ fn backend_openapi_spec_imports_and_every_request_passes() {
     let (status, spec) = send(&engine, &fetch, "F", "collection/spec.req.yaml");
     assert_eq!(status, 200);
 
-    let preview = import::preview(&Input::new("openapi.json", spec)).unwrap();
+    let preview = import::preview_one(&Input::new("openapi.json", spec)).unwrap();
     assert!(preview.requests() >= 18, "{}", preview.requests());
     assert!(
         preview.report.ignored.is_empty(),
@@ -252,7 +252,7 @@ fn large_postman_collection_sends_what_postman_describes() {
             {"key": "suffix", "value": "-1"}
         ]
     });
-    let preview = import::preview(&Input::new("big.json", collection.to_string())).unwrap();
+    let preview = import::preview_one(&Input::new("big.json", collection.to_string())).unwrap();
     assert_eq!(preview.requests(), COUNT);
     assert_eq!(preview.report.imported as usize, COUNT);
     assert!(preview.report.ignored.is_empty());
@@ -312,12 +312,12 @@ fn export_reads_back_what_was_imported() {
         "item": [{"name": "Folder", "item": [item]}],
         "variable": [{"key": "baseUrl", "value": "http://h.test"}]
     });
-    let preview = import::preview(&Input::new("s.json", collection.to_string())).unwrap();
+    let preview = import::preview_one(&Input::new("s.json", collection.to_string())).unwrap();
     let root = temp("export");
     import::apply_new(&preview, &root).unwrap();
     let tree = Tree::open(&root);
-    let exported = import::export_postman(&tree, None).unwrap();
-    let again = import::preview(&Input::new("s.json", exported)).unwrap();
+    let exported = import::export(&tree, None, Format::Postman).unwrap();
+    let again = import::preview_one(&Input::new("s.json", exported.files[0].1.clone())).unwrap();
     // Mêmes éléments, aux identifiants près.
     let strip = |items: &[ImportItem]| -> Vec<String> {
         items
@@ -354,7 +354,7 @@ fn import_into_an_open_collection_adds_a_folder_environments_and_secrets() {
     uf_core::collections::create(&root, "Existing").unwrap();
     let tree = Tree::open(&root);
     let env = r#"{"name":"Prod","values":[{"key":"token","value":"s3cr3t","enabled":true}],"_postman_variable_scope":"environment"}"#;
-    let preview = import::preview(&Input::new("prod.json", env)).unwrap();
+    let preview = import::preview_one(&Input::new("prod.json", env)).unwrap();
     assert_eq!(import::apply_into(&tree, &preview, None).unwrap(), None);
     let secrets = MemSecretStore::new();
     import::store_secrets(&secrets, "C", &preview).unwrap();
@@ -363,7 +363,7 @@ fn import_into_an_open_collection_adds_a_folder_environments_and_secrets() {
     let key = uf_core::secrets::secret_key("C", &preview.environments[0].id, "token");
     assert!(secrets.contains(&key));
 
-    let curl = import::preview(&Input::new(
+    let curl = import::preview_one(&Input::new(
         "paste",
         "curl -X POST https://h.test/users -d '{\"a\":1}'",
     ))
@@ -372,5 +372,69 @@ fn import_into_an_open_collection_adds_a_folder_environments_and_secrets() {
     assert!(folder.ends_with("_folder.yaml"));
     assert_eq!(request_paths(&tree).len(), 1);
     tree.close();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Archive d'un compte Postman : lue en mémoire, une collection chacune.
+#[test]
+fn a_postman_account_archive_gives_every_collection() {
+    use std::io::Write as _;
+    let collection = |name: &str| {
+        json!({
+            "info": {"name": name, "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+            "item": [{"name": "Get", "request": {"method": "GET", "url": "http://h.test"}}]
+        })
+        .to_string()
+    };
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for (path, text) in [
+        (
+            "archive.json",
+            json!({"collection": {"a": true, "b": true}}).to_string(),
+        ),
+        ("collection/a.json", collection("First")),
+        ("collection/b.json", collection("Second")),
+    ] {
+        zip.start_file(path, options).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    let input = Input::new("account.zip", zip.finish().unwrap().into_inner());
+    let found = import::preview(&input).unwrap();
+    let names: Vec<&str> = found.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["First", "Second"]);
+    let summary = import::summary_all(&found);
+    assert_eq!((summary.collections, summary.requests), (2, 2));
+    assert_eq!(
+        import::preview_one(&input).unwrap_err().code,
+        "import-several"
+    );
+}
+
+/// Un dossier Bruno se lit depuis son dossier, sous-dossiers compris.
+#[test]
+fn a_bruno_folder_is_read_with_its_files() {
+    let root = temp("bruno");
+    let write = |path: &str, text: &str| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(
+        "opencollection.yml",
+        "opencollection: 1.0.0\ninfo:\n  name: Shop\n",
+    );
+    write("users/folder.yml", "info:\n  name: Users\n  type: folder\n");
+    write(
+        "users/list.yml",
+        "info:\n  name: List\n  type: http\nhttp:\n  method: GET\n  url: http://h.test/users\n",
+    );
+    let found = import::preview_one(&import::read_input(&root).unwrap()).unwrap();
+    assert_eq!((found.name.as_str(), found.requests()), ("Shop", 1));
+    let ImportItem::Folder { folder, children } = &found.items[0] else {
+        panic!("{:?}", found.items);
+    };
+    assert_eq!(folder.name.as_deref(), Some("Users"));
+    assert_eq!(children[0].name(), "List");
     let _ = std::fs::remove_dir_all(&root);
 }

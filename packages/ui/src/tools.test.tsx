@@ -278,6 +278,7 @@ describe("collections", () => {
     const summary: ImportSummary = {
       format: "postman",
       name: "Boutique",
+      collections: 1,
       requests: 1,
       nodes: [{ depth: 0, kind: "request", name: "Lister", method: "GET" }],
       environments: [],
@@ -286,7 +287,7 @@ describe("collections", () => {
       approximations: [],
       ignored: [{ code: "futur", args: {}, location: "" }],
     };
-    const importApply = vi.fn<Transport["importApply"]>().mockResolvedValue({});
+    const importApply = vi.fn<Transport["importApply"]>().mockResolvedValue({ collections: [] });
     const context = setup({ importText: async () => summary, importApply });
     const { user } = context;
     const main = await shop(context);
@@ -300,6 +301,25 @@ describe("collections", () => {
     await user.click(within(dialog).getAllByRole("button").at(-1)!);
     // Importé dans la collection ouverte, choix par défaut.
     await waitFor(() => expect(importApply).toHaveBeenCalledWith("C1", null));
+  });
+
+  it("exporte au format choisi et dit ce qu'il ne garde pas", async () => {
+    const collectionExport = vi.fn<Transport["collectionExport"]>().mockResolvedValue({
+      path: "/tmp/shop",
+      approximations: [],
+      ignored: [{ code: "lost-auth", args: { type: "hawk" }, location: "/Users" }],
+    });
+    const context = setup({ collectionExport });
+    const { user } = context;
+    const main = await shop(context);
+    await user.click(within(main).getByRole("button", { name: "Export…" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.selectOptions(within(dialog).getByRole("combobox"), "opencollection");
+    await user.click(within(dialog).getByRole("button", { name: "Export" }));
+    expect(await within(dialog).findByText(/\/tmp\/shop/)).toBeTruthy();
+    expect(within(dialog).getByText(/\/Users — .*hawk/)).toBeTruthy();
+    expect(collectionExport).toHaveBeenCalledWith("C1", null, "opencollection");
+    expect(await axeViolations(dialog)).toEqual([]);
   });
 });
 

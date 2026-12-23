@@ -3,17 +3,19 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use uf_model::CoreError;
 use uf_model::collection::{
-    ApiKeyIn, AuthConfig, Body, BodyType, Environment, FieldType, FormField, GraphqlBody,
-    GraphqlRequest, GraphqlTransport, KeyValue, Scripts, Variable,
+    AuthConfig, Body, BodyType, Environment, FieldType, FormField, GraphqlBody, GraphqlRequest,
+    GraphqlTransport, KeyValue, Scripts, Variable,
 };
-use uf_model::node::{Map, Node};
+use uf_model::node::Map;
 
+use crate::common::{AuthRule, leftover, list, other_auth, read_auth, rule, settings, str_of};
+use crate::insomnia_v5;
 use crate::ir::{
-    Format, Ids, Import, ImportItem, Input, Note, body_type_for, folder, put_ext, request,
-    text_body,
+    Format, Ids, Import, ImportItem, Input, Note, Report, body_type_for, folder, kv, put_ext,
+    request, text_body,
 };
 
 const FORMAT: &str = "insomnia";
@@ -35,12 +37,15 @@ fn scripts(resource: &Value) -> Option<Scripts> {
     })
 }
 
-fn str_of(value: &Value, key: &str) -> Option<String> {
-    value.get(key).and_then(Value::as_str).map(str::to_owned)
-}
-
 /// `{{ _.var }}` / `{{_['var']}}` → `{{var}}` ; signale les balises `{% %}`.
-fn template(text: &str, location: &str, import: &mut Import) -> String {
+pub(crate) fn template(text: &str, location: &str, import: &mut Import) -> String {
+    // `{% faker 'randomCity' %}` et nos variables dynamiques portent le même nom.
+    let text = &crate::common::replace_tags(text, "{%", "%}", &|inner| {
+        let name = inner.trim().strip_prefix("faker")?.trim();
+        let name = name.trim_matches(['\'', '"']);
+        (!name.is_empty() && name.chars().all(char::is_alphanumeric))
+            .then(|| format!("{{{{${name}}}}}"))
+    });
     if text.contains("{%") {
         import
             .report
@@ -48,7 +53,7 @@ fn template(text: &str, location: &str, import: &mut Import) -> String {
             .push(Note::new(location, "insomnia-tag"));
     }
     let mut out = String::new();
-    let mut rest = text;
+    let mut rest = text.as_str();
     while let Some(start) = rest.find("{{") {
         out.push_str(&rest[..start]);
         let Some(end) = rest[start..].find("}}") else {
@@ -82,7 +87,7 @@ fn disabled(value: &Value) -> bool {
         .unwrap_or(false)
 }
 
-fn pairs(values: Option<&Value>, location: &str, import: &mut Import) -> Vec<KeyValue> {
+pub(crate) fn pairs(values: Option<&Value>, location: &str, import: &mut Import) -> Vec<KeyValue> {
     values
         .and_then(Value::as_array)
         .into_iter()
@@ -97,57 +102,168 @@ fn pairs(values: Option<&Value>, location: &str, import: &mut Import) -> Vec<Key
         .collect()
 }
 
+pub(crate) const AUTHS: &[AuthRule] = &[
+    rule(
+        "basic",
+        "basic",
+        &[("username", "username", &[]), ("password", "password", &[])],
+    ),
+    rule(
+        "digest",
+        "digest",
+        &[("username", "username", &[]), ("password", "password", &[])],
+    ),
+    rule(
+        "bearer",
+        "bearer",
+        &[("token", "token", &[]), ("prefix", "prefix", &[])],
+    ),
+    rule(
+        "apikey",
+        "apikey",
+        &[
+            ("key", "key", &[]),
+            ("value", "value", &[]),
+            (
+                "addTo",
+                "in",
+                &[("queryParams", "query"), ("header", "header")],
+            ),
+        ],
+    ),
+    rule(
+        "oauth2",
+        "oauth2",
+        &[
+            ("grantType", "grant", &[]),
+            ("authorizationUrl", "authUrl", &[]),
+            ("accessTokenUrl", "tokenUrl", &[]),
+            ("clientId", "clientId", &[]),
+            ("clientSecret", "clientSecret", &[]),
+            ("scope", "scope", &[]),
+            ("username", "username", &[]),
+            ("password", "password", &[]),
+            ("redirectUrl", "redirectUri", &[]),
+            ("usePkce", "pkce", &[]),
+            ("audience", "audience", &[]),
+        ],
+    ),
+    rule(
+        "oauth1",
+        "oauth1",
+        &[
+            ("consumerKey", "consumerKey", &[]),
+            ("consumerSecret", "consumerSecret", &[]),
+            ("tokenKey", "token", &[]),
+            ("tokenSecret", "tokenSecret", &[]),
+            ("signatureMethod", "signatureMethod", &[]),
+            ("realm", "realm", &[]),
+            ("privateKey", "privateKey", &[]),
+        ],
+    ),
+    rule(
+        "iam",
+        "awsv4",
+        &[
+            ("accessKeyId", "accessKey", &[]),
+            ("secretAccessKey", "secretKey", &[]),
+            ("sessionToken", "sessionToken", &[]),
+            ("region", "region", &[]),
+            ("service", "service", &[]),
+        ],
+    ),
+    rule(
+        "ntlm",
+        "ntlm",
+        &[("username", "username", &[]), ("password", "password", &[])],
+    ),
+    rule(
+        "hawk",
+        "hawk",
+        &[
+            ("id", "id", &[]),
+            ("key", "key", &[]),
+            ("algorithm", "algorithm", &[]),
+            ("ext", "ext", &[]),
+        ],
+    ),
+    rule(
+        "asap",
+        "asap",
+        &[
+            ("issuer", "issuer", &[]),
+            ("audience", "audience", &[]),
+            ("keyId", "keyId", &[]),
+            ("privateKey", "privateKey", &[]),
+        ],
+    ),
+];
+
 fn auth(value: &Value, location: &str, import: &mut Import) -> Option<AuthConfig> {
     let kind = value.get("type").and_then(Value::as_str)?;
-    if disabled(value) {
+    if disabled(value) || kind == "none" {
         return Some(AuthConfig::None);
     }
-    let mut get = |key: &str| {
-        let text = str_of(value, key).unwrap_or_default();
-        template(&text, location, import)
-    };
-    Some(match kind {
-        "none" => AuthConfig::None,
-        "basic" => AuthConfig::Basic {
-            username: get("username"),
-            password: get("password"),
-        },
-        "digest" => AuthConfig::Digest {
-            username: get("username"),
-            password: get("password"),
-        },
-        "bearer" => {
-            let token = get("token");
-            let prefix = get("prefix");
-            AuthConfig::Bearer {
-                token,
-                prefix: (!prefix.is_empty()).then_some(prefix),
+    let mut rendered = value.clone();
+    if let Value::Object(map) = &mut rendered {
+        for text in map.values_mut() {
+            if let Value::String(text) = text {
+                *text = template(text, location, import);
             }
         }
-        "apikey" => {
-            let key = get("key");
-            let value_text = get("value");
-            AuthConfig::ApiKey {
-                key,
-                value: value_text,
-                place: if str_of(value, "addTo").as_deref() == Some("queryParams") {
-                    ApiKeyIn::Query
-                } else {
-                    ApiKeyIn::Header
-                },
-            }
-        }
-        other => {
-            import
-                .report
-                .approximations
-                .push(Note::new(location, "auth-unsupported").arg("type", other.to_owned()));
-            let mut map = Map::new();
-            map.push("type", Node::string(other));
-            put_ext(&mut map, FORMAT, value.clone());
-            AuthConfig::Other(map)
-        }
-    })
+    }
+    read_auth(AUTHS, kind, &rendered)
+        .or_else(|| Some(other_auth(FORMAT, kind, value, location, import)))
+}
+
+/// Body d'une requête (ou d'un exemple), hors GraphQL.
+pub(crate) fn body(body: &Value, location: &str, import: &mut Import) -> Option<Body> {
+    let mime = str_of(body, "mimeType").unwrap_or_default();
+    if let Some(Value::Array(params)) = body.get("params") {
+        let form = mime.starts_with("multipart/");
+        Some(Body {
+            kind: if form {
+                BodyType::Form
+            } else {
+                BodyType::Urlencoded
+            },
+            content: None,
+            src: None,
+            fields: params
+                .iter()
+                .map(|p| {
+                    let file = str_of(p, "type").as_deref() == Some("file");
+                    FormField {
+                        name: str_of(p, "name").unwrap_or_default(),
+                        kind: form.then_some(if file {
+                            FieldType::File
+                        } else {
+                            FieldType::Text
+                        }),
+                        value: (!file).then(|| {
+                            template(&str_of(p, "value").unwrap_or_default(), location, import)
+                        }),
+                        src: if file { str_of(p, "fileName") } else { None },
+                        content_type: None,
+                        enabled: !disabled(p),
+                        extra: Map::new(),
+                    }
+                })
+                .collect(),
+            extra: Map::new(),
+        })
+    } else if let Some(file) = str_of(body, "fileName") {
+        Some(Body {
+            kind: BodyType::Binary,
+            content: None,
+            src: Some(file),
+            fields: Vec::new(),
+            extra: Map::new(),
+        })
+    } else {
+        str_of(body, "text")
+            .map(|t| text_body(body_type_for(&mime), template(&t, location, import)))
+    }
 }
 
 fn sort_key(value: &Value) -> f64 {
@@ -155,6 +271,27 @@ fn sort_key(value: &Value) -> f64 {
         .get("metaSortKey")
         .and_then(Value::as_f64)
         .unwrap_or(0.0)
+}
+
+/// Garde ce que l'IR ne dit pas du dernier élément : le reste du nœud v5, ou
+/// l'identifiant v4 ; reconnaît ensuite une requête SOAP.
+fn finish(out: &mut Vec<ImportItem>, resource: &Value) {
+    let Some(mut item) = out.pop() else { return };
+    let rest = match resource.get(insomnia_v5::SOURCE) {
+        Some(source) => leftover(
+            source,
+            &insomnia_v5::node(&item, 0, "", &mut Report::default()),
+        ),
+        None => json!({ "_id": resource.get("_id") }),
+    };
+    let extra = match &mut item {
+        ImportItem::Folder { folder, .. } => &mut folder.extra,
+        ImportItem::Request { request, .. } => &mut request.extra,
+        ImportItem::Graphql(gql) => &mut gql.extra,
+        ImportItem::Soap(soap) => &mut soap.extra,
+    };
+    put_ext(extra, FORMAT, rest);
+    out.push(item);
 }
 
 struct Tree<'a> {
@@ -170,8 +307,6 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
         let id = str_of(resource, "_id").unwrap_or_default();
         let name = str_of(resource, "name").unwrap_or_else(|| "Untitled".to_owned());
         let location = format!("{id} ({name})");
-        let mut ext = serde_json::Map::new();
-        ext.insert("_id".into(), Value::String(id.clone()));
         match resource.get("_type").and_then(Value::as_str) {
             Some("request_group") => {
                 let mut f = folder(ids(), Some(name));
@@ -181,27 +316,16 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                     f.auth = auth(a, &location, import);
                 }
                 f.scripts = scripts(resource);
-                if let Some(Value::Object(env)) = resource.get("environment") {
-                    f.variables = env
-                        .iter()
-                        .map(|(k, v)| KeyValue {
-                            name: k.clone(),
-                            value: Some(match v {
-                                Value::String(s) => template(s, &location, import),
-                                other => other.to_string(),
-                            }),
-                            enabled: true,
-                            description: None,
-                            extra: Map::new(),
-                        })
-                        .collect();
-                }
-                put_ext(&mut f.extra, FORMAT, Value::Object(ext));
+                f.variables = insomnia_v5::flat_variables(resource.get("environment"))
+                    .into_iter()
+                    .map(|(name, value)| kv(name, template(&value, &location, import)))
+                    .collect();
                 let children = build(&id, tree, ids, import);
                 out.push(ImportItem::Folder {
                     folder: f,
                     children,
                 });
+                finish(&mut out, resource);
             }
             Some("request") => {
                 import.report.imported += 1;
@@ -222,8 +346,6 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                     let parsed: Value = str_of(&body, "text")
                         .and_then(|t| serde_json::from_str(&t).ok())
                         .unwrap_or_default();
-                    let mut extra = Map::new();
-                    put_ext(&mut extra, FORMAT, Value::Object(ext));
                     out.push(ImportItem::Graphql(GraphqlRequest {
                         format: uf_model::collection::FORMAT,
                         id: ids(),
@@ -254,8 +376,9 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                         settings: None,
                         expect: None,
                         docs,
-                        extra,
+                        extra: Map::new(),
                     }));
+                    finish(&mut out, resource);
                     continue;
                 }
                 let mut req = request(ids(), name, &method.to_uppercase(), url);
@@ -264,60 +387,21 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                 req.auth = auth_config;
                 req.docs = docs;
                 req.scripts = scripts(resource);
-                req.body = if let Some(Value::Array(params)) = body.get("params") {
-                    let form = mime.starts_with("multipart/");
-                    Some(Body {
-                        kind: if form {
-                            BodyType::Form
-                        } else {
-                            BodyType::Urlencoded
-                        },
-                        content: None,
-                        src: None,
-                        fields: params
-                            .iter()
-                            .map(|p| {
-                                let file = str_of(p, "type").as_deref() == Some("file");
-                                FormField {
-                                    name: str_of(p, "name").unwrap_or_default(),
-                                    kind: form.then_some(if file {
-                                        FieldType::File
-                                    } else {
-                                        FieldType::Text
-                                    }),
-                                    value: (!file).then(|| {
-                                        template(
-                                            &str_of(p, "value").unwrap_or_default(),
-                                            &location,
-                                            import,
-                                        )
-                                    }),
-                                    src: if file { str_of(p, "fileName") } else { None },
-                                    content_type: None,
-                                    enabled: !disabled(p),
-                                    extra: Map::new(),
-                                }
-                            })
-                            .collect(),
-                        extra: Map::new(),
-                    })
-                } else if let Some(file) = str_of(&body, "fileName") {
-                    Some(Body {
-                        kind: BodyType::Binary,
-                        content: None,
-                        src: Some(file),
-                        fields: Vec::new(),
-                        extra: Map::new(),
-                    })
-                } else {
-                    str_of(&body, "text")
-                        .map(|t| text_body(body_type_for(&mime), template(&t, &location, import)))
-                };
-                put_ext(&mut req.extra, FORMAT, Value::Object(ext));
+                req.body = self::body(&body, &location, import);
+                req.path_params = pairs(resource.get("pathParameters"), &location, import);
+                if resource.pointer("/settings/followRedirects") == Some(&json!("off"))
+                    || str_of(resource, "settingFollowRedirects").as_deref() == Some("off")
+                {
+                    req.settings = settings(&[("followRedirects", Some("false".to_owned()))]);
+                }
+                let examples = list(resource, "examples")
+                    .map(|e| insomnia_v5::read_example(e, ids, &location, import))
+                    .collect();
                 out.push(ImportItem::Request {
                     request: req,
-                    examples: Vec::new(),
+                    examples,
                 });
+                finish(&mut out, resource);
             }
             Some(other) => import
                 .report
@@ -330,15 +414,11 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
 }
 
 fn variables(data: Option<&Value>, location: &str, import: &mut Import) -> Vec<Variable> {
-    data.and_then(Value::as_object)
+    insomnia_v5::flat_variables(data)
         .into_iter()
-        .flatten()
-        .map(|(k, v)| Variable {
-            name: k.clone(),
-            value: Some(match v {
-                Value::String(s) => template(s, location, import),
-                other => other.to_string(),
-            }),
+        .map(|(name, value)| Variable {
+            name,
+            value: Some(template(&value, location, import)),
             description: None,
             secret: false,
             enabled: true,
@@ -353,6 +433,11 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
     if !detect(&value) {
         return Err(crate::ir::unknown_format(input));
     }
+    Ok(import_resources(&value, Format::Insomnia, ids))
+}
+
+/// Ressources v4, ou v5 ramenées à la v4.
+pub(crate) fn import_resources(value: &Value, format: Format, ids: Ids<'_>) -> Import {
     let resources: Vec<&Value> = value
         .get("resources")
         .and_then(Value::as_array)
@@ -366,10 +451,21 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
     let name = workspace
         .and_then(|w| str_of(w, "name"))
         .unwrap_or_else(|| "Insomnia".to_owned());
-    let mut out = Import::new(Format::Insomnia, name, ids());
+    let mut out = Import::new(format, name, ids());
     out.root.docs = workspace
         .and_then(|w| str_of(w, "description"))
         .filter(|d| !d.is_empty());
+    if let Some(workspace) = workspace {
+        out.root.headers = pairs(workspace.get("headers"), "", &mut out);
+        out.root.auth = workspace
+            .get("authentication")
+            .and_then(|a| auth(a, "", &mut out));
+        out.root.scripts = scripts(workspace);
+        if let Some(source) = workspace.get(insomnia_v5::SOURCE) {
+            let base = insomnia_v5::root_json(&out.root, &out.name, &mut Report::default());
+            put_ext(&mut out.root.extra, FORMAT, leftover(source, &base));
+        }
+    }
     let mut tree = Tree {
         children: BTreeMap::new(),
     };
@@ -436,7 +532,7 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
         });
     }
     out.items = build(&workspace_id, &tree, ids, &mut out);
-    Ok(out)
+    out
 }
 
 #[cfg(test)]

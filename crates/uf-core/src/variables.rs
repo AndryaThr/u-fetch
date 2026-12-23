@@ -619,7 +619,7 @@ pub fn scope_from_file(kind: ScopeKind, path: &std::path::Path) -> Result<Scope,
     let (env, values) = match native.map(|file| file.item) {
         Ok(Item::Environment(env)) => (env, Vec::new()),
         _ => {
-            let import = crate::import::preview(&input)?;
+            let import = crate::import::preview_one(&input)?;
             let env = import.environments.into_iter().next().ok_or_else(|| {
                 CoreError::new("environment-file-invalid").arg("path", path.display().to_string())
             })?;

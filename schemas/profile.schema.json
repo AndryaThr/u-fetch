@@ -404,7 +404,12 @@
         },
         "format": {
           "enum": [
-            "postman"
+            "postman",
+            "opencollection",
+            "insomnia-v5",
+            "hoppscotch",
+            "httpie",
+            "http-file"
           ],
           "description": "Format of the result. [postman]"
         },
@@ -460,7 +465,12 @@
         "format": {
           "enum": [
             "ufetch",
-            "postman"
+            "postman",
+            "opencollection",
+            "insomnia-v5",
+            "hoppscotch",
+            "httpie",
+            "http-file"
           ],
           "description": "Format of the result. [ufetch]"
         },

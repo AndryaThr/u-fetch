@@ -1,0 +1,80 @@
+# Exemples du catalogue
+@host = http://localhost:3000
+@version = v1
+
+### Lister
+# Liste paginée
+# @no-redirect
+# @timeout 5 s
+< {%
+    request.variables.set("page", "1");
+%}
+GET {{host}}/{{version}}/products
+    ?page={{page}}
+    &id={{$uuid}} HTTP/1.1
+Accept: application/json
+# X-Off: 1
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("ok", function () {
+        client.assert(response.status === 200, "statut");
+    });
+    client.global.set("id", response.body.id);
+%}
+
+### Créer
+POST {{host}}/products
+Content-Type: application/json
+Authorization: Basic ada secret
+
+{
+  "name": "Table",
+
+  "stock": {{$randomInt 1 9}}
+}
+
+### Formulaire
+POST {{host}}/form
+Content-Type: application/x-www-form-urlencoded
+
+a=1&
+b=deux%20mots
+
+### Envoyer
+POST {{host}}/files
+Content-Type: multipart/form-data; boundary=frontiere
+
+--frontiere
+Content-Disposition: form-data; name="note"
+
+bonjour
+--frontiere
+Content-Disposition: form-data; name="file"; filename="a.png"
+Content-Type: image/png
+
+< ./a.png
+--frontiere--
+
+### Fichier
+// @no-log
+PUT {{host}}/raw
+Content-Type: application/octet-stream
+
+< ./donnees.bin
+
+>> sortie.json
+
+### Recherche
+GRAPHQL {{host}}/graphql
+
+query Q($id: ID) {
+  product(id: $id) { name }
+}
+
+{
+  "id": 1
+}
+
+###
+GET {{host}}/health

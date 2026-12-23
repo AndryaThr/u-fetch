@@ -1,0 +1,5 @@
+[
+  { "v": 2, "id": "e1", "name": "Dev", "variables": [
+    { "key": "host", "initialValue": "http://localhost:3000", "currentValue": "http://localhost:3000", "secret": false },
+    { "key": "token", "initialValue": "", "currentValue": "", "secret": true } ] }
+]

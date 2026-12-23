@@ -77,15 +77,11 @@ pub enum Scope {
     Collection,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum ExportFormat {
-    Postman,
-}
+/// Notre format, proposé par `convert` en plus de ceux de l'export.
+pub const OURS: &str = "ufetch";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum ConvertFormat {
-    Ufetch,
-    Postman,
+fn export_formats() -> impl Iterator<Item = &'static str> {
+    uf_core::convert::EXPORTS.iter().map(|format| format.code())
 }
 
 #[derive(Debug, Parser)]
@@ -231,8 +227,8 @@ pub struct ImportArgs {
 pub struct ExportArgs {
     #[arg(value_hint = ValueHint::AnyPath, default_value = ".")]
     pub target: String,
-    #[arg(long, value_enum, default_value = "postman")]
-    pub format: ExportFormat,
+    #[arg(long, value_parser = PossibleValuesParser::new(export_formats()), default_value = "postman")]
+    pub format: String,
     #[arg(short, long, value_hint = ValueHint::FilePath)]
     pub output: Option<PathBuf>,
 }
@@ -241,8 +237,8 @@ pub struct ExportArgs {
 pub struct ConvertArgs {
     #[arg(value_hint = ValueHint::AnyPath)]
     pub source: String,
-    #[arg(long, value_enum, default_value = "ufetch")]
-    pub format: ConvertFormat,
+    #[arg(long, value_parser = PossibleValuesParser::new([OURS].into_iter().chain(export_formats())), default_value = OURS)]
+    pub format: String,
     #[arg(short, long, value_hint = ValueHint::AnyPath)]
     pub output: PathBuf,
     #[arg(long)]

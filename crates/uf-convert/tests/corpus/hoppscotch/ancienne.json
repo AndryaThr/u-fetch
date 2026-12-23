@@ -1,0 +1,3 @@
+{ "name": "Ancienne", "folders": [], "requests": [
+  { "name": "Vieille", "url": "https://h.test", "path": "/get", "method": "GET", "auth": "Bearer Token", "bearerToken": "t", "headers": [], "params": [{ "key": "a", "value": "1", "type": "query" }], "bodyParams": [], "rawParams": "", "rawInput": false, "contentType": "", "requestType": "", "preRequestScript": "", "testScript": "", "label": "" }
+] }

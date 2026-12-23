@@ -54,6 +54,11 @@ pub enum Expr {
 }
 
 impl Reference {
+    /// JSONPath appliqué à la valeur désignée, s'il y en a un.
+    pub fn json_path(&self) -> Option<String> {
+        self.path.as_ref().map(|(path, _)| path.to_string())
+    }
+
     /// Segments d'une référence sans JSONPath.
     pub fn plain(&self) -> Option<&[String]> {
         self.path.is_none().then_some(self.segments.as_slice())

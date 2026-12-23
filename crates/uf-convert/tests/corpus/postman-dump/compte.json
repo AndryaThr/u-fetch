@@ -1,0 +1,8 @@
+{ "version": 1,
+  "collections": [
+    { "id": "a", "name": "Un", "order": ["r"], "folders": [], "requests": [{ "id": "r", "name": "A", "method": "GET", "url": "http://h/a" }] },
+    { "info": { "name": "Deux", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" }, "item": [{ "name": "B", "request": { "method": "GET", "url": "http://h/b" } }] }
+  ],
+  "environments": [{ "id": "e", "name": "Dev", "values": [{ "key": "host", "value": "h", "enabled": true }] }],
+  "headerPresets": [],
+  "globals": [{ "key": "lang", "value": "fr", "enabled": true }] }

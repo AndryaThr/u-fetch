@@ -62,6 +62,27 @@ fn selected_dynamic_values_have_the_expected_format() {
 }
 
 #[test]
+fn bounded_random_integers_stay_in_range() {
+    let mut rng = Rng::new(3);
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..200 {
+        seen.insert(generate("$randomInt -1 3", &mut rng).unwrap());
+    }
+    let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
+    // Borne haute exclue, comme dans les fichiers `.http`.
+    assert_eq!(seen, ["-1", "0", "1", "2"]);
+    for bad in [
+        "$randomInt 3 3",
+        "$randomInt 1",
+        "$randomInt a b",
+        "$randomInt 1 2 3",
+    ] {
+        assert!(!is_dynamic(bad), "{bad}");
+        assert!(generate(bad, &mut rng).is_none(), "{bad}");
+    }
+}
+
+#[test]
 fn resolver_generates_dynamic_tokens_and_reports_them() {
     let resolver = Resolver::with_seed(vec![Scope::new(ScopeKind::Global, "globals")], 5);
     let rendered = resolver

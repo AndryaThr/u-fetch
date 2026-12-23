@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { CollectionInfo, IndexEntry } from "../bindings";
 import { EditDialog, RemoveDialog } from "../collections/dialogs";
+import { ExportDialog } from "../collections/ExportDialog";
 import { ImportDialog } from "../collections/ImportDialog";
 import { useApp } from "../context";
 import { Icon } from "../icons";
@@ -28,10 +29,10 @@ export function CollectionView({
   onOpenRequest(entry: IndexEntry): void;
   onRemoved(): void;
 }) {
-  const { i18n, collections, trees, transport } = useApp();
+  const { i18n, collections, trees } = useApp();
   const { t } = i18n;
   const { error, run } = useTask();
-  const [dialog, setDialog] = useState<"edit" | "remove" | "import">();
+  const [dialog, setDialog] = useState<"edit" | "remove" | "import" | "export">();
   const [status, setStatus] = useState("");
   const close = () => setDialog(undefined);
   const collection = useSignal(collections.list).find((c) => c.id === id);
@@ -67,16 +68,9 @@ export function CollectionView({
             <Icon name="action.import" />
             {t("import-open")}
           </Button>
-          <Button
-            onClick={() => {
-              setStatus("");
-              void run(async () => {
-                if (await transport.exportPostman(id, null)) setStatus(t("export-done"));
-              });
-            }}
-          >
+          <Button onClick={() => setDialog("export")}>
             <Icon name="action.export" />
-            {t("export-postman")}
+            {t("export-open")}
           </Button>
           <Button onClick={() => setDialog("edit")}>
             <Icon name="action.edit" />
@@ -111,14 +105,17 @@ export function CollectionView({
           }}
         />
       )}
+      {dialog === "export" && <ExportDialog collectionId={id} onClose={close} />}
       {dialog === "import" && (
         <ImportDialog
           collectionId={id}
           onClose={close}
-          onDone={({ collection: added }) => {
+          onDone={({ collections: added }) => {
             close();
-            setStatus(t("import-done", { name: added?.collection.name ?? collection.name }));
-            if (added) void run(collections.refresh).then(() => onOpen(added.collection));
+            const names = added.map((one) => one.collection.name).join(", ");
+            setStatus(t("import-done", { name: names || collection.name }));
+            const first = added[0]?.collection;
+            if (first) void run(collections.refresh).then(() => onOpen(first));
           }}
         />
       )}

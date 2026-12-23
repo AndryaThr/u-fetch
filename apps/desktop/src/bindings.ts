@@ -58,10 +58,11 @@ export const commands = {
 	 */
 	importApply: (collectionId: string | null, parent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ImportApplied_Serialize>("import_apply", { collectionId, parent }, options),
 	/**
-	 * Exporte la collection (ou le dossier `folder`) en collection Postman v2.1 ;
-	 * `false` si l'utilisateur annule.
+	 * Exporte la collection (ou le dossier `folder`) au format `format` ; `None` si
+	 * l'utilisateur annule. Un export de plusieurs fichiers va dans un nouveau
+	 * dossier, à l'endroit choisi.
 	 */
-	exportPostman: (collectionId: string, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_postman", { collectionId, folder }, options),
+	collectionExport: (collectionId: string, folder: string | null, format: string, options?: InvokeOptions) => __TAURI_INVOKE<ExportWritten | null>("collection_export", { collectionId, folder, format }, options),
 	/** Requête (brouillon JSON) d'une commande cURL collée dans la barre d'URL. */
 	curlToRequest: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue>("curl_to_request", { text }, options),
 	/** Clone `url` dans `parent` ; progression par `on_progress`, annulable. */
@@ -140,6 +141,8 @@ export const commands = {
 	requestSend: (collectionId: string, path: string, request: JsonValue, onEvent: Channel<ExecEvent_Serialize>, onScripts: Channel<ScriptReport_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("request_send", { collectionId, path, request, onEvent, onScripts }, options),
 	/** Vérifie la syntaxe d'un script sans l'exécuter (éditeur, plan 26). */
 	scriptLint: (code: string, dialect: string, options?: InvokeOptions) => __TAURI_INVOKE<ScriptDiagnostic_Serialize[]>("script_lint", { code, dialect }, options),
+	/** Traduit un script d'un dialecte à l'autre, à la demande (plan 35). */
+	scriptConvert: (code: string, from: string, to: string, options?: InvokeOptions) => __TAURI_INVOKE<ScriptConverted>("script_convert", { code, from, to }, options),
 	/** Code JavaScript d'une assertion sur une valeur de réponse (plan 27). */
 	assertionGenerate: (path: string, kind: string, value: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<string>("assertion_generate", { path, kind, value }, options),
 	/** Fige la réponse `exec_id` en snapshot commité pour la requête `path`. */
@@ -761,6 +764,13 @@ export type ExecEvent_Deserialize = { event: "dns"; ms: number | null } | { even
 /**  Événement d'un envoi, dans l'ordre où il survient. */
 export type ExecEvent_Serialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Serialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
+/**  Export écrit : ce que le format de destination ne garde pas. */
+export type ExportWritten = {
+	path: string,
+	approximations: ImportNote[],
+	ignored: ImportNote[],
+};
+
 /**  Valeur extraite, telle qu'affichée (masquée si elle est secrète). */
 export type Extracted = {
 	name: string,
@@ -999,18 +1009,18 @@ export type ImplicitHeader_Serialize = {
 	value: string | null,
 };
 
-/**  Résultat d'un import appliqué : nouvelle collection, ou dossier créé. */
+/**  Résultat d'un import appliqué : nouvelles collections, ou dossier créé. */
 export type ImportApplied = ImportApplied_Serialize | ImportApplied_Deserialize;
 
-/**  Résultat d'un import appliqué : nouvelle collection, ou dossier créé. */
+/**  Résultat d'un import appliqué : nouvelles collections, ou dossier créé. */
 export type ImportApplied_Deserialize = {
-	collection?: Added_Deserialize | null,
+	collections: Added_Deserialize[],
 	folder?: string | null,
 };
 
-/**  Résultat d'un import appliqué : nouvelle collection, ou dossier créé. */
+/**  Résultat d'un import appliqué : nouvelles collections, ou dossier créé. */
 export type ImportApplied_Serialize = {
-	collection: Added_Serialize | null,
+	collections: Added_Serialize[],
 	folder: string | null,
 };
 
@@ -1066,6 +1076,8 @@ export type ImportSummary = ImportSummary_Serialize | ImportSummary_Deserialize;
 export type ImportSummary_Deserialize = {
 	format: string,
 	name: string,
+	/**  Collections créées : plusieurs pour un export de compte. */
+	collections: number,
 	requests: number,
 	nodes: ImportNode_Deserialize[],
 	environments: string[],
@@ -1080,6 +1092,8 @@ export type ImportSummary_Deserialize = {
 export type ImportSummary_Serialize = {
 	format: string,
 	name: string,
+	/**  Collections créées : plusieurs pour un export de compte. */
+	collections: number,
 	requests: number,
 	nodes: ImportNode_Serialize[],
 	environments: string[],
@@ -1482,6 +1496,12 @@ export type RunnerTest_Serialize = {
 	error: string | null,
 };
 
+/**  Script converti, et ce qui reste à reprendre à la main. */
+export type ScriptConverted = {
+	code: string,
+	notes: ScriptNote[],
+};
+
 /**  Diagnostic de syntaxe d'un éditeur de script (`script_lint`). */
 export type ScriptDiagnostic = ScriptDiagnostic_Serialize | ScriptDiagnostic_Deserialize;
 
@@ -1524,6 +1544,12 @@ export type ScriptFailure_Serialize = {
 	/**  Fichier qui porte le script fautif. */
 	origin: string,
 	line?: number,
+};
+
+export type ScriptNote = {
+	/**  Expression sans équivalent ; vide si le script est illisible. */
+	expression: string,
+	line: number,
 };
 
 /**  Bilan d'une phase de scripts, pour l'UI (onglet Tests, console). */

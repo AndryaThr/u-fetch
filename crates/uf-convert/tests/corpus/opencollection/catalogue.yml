@@ -1,0 +1,157 @@
+opencollection: 1.0.0
+
+info:
+  name: Catalogue
+  version: "2"
+bundled: true
+config:
+  proxy:
+    inherit: true
+  environments:
+    - name: Dev
+      color: "#22c55e"
+      variables:
+        - name: host
+          value: http://localhost:3000
+        - name: apiToken
+          secret: true
+request:
+  headers:
+    - name: X-App
+      value: demo
+  auth:
+    type: bearer
+    token: "{{apiToken}}"
+  variables:
+    - name: version
+      value: v1
+docs: |-
+  # Catalogue
+  Documentation.
+items:
+  - info:
+      name: Produits
+      type: folder
+      seq: 1
+      tags:
+        - smoke
+    request:
+      auth: inherit
+      variables:
+        - name: page
+          value: "1"
+    docs: Dossier
+    items:
+      - info:
+          name: Lister
+          type: http
+          seq: 1
+          tags:
+            - lecture
+        http:
+          method: GET
+          url: "{{host}}/{{version}}/products/:shop?page=1"
+          params:
+            - name: page
+              value: "1"
+              type: query
+            - name: off
+              value: x
+              type: query
+              disabled: true
+            - name: shop
+              value: "7"
+              type: path
+          headers:
+            - name: Accept
+              value: application/json
+          auth: inherit
+        runtime:
+          scripts:
+            - type: before-request
+              code: bru.setVar("start", Date.now());
+            - type: after-response
+              code: bru.setEnvVar("id", res.getBody().id);
+            - type: tests
+              code: |-
+                test("ok", function () {
+                  expect(res.getStatus()).to.equal(200);
+                });
+          assertions:
+            - expression: res.status
+              operator: eq
+              value: "200"
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+        examples:
+          - name: Une page
+            description: Exemple
+            request:
+              url: "{{host}}/products"
+              method: GET
+            response:
+              status: 200
+              statusText: OK
+              headers:
+                - name: Content-Type
+                  value: application/json
+              body:
+                type: json
+                data: "[]"
+        docs: Liste paginée
+      - info:
+          name: Envoyer
+          type: http
+          seq: 2
+        http:
+          method: POST
+          url: "{{host}}/files"
+          body:
+            type: multipart-form
+            data:
+              - name: note
+                type: text
+                value: bonjour
+              - name: file
+                type: file
+                value:
+                  - images/a.png
+                contentType: image/png
+          auth:
+            type: basic
+            username: u
+            password: p
+  - info:
+      name: Recherche
+      type: graphql
+      seq: 2
+    graphql:
+      method: POST
+      url: "{{host}}/graphql"
+      body:
+        query: "query Q($id: ID) { product(id: $id) { name } }"
+        variables: "{\"id\": 1}"
+      auth: inherit
+  - info:
+      name: Jeton
+      type: http
+      seq: 3
+    http:
+      method: POST
+      url: "{{host}}/token"
+      body:
+        type: form-urlencoded
+        data:
+          - name: grant
+            value: client
+      auth:
+        type: oauth2
+        flow: client_credentials
+        accessTokenUrl: https://id.test/token
+        credentials:
+          clientId: app
+          clientSecret: "{{secret}}"
+        scope: read

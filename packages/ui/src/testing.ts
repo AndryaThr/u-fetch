@@ -453,6 +453,7 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
         calls.push(["lint", code]);
         return [];
       },
+      scriptConvert: async (code: string) => ({ code: `pm(${code})`, notes: [] }),
       assertionGenerate: async (path: string, kind: string, value: JsonValue) => {
         calls.push(["assertion", path, kind, value]);
         return `pm.test(${JSON.stringify(`${path} ${kind}`)}, () => {});`;
@@ -638,6 +639,7 @@ export function importSummary(extra: Partial<ImportSummary> = {}): ImportSummary
   return {
     format: "postman",
     name: "Imported",
+    collections: 1,
     requests: 2,
     nodes: [
       { depth: 0, kind: "folder", name: "Users", method: null },
@@ -695,8 +697,8 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     importPickFile: async () => null,
     importText: async (name) => importSummary({ name }),
     importUrl: async () => importSummary(),
-    importApply: async () => ({ collection: null, folder: "collection/imported/_folder.yaml" }),
-    exportPostman: async () => true,
+    importApply: async () => ({ collections: [], folder: "collection/imported/_folder.yaml" }),
+    collectionExport: async () => ({ path: "/exports/shop.json", approximations: [], ignored: [] }),
     curlToRequest: async () => ({}),
     historyQuery: async () => [],
     historyGet: async () => null,

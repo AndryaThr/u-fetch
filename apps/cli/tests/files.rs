@@ -193,3 +193,70 @@ fn errors_are_stable_for_machines() {
         .unwrap();
     assert!(String::from_utf8_lossy(&output.stderr).contains("colección"));
 }
+
+/// Chaque format écrit par `export` se relit, et la collection entière emporte ses
+/// environnements ; un fichier voisin n'est jamais remplacé.
+#[test]
+fn every_export_format_reads_back() {
+    let cli = Cli::new();
+    shop(&cli);
+    cli.write(
+        "shop/environments/dev.yaml",
+        "format: 1\nid: E1\nname: dev\nvariables:\n  - name: who\n    value: dev\n",
+    );
+    for (format, file) in [
+        ("postman", "a/shop.json"),
+        ("opencollection", "b/shop.yml"),
+        ("insomnia-v5", "c/shop.yaml"),
+        ("hoppscotch", "d/shop.json"),
+        ("httpie", "e/shop.json"),
+        ("http-file", "f/shop.http"),
+    ] {
+        let args = ["export", "shop", "--format", format, "-o", file];
+        cli.run(&args).expect(0);
+        let copy = format!("copy-{format}");
+        cli.run(&["convert", file, "-o", &copy]).expect(0);
+        let found = std::fs::read_dir(cli.work().join(&copy).join("collection")).unwrap();
+        let texts: Vec<String> = found
+            .flatten()
+            .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+            .collect();
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.contains("https://example.test")),
+            "{format}: {texts:?}"
+        );
+    }
+    assert!(cli.read("f/http-client.env.json").contains("dev"));
+    let again = [
+        "export",
+        "shop",
+        "--format",
+        "http-file",
+        "-o",
+        "f/other.http",
+    ];
+    let refused = cli.run(&again).expect(1);
+    assert!(refused.err.contains("already exists"), "{refused:?}");
+    assert!(!cli.work().join("f/other.http").exists());
+    let alone = ["export", "shop/environments/dev.yaml", "--format", "httpie"];
+    cli.run(&alone).expect(1);
+}
+
+/// Un export de compte Postman crée une collection par collection.
+#[test]
+fn an_account_export_creates_several_collections() {
+    let cli = Cli::new();
+    let dump = include_str!("../../../crates/uf-convert/tests/corpus/postman-dump/compte.json");
+    cli.write("dump.json", dump);
+    let args = ["import", "dump.json", "--output-format", "json"];
+    let out = cli.run(&args).expect(0).json();
+    let count = out["import"]["collections"].as_u64().unwrap();
+    assert!(count > 1);
+    let list = ["collections", "list", "--output-format", "json"];
+    let list = cli.run(&list).expect(0).json();
+    assert_eq!(list.as_array().unwrap().len() as u64, count);
+    let refused = cli.run(&["convert", "dump.json", "-o", "x"]).expect(1);
+    assert!(refused.err.contains("collections"), "{refused:?}");
+}

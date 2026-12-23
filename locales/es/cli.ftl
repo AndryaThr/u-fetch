@@ -172,6 +172,7 @@ cli-converted =
        *[other] { $requests } solicitudes convertidas
     } en { $path }
 cli-file-written = Archivo escrito: { $file }
+cli-export-others = Otros archivos no mostrados: { $files }. Use --output para escribirlos.
 cli-secrets-left-out = Valores secretos no escritos: { $count }. Use import para guardarlos.
 cli-fmt-check = Archivos por reescribir: { $count }
 cli-fmt-done = Archivos reescritos: { $count }, ya conformes: { $unchanged }

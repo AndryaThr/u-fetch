@@ -5,16 +5,20 @@
 use serde_json::{Map as JsonMap, Value, json};
 use uf_model::CoreError;
 use uf_model::collection::{
-    ApiKeyIn, AuthConfig, Body, BodyType, Environment, Example, ExampleResponse, FieldType,
-    FormField, GraphqlBody, GraphqlRequest, GraphqlTransport, KeyValue, RequestOverride, Scripts,
-    SoapRequest, SoapVersion, Variable,
+    AuthConfig, Body, BodyType, Environment, Example, ExampleResponse, FieldType, FormField,
+    GraphqlBody, GraphqlRequest, GraphqlTransport, KeyValue, RequestOverride, Scripts, Variable,
 };
-use uf_model::node::{Map, Node};
+use uf_model::node::Map;
 
+use crate::common::{
+    AuthRule, Export, full_url, header as header_value, listed_params, lost, other_auth, read_auth,
+    rule, scalar_text, soap_to_request, url_following, write_auth,
+};
 use crate::ir::{
-    Format, Ids, Import, ImportItem, Input, Note, body_type_for, folder, get_ext, invalid, kv,
+    Format, Ids, Import, ImportItem, Input, Note, Report, body_type_for, folder, get_ext, invalid,
     put_ext, request, text_body,
 };
+use crate::scripts::{Dialect, convert_scripts};
 
 const FORMAT: &str = "postman";
 pub const SCHEMA_V21: &str = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
@@ -93,93 +97,272 @@ fn pairs(values: Option<&Value>) -> Vec<KeyValue> {
         .collect()
 }
 
-/// Paramètres d'auth : `[{key, value}]` (v2.1) ou `{key: value}` (v2.0).
-fn auth_param(params: Option<&Value>, key: &str) -> Option<String> {
-    match params? {
-        Value::Array(items) => items
+const USER: &[crate::common::Field] =
+    &[("username", "username", &[]), ("password", "password", &[])];
+const AUTHS: &[AuthRule] = &[
+    rule("basic", "basic", USER),
+    rule("digest", "digest", USER),
+    rule("bearer", "bearer", &[("token", "token", &[])]),
+    rule(
+        "apikey",
+        "apikey",
+        &[
+            ("key", "key", &[]),
+            ("value", "value", &[]),
+            ("in", "in", &[("header", "header")]),
+        ],
+    ),
+    rule(
+        "oauth2",
+        "oauth2",
+        &[
+            (
+                "grant_type",
+                "grant",
+                &[("password_credentials", "password")],
+            ),
+            ("pkce", "pkce", &[]),
+            ("authUrl", "authUrl", &[]),
+            ("accessTokenUrl", "tokenUrl", &[]),
+            ("clientId", "clientId", &[]),
+            ("clientSecret", "clientSecret", &[]),
+            ("scope", "scope", &[]),
+            ("audience", "audience", &[]),
+            ("username", "username", &[]),
+            ("password", "password", &[]),
+            ("redirect_uri", "redirectUri", &[]),
+            ("tokenName", "tokenName", &[]),
+            ("accessToken", "accessToken", &[]),
+            ("refreshToken", "refreshToken", &[]),
+            ("addTokenTo", "addTo", &[("queryParams", "query")]),
+            ("client_authentication", "clientAuth", &[]),
+        ],
+    ),
+    rule(
+        "oauth1",
+        "oauth1",
+        &[
+            ("consumerKey", "consumerKey", &[]),
+            ("consumerSecret", "consumerSecret", &[]),
+            ("token", "token", &[]),
+            ("tokenSecret", "tokenSecret", &[]),
+            ("signatureMethod", "signatureMethod", &[]),
+            ("privateKey", "privateKey", &[]),
+            ("realm", "realm", &[]),
+            (
+                "addParamsToHeader",
+                "addTo",
+                &[("true", "header"), ("false", "query")],
+            ),
+        ],
+    ),
+    rule(
+        "awsv4",
+        "awsv4",
+        &[
+            ("accessKey", "accessKey", &[]),
+            ("secretKey", "secretKey", &[]),
+            ("sessionToken", "sessionToken", &[]),
+            ("region", "region", &[]),
+            ("service", "service", &[]),
+        ],
+    ),
+    rule(
+        "ntlm",
+        "ntlm",
+        &[
+            ("username", "username", &[]),
+            ("password", "password", &[]),
+            ("domain", "domain", &[]),
+            ("workstation", "workstation", &[]),
+        ],
+    ),
+    rule(
+        "hawk",
+        "hawk",
+        &[
+            ("authId", "id", &[]),
+            ("authKey", "key", &[]),
+            ("algorithm", "algorithm", &[]),
+            ("extraData", "ext", &[]),
+            ("app", "app", &[]),
+            ("delegation", "dlg", &[]),
+        ],
+    ),
+    rule(
+        "edgegrid",
+        "edgegrid",
+        &[
+            ("accessToken", "accessToken", &[]),
+            ("clientToken", "clientToken", &[]),
+            ("clientSecret", "clientSecret", &[]),
+            ("baseURL", "baseUrl", &[]),
+            ("headersToSign", "headersToSign", &[]),
+        ],
+    ),
+    rule(
+        "asap",
+        "asap",
+        &[
+            ("alg", "algorithm", &[]),
+            ("iss", "issuer", &[]),
+            ("aud", "audience", &[]),
+            ("kid", "keyId", &[]),
+            ("privateKey", "privateKey", &[]),
+        ],
+    ),
+    rule(
+        "jwt",
+        "jwt",
+        &[
+            ("algorithm", "algorithm", &[]),
+            ("secret", "secret", &[]),
+            ("isSecretBase64Encoded", "secretBase64", &[]),
+            ("privateKey", "privateKey", &[]),
+            ("payload", "payload", &[]),
+            ("headerPrefix", "headerPrefix", &[]),
+            ("addTokenTo", "addTo", &[("queryParam", "query")]),
+        ],
+    ),
+];
+/// Flux OAuth 2 où Postman mêle le PKCE au type.
+const PKCE_GRANT: &str = "authorization_code_with_pkce";
+/// Paramètres d'auth sans équivalent, rendus à l'export.
+const AUTH_REST: &str = "$rest";
+
+/// Paramètres d'auth en objet : `[{key, value}]` (v2.1) ou `{key: value}` (v2.0).
+fn auth_params(params: Option<&Value>) -> JsonMap<String, Value> {
+    match params {
+        Some(Value::Array(items)) => items
             .iter()
-            .find(|p| p.get("key").and_then(Value::as_str) == Some(key))
-            .and_then(|p| text(p.get("value"))),
-        Value::Object(map) => text(map.get(key)),
-        _ => None,
+            .filter_map(|p| Some((str_of(p, "key")?, p.get("value")?.clone())))
+            .collect(),
+        Some(Value::Object(map)) => map.clone(),
+        _ => JsonMap::new(),
     }
 }
 
-/// Auth Postman → modèle. Un type sans équivalent garde l'objet d'origine.
+/// Paramètres écrits pour une auth du modèle.
+fn auth_written(
+    auth: &AuthConfig,
+    location: &str,
+    report: &mut Report,
+) -> Option<(&'static str, JsonMap<String, Value>)> {
+    let (kind, value) = write_auth(AUTHS, auth, location, report)?;
+    let Value::Object(mut params) = value else {
+        return None;
+    };
+    if params.remove("pkce") == Some(json!(true))
+        && params
+            .get("grant_type")
+            .is_none_or(|g| g == "authorization_code")
+    {
+        params.insert("grant_type".into(), json!(PKCE_GRANT));
+    }
+    if kind == "oauth1"
+        && let Some(place) = params.get_mut("addParamsToHeader")
+    {
+        *place = json!(*place == json!("true") || *place == json!("header"));
+    }
+    Some((kind, params))
+}
+
+/// Auth Postman → modèle, et ce que le modèle n'en représente pas. Un type sans
+/// équivalent garde l'objet d'origine.
 fn auth(value: &Value, location: &str, import: &mut Import) -> (Option<AuthConfig>, Option<Value>) {
     let kind = value
         .get("type")
         .and_then(Value::as_str)
         .unwrap_or("noauth");
-    let params = value.get(kind);
-    let get = |key: &str| auth_param(params, key).unwrap_or_default();
-    let config = match kind {
-        "noauth" => AuthConfig::None,
-        "basic" => AuthConfig::Basic {
-            username: get("username"),
-            password: get("password"),
-        },
-        "digest" => AuthConfig::Digest {
-            username: get("username"),
-            password: get("password"),
-        },
-        "bearer" => AuthConfig::Bearer {
-            token: get("token"),
-            prefix: None,
-        },
-        "apikey" => AuthConfig::ApiKey {
-            key: get("key"),
-            value: get("value"),
-            place: if get("in") == "query" {
-                ApiKeyIn::Query
-            } else {
-                ApiKeyIn::Header
-            },
-        },
-        other => {
-            import
-                .report
-                .approximations
-                .push(Note::new(location, "auth-unsupported").arg("type", other.to_owned()));
-            let mut map = Map::new();
-            map.push("type", Node::string(other));
-            return (Some(AuthConfig::Other(map)), Some(value.clone()));
+    if kind == "noauth" {
+        return (Some(AuthConfig::None), None);
+    }
+    let params = auth_params(value.get(kind));
+    let mut read = params.clone();
+    if kind == "oauth2" {
+        if read.get("grant_type").and_then(Value::as_str) == Some(PKCE_GRANT) {
+            read.insert("grant_type".into(), json!("authorization_code"));
+            read.insert("pkce".into(), json!(true));
         }
+        // Postman envoie par défaut le client dans l'en-tête.
+        read.entry("client_authentication")
+            .or_insert_with(|| json!("header"));
+    }
+    if read
+        .get("addParamsToHeader")
+        .is_some_and(|v| !matches!(scalar_text(v).as_str(), "true" | "false"))
+    {
+        read.remove("addParamsToHeader");
+    }
+    let Some(config) = read_auth(AUTHS, kind, &Value::Object(read)) else {
+        let mut config = other_auth(FORMAT, kind, value, location, import);
+        if let AuthConfig::Other(map) = &mut config {
+            map.take("ext");
+        }
+        return (Some(config), Some(value.clone()));
     };
-    (Some(config), None)
+    let written = auth_written(&config, "", &mut Report::default())
+        .map(|(_, p)| p)
+        .unwrap_or_default();
+    let rest: Vec<Value> = params
+        .iter()
+        .filter(|(key, value)| {
+            written
+                .get(*key)
+                .is_none_or(|new| scalar_text(new) != scalar_text(value))
+        })
+        .map(|(key, value)| json!({ "key": key, "value": value }))
+        .collect();
+    (
+        Some(config),
+        (!rest.is_empty()).then(|| json!({ AUTH_REST: rest })),
+    )
 }
 
-fn auth_to_json(auth: &AuthConfig, original: Option<Value>) -> Option<Value> {
-    let param = |key: &str, value: &str| json!({"key": key, "value": value, "type": "string"});
-    Some(match auth {
+fn auth_to_json(
+    auth: &AuthConfig,
+    original: Option<Value>,
+    location: &str,
+    report: &mut Report,
+) -> Option<Value> {
+    match auth {
         AuthConfig::Inherit => return None,
-        AuthConfig::None => json!({"type": "noauth"}),
-        AuthConfig::Basic { username, password } => json!({"type": "basic", "basic": [
-            param("username", username), param("password", password)]}),
-        AuthConfig::Digest { username, password } => json!({"type": "digest", "digest": [
-            param("username", username), param("password", password)]}),
-        AuthConfig::Bearer { token, .. } => {
-            json!({"type": "bearer", "bearer": [param("token", token)]})
+        AuthConfig::None => return Some(json!({"type": "noauth"})),
+        _ => {}
+    }
+    let whole = |v: &Value| v.get("type").and_then(Value::as_str) == Some(auth.kind_code());
+    let Some((kind, mut params)) = auth_written(auth, location, report) else {
+        if let Some(original) = original.filter(whole) {
+            return Some(original);
         }
-        AuthConfig::ApiKey { key, value, place } => json!({"type": "apikey", "apikey": [
-            param("key", key), param("value", value), param("in", place.code())]}),
-        AuthConfig::OAuth2(map)
-        | AuthConfig::OAuth1(map)
-        | AuthConfig::AwsV4(map)
-        | AuthConfig::Ntlm(map)
-        | AuthConfig::Negotiate(map)
-        | AuthConfig::Hawk(map)
-        | AuthConfig::EdgeGrid(map)
-        | AuthConfig::Asap(map)
-        | AuthConfig::Jwt(map)
-        | AuthConfig::Other(map) => original.unwrap_or_else(|| {
-            let kind = match map.get("type") {
-                Some(Node::Scalar(s)) => s.text.clone(),
-                _ => "noauth".to_owned(),
+        report
+            .ignored
+            .push(Note::new(location, "lost-auth").arg("type", auth.kind_code().to_owned()));
+        return Some(json!({"type": "noauth"}));
+    };
+    // Collections importées avant que ces types soient lus : tout est dans `ext`.
+    if original.as_ref().is_some_and(whole) && params.is_empty() {
+        return original;
+    }
+    if let Some(Value::Array(rest)) = original.as_ref().and_then(|o| o.get(AUTH_REST)) {
+        for entry in rest {
+            if let (Some(key), Some(value)) = (str_of(entry, "key"), entry.get("value")) {
+                params.entry(key).or_insert_with(|| value.clone());
+            }
+        }
+    }
+    let params: Vec<Value> = params
+        .into_iter()
+        .map(|(key, value)| {
+            let kind = match &value {
+                Value::Bool(_) => "boolean",
+                Value::String(_) => "string",
+                _ => "any",
             };
-            json!({ "type": kind })
-        }),
-    })
+            json!({ "key": key, "value": value, "type": kind })
+        })
+        .collect();
+    Some(json!({ "type": kind, kind: params }))
 }
 
 /// URL : `raw`, ou reconstruite depuis `protocol/host/port/path/query`.
@@ -234,6 +417,8 @@ fn url_raw(url: Option<&Value>) -> String {
 
 /// URL Postman décomposée, telle que l'écrit Postman.
 fn url_to_json(raw: &str, params: &[KeyValue], path_params: &[KeyValue]) -> Value {
+    let params = &listed_params(raw, params);
+    let raw = &full_url(raw, params);
     let mut url = JsonMap::new();
     url.insert("raw".into(), json!(raw));
     let before_query = raw.split(['?', '#']).next().unwrap_or("");
@@ -296,13 +481,6 @@ fn url_to_json(raw: &str, params: &[KeyValue], path_params: &[KeyValue]) -> Valu
         url.insert("variable".into(), entries(path_params));
     }
     Value::Object(url)
-}
-
-fn header_value<'a>(headers: &'a [KeyValue], name: &str) -> Option<&'a str> {
-    headers
-        .iter()
-        .find(|h| h.enabled && h.name.eq_ignore_ascii_case(name))
-        .and_then(|h| h.value.as_deref())
 }
 
 fn language_type(language: &str) -> Option<BodyType> {
@@ -437,25 +615,6 @@ fn body_to_json(body: &Body) -> Option<Value> {
     })
 }
 
-fn is_soap(method: &str, headers: &[KeyValue], body: Option<&Body>) -> Option<SoapVersion> {
-    if method != "POST" || body.is_none_or(|b| b.kind != BodyType::Xml && b.kind != BodyType::Text)
-    {
-        return None;
-    }
-    let content = body.and_then(|b| b.content.as_deref()).unwrap_or("");
-    if !content.contains("Envelope") {
-        return None;
-    }
-    let content_type = header_value(headers, "content-type").unwrap_or("");
-    if content_type.contains("application/soap+xml") {
-        Some(SoapVersion::V12)
-    } else if header_value(headers, "soapaction").is_some() {
-        Some(SoapVersion::V11)
-    } else {
-        None
-    }
-}
-
 /// Champs d'un `item` Postman que l'IR représente. Sous `ext.postman`, les clés
 /// `$request`, `$body` et `$auth` portent le reste de ces objets (jamais une clé
 /// Postman : elles ne commencent pas par `$`).
@@ -515,13 +674,10 @@ fn take_scripts(ext: &mut JsonMap<String, Value>) -> Option<Scripts> {
             Some("test") => &mut post,
             _ => continue,
         };
-        if slot.is_some() {
-            continue;
-        }
         let Some(script) = event.get_mut("script").and_then(Value::as_object_mut) else {
             continue;
         };
-        if script.contains_key(SCRIPT_TEXT) {
+        if script.contains_key(SCRIPT_TEXT) || slot.is_some() && script.contains_key("exec") {
             continue;
         }
         let code = match script.get("exec") {
@@ -542,6 +698,10 @@ fn take_scripts(ext: &mut JsonMap<String, Value>) -> Option<Scripts> {
                 script.insert(SCRIPT_TEXT.into(), json!(true));
                 text
             }
+            None => {
+                script.insert(SCRIPT_NONE.into(), json!(true));
+                continue;
+            }
             _ => continue,
         };
         script.remove("exec");
@@ -558,8 +718,17 @@ fn take_scripts(ext: &mut JsonMap<String, Value>) -> Option<Scripts> {
 /// Marque un `exec` d'origine écrit en une seule chaîne (et non en lignes).
 const SCRIPT_TEXT: &str = "$text";
 
+/// Marque une entrée sans code d'origine : son absence n'est pas une suppression.
+const SCRIPT_NONE: &str = "$none";
+
 /// Inverse de [`take_scripts`] : remet le code dans les entrées `event` (ou en crée).
-fn put_scripts(ext: &mut JsonMap<String, Value>, scripts: Option<&Scripts>) {
+fn put_scripts(
+    ext: &mut JsonMap<String, Value>,
+    scripts: Option<&Scripts>,
+    location: &str,
+    report: &mut Report,
+) {
+    let scripts = scripts.map(|s| convert_scripts(s, Dialect::Pm, location, report));
     let had = ext.contains_key("event");
     let mut events = match ext.remove("event") {
         Some(Value::Array(events)) => events,
@@ -570,8 +739,14 @@ fn put_scripts(ext: &mut JsonMap<String, Value>, scripts: Option<&Scripts>) {
         None => Vec::new(),
     };
     let mut pending = [
-        ("prerequest", scripts.and_then(|s| s.pre_request.clone())),
-        ("test", scripts.and_then(|s| s.post_response.clone())),
+        (
+            "prerequest",
+            scripts.as_ref().and_then(|s| s.pre_request.clone()),
+        ),
+        (
+            "test",
+            scripts.as_ref().and_then(|s| s.post_response.clone()),
+        ),
     ];
     let mut placed = [false, false];
     events.retain_mut(|event| {
@@ -585,7 +760,7 @@ fn put_scripts(ext: &mut JsonMap<String, Value>, scripts: Option<&Scripts>) {
         let Some(script) = event.get_mut("script").and_then(Value::as_object_mut) else {
             return true;
         };
-        if script.contains_key("exec") || placed[index] {
+        if script.remove(SCRIPT_NONE).is_some() || script.contains_key("exec") || placed[index] {
             return true;
         }
         placed[index] = true;
@@ -751,46 +926,18 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
         // Mode inconnu : le body d'origine revient tel quel à l'export.
         ext.insert("$body".into(), original.clone());
     }
-    if let Some(version) = is_soap(&method, &headers, body.as_ref()) {
-        let action = header_value(&headers, "soapaction")
-            .map(|a| a.trim_matches('"').to_owned())
-            .or_else(|| {
-                header_value(&headers, "content-type").and_then(|ct| {
-                    ct.split(';')
-                        .find_map(|p| p.trim().strip_prefix("action="))
-                        .map(|a| a.trim_matches('"').to_owned())
-                })
-            });
-        let headers = headers
-            .into_iter()
-            .filter(|h| {
-                !h.name.eq_ignore_ascii_case("soapaction")
-                    && !h.name.eq_ignore_ascii_case("content-type")
-            })
-            .collect();
-        // Une requête SOAP n'a pas de scripts dans le modèle : ils restent dans `ext`.
-        note_scripts(&ext, &location, import);
-        let mut extra = Map::new();
-        put_ext(&mut extra, FORMAT, Value::Object(ext));
-        return ImportItem::Soap(SoapRequest {
-            format: uf_model::collection::FORMAT,
-            id: ids(),
-            name,
-            order: None,
-            url,
-            soap_version: version,
-            action,
-            headers,
-            envelope: body.and_then(|b| b.content).unwrap_or_default(),
-            settings: None,
-            expect: None,
-            docs,
-            extra,
-        });
-    }
-
+    // Postman n'envoie que la liste, quand il y en a une : l'URL la suit.
+    let query = url_object
+        .and_then(|u| u.get("query"))
+        .filter(|q| q.is_array());
+    let params = pairs(query);
+    let url = match query {
+        Some(_) => url_following(&url, &params),
+        None => url,
+    };
+    let params = listed_params(&url, &params);
     let mut out = request(ids(), name, &method, url);
-    out.params = pairs(url_object.and_then(|u| u.get("query")));
+    out.params = params;
     out.path_params = pairs(url_object.and_then(|u| u.get("variable")));
     out.headers = headers;
     out.body = body;
@@ -816,7 +963,7 @@ fn variables(values: Option<&Value>) -> Vec<KeyValue> {
     pairs(values)
 }
 
-fn environment(value: &Value, ids: Ids<'_>, import: &mut Import) {
+pub(crate) fn environment(value: &Value, ids: Ids<'_>, import: &mut Import) {
     let variables = value
         .get("values")
         .and_then(Value::as_array)
@@ -859,15 +1006,23 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
         environment(&value, ids, &mut out);
         return Ok(out);
     }
+    if crate::postman_v1::detect(&value) {
+        return Ok(read(&crate::postman_v1::to_v21(&value), ids));
+    }
     if !detect(&value) {
         return Err(crate::ir::unknown_format(input));
     }
+    Ok(read(&value, ids))
+}
+
+/// Collection v2.x déjà reconnue.
+pub(crate) fn read(value: &Value, ids: Ids<'_>) -> Import {
     let info = value.get("info").cloned().unwrap_or_default();
     let name = str_of(&info, "name").unwrap_or_else(|| "Postman".to_owned());
     let mut out = Import::new(Format::Postman, name, ids());
     out.root.docs = description(&info);
     out.root.variables = variables(value.get("variable"));
-    let mut root_ext = rest(&value, &["info", "item", "variable", "auth"]);
+    let mut root_ext = rest(value, &["info", "item", "variable", "auth"]);
     if let Some(a) = value.get("auth") {
         let (config, original) = auth(a, "", &mut out);
         out.root.auth = config;
@@ -888,7 +1043,7 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
         .cloned()
         .unwrap_or_default();
     out.items = items.iter().map(|i| item(i, "", ids, &mut out)).collect();
-    Ok(out)
+    out
 }
 
 fn ext_object(extra: &Map) -> JsonMap<String, Value> {
@@ -968,13 +1123,17 @@ fn merge_body(body: Option<Value>, ext: Option<Value>) -> Option<Value> {
     }
 }
 
-fn export_item(item: &ImportItem) -> Value {
+fn export_item(item: &ImportItem, path: &str, report: &mut Report) -> Value {
+    let location = &format!("{path}/{}", item.name());
     let mut out = JsonMap::new();
     out.insert("name".into(), json!(item.name()));
     match item {
         ImportItem::Folder { folder, children } => {
             let mut ext = ext_object(&folder.extra);
-            put_scripts(&mut ext, folder.scripts.as_ref());
+            put_scripts(&mut ext, folder.scripts.as_ref(), location, report);
+            if !folder.headers.is_empty() || !folder.variables.is_empty() {
+                lost(report, location, "folder");
+            }
             insert_some(
                 &mut out,
                 "description",
@@ -982,7 +1141,12 @@ fn export_item(item: &ImportItem) -> Value {
             );
             out.insert(
                 "item".into(),
-                Value::Array(children.iter().map(export_item).collect()),
+                Value::Array(
+                    children
+                        .iter()
+                        .map(|c| export_item(c, location, report))
+                        .collect(),
+                ),
             );
             insert_some(
                 &mut out,
@@ -990,13 +1154,16 @@ fn export_item(item: &ImportItem) -> Value {
                 folder
                     .auth
                     .as_ref()
-                    .and_then(|a| auth_to_json(a, ext.remove("$auth"))),
+                    .and_then(|a| auth_to_json(a, ext.remove("$auth"), location, report)),
             );
             out.extend(ext);
         }
         ImportItem::Request { request, examples } => {
             let mut ext = ext_object(&request.extra);
-            put_scripts(&mut ext, request.scripts.as_ref());
+            put_scripts(&mut ext, request.scripts.as_ref(), location, report);
+            if request.expect.as_ref().is_some_and(|e| !e.is_empty()) {
+                lost(report, location, "expect");
+            }
             let body = merge_body(
                 request.body.as_ref().and_then(body_to_json),
                 ext.remove("$body"),
@@ -1004,7 +1171,7 @@ fn export_item(item: &ImportItem) -> Value {
             let auth = request
                 .auth
                 .as_ref()
-                .and_then(|a| auth_to_json(a, ext.remove("$auth")));
+                .and_then(|a| auth_to_json(a, ext.remove("$auth"), location, report));
             out.insert(
                 "request".into(),
                 request_json(
@@ -1029,7 +1196,7 @@ fn export_item(item: &ImportItem) -> Value {
         }
         ImportItem::Graphql(gql) => {
             let mut ext = ext_object(&gql.extra);
-            put_scripts(&mut ext, gql.scripts.as_ref());
+            put_scripts(&mut ext, gql.scripts.as_ref(), location, report);
             let body = json!({"mode": "graphql", "graphql": {
                 "query": gql.graphql.query,
                 "variables": gql.graphql.variables.clone().unwrap_or_default(),
@@ -1038,7 +1205,7 @@ fn export_item(item: &ImportItem) -> Value {
             let auth = gql
                 .auth
                 .as_ref()
-                .and_then(|a| auth_to_json(a, ext.remove("$auth")));
+                .and_then(|a| auth_to_json(a, ext.remove("$auth"), location, report));
             let method = match gql.transport {
                 GraphqlTransport::Get => "GET",
                 GraphqlTransport::Post => "POST",
@@ -1060,25 +1227,7 @@ fn export_item(item: &ImportItem) -> Value {
         }
         ImportItem::Soap(soap) => {
             let mut ext = ext_object(&soap.extra);
-            let mut headers = soap.headers.clone();
-            match soap.soap_version {
-                SoapVersion::V11 => {
-                    headers.push(kv("Content-Type", "text/xml; charset=utf-8"));
-                    headers.push(kv(
-                        "SOAPAction",
-                        format!("\"{}\"", soap.action.clone().unwrap_or_default()),
-                    ));
-                }
-                SoapVersion::V12 => headers.push(kv(
-                    "Content-Type",
-                    match &soap.action {
-                        Some(action) => {
-                            format!("application/soap+xml; charset=utf-8; action=\"{action}\"")
-                        }
-                        None => "application/soap+xml; charset=utf-8".to_owned(),
-                    },
-                )),
-            }
+            let headers = soap_to_request(soap).headers;
             let body = json!({"mode": "raw", "raw": soap.envelope, "options": {"raw": {"language": "xml"}}});
             let body = merge_body(Some(body), ext.remove("$body"));
             out.insert(
@@ -1088,7 +1237,7 @@ fn export_item(item: &ImportItem) -> Value {
                     url_to_json(&soap.url, &[], &[]),
                     header_json(&headers),
                     body,
-                    None,
+                    Some(json!({"type": "noauth"})),
                     ext.remove("$request"),
                 ),
             );
@@ -1134,10 +1283,14 @@ fn export_example(example: &Example) -> Value {
     Value::Object(out)
 }
 
-/// Collection Postman v2.1 (JSON indenté).
-pub fn export(import: &Import) -> String {
+/// Collection Postman v2.1 (JSON indenté), puis un fichier par environnement.
+pub fn export(import: &Import) -> Export {
+    let mut report = Report::default();
     let mut root_ext = ext_object(&import.root.extra);
-    put_scripts(&mut root_ext, import.root.scripts.as_ref());
+    put_scripts(&mut root_ext, import.root.scripts.as_ref(), "", &mut report);
+    if !import.root.headers.is_empty() {
+        lost(&mut report, "", "folder");
+    }
     let mut info = JsonMap::new();
     if let Some(Value::Object(rest)) = root_ext.remove("info") {
         info.extend(rest);
@@ -1153,7 +1306,13 @@ pub fn export(import: &Import) -> String {
     out.insert("info".into(), Value::Object(info));
     out.insert(
         "item".into(),
-        Value::Array(import.items.iter().map(export_item).collect()),
+        Value::Array(
+            import
+                .items
+                .iter()
+                .map(|i| export_item(i, "", &mut report))
+                .collect(),
+        ),
     );
     insert_some(
         &mut out,
@@ -1162,7 +1321,7 @@ pub fn export(import: &Import) -> String {
             .root
             .auth
             .as_ref()
-            .and_then(|a| auth_to_json(a, root_ext.remove("$auth"))),
+            .and_then(|a| auth_to_json(a, root_ext.remove("$auth"), "", &mut report)),
     );
     if !import.root.variables.is_empty() {
         out.insert(
@@ -1192,7 +1351,21 @@ pub fn export(import: &Import) -> String {
         );
     }
     out.extend(root_ext);
-    serde_json::to_string_pretty(&Value::Object(out)).unwrap_or_default()
+    let name = uf_model::slug::slugify(&import.name);
+    let mut files = vec![(
+        format!("{name}.postman_collection.json"),
+        serde_json::to_string_pretty(&Value::Object(out)).unwrap_or_default(),
+    )];
+    for environment in &import.environments {
+        files.push((
+            format!(
+                "{}.postman_environment.json",
+                uf_model::slug::slugify(&environment.name)
+            ),
+            export_environment(environment),
+        ));
+    }
+    Export { files, report }
 }
 
 /// Environnement Postman (les secrets sont exportés vides).
@@ -1274,7 +1447,13 @@ mod tests {
         };
         assert_eq!(request.body.as_ref().unwrap().kind, BodyType::Json);
         assert_eq!(examples[0].response.status, 201);
-        assert!(matches!(request.auth, Some(AuthConfig::Other(_))));
+        let Some(AuthConfig::OAuth2(oauth)) = &request.auth else {
+            panic!()
+        };
+        assert_eq!(
+            oauth.get("grant"),
+            Some(&uf_model::node::Node::string("client_credentials"))
+        );
         let ImportItem::Request { request, .. } = &out.items[1] else {
             panic!()
         };
@@ -1290,7 +1469,7 @@ mod tests {
             .iter()
             .map(|n| n.code.as_str())
             .collect();
-        assert!(codes.contains(&"auth-unsupported"));
+        assert!(!codes.contains(&"auth-unsupported"));
         // Les scripts `test` deviennent des scripts post-response exécutables.
         assert!(!codes.contains(&"scripts-kept"));
         let ImportItem::Folder { children, .. } = &out.items[0] else {
@@ -1308,18 +1487,19 @@ mod tests {
     #[test]
     fn export_then_import_is_lossless() {
         let first = import(&Input::new("c.json", SAMPLE), &mut counter()).unwrap();
-        let exported = export(&first);
+        let exported = export(&first).files.remove(0).1;
         let second = import(&Input::new("c.json", exported.as_str()), &mut counter()).unwrap();
         assert_eq!(first.items, second.items);
         assert_eq!(first.root, second.root);
         // Les scripts et l'auth OAuth 2 reviennent tels quels.
         let value: Value = serde_json::from_str(&exported).unwrap();
         let create = &value["item"][0]["item"][1];
+        let grant = create["request"]["auth"]["oauth2"]
+            .as_array()
+            .and_then(|p| p.iter().find(|p| p["key"] == "grant_type"))
+            .unwrap();
         assert_eq!(create["event"][0]["script"]["exec"][0], "pm.test()");
-        assert_eq!(
-            create["request"]["auth"]["oauth2"][0]["value"],
-            "client_credentials"
-        );
+        assert_eq!(grant["value"], "client_credentials");
         assert_eq!(value["info"]["_postman_id"], "x");
     }
 

@@ -1,10 +1,13 @@
 # `ufetch export`
 
-Escribe un archivo Postman v2.1. Los valores secretos no se incluyen.
+Escribe la colección para otra herramienta: Postman v2.1, Bruno (`opencollection`), Insomnia v5, Hoppscotch, HTTPie o un archivo `.http`. Los valores secretos no se incluyen.
+
+Se muestra lo que el formato no puede conservar. Algunos formatos tienen varios archivos: con `--output`, los demás se escriben al lado, sin reemplazar ningún archivo existente. Un entorno se exporta por separado en formato Postman; los demás formatos lo escriben con la colección.
 
 ```bash
 ufetch export ./shop -o shop.postman_collection.json
 ufetch export ./shop/environments/staging.yaml
+ufetch export ./shop --format http-file -o shop.http
 ```
 
 ## Opciones
@@ -19,7 +22,7 @@ Exporta una colección, una carpeta o un entorno.
 
 **Opciones**
 
-- `--format <postman>`: Formato del resultado. [postman]
+- `--format <postman|opencollection|insomnia-v5|hoppscotch|httpie|http-file>`: Formato del resultado. [postman]
 - `-o`, `--output <output>`: Archivo que se escribirá. De forma predeterminada, se muestra el resultado.
 
 <!-- /options -->

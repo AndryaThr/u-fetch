@@ -323,3 +323,112 @@ fn ctrl_c_stops_an_automation_that_can_resume() {
         "ni trou ni doublon"
     );
 }
+
+/// Requêtes reçues par le serveur : méthode, chemin, query, en-têtes utiles, body.
+fn received(server: &TestServer) -> Vec<serde_json::Value> {
+    let log = server.admin("GET", "/log?path=/anything/*", None).unwrap();
+    let log: serde_json::Value = serde_json::from_str(&log.body).unwrap();
+    log["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            let headers = &entry["headers"];
+            serde_json::json!([
+                entry["method"],
+                entry["path"],
+                entry["query"],
+                headers["authorization"],
+                headers["x-nonce"],
+                entry["body"],
+            ])
+        })
+        .collect()
+}
+
+/// Un `.http` de JetBrains, scripts compris, envoie les requêtes attendues ;
+/// converti en Postman, il envoie les mêmes et passe les mêmes tests.
+#[test]
+fn a_jetbrains_http_file_runs_and_survives_conversion() {
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    cli.write(
+        "api.http",
+        concat!(
+            "### Login\n",
+            "< {% request.variables.set(\"nonce\", \"n-1\") %}\n",
+            "POST {{host}}/anything/login\n",
+            "Content-Type: application/json\n",
+            "X-Nonce: {{nonce}}\n\n",
+            "{\"user\": \"{{user}}\"}\n\n",
+            "> {%\n",
+            "  client.test(\"logged in\", function () {\n",
+            "    client.assert(response.status === 200, \"status\");\n",
+            "  });\n",
+            "  client.global.set(\"token\", \"t-\" + response.body.method);\n",
+            "%}\n\n",
+            "### Me\n",
+            "GET {{host}}/anything/me?full=1\n",
+            "Authorization: Bearer {{token}}\n\n",
+            "> {%\n",
+            "  client.test(\"me\", function () {\n",
+            "    client.assert(response.body.query.full === \"1\");\n",
+            "  });\n",
+            "%}\n",
+        ),
+    );
+    let env = serde_json::json!({ "dev": { "host": server.url(), "user": "ana" } });
+    cli.write("http-client.env.json", &env.to_string());
+
+    let run = |target: &str, environment: &str| {
+        server.admin("DELETE", "/log", None).unwrap();
+        let words = [
+            "run",
+            target,
+            "-e",
+            environment,
+            "--trust",
+            "--output-format",
+            "json",
+        ];
+        let report = cli.run(&words).expect(0).json();
+        (report["summary"].clone(), received(&server))
+    };
+    let (summary, sent) = run("api.http", "dev");
+    assert_eq!(
+        sent,
+        [
+            serde_json::json!([
+                "POST",
+                "/anything/login",
+                {},
+                null,
+                "n-1",
+                "{\"user\": \"ana\"}"
+            ]),
+            serde_json::json!(["GET", "/anything/me", {"full": "1"}, "Bearer t-POST", null, ""]),
+        ]
+    );
+
+    let words = [
+        "convert",
+        "api.http",
+        "--format",
+        "postman",
+        "-o",
+        "out/api.json",
+        "--strict",
+    ];
+    cli.run(&words).expect(0);
+    let environment = std::fs::read_dir(cli.work().join("out"))
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path().display().to_string())
+        .find(|path| path.contains("environment"))
+        .expect("environnement exporté");
+    let (converted, again) = run("out/api.json", &environment);
+    assert_eq!(again, sent);
+    for count in ["requests", "passed", "failed", "tests", "failedTests"] {
+        assert_eq!(converted[count], summary[count], "{summary} / {converted}");
+    }
+}

@@ -1,0 +1,28 @@
+{
+  "info": { "name": "Auth", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+  "item": [
+    { "name": "OAuth 2 PKCE", "request": { "method": "GET", "url": "https://h.test/a", "auth": { "type": "oauth2", "oauth2": [
+      { "key": "grant_type", "value": "authorization_code_with_pkce", "type": "string" },
+      { "key": "authUrl", "value": "https://id.test/auth", "type": "string" },
+      { "key": "accessTokenUrl", "value": "https://id.test/token", "type": "string" },
+      { "key": "clientId", "value": "app", "type": "string" }, { "key": "scope", "value": "read", "type": "string" },
+      { "key": "challengeAlgorithm", "value": "S256", "type": "string" }, { "key": "addTokenTo", "value": "queryParams", "type": "string" },
+      { "key": "useBrowser", "value": true, "type": "boolean" } ] } } },
+    { "name": "OAuth 2 mot de passe", "request": { "method": "GET", "url": "https://h.test/b", "auth": { "type": "oauth2", "oauth2": [
+      { "key": "grant_type", "value": "password_credentials" }, { "key": "accessTokenUrl", "value": "https://id.test/token" },
+      { "key": "clientId", "value": "app" }, { "key": "username", "value": "u" }, { "key": "password", "value": "p" },
+      { "key": "client_authentication", "value": "body" } ] } } },
+    { "name": "OAuth 1", "request": { "method": "GET", "url": "https://h.test/c", "auth": { "type": "oauth1", "oauth1": [
+      { "key": "consumerKey", "value": "k" }, { "key": "consumerSecret", "value": "s" }, { "key": "signatureMethod", "value": "HMAC-SHA256" },
+      { "key": "addParamsToHeader", "value": true, "type": "boolean" }, { "key": "version", "value": "1.0" } ] } } },
+    { "name": "AWS", "request": { "method": "GET", "url": "https://h.test/d", "auth": { "type": "awsv4", "awsv4": [
+      { "key": "accessKey", "value": "AK" }, { "key": "secretKey", "value": "{{aws}}" }, { "key": "region", "value": "eu-west-3" }, { "key": "service", "value": "s3" } ] } } },
+    { "name": "Hawk", "request": { "method": "GET", "url": "https://h.test/e", "auth": { "type": "hawk", "hawk": [
+      { "key": "authId", "value": "id" }, { "key": "authKey", "value": "key" }, { "key": "algorithm", "value": "sha256" }, { "key": "includePayloadHash", "value": false, "type": "boolean" } ] } } },
+    { "name": "JWT", "request": { "method": "GET", "url": "https://h.test/f", "auth": { "type": "jwt", "jwt": [
+      { "key": "algorithm", "value": "HS256" }, { "key": "secret", "value": "s" }, { "key": "isSecretBase64Encoded", "value": true, "type": "boolean" },
+      { "key": "payload", "value": "{\"sub\":\"1\"}" }, { "key": "addTokenTo", "value": "header" }, { "key": "headerPrefix", "value": "Bearer" } ] } } },
+    { "name": "NTLM", "request": { "method": "GET", "url": "https://h.test/g", "auth": { "type": "ntlm", "ntlm": [ { "key": "username", "value": "u" }, { "key": "password", "value": "p" }, { "key": "domain", "value": "d" } ] } } },
+    { "name": "Coffre", "request": { "method": "GET", "url": "https://h.test/h", "auth": { "type": "vaultauth", "vaultauth": [ { "key": "x", "value": "y" } ] } } }
+  ]
+}

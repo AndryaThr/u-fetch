@@ -9,7 +9,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use uf_convert::{Format, Input, postman};
+use uf_convert::{Format, Import, Input};
 
 const FRAGMENTS: &[&str] = &[
     "{",
@@ -44,6 +44,15 @@ const FRAGMENTS: &[&str] = &[
     "`\n",
     "^\n",
     "\\\n",
+    "###\n",
+    "> {% ",
+    "< {% ",
+    "<<",
+    ">>",
+    "--frontiere",
+    "@a = ",
+    "# @",
+    "GRAPHQL ",
 ];
 
 struct Rng(u64);
@@ -104,31 +113,56 @@ fn ids() -> impl FnMut() -> String {
     }
 }
 
+/// Exporte au même format puis relit.
+fn round_trip(out: &Import) -> Option<Import> {
+    let export = uf_convert::export(out, out.format)?;
+    let mut again = common::reimport(&export)
+        .unwrap_or_else(|e| panic!("export illisible ({e:?}) :\n{}", export.files[0].1));
+    again.format = out.format;
+    Some(again)
+}
+
 fn check(name: &str, bytes: &[u8]) {
-    let input = Input::new(name, bytes);
-    let Ok(out) = uf_convert::import(&input, &mut ids()) else {
+    let mut input = Input::new(name, bytes);
+    if name.ends_with(".http") {
+        input.name = "a.http".to_owned();
+    }
+    let Ok(first) = uf_convert::import(&input, &mut ids()) else {
         return;
     };
-    if out.format == Format::Postman {
-        let exported = postman::export(&out);
-        let again = uf_convert::import(&Input::new(name, exported.as_str()), &mut ids())
-            .unwrap_or_else(|e| panic!("export illisible ({e:?}) :\n{exported}"));
-        if out.items != again.items {
-            let (a, b) = (format!("{:?}", out.items), format!("{:?}", again.items));
-            let at = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();
-            let from = a[..at].char_indices().rev().nth(200).map_or(0, |(i, _)| i);
-            let end = |s: &str| {
-                s[at..]
-                    .char_indices()
-                    .nth(200)
-                    .map_or(s.len(), |(i, _)| at + i)
-            };
-            panic!(
-                "export Postman avec perte :\n{}\n≠\n{}",
-                &a[from..end(&a)],
-                &b[from..end(&b)]
-            );
-        }
+    if first.requests() == 0 {
+        return;
+    }
+    let Some(second) = round_trip(&first) else {
+        return;
+    };
+    // Postman revient à l'identique, même abîmé. Les autres formats rangent
+    // autrement ce qui sort de leur schéma : relu une fois, plus rien ne bouge.
+    let (left, right) = if first.format == Format::Postman {
+        (first, second)
+    } else {
+        let Some(third) = round_trip(&second) else {
+            return;
+        };
+        (second, third)
+    };
+    if left.items != right.items {
+        let (a, b) = (format!("{:?}", left.items), format!("{:?}", right.items));
+        let at = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();
+        let at = (0..=at).rev().find(|i| a.is_char_boundary(*i)).unwrap_or(0);
+        let from = a[..at].char_indices().rev().nth(200).map_or(0, |(i, _)| i);
+        let end = |s: &str| {
+            s[at..]
+                .char_indices()
+                .nth(200)
+                .map_or(s.len(), |(i, _)| at + i)
+        };
+        panic!(
+            "export {} avec perte :\n{}\n≠\n{}",
+            left.format.code(),
+            &a[from..end(&a)],
+            &b[from..end(&b)]
+        );
     }
 }
 

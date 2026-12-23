@@ -58,7 +58,10 @@ describe("aides à la saisie", () => {
     const scriptLint = vi
       .fn<Transport["scriptLint"]>()
       .mockResolvedValue([{ line: 1, message: "unexpected token" }]);
-    const context = setup({ scriptLint });
+    const scriptConvert = vi
+      .fn<Transport["scriptConvert"]>()
+      .mockResolvedValue({ code: "pm.new", notes: [{ expression: "bru.cwd()", line: 2 }] });
+    const context = setup({ scriptLint, scriptConvert });
     const { user, requests, container } = context;
     await openRequest(context);
     await user.click(screen.getByRole("tab", { name: "Scripts" }));
@@ -76,6 +79,21 @@ describe("aides à la saisie", () => {
         scripts: { preRequest: "pm.env", dialect: "bru" },
       }),
     );
+
+    // Un script illisible n'est pas touché ; sinon le code et le dialecte changent.
+    scriptConvert.mockResolvedValueOnce({ code: "pm.env", notes: [{ expression: "", line: 1 }] });
+    const button = within(panel).getByRole("button", { name: "Convert to pm" });
+    await user.click(button);
+    expect(await within(panel).findByText(/syntax error/)).toBeTruthy();
+    expect(within(panel).getByRole<HTMLSelectElement>("combobox").value).toBe("bru");
+    await user.click(button);
+    expect(await within(panel).findByText(/bru\.cwd/)).toBeTruthy();
+    await waitFor(() =>
+      expect(requests.files.get(health.path)).toMatchObject({
+        scripts: { preRequest: "pm.new", dialect: "pm" },
+      }),
+    );
+    expect(scriptConvert).toHaveBeenCalledWith("pm.env", "bru", "pm");
     expect(await axeViolations(container)).toEqual([]);
   });
 });

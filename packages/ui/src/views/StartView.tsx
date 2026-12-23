@@ -292,7 +292,8 @@ export function StartView({
           onClose={() => setDialog(undefined)}
           onDone={(applied) => {
             setDialog(undefined);
-            if (applied.collection) void added(applied.collection);
+            const first = applied.collections[0];
+            if (first) void added(first);
           }}
         />
       )}

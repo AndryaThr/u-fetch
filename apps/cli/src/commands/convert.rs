@@ -1,34 +1,33 @@
-//! `ufetch import`, `export` et `convert` (formats du plan 22).
+//! `ufetch import`, `export` et `convert` (formats des plans 22 et 35).
 
 use std::path::{Path, PathBuf};
 
 use uf_core::CoreError;
 use uf_core::collections::{expand_home, free_dir};
 use uf_core::convert::ir::Import;
-use uf_core::convert::{Input, postman};
+use uf_core::convert::{Export, Format, Input, postman};
 use uf_core::exec::HttpEngine;
 use uf_core::import::{self, ImportNote, ImportSummary};
 use uf_core::secrets::KeyringStore;
 use uf_core::tree::Tree;
 use uf_store::file::Kind;
 
-use super::write;
 use crate::Stop;
-use crate::args::{ConvertArgs, ConvertFormat, ExportArgs, ImportArgs};
+use crate::args::{ConvertArgs, ExportArgs, ImportArgs, OURS};
 use crate::session;
 use crate::ui::Ui;
 
 /// Lit un fichier, ou une adresse à télécharger.
-fn read(source: &str) -> Result<Import, CoreError> {
-    let input = if source.contains("://") {
+fn read(source: &str) -> Result<Input, CoreError> {
+    if source.contains("://") {
         let engine = HttpEngine::start();
         let bytes = import::download(&engine, source)?;
         let path = source.split(['?', '#']).next().unwrap_or(source);
-        Input::new(path.rsplit('/').next().unwrap_or(path), bytes)
+        let name = path.rsplit('/').next().unwrap_or(path);
+        Ok(Input::new(name, bytes))
     } else {
-        import::read_input(&expand_home(source))?
-    };
-    import::preview(&input)
+        import::read_input(&expand_home(source))
+    }
 }
 
 fn show_notes(ui: &Ui, title: &str, notes: &[ImportNote]) {
@@ -48,18 +47,29 @@ fn show_notes(ui: &Ui, title: &str, notes: &[ImportNote]) {
 }
 
 /// Affiche ce qui change. Avec `--strict`, une perte arrête avant d'écrire.
-fn check(ui: &Ui, import: &Import, strict: bool) -> Result<ImportSummary, Stop> {
-    let summary = import::summary(import);
+fn check(
+    ui: &Ui,
+    approximations: &[ImportNote],
+    ignored: &[ImportNote],
+    strict: bool,
+) -> Result<(), CoreError> {
     if ui.human() {
-        show_notes(ui, "import-approximations", &summary.approximations);
-        show_notes(ui, "import-ignored", &summary.ignored);
+        show_notes(ui, "import-approximations", approximations);
+        show_notes(ui, "import-ignored", ignored);
     }
-    if strict && !(summary.approximations.is_empty() && summary.ignored.is_empty()) {
-        ui.data(&summary);
-        let count = summary.approximations.len() + summary.ignored.len();
+    let count = approximations.len() + ignored.len();
+    if strict && count > 0 {
         return Err(CoreError::new("cli-convert-strict")
-            .arg("count", u32::try_from(count).unwrap_or(u32::MAX))
-            .into());
+            .arg("count", u32::try_from(count).unwrap_or(u32::MAX)));
+    }
+    Ok(())
+}
+
+fn check_import(ui: &Ui, imports: &[Import], strict: bool) -> Result<ImportSummary, Stop> {
+    let summary = import::summary_all(imports);
+    if let Err(error) = check(ui, &summary.approximations, &summary.ignored, strict) {
+        ui.data(&summary);
+        return Err(error.into());
     }
     Ok(summary)
 }
@@ -73,8 +83,8 @@ fn done(ui: &Ui, summary: &ImportSummary, id: &str, place: &Path) {
 }
 
 pub fn import(ui: &Ui, args: &ImportArgs) -> Result<(), Stop> {
-    let import = read(&args.source)?;
-    let summary = check(ui, &import, args.strict)?;
+    let imports = import::preview(&read(&args.source)?)?;
+    let summary = check_import(ui, &imports, args.strict)?;
     let collections = session::collections()?;
     let store = KeyringStore::new();
     if let Some(into) = &args.into {
@@ -82,21 +92,45 @@ pub fn import(ui: &Ui, args: &ImportArgs) -> Result<(), Stop> {
         let tree = Tree::open(&place.root);
         tree.reconcile()?;
         let parent = parent_folder(&tree, place.inside.as_deref())?;
-        import::store_secrets(&store, &session::collection_id(&place.root)?, &import)?;
-        let created = import::apply_into(&tree, &import, parent.as_deref())?;
-        let path = created.map_or(place.root.clone(), |path| place.root.join(path));
+        let id = session::collection_id(&place.root)?;
+        let mut path = place.root.clone();
+        for import in &imports {
+            import::store_secrets(&store, &id, import)?;
+            if let Some(created) = import::apply_into(&tree, import, parent.as_deref())?
+                && imports.len() == 1
+            {
+                path = place.root.join(created);
+            }
+        }
         done(ui, &summary, "imported", &path);
         return Ok(());
     }
-    let dir = match &args.directory {
-        Some(dir) => expand_home(&dir.to_string_lossy()),
-        None => free_dir(&std::env::current_dir().unwrap_or_default(), &import.name),
+    let here = std::env::current_dir().unwrap_or_default();
+    let wanted = args
+        .directory
+        .as_ref()
+        .map(|dir| expand_home(&dir.to_string_lossy()));
+    let several = imports.len() > 1;
+    let mut place = None;
+    for import in &imports {
+        // Plusieurs collections : un sous-dossier chacune.
+        let dir = match &wanted {
+            Some(dir) if !several => dir.clone(),
+            Some(dir) => free_dir(dir, &import.name),
+            None => free_dir(&here, &import.name),
+        };
+        let dir = std::path::absolute(&dir).map_err(|error| super::io_error(&dir, &error))?;
+        let found = import::apply_new(import, &dir)?;
+        import::store_secrets(&store, &found.id, import)?;
+        collections.add(&dir)?;
+        place = Some(dir);
+    }
+    let place = if several {
+        wanted.unwrap_or(here)
+    } else {
+        place.unwrap_or(here)
     };
-    let dir = std::path::absolute(&dir).map_err(|error| super::io_error(&dir, &error))?;
-    let found = import::apply_new(&import, &dir)?;
-    import::store_secrets(&store, &found.id, &import)?;
-    collections.add(&dir)?;
-    done(ui, &summary, "imported", &dir);
+    done(ui, &summary, "imported", &place);
     Ok(())
 }
 
@@ -122,68 +156,99 @@ fn parent_folder(tree: &Tree, inside: Option<&str>) -> Result<Option<String>, Co
         .ok_or_else(|| CoreError::new("item-parent-invalid").arg("path", inside))
 }
 
-/// Écrit dans `output`, sinon sur stdout.
-fn deliver(ui: &Ui, text: &str, output: Option<&PathBuf>) -> Result<(), CoreError> {
+/// Écrit dans `output` (et à côté), sinon le fichier principal sur stdout.
+fn deliver(ui: &Ui, export: &Export, output: Option<&PathBuf>) -> Result<(), CoreError> {
     let Some(output) = output else {
-        ui.raw(text.as_bytes());
+        ui.raw(export.files[0].1.as_bytes());
+        let others: Vec<&str> = export
+            .files
+            .iter()
+            .skip(1)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        if !others.is_empty() {
+            ui.note(&ui.text("export-others", &[("files", &others.join(", "))]));
+        }
         return Ok(());
     };
-    let path = expand_home(&output.to_string_lossy());
-    write(&path, text.as_bytes())?;
-    let file = path.display().to_string();
-    ui.line(&ui.text("file-written", &[("file", &file)]));
-    ui.data(&serde_json::json!({ "file": file }));
+    let main = expand_home(&output.to_string_lossy());
+    if let Some(dir) = main.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|error| super::io_error(dir, &error))?;
+    }
+    let files: Vec<String> = import::write_export(export, &main)?
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect();
+    for file in &files {
+        ui.line(&ui.text("file-written", &[("file", file)]));
+    }
+    ui.data(&serde_json::json!({
+        "file": files[0],
+        "files": files,
+        "approximations": import::notes(&export.report.approximations),
+        "ignored": import::notes(&export.report.ignored),
+    }));
     Ok(())
 }
 
-/// Collection, dossier ou environnement au format Postman.
-fn postman_of(target: &str) -> Result<String, CoreError> {
+/// Collection, dossier ou environnement dans un autre format.
+fn export_of(target: &str, format: Format) -> Result<Export, CoreError> {
     let place = session::locate(target, &session::collections()?)?;
     let tree = Tree::open(&place.root);
     tree.reconcile()?;
     if let Some(inside) = &place.inside
         && Kind::of(inside) == Some(Kind::Environment)
     {
+        if format != Format::Postman {
+            // Les autres formats rangent l'environnement dans la collection.
+            return Err(CoreError::new("cli-export-environment").arg("format", format.code()));
+        }
         let entries = uf_core::variables::environment_entries(tree.storage());
         let entry = entries.into_iter().find(|entry| entry.path == *inside);
-        return entry
-            .map(|entry| postman::export_environment(&entry.env))
-            .ok_or_else(|| CoreError::new("item-unknown").arg("path", inside.as_str()));
+        let entry =
+            entry.ok_or_else(|| CoreError::new("item-unknown").arg("path", inside.as_str()))?;
+        return Ok(Export {
+            files: vec![(String::new(), postman::export_environment(&entry.env))],
+            report: uf_core::convert::Report::default(),
+        });
     }
     let folder = parent_folder(&tree, place.inside.as_deref())?;
-    import::export_postman(&tree, folder.as_deref())
+    import::export(&tree, folder.as_deref(), format)
+}
+
+fn check_export(ui: &Ui, export: &Export, strict: bool) -> Result<(), CoreError> {
+    let approximations = import::notes(&export.report.approximations);
+    let ignored = import::notes(&export.report.ignored);
+    check(ui, &approximations, &ignored, strict)
 }
 
 pub fn export(ui: &Ui, args: &ExportArgs) -> Result<(), Stop> {
-    let crate::args::ExportFormat::Postman = args.format;
-    Ok(deliver(
-        ui,
-        &postman_of(&args.target)?,
-        args.output.as_ref(),
-    )?)
+    let export = export_of(&args.target, import::export_format(&args.format)?)?;
+    check_export(ui, &export, false)?;
+    Ok(deliver(ui, &export, args.output.as_ref())?)
 }
 
 pub fn convert(ui: &Ui, args: &ConvertArgs) -> Result<(), Stop> {
+    let ours = args.format == OURS;
     let source = expand_home(&args.source);
     if source.join("ufetch.yaml").is_file() {
-        return match args.format {
-            ConvertFormat::Postman => {
-                Ok(deliver(ui, &postman_of(&args.source)?, Some(&args.output))?)
-            }
-            ConvertFormat::Ufetch => Err(CoreError::new("cli-convert-same").into()),
-        };
+        if ours {
+            return Err(CoreError::new("cli-convert-same").into());
+        }
+        let export = export_of(&args.source, import::export_format(&args.format)?)?;
+        check_export(ui, &export, args.strict)?;
+        return Ok(deliver(ui, &export, Some(&args.output))?);
     }
-    let import = read(&args.source)?;
-    let summary = check(ui, &import, args.strict)?;
-    match args.format {
-        ConvertFormat::Postman => {
-            deliver(ui, &postman::export(&import), Some(&args.output))?;
-        }
-        ConvertFormat::Ufetch => {
-            let dir = expand_home(&args.output.to_string_lossy());
-            import::materialize(&import, &dir)?;
-            done(ui, &summary, "converted", &dir);
-        }
+    let import = import::preview_one(&read(&args.source)?)?;
+    let summary = check_import(ui, std::slice::from_ref(&import), args.strict)?;
+    if ours {
+        let dir = expand_home(&args.output.to_string_lossy());
+        import::materialize(&import, &dir)?;
+        done(ui, &summary, "converted", &dir);
+    } else {
+        let export = import::export_import(&import, import::export_format(&args.format)?)?;
+        check_export(ui, &export, args.strict)?;
+        deliver(ui, &export, Some(&args.output))?;
     }
     if !import.secrets.is_empty() {
         // Convertir n'écrit que des fichiers : les secrets n'y ont pas leur place.

@@ -1,0 +1,22 @@
+{
+  "meta": { "format": "httpie", "version": "1.0.0", "contentType": "workspace", "schema": "https://schema.httpie.io/1.0.0.json", "docs": "https://httpie.io/r/help/export-from-httpie", "source": "HTTPie Desktop" },
+  "entry": {
+    "name": "Catalogue", "icon": { "name": "default", "color": "gray" },
+    "collections": [
+      { "name": "Produits", "icon": { "name": "default", "color": "gray" },
+        "auth": { "type": "bearer", "target": "headers", "credentials": { "username": "", "password": "{{token}}" } },
+        "requests": [
+          { "name": "Lister", "url": "{{host}}/products/:id", "method": "GET", "headers": [{ "name": "Accept", "value": "*/*", "enabled": true }], "queryParams": [{ "name": "page", "value": "1", "enabled": true }, { "name": "off", "value": "x", "enabled": false }], "pathParams": [{ "name": "id", "value": "7", "enabled": true }], "auth": { "type": "inherited" }, "body": { "type": "none", "file": { "name": "" }, "form": { "fields": [], "isMultipart": false }, "graphql": { "query": "", "variables": "" }, "text": { "format": "application/json", "value": "" } } },
+          { "name": "Créer", "url": "{{host}}/products", "method": "POST", "headers": [], "queryParams": [], "pathParams": [], "auth": { "type": "apiKey", "target": "headers", "credentials": { "username": "X-Key", "password": "k" } }, "body": { "type": "text", "text": { "format": "application/json", "value": "{\"a\":1}" } } },
+          { "name": "Envoyer", "url": "{{host}}/files", "method": "POST", "headers": [], "queryParams": [], "pathParams": [], "auth": { "type": "basic", "target": "headers", "credentials": { "username": "u", "password": "p" } }, "body": { "type": "form", "form": { "isMultipart": true, "fields": [{ "enabled": true, "name": "note", "type": "text", "value": "x" }, { "enabled": true, "name": "file", "type": "file", "file": { "name": "a.png" } }] } } }
+        ] }
+    ],
+    "environments": [
+      { "name": "Defaults", "color": "gray", "isDefault": true, "isLocalOnly": false, "variables": [{ "name": "host", "value": "http://localhost:3000", "isSecret": false }] },
+      { "name": "Prod", "color": "red", "isDefault": false, "isLocalOnly": false, "variables": [{ "name": "host", "value": "https://api.test", "isSecret": false }, { "name": "token", "value": "", "isSecret": true }] }
+    ],
+    "drafts": [
+      { "name": "Recherche", "url": "{{host}}/graphql", "method": "POST", "headers": [], "queryParams": [], "pathParams": [], "auth": { "type": "none" }, "body": { "type": "graphql", "graphql": { "query": "{ ping }", "variables": "" } } }
+    ]
+  }
+}

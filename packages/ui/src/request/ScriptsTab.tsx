@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { CoreError } from "../bindings";
+import type { CoreError, ScriptNote } from "../bindings";
 import { useApp } from "../context";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
@@ -30,6 +30,7 @@ export function ScriptsTab({
   const { i18n, transport, collections } = useApp();
   const { t } = i18n;
   const [error, setError] = useState<CoreError>();
+  const [converted, setConverted] = useState<ScriptNote[]>();
   const trusted = useSignal(collections.list).find((c) => c.id === collectionId)?.trusted;
   const dialect = scripts.dialect ?? DEFAULT_DIALECT;
   const extensions = useMemo(
@@ -46,28 +47,58 @@ export function ScriptsTab({
     if (value === "") delete next[key];
     onChange(Object.keys(next).length > 0 ? next : undefined);
   };
+  // Jamais implicite : les scripts gardent leur dialecte tant qu'on ne demande rien.
+  const convert = async () => {
+    const next = { ...scripts, dialect: DEFAULT_DIALECT };
+    const notes: ScriptNote[] = [];
+    try {
+      for (const [key] of PHASES) {
+        const code = scripts[key];
+        if (!code) continue;
+        const result = await transport.scriptConvert(code, dialect, DEFAULT_DIALECT);
+        next[key] = result.code;
+        notes.push(...result.notes);
+      }
+    } catch (reason) {
+      setError(reason as CoreError);
+      return;
+    }
+    setConverted(notes);
+    // Un script illisible reste tel quel : son dialecte aussi.
+    if (notes.every((note) => note.expression)) onChange(next);
+  };
   return (
     <>
       {trusted === false && (
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-3">
           <p className="flex-1 text-warning">{t("scripts-untrusted")}</p>
           <Button onClick={() => void approve()}>{t("scripts-approve")}</Button>
-          <ErrorText error={error} />
         </div>
       )}
-      <label className="flex items-center gap-2 border-b border-border p-2 text-fg-muted">
-        {t("scripts-dialect")}
-        <Select
-          value={dialect}
-          onChange={(e) => set("dialect", e.target.value === DEFAULT_DIALECT ? "" : e.target.value)}
-        >
-          {DIALECTS.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </Select>
-      </label>
+      <ErrorText error={error} />
+      <div className="flex flex-wrap items-center gap-3 border-b border-border p-2">
+        <label className="flex items-center gap-2 text-fg-muted">
+          {t("scripts-dialect")}
+          <Select
+            value={dialect}
+            onChange={(e) =>
+              set("dialect", e.target.value === DEFAULT_DIALECT ? "" : e.target.value)
+            }
+          >
+            {DIALECTS.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        </label>
+        {dialect !== DEFAULT_DIALECT && (scripts.preRequest || scripts.postResponse) && (
+          <Button onClick={() => void convert()}>{t("scripts-convert")}</Button>
+        )}
+        <div role="status" className="empty:hidden">
+          {converted && <ConvertedNotes notes={converted} />}
+        </div>
+      </div>
       {PHASES.map(([key, title, hint]) => (
         <section key={key} className="flex min-h-24 flex-1 flex-col">
           <h2 className="px-3 py-1.5 text-fg-muted" title={t(hint)}>
@@ -86,6 +117,25 @@ export function ScriptsTab({
           </div>
         </section>
       ))}
+    </>
+  );
+}
+
+function ConvertedNotes({ notes }: { notes: ScriptNote[] }) {
+  const { t } = useApp().i18n;
+  if (notes.length === 0) return t("scripts-converted");
+  return (
+    <>
+      <p>{t("scripts-convert-left")}</p>
+      <ul className="list-disc pl-5">
+        {notes.map(({ expression, line }, index) => (
+          <li key={index}>
+            {expression
+              ? t("scripts-convert-line", { line, code: expression })
+              : t("scripts-convert-unread", { line })}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }

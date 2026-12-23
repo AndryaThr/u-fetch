@@ -231,6 +231,13 @@ export type ErrorArg = string | number | null;
 /**  Événement d'un envoi, dans l'ordre où il survient. */
 export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
+/**  Export écrit : ce que le format de destination ne garde pas. */
+export type ExportWritten = {
+	path: string,
+	approximations: ImportNote[],
+	ignored: ImportNote[],
+};
+
 /**  Valeur extraite, telle qu'affichée (masquée si elle est secrète). */
 export type Extracted = {
 	name: string,
@@ -376,9 +383,9 @@ export type ImplicitHeader = {
 	value?: string | null,
 };
 
-/**  Résultat d'un import appliqué : nouvelle collection, ou dossier créé. */
+/**  Résultat d'un import appliqué : nouvelles collections, ou dossier créé. */
 export type ImportApplied = {
-	collection?: Added | null,
+	collections: Added[],
 	folder?: string | null,
 };
 
@@ -409,6 +416,8 @@ export type ImportReport = {
 export type ImportSummary = {
 	format: string,
 	name: string,
+	/**  Collections créées : plusieurs pour un export de compte. */
+	collections: number,
 	requests: number,
 	nodes: ImportNode[],
 	environments: string[],
@@ -653,6 +662,12 @@ export type RunnerTest = {
 	error?: string | null,
 };
 
+/**  Script converti, et ce qui reste à reprendre à la main. */
+export type ScriptConverted = {
+	code: string,
+	notes: ScriptNote[],
+};
+
 /**  Diagnostic de syntaxe d'un éditeur de script (`script_lint`). */
 export type ScriptDiagnostic = {
 	message: string,
@@ -670,6 +685,12 @@ export type ScriptFailure = {
 	/**  Fichier qui porte le script fautif. */
 	origin?: string,
 	line?: number | null,
+};
+
+export type ScriptNote = {
+	/**  Expression sans équivalent ; vide si le script est illisible. */
+	expression: string,
+	line: number,
 };
 
 /**  Bilan d'une phase de scripts, pour l'UI (onglet Tests, console). */

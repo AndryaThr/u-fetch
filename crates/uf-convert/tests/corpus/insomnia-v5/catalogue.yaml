@@ -1,0 +1,126 @@
+type: collection.insomnia.rest/5.0
+schema_version: "5.1"
+name: Catalogue
+meta:
+  id: wrk_1
+  created: 1770000000000
+  modified: 1770000000001
+  description: Espace de travail
+collection:
+  - name: Produits
+    meta:
+      id: fld_1
+      created: 1770000000002
+      modified: 1770000000003
+      sortKey: -1770000000002
+      description: Dossier
+    children:
+      - url: "{{ _.host }}/products/:id"
+        name: Lire
+        meta:
+          id: req_1
+          created: 1770000000004
+          modified: 1770000000005
+          isPrivate: false
+          description: Un produit
+          sortKey: -1770000000004
+        method: GET
+        parameters:
+          - name: lang
+            value: fr
+            disabled: false
+          - name: off
+            value: x
+            disabled: true
+        pathParameters:
+          - name: id
+            value: "7"
+        headers:
+          - name: Accept
+            value: application/json
+            disabled: false
+        authentication:
+          type: bearer
+          token: "{{ _.token }}"
+        scripts:
+          preRequest: insomnia.environment.set('start', 1);
+          afterResponse: |-
+            insomnia.test('ok', () => {
+              insomnia.expect(insomnia.response.code).to.equal(200);
+            });
+        settings:
+          renderRequestBody: true
+          encodeUrl: true
+          followRedirects: global
+          cookies:
+            send: true
+            store: true
+          rebuildPath: true
+      - url: "{{ _.host }}/products"
+        name: Créer
+        meta:
+          id: req_2
+          created: 1770000000006
+          modified: 1770000000007
+          isPrivate: false
+          sortKey: -1770000000003
+        method: POST
+        body:
+          mimeType: application/json
+          text: |-
+            { "name": "Table" }
+        headers:
+          - name: Content-Type
+            value: application/json
+    environment:
+      page: "1"
+  - url: "{{ _.host }}/graphql"
+    name: Recherche
+    meta:
+      id: req_3
+      created: 1770000000008
+      modified: 1770000000009
+      isPrivate: true
+      sortKey: -1760000000000
+    method: POST
+    body:
+      mimeType: application/graphql
+      text: '{"query":"{ ping }","variables":{"a":1}}'
+    headers:
+      - name: Content-Type
+        value: application/json
+  - url: wss://echo.test
+    name: Socket
+    meta:
+      id: ws-req_1
+      created: 1770000000010
+      modified: 1770000000011
+      sortKey: -1750000000000
+environments:
+  name: Base
+  meta:
+    id: env_1
+    created: 1770000000012
+    modified: 1770000000013
+    isPrivate: false
+  data:
+    host: http://localhost:3000
+    nested:
+      deep: x
+  subEnvironments:
+    - name: Prod
+      meta:
+        id: env_2
+        created: 1770000000014
+        modified: 1770000000015
+        isPrivate: false
+        sortKey: 1770000000014
+      data:
+        host: https://api.test
+      color: "#ff0000"
+cookieJar:
+  name: Default Jar
+  meta:
+    id: jar_1
+    created: 1770000000016
+    modified: 1770000000017

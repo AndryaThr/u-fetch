@@ -1,12 +1,14 @@
-//! Import et export de collections (plan 22) : `uf-convert` lit et écrit les
-//! formats ; ce module écrit l'IR dans une collection (nouvelle ou ouverte) et
+//! Import et export de collections (plans 22 et 35) : `uf-convert` lit et écrit
+//! les formats ; ce module écrit l'IR dans une collection (nouvelle ou ouverte) et
 //! relit une collection pour l'exporter.
 
-use std::path::Path;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
 use uf_convert::ir::{Format, Import, ImportItem, Input, Orders};
+use uf_convert::{EXPORTS, Export};
 use uf_model::CoreError;
-use uf_model::collection::{BodyType, Folder, Manifest};
+use uf_model::collection::{BodyType, Folder, Manifest, Scripts};
 use uf_model::slug;
 use uf_store::collection::{read_file, save};
 use uf_store::file::{Item, ItemFile};
@@ -17,12 +19,67 @@ use crate::collections::{self, Inspected, new_id};
 use crate::secrets::{SecretStore, secret_key};
 use crate::tree::Tree;
 
-const ROOT: &str = "collection";
+pub(crate) const ROOT: &str = "collection";
 const FOLDER_FILE: &str = "_folder.yaml";
 
 /// Lit l'entrée et la convertit (format détecté), avec de nouveaux identifiants.
-pub fn preview(input: &Input) -> Result<Import, CoreError> {
-    uf_convert::import(input, &mut new_id)
+/// Un export de compte Postman (ZIP ou JSON) donne plusieurs collections.
+pub fn preview(input: &Input) -> Result<Vec<Import>, CoreError> {
+    if input.bytes.starts_with(b"PK\x03\x04") {
+        return uf_convert::import_all(&unzip(input)?, &mut new_id);
+    }
+    uf_convert::import_all(input, &mut new_id)
+}
+
+/// Comme [`preview`], pour une entrée qui doit tenir en une collection.
+pub fn preview_one(input: &Input) -> Result<Import, CoreError> {
+    let mut all = preview(input)?;
+    if all.len() != 1 {
+        let count = u32::try_from(all.len()).unwrap_or(u32::MAX);
+        return Err(CoreError::new("import-several").arg("count", count));
+    }
+    Ok(all.remove(0))
+}
+
+/// Archive → `Input.files`. Rien n'est écrit sur le disque ; la taille ouverte
+/// est bornée, quoi qu'annonce l'archive.
+fn unzip(input: &Input) -> Result<Input, CoreError> {
+    const MAX_FILES: usize = 20_000;
+    const MAX_TOTAL: u64 = 256 * 1024 * 1024;
+    let invalid = |message: String| {
+        CoreError::new("import-invalid")
+            .arg("format", "zip")
+            .arg("message", message)
+    };
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(input.bytes.as_slice()))
+        .map_err(|e| invalid(e.to_string()))?;
+    if archive.len() > MAX_FILES {
+        return Err(CoreError::new("import-too-large").arg("name", input.name.clone()));
+    }
+    let mut out = Input::new(input.name.clone(), Vec::new());
+    let mut left = MAX_TOTAL;
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index(index)
+            .map_err(|e| invalid(e.to_string()))?;
+        if !entry.is_file() {
+            continue;
+        }
+        let name = entry
+            .name()
+            .map_err(|e| invalid(e.to_string()))?
+            .replace('\\', "/");
+        let mut bytes = Vec::new();
+        entry
+            .take(left + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| invalid(e.to_string()))?;
+        left = left
+            .checked_sub(bytes.len() as u64)
+            .ok_or_else(|| CoreError::new("import-too-large").arg("name", input.name.clone()))?;
+        out.files.insert(name, bytes);
+    }
+    Ok(out)
 }
 
 fn join(dir: &str, name: &str) -> String {
@@ -174,7 +231,53 @@ pub fn materialize(import: &Import, dir: &Path) -> Result<(), CoreError> {
     write_extras(&storage, import)
 }
 
-/// Lit `path` et ses voisins JSON/YAML de moins de 5 Mo (`$ref` externes d'OpenAPI).
+/// Copie de `from` vers `to` les fichiers que les bodies envoient. Un fichier absent
+/// ou hors du dossier est laissé : l'envoi le dira.
+pub fn copy_body_files(import: &Import, from: &Path, to: &Path) -> Result<(), CoreError> {
+    fn sources<'a>(items: &'a [ImportItem], out: &mut Vec<&'a str>) {
+        for item in items {
+            match item {
+                ImportItem::Folder { children, .. } => sources(children, out),
+                ImportItem::Request { request, .. } => {
+                    let Some(body) = &request.body else { continue };
+                    out.extend(body.src.as_deref());
+                    out.extend(body.fields.iter().filter_map(|f| f.src.as_deref()));
+                }
+                ImportItem::Graphql(_) | ImportItem::Soap(_) => {}
+            }
+        }
+    }
+    let mut files = Vec::new();
+    sources(&import.items, &mut files);
+    for file in files {
+        let (Ok(source), Ok(target)) = (
+            crate::request::collection_file(from, file),
+            crate::request::collection_file(to, file),
+        ) else {
+            continue;
+        };
+        if !source.is_file() || target.exists() {
+            continue;
+        }
+        let failed = |e: std::io::Error| {
+            CoreError::new("io")
+                .arg("path", source.display().to_string())
+                .arg("message", e.to_string())
+        };
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir).map_err(failed)?;
+        }
+        std::fs::copy(&source, &target).map_err(failed)?;
+    }
+    Ok(())
+}
+
+/// Fichier racine d'une collection Bruno au format YAML.
+const BRUNO_ROOT: &str = "opencollection.yml";
+
+/// Lit `path` et ses voisins de moins de 5 Mo : `$ref` externes d'OpenAPI,
+/// environnements et scripts d'un `.http`. Une collection Bruno est lue avec ses
+/// sous-dossiers ; un dossier vaut pour son `opencollection.yml`.
 pub fn read_input(path: &Path) -> Result<Input, CoreError> {
     const MAX_FILE: u64 = 5 * 1024 * 1024;
     let read = |path: &Path| {
@@ -189,7 +292,15 @@ pub fn read_input(path: &Path) -> Result<Input, CoreError> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default()
     };
+    let inside = path.join(BRUNO_ROOT);
+    let path = if inside.is_file() { &inside } else { path };
     let mut input = Input::new(name(path), read(path)?);
+    if input.name == BRUNO_ROOT
+        && let Some(dir) = path.parent()
+    {
+        read_bruno(dir, "", &mut input);
+        return Ok(input);
+    }
     let neighbours = path.parent().and_then(|dir| {
         let dir = if dir.as_os_str().is_empty() {
             Path::new(".")
@@ -206,13 +317,38 @@ pub fn read_input(path: &Path) -> Result<Input, CoreError> {
             .is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE);
         if name(&file) != input.name
             && small
-            && matches!(ext, "json" | "yaml" | "yml")
+            && matches!(ext, "json" | "yaml" | "yml" | "js" | "mjs")
             && let Ok(bytes) = read(&file)
         {
             input.files.insert(name(&file), bytes);
         }
     }
     Ok(input)
+}
+
+/// Fichiers YAML d'une collection Bruno, sous-dossiers compris.
+fn read_bruno(dir: &Path, prefix: &str, input: &mut Input) {
+    const MAX_FILES: usize = 20_000;
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = join(prefix, &name);
+        // `file_type` ne suit pas les liens : pas de boucle ni de sortie du dossier.
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if input.files.len() >= MAX_FILES {
+            return;
+        }
+        if kind.is_dir() && !name.starts_with('.') && name != "node_modules" {
+            read_bruno(&entry.path(), &path, input);
+        } else if kind.is_file()
+            && (name.ends_with(".yml") || name.ends_with(".yaml"))
+            && path != BRUNO_ROOT
+            && let Ok(bytes) = std::fs::read(entry.path())
+        {
+            input.files.insert(path, bytes);
+        }
+    }
 }
 
 /// Ajoute l'import à une collection ouverte : un nouveau dossier sous `parent`
@@ -300,6 +436,31 @@ fn collect(
     Ok(out)
 }
 
+/// Scripts avec le dialecte qui s'y applique : le leur, sinon celui du dossier le
+/// plus proche qui en déclare un, comme à l'exécution.
+pub(crate) fn with_dialect(mut scripts: Scripts, above: &Option<String>) -> Scripts {
+    if scripts.dialect.is_none() {
+        scripts.dialect.clone_from(above);
+    }
+    scripts
+}
+
+fn spread_dialect(items: &mut [ImportItem], above: &Option<String>) {
+    for item in items {
+        let slot = match item {
+            ImportItem::Folder { folder, .. } => &mut folder.scripts,
+            ImportItem::Request { request, .. } => &mut request.scripts,
+            ImportItem::Graphql(request) => &mut request.scripts,
+            ImportItem::Soap(_) => continue,
+        };
+        *slot = slot.take().map(|s| with_dialect(s, above));
+        if let ImportItem::Folder { folder, children } = item {
+            let own = folder.scripts.as_ref().and_then(|s| s.dialect.clone());
+            spread_dialect(children, &own.or_else(|| above.clone()));
+        }
+    }
+}
+
 /// Relit la collection (ou le dossier `folder`) sous forme d'IR, pour l'export.
 pub fn read_collection(tree: &Tree, folder: Option<&str>) -> Result<Import, CoreError> {
     let storage = tree.storage();
@@ -318,18 +479,70 @@ pub fn read_collection(tree: &Tree, folder: Option<&str>) -> Result<Import, Core
     };
     let mut out = Import::new(Format::Postman, name, root.id.clone());
     out.items = collect(storage, &entries, folder)?;
+    let dialect = root.scripts.as_ref().and_then(|s| s.dialect.clone());
+    spread_dialect(&mut out.items, &dialect);
     out.root = root;
     Ok(out)
 }
 
-/// Nom de fichier proposé pour l'export Postman de `name`.
-pub fn postman_file_name(name: &str) -> String {
-    format!("{}.postman_collection.json", slug::slugify(name))
+/// Format d'export d'après son code (`postman`, `opencollection`, `http-file`…).
+pub fn export_format(code: &str) -> Result<Format, CoreError> {
+    EXPORTS
+        .iter()
+        .copied()
+        .find(|format| format.code() == code)
+        .ok_or_else(|| CoreError::new("export-unknown-format").arg("format", code.to_owned()))
 }
 
-/// Exporte la collection (ou un dossier) au format Postman v2.1.
-pub fn export_postman(tree: &Tree, folder: Option<&str>) -> Result<String, CoreError> {
-    Ok(uf_convert::postman::export(&read_collection(tree, folder)?))
+/// Écrit un import déjà lu dans un autre format.
+pub fn export_import(import: &Import, format: Format) -> Result<Export, CoreError> {
+    uf_convert::export(import, format)
+        .ok_or_else(|| CoreError::new("export-unknown-format").arg("format", format.code()))
+}
+
+/// Exporte la collection, ou le dossier `folder`. Les environnements ne suivent
+/// que la collection entière ; leurs secrets restent au trousseau. Postman les lit
+/// à part : ils s'exportent un par un.
+pub fn export(tree: &Tree, folder: Option<&str>, format: Format) -> Result<Export, CoreError> {
+    let mut import = read_collection(tree, folder)?;
+    if folder.is_none() && format != Format::Postman {
+        import.environments = crate::variables::environment_entries(tree.storage())
+            .into_iter()
+            .map(|entry| entry.env)
+            .collect();
+    }
+    if folder.is_none() {
+        crate::automation_export::append(tree, format, &mut import)?;
+    }
+    let mut out = export_import(&import, format)?;
+    out.report
+        .ignored
+        .splice(0..0, import.report.ignored.iter().cloned());
+    Ok(out)
+}
+
+/// Écrit les fichiers d'un export. Seul `main`, choisi par l'utilisateur, peut
+/// remplacer un fichier ; les autres vont à côté, jamais sur un fichier existant.
+pub fn write_export(export: &Export, main: &Path) -> Result<Vec<PathBuf>, CoreError> {
+    let dir = main.parent().unwrap_or(Path::new(""));
+    let mut out = vec![main.to_owned()];
+    for (name, _) in export.files.iter().skip(1) {
+        let path = dir.join(name);
+        if path.exists() || path == main {
+            return Err(
+                CoreError::new("export-file-exists").arg("path", path.display().to_string())
+            );
+        }
+        out.push(path);
+    }
+    for (path, (_, text)) in out.iter().zip(&export.files) {
+        std::fs::write(path, text).map_err(|e| {
+            CoreError::new("io")
+                .arg("path", path.display().to_string())
+                .arg("message", e.to_string())
+        })?;
+    }
+    Ok(out)
 }
 
 /// Remarque du rapport, telle que l'affiche l'UI (`convert-<code>`).
@@ -360,6 +573,8 @@ pub struct ImportNode {
 pub struct ImportSummary {
     pub format: String,
     pub name: String,
+    /// Collections créées : plusieurs pour un export de compte.
+    pub collections: u32,
     pub requests: u32,
     pub nodes: Vec<ImportNode>,
     pub environments: Vec<String>,
@@ -392,7 +607,7 @@ fn nodes(items: &[ImportItem], depth: u32, out: &mut Vec<ImportNode>) {
     }
 }
 
-fn notes(list: &[uf_convert::Note]) -> Vec<ImportNote> {
+pub fn notes(list: &[uf_convert::Note]) -> Vec<ImportNote> {
     list.iter()
         .map(|n| ImportNote {
             location: n.location.clone(),
@@ -408,6 +623,7 @@ pub fn summary(import: &Import) -> ImportSummary {
     ImportSummary {
         format: import.format.code().to_owned(),
         name: import.name.clone(),
+        collections: 1,
         requests: u32::try_from(import.requests()).unwrap_or(u32::MAX),
         nodes: list,
         environments: import.environments.iter().map(|e| e.name.clone()).collect(),
@@ -416,6 +632,61 @@ pub fn summary(import: &Import) -> ImportSummary {
         approximations: notes(&import.report.approximations),
         ignored: notes(&import.report.ignored),
     }
+}
+
+/// Résumé de plusieurs collections : chacune devient un dossier de l'aperçu.
+pub fn summary_all(imports: &[Import]) -> ImportSummary {
+    if let [only] = imports {
+        return summary(only);
+    }
+    let mut out = ImportSummary {
+        format: imports
+            .first()
+            .map_or(String::new(), |i| i.format.code().to_owned()),
+        name: String::new(),
+        collections: u32::try_from(imports.len()).unwrap_or(u32::MAX),
+        requests: 0,
+        nodes: Vec::new(),
+        environments: Vec::new(),
+        files: Vec::new(),
+        secrets: 0,
+        approximations: Vec::new(),
+        ignored: Vec::new(),
+    };
+    let mut names = Vec::new();
+    for import in imports {
+        let mut one = summary(import);
+        let place = |notes: &mut Vec<ImportNote>| {
+            for note in notes {
+                note.location = format!("{} — {}", one.name, note.location);
+            }
+        };
+        place(&mut one.approximations);
+        place(&mut one.ignored);
+        out.requests = out.requests.saturating_add(one.requests);
+        out.secrets = out.secrets.saturating_add(one.secrets);
+        out.nodes.push(ImportNode {
+            depth: 0,
+            kind: EntryKind::Folder,
+            name: one.name.clone(),
+            method: None,
+        });
+        out.nodes.extend(one.nodes.into_iter().map(|mut node| {
+            node.depth += 1;
+            node
+        }));
+        for name in one.environments {
+            if !out.environments.contains(&name) {
+                out.environments.push(name);
+            }
+        }
+        out.files.extend(one.files);
+        out.approximations.append(&mut one.approximations);
+        out.ignored.append(&mut one.ignored);
+        names.push(one.name);
+    }
+    out.name = names.join(", ");
+    out
 }
 
 /// Télécharge `url` (action explicite de l'utilisateur) par le moteur HTTP.

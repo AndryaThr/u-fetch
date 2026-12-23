@@ -1,0 +1,25 @@
+{
+  "id": "c1", "name": "Ancienne", "description": "Format v1", "timestamp": 1,
+  "order": ["r1"], "folders_order": ["f1"],
+  "variables": [{ "key": "baseUrl", "value": "http://localhost:3000" }],
+  "events": [{ "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["console.log('collection')"] } }],
+  "folders": [
+    { "id": "f1", "name": "Comptes", "description": "Dossier", "order": ["r2", "r3"], "folders_order": ["f2"],
+      "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] } },
+    { "id": "f2", "name": "Vide", "order": [], "folders_order": [], "folder": "f1" }
+  ],
+  "requests": [
+    { "id": "r1", "name": "Lister", "method": "GET", "url": "{{baseUrl}}/users?page=1",
+      "headers": "Accept: application/json\n//X-Off: 1\n",
+      "queryParams": [{ "key": "page", "value": "1", "enabled": true }, { "key": "off", "value": "x", "enabled": false }],
+      "tests": "tests['ok'] = responseCode.code === 200;", "preRequestScript": "postman.setEnvironmentVariable('a', 1);",
+      "responses": [{ "name": "OK", "responseCode": { "code": 200, "name": "OK" }, "text": "[]", "headers": [{ "key": "Content-Type", "value": "application/json" }] }] },
+    { "id": "r2", "name": "Créer", "folder": "f1", "method": "POST", "url": "{{baseUrl}}/users/:org",
+      "pathVariableData": [{ "key": "org", "value": "acme" }],
+      "headerData": [{ "key": "Content-Type", "value": "application/json", "enabled": true }],
+      "dataMode": "raw", "rawModeData": "{\"name\":\"Ada\"}", "dataOptions": { "raw": { "language": "json" } },
+      "currentHelper": "basicAuth", "helperAttributes": { "id": "basic", "username": "u", "password": "p" } },
+    { "id": "r3", "name": "Envoyer", "folder": "f1", "method": "POST", "url": "{{baseUrl}}/files", "dataMode": "params",
+      "data": [{ "key": "note", "value": "x", "type": "text", "enabled": true }, { "key": "file", "value": "a.png", "type": "file", "enabled": true }] }
+  ]
+}

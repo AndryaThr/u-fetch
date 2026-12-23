@@ -5,7 +5,14 @@ Creates a collection, or adds the content to an existing one. Secret values go t
 ```bash
 ufetch import catalog.postman_collection.json
 ufetch import openapi.yaml --into ./shop
+ufetch import postman-account.zip --directory ./apis
 ```
+
+## Supported formats
+
+Postman (v1, v2.0, v2.1 and account exports), Insomnia (v4 and v5), Bruno in YAML format, Hoppscotch, Thunder Client, HTTPie, `.http` and `.rest` files, OpenAPI, Swagger, HAR, cURL and GraphQL schemas.
+
+For Bruno, give the folder of the collection. A Postman account export creates one collection for each of its own.
 
 ## Options
 

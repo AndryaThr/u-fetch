@@ -28,6 +28,7 @@ import type {
   HistoryQuery,
   HistoryRow,
   ImplicitHeader,
+  ExportWritten,
   ImportApplied,
   ImportReport,
   ImportSummary,
@@ -42,6 +43,7 @@ import type {
   RunEvent,
   RunRequest,
   ScriptReport,
+  ScriptConverted,
   ScriptDiagnostic,
   SearchHit,
   Resumable,
@@ -122,7 +124,7 @@ export interface Transport {
   /** Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé. */
   saveText(name: string, text: string): Promise<boolean>;
 
-  // Import / export (plan 22). L'aperçu est gardé par le cœur jusqu'à `importApply`.
+  // Import / export (plans 22 et 35). L'aperçu est gardé par le cœur jusqu'à `importApply`.
   /** Choisit un fichier à importer ; aperçu, ou `null` si annulé. */
   importPickFile(): Promise<ImportSummary | null>;
   /** Aperçu d'un texte collé (cURL, JSON, YAML, SDL). */
@@ -131,8 +133,12 @@ export interface Transport {
   importUrl(url: string): Promise<ImportSummary>;
   /** Écrit l'aperçu : dans `collectionId` (dossier sous `parent`), sinon nouvelle collection. */
   importApply(collectionId: string | null, parent: string | null): Promise<ImportApplied>;
-  /** Exporte la collection (ou un dossier) en Postman v2.1 ; `false` si annulé. */
-  exportPostman(collectionId: string, folder: string | null): Promise<boolean>;
+  /** Exporte la collection (ou un dossier) au format choisi ; `null` si annulé. */
+  collectionExport(
+    collectionId: string,
+    folder: string | null,
+    format: string,
+  ): Promise<ExportWritten | null>;
   /** Brouillon de requête d'une commande cURL collée dans la barre d'URL. */
   curlToRequest(text: string): Promise<unknown>;
 
@@ -193,6 +199,8 @@ export interface Transport {
   requestCancel(execId: number): Promise<void>;
   /** Vérifie la syntaxe d'un script sans l'exécuter (plan 26). */
   scriptLint(code: string, dialect: string): Promise<ScriptDiagnostic[]>;
+  /** Traduit un script d'un dialecte à l'autre (plan 35). */
+  scriptConvert(code: string, from: string, to: string): Promise<ScriptConverted>;
   /** Code JavaScript d'une assertion générée sur une valeur JSON (plan 27). */
   assertionGenerate(path: string, kind: string, value: JsonValue): Promise<string>;
   /** Fige la réponse `execId` en snapshot commité de la requête `path` (plan 27). */

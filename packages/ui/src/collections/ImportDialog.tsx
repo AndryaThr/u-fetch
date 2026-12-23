@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ImportApplied, ImportNote, ImportSummary } from "../bindings";
+import type { ImportApplied, ImportSummary } from "../bindings";
 import { useApp } from "../context";
 import { Button } from "../ui/button";
 import { Dialog, DialogActions } from "../ui/dialog";
@@ -7,36 +7,13 @@ import { Input, Textarea } from "../ui/field";
 import { Method } from "../ui/method";
 import { ErrorText } from "../ui/notice";
 import { useTask } from "../ui/useTask";
+import { ConvertNotes } from "./ConvertNotes";
 
 /** Nœuds affichés dans l'aperçu (le reste est compté). */
 const MAX_NODES = 200;
 
-/** Remarques et formats traduits ; un code inconnu est affiché tel quel. */
-const NOTES = new Set([
-  "auth-unsupported",
-  "auth-apikey-cookie",
-  "scripts-kept",
-  "body-unsupported",
-  "secret-suggested",
-  "cookie-params",
-  "deprecated",
-  "openapi-webhooks",
-  "insomnia-tag",
-  "insomnia-resource",
-  "insomnia-cookies",
-]);
-const FORMATS = new Set([
-  "postman",
-  "postman-environment",
-  "insomnia",
-  "openapi",
-  "har",
-  "curl",
-  "graphql-schema",
-]);
-
 /**
- * Import (plan 22) : fichier, URL ou texte collé, puis aperçu, puis écriture dans
+ * Import (plans 22 et 35) : fichier, URL ou texte collé, puis aperçu, puis écriture dans
  * une nouvelle collection ou dans `collectionId`.
  */
 export function ImportDialog({
@@ -159,13 +136,7 @@ export function ImportDialog({
 function Preview({ summary }: { summary: ImportSummary }) {
   const { t } = useApp().i18n;
   const { nodes, environments, files, secrets, approximations, ignored } = summary;
-  const note = ({ code, args, location }: ImportNote) => {
-    const text = NOTES.has(code) ? t(`convert-${code}`, args) : t("convert-unknown-note", { code });
-    return location ? `${location} — ${text}` : text;
-  };
-  const format = FORMATS.has(summary.format)
-    ? t(`convert-format-${summary.format}`)
-    : summary.format;
+  const format = t(`convert-format-${summary.format}`);
   return (
     <>
       <p>
@@ -178,6 +149,9 @@ function Preview({ summary }: { summary: ImportSummary }) {
           files: files.length,
         })}
       </p>
+      {summary.collections > 1 && (
+        <p>{t("import-summary-collections", { count: summary.collections })}</p>
+      )}
       {nodes.length > 0 && (
         <ul
           aria-label={t("import-tree")}
@@ -203,26 +177,7 @@ function Preview({ summary }: { summary: ImportSummary }) {
       )}
       {files.length > 0 && <p>{t("import-files", { names: files.join(", ") })}</p>}
       {secrets > 0 && <p className="text-fg-muted">{t("import-secrets", { count: secrets })}</p>}
-      {(
-        [
-          ["import-approximations", approximations],
-          ["import-ignored", ignored],
-        ] as const
-      ).map(
-        ([id, notes]) =>
-          notes.length > 0 && (
-            <details key={id} open={id === "import-ignored"}>
-              <summary className="cursor-pointer text-warning">
-                {t(id, { count: notes.length })}
-              </summary>
-              <ul className="list-disc pl-5">
-                {notes.map((item, index) => (
-                  <li key={index}>{note(item)}</li>
-                ))}
-              </ul>
-            </details>
-          ),
-      )}
+      <ConvertNotes approximations={approximations} ignored={ignored} />
     </>
   );
 }

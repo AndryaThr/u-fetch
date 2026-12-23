@@ -87,9 +87,13 @@ error-graphql-introspection-failed = Échec de l’introspection : { $message }
 error-graphql-schema-path = Le fichier de schéma « { $path } » doit être dans la collection.
 error-graphql-schema-read = Impossible de lire le schéma « { $path } » : { $message }
 error-import-invalid = Impossible de lire ce fichier { $format } : { $message }
-error-import-unknown-format = Format non reconnu pour « { $name } » (pris en charge : Postman, Insomnia, OpenAPI, Swagger, HAR, cURL, schéma GraphQL).
+error-import-unknown-format = Format non reconnu pour « { $name } » (pris en charge : Postman, Insomnia, Bruno, Hoppscotch, Thunder Client, HTTPie, .http, OpenAPI, Swagger, HAR, cURL, schéma GraphQL).
 error-import-download-status = Le téléchargement de { $url } a échoué (statut { $status }).
 error-import-nothing-pending = Rien à importer : affichez d’abord un aperçu.
+error-import-several = Ce fichier contient { $count } collections, et une seule est attendue ici. Importez-le plutôt.
+error-import-too-large = { $name } est trop volumineux pour être importé.
+error-export-unknown-format = Format d’export inconnu : { $format }.
+error-export-file-exists = { $path } existe déjà. Choisissez un autre dossier.
 error-script-skipped = La requête a été ignorée par un script pre-request.
 error-assertion-kind-unknown = Type d’assertion inconnu : { $kind }.
 error-snapshot-invalid = Fichier de snapshot invalide : { $path }.
@@ -279,6 +283,7 @@ error-cli-request-unknown =
 error-cli-request-ambiguous = Plusieurs requêtes se nomment « { $name } » : { $first }, { $second }… Utilisez un de ces chemins.
 error-cli-convert-strict = Rien n’a été écrit : { $count } différences avec l’original.
 error-cli-convert-same = Cette collection est déjà au format u-fetch.
+error-cli-export-environment = Un environnement ne s’exporte seul que pour Postman, pas pour { $format }. Exportez la collection entière.
 error-cli-setting-unknown =
     Paramètre inconnu « { $key } ».{ $suggestion ->
         [none] { "" }

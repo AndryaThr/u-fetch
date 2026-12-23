@@ -66,9 +66,12 @@ fn foreign(target: &str) -> Result<Option<Imported>, CoreError> {
     if ours {
         return Ok(None);
     }
-    let import = uf_core::import::preview(&uf_core::import::read_input(&path)?)?;
+    let import = uf_core::import::preview_one(&uf_core::import::read_input(&path)?)?;
     let dir = tempfile::tempdir().map_err(|error| super::io_error(&path, &error))?;
     uf_core::import::materialize(&import, dir.path())?;
+    if let Some(folder) = path.parent() {
+        uf_core::import::copy_body_files(&import, folder, dir.path())?;
+    }
     let secrets = MemSecretStore::new();
     let id = session::collection_id(dir.path())?;
     uf_core::import::store_secrets(&secrets, &id, &import)?;

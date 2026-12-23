@@ -3,6 +3,7 @@
 
 pub mod assertion;
 pub mod automation;
+pub mod automation_export;
 pub mod body;
 pub mod collections;
 pub mod fonts;

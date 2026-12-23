@@ -1143,6 +1143,41 @@ async fn run_pick_data(app: tauri::AppHandle) -> Result<Option<RunData>, CoreErr
     .await
 }
 
+/// Script converti, et ce qui reste à reprendre à la main.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct ScriptConverted {
+    code: String,
+    notes: Vec<ScriptNote>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct ScriptNote {
+    /// Expression sans équivalent ; vide si le script est illisible.
+    expression: String,
+    line: u32,
+}
+
+/// Traduit un script d'un dialecte à l'autre, à la demande (plan 35).
+#[tauri::command]
+fn script_convert(code: String, from: String, to: String) -> ScriptConverted {
+    use uf_core::convert::scripts::{Dialect, convert};
+    let dialect = |name: &str| Dialect::parse(Some(name)).unwrap_or(Dialect::Pm);
+    let out = convert(&code, dialect(&from), dialect(&to));
+    ScriptConverted {
+        code: out.code,
+        notes: out
+            .notes
+            .into_iter()
+            .map(|note| ScriptNote {
+                expression: note.expression,
+                line: note.line,
+            })
+            .collect(),
+    }
+}
+
 /// Vérifie la syntaxe d'un script sans l'exécuter (éditeur, plan 26).
 #[tauri::command]
 fn script_lint(code: String, dialect: String) -> Vec<uf_core::script::ScriptDiagnostic> {
@@ -2571,13 +2606,13 @@ fn search_cancel(trees: State<'_, Trees>) {
 
 /// Import en attente : aperçu affiché, pas encore écrit (plan 22).
 #[derive(Default)]
-struct PendingImport(Mutex<Option<uf_core::convert::Import>>);
+struct PendingImport(Mutex<Vec<uf_core::convert::Import>>);
 
-/// Résultat d'un import appliqué : nouvelle collection, ou dossier créé.
+/// Résultat d'un import appliqué : nouvelles collections, ou dossier créé.
 #[derive(Debug, Clone, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct ImportApplied {
-    collection: Option<Added>,
+    collections: Vec<Added>,
     folder: Option<String>,
 }
 
@@ -2585,9 +2620,9 @@ fn import_preview(
     app: &tauri::AppHandle,
     input: &uf_core::convert::Input,
 ) -> Result<ImportSummary, CoreError> {
-    let import = uf_core::import::preview(input)?;
-    let summary = uf_core::import::summary(&import);
-    *app.state::<PendingImport>().0.lock().expect("verrou") = Some(import);
+    let imports = uf_core::import::preview(input)?;
+    let summary = uf_core::import::summary_all(&imports);
+    *app.state::<PendingImport>().0.lock().expect("verrou") = imports;
     Ok(summary)
 }
 
@@ -2644,39 +2679,41 @@ async fn import_apply(
     parent: Option<String>,
 ) -> Result<ImportApplied, CoreError> {
     blocking(move || {
-        let Some(import) = app
-            .state::<PendingImport>()
-            .0
-            .lock()
-            .expect("verrou")
-            .take()
-        else {
+        let imports = std::mem::take(&mut *app.state::<PendingImport>().0.lock().expect("verrou"));
+        if imports.is_empty() {
             return Err(CoreError::new("import-nothing-pending"));
-        };
+        }
         let secrets = app.state::<AppSecrets>().store.clone();
         match collection_id {
             Some(id) => {
                 let (tree, subscribers) = open_tree(&app, &id, None)?;
-                let folder = uf_core::import::apply_into(&tree, &import, parent.as_deref());
+                let mut folder = Ok(None);
+                for import in &imports {
+                    folder = uf_core::import::apply_into(&tree, import, parent.as_deref());
+                    if folder.is_err() {
+                        break;
+                    }
+                    uf_core::import::store_secrets(secrets.as_ref(), &id, import)?;
+                }
                 broadcast(&subscribers, &tree.snapshot());
-                uf_core::import::store_secrets(secrets.as_ref(), &id, &import)?;
                 Ok(ImportApplied {
-                    collection: None,
+                    collections: Vec::new(),
                     folder: folder?,
                 })
             }
             None => {
-                let dir =
-                    uf_core::collections::free_dir(&parent_dir(&app.state(), None), &import.name);
-                uf_core::import::apply_new(&import, &dir)?;
-                let added = app.state::<CollectionsState>().collections.add(&dir)?;
-                uf_core::import::store_secrets(
-                    secrets.as_ref(),
-                    &added.collection.row.id,
-                    &import,
-                )?;
+                let mut collections = Vec::new();
+                for import in &imports {
+                    let parent = parent_dir(&app.state(), None);
+                    let dir = uf_core::collections::free_dir(&parent, &import.name);
+                    uf_core::import::apply_new(import, &dir)?;
+                    let added = app.state::<CollectionsState>().collections.add(&dir)?;
+                    let id = &added.collection.row.id;
+                    uf_core::import::store_secrets(secrets.as_ref(), id, import)?;
+                    collections.push(added);
+                }
                 Ok(ImportApplied {
-                    collection: Some(added),
+                    collections,
                     folder: None,
                 })
             }
@@ -2685,34 +2722,59 @@ async fn import_apply(
     .await
 }
 
-/// Exporte la collection (ou le dossier `folder`) en collection Postman v2.1 ;
-/// `false` si l'utilisateur annule.
+/// Export écrit : ce que le format de destination ne garde pas.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct ExportWritten {
+    path: String,
+    approximations: Vec<uf_core::import::ImportNote>,
+    ignored: Vec<uf_core::import::ImportNote>,
+}
+
+/// Exporte la collection (ou le dossier `folder`) au format `format` ; `None` si
+/// l'utilisateur annule. Un export de plusieurs fichiers va dans un nouveau
+/// dossier, à l'endroit choisi.
 #[tauri::command]
-async fn export_postman(
+async fn collection_export(
     app: tauri::AppHandle,
     collection_id: String,
     folder: Option<String>,
-) -> Result<bool, CoreError> {
+    format: String,
+) -> Result<Option<ExportWritten>, CoreError> {
     blocking(move || {
+        let format = uf_core::import::export_format(&format)?;
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        let import = uf_core::import::read_collection(&tree, folder.as_deref())?;
-        let text = uf_core::convert::postman::export(&import);
-        let name = uf_core::import::postman_file_name(&import.name);
-        let Some(path) = app
-            .dialog()
-            .file()
-            .set_file_name(&name)
-            .blocking_save_file()
-            .and_then(|p| p.into_path().ok())
-        else {
-            return Ok(false);
+        let export = uf_core::import::export(&tree, folder.as_deref(), format)?;
+        let name = &export.files[0].0;
+        let dialog = app.dialog().file();
+        let several = export.files.len() > 1;
+        let picked = if several {
+            dialog.blocking_pick_folder()
+        } else {
+            dialog.set_file_name(name).blocking_save_file()
         };
-        std::fs::write(&path, text).map_err(|e| {
-            CoreError::new("io")
-                .arg("path", path.display().to_string())
-                .arg("message", e.to_string())
-        })?;
-        Ok(true)
+        let Some(picked) = picked.and_then(|p| p.into_path().ok()) else {
+            return Ok(None);
+        };
+        let shown = if several {
+            let stem = name.split('.').next().unwrap_or(name);
+            let dir = uf_core::collections::free_dir(&picked, stem);
+            std::fs::create_dir_all(&dir).map_err(|e| {
+                CoreError::new("io")
+                    .arg("path", dir.display().to_string())
+                    .arg("message", e.to_string())
+            })?;
+            uf_core::import::write_export(&export, &dir.join(name))?;
+            dir
+        } else {
+            uf_core::import::write_export(&export, &picked)?;
+            picked
+        };
+        Ok(Some(ExportWritten {
+            path: shown.display().to_string(),
+            approximations: uf_core::import::notes(&export.report.approximations),
+            ignored: uf_core::import::notes(&export.report.ignored),
+        }))
     })
     .await
 }
@@ -2784,7 +2846,7 @@ fn builder() -> Builder<tauri::Wry> {
                 import_text,
                 import_url,
                 import_apply,
-                export_postman,
+                collection_export,
                 curl_to_request,
                 collection_clone,
                 collection_clone_cancel,
@@ -2819,6 +2881,7 @@ fn builder() -> Builder<tauri::Wry> {
                 request_verifies_tls,
                 request_send,
                 script_lint,
+                script_convert,
                 assertion_generate,
                 snapshot_save,
                 request_cancel,
@@ -2947,6 +3010,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<ImportReport>()
         .register::<ImportSummary>()
         .register::<ImportApplied>()
+        .register::<ExportWritten>()
+        .register::<ScriptConverted>()
         .register::<ItemRef>()
         .register::<CloneProgress>()
         .register::<TreeSnapshot>()

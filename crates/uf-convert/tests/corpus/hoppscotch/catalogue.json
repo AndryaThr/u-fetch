@@ -1,0 +1,45 @@
+[
+  {
+    "v": 12, "id": "cl1", "_ref_id": "coll_1", "name": "Catalogue",
+    "auth": { "authType": "bearer", "authActive": true, "token": "<<token>>" },
+    "headers": [{ "key": "X-App", "value": "demo", "active": true, "description": "" }],
+    "variables": [{ "key": "version", "initialValue": "v1", "currentValue": "v1", "secret": false }],
+    "description": "Documentation", "preRequestScript": "", "testScript": "",
+    "folders": [
+      {
+        "v": 12, "id": "cl2", "_ref_id": "coll_2", "name": "Produits", "folders": [],
+        "auth": { "authType": "inherit", "authActive": true }, "headers": [], "variables": [], "description": null,
+        "preRequestScript": "", "testScript": "",
+        "requests": [
+          {
+            "v": "17", "id": "rq1", "_ref_id": "req_1", "name": "Lister", "method": "GET", "endpoint": "<<host>>/<<version>>/products",
+            "params": [{ "key": "page", "value": "1", "active": true, "description": "Page" }, { "key": "off", "value": "x", "active": false, "description": "" }],
+            "headers": [{ "key": "Accept", "value": "application/json", "active": true, "description": "" }],
+            "preRequestScript": "pm.environment.set('a', '1');", "testScript": "pw.test('ok', () => { pw.expect(pw.response.status).toBe(200) });",
+            "auth": { "authType": "inherit", "authActive": true },
+            "body": { "contentType": null, "body": null },
+            "requestVariables": [{ "key": "shop", "value": "7", "active": true }],
+            "responses": { "Une page": { "name": "Une page", "originalRequest": { "v": "6", "name": "Lister", "method": "GET", "endpoint": "<<host>>/products", "params": [], "headers": [], "auth": { "authType": "none", "authActive": true }, "body": { "contentType": null, "body": null }, "requestVariables": [] }, "status": "OK", "code": 200, "headers": [{ "key": "Content-Type", "value": "application/json" }], "body": "[]" } },
+            "description": "Liste paginée"
+          },
+          {
+            "v": "17", "name": "Envoyer", "method": "POST", "endpoint": "<<host>>/files", "params": [], "headers": [],
+            "preRequestScript": "", "testScript": "", "auth": { "authType": "basic", "authActive": true, "username": "u", "password": "p" },
+            "body": { "contentType": "multipart/form-data", "body": [{ "key": "note", "value": "bonjour", "isFile": false, "active": true }, { "key": "file", "value": [null], "isFile": true, "active": true }] },
+            "requestVariables": [], "responses": {}, "description": null
+          },
+          {
+            "v": "17", "name": "Formulaire", "method": "POST", "endpoint": "<<host>>/form", "params": [], "headers": [],
+            "preRequestScript": "", "testScript": "",
+            "auth": { "authType": "oauth-2", "authActive": true, "addTo": "HEADERS", "grantTypeInfo": { "grantType": "CLIENT_CREDENTIALS", "authEndpoint": "https://id.test/token", "clientID": "app", "clientSecret": "s", "scopes": "read", "token": "", "clientAuthentication": "IN_BODY" } },
+            "body": { "contentType": "application/x-www-form-urlencoded", "body": "a: 1\n# b: 2" },
+            "requestVariables": [], "responses": {}, "description": null
+          }
+        ]
+      }
+    ],
+    "requests": [
+      { "v": 10, "name": "Recherche", "url": "<<host>>/graphql", "headers": [], "query": "{ ping }", "variables": "{\"a\": 1}", "auth": { "authType": "none", "authActive": true }, "description": null, "responses": {} }
+    ]
+  }
+]

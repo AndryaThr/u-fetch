@@ -4,17 +4,27 @@
 //! octets, les fichiers voisins et les identifiants).
 
 pub mod codegen;
+mod common;
 pub mod curl;
 pub mod graphql_schema;
 pub mod har;
+pub mod hoppscotch;
+pub mod http_file;
+pub mod httpie;
 pub mod insomnia;
+pub mod insomnia_v5;
 pub mod ir;
 pub mod openapi;
+pub mod opencollection;
 pub mod postman;
+mod postman_v1;
+pub mod scripts;
+mod thunder;
 
 use serde_json::Value;
 use uf_model::CoreError;
 
+pub use common::Export;
 pub use ir::{Format, Ids, Import, ImportItem, Input, Note, Report};
 
 /// Format d'une entrée : inspection du contenu, puis extension du nom.
@@ -25,7 +35,13 @@ pub fn detect(input: &Input) -> Option<Format> {
         return Some(Format::Curl);
     }
     let lower = input.name.to_ascii_lowercase();
-    let value = if trimmed.starts_with('{') {
+    if http_file::detect(&input.name, trimmed) {
+        return Some(Format::HttpFile);
+    }
+    if postman_v1::detect_dump(input, None) {
+        return Some(Format::PostmanDump);
+    }
+    let value = if trimmed.starts_with(['{', '[']) {
         serde_json::from_str::<Value>(trimmed).ok()
     } else if lower.ends_with(".yaml") || lower.ends_with(".yml") {
         openapi::parse_document(&text).ok()
@@ -33,25 +49,28 @@ pub fn detect(input: &Input) -> Option<Format> {
         None
     };
     if let Some(value) = &value {
-        if postman::detect(value) {
-            return Some(Format::Postman);
+        type Detect = fn(&Value) -> bool;
+        let known: &[(Detect, Format)] = &[
+            (postman::detect, Format::Postman),
+            (postman_v1::detect, Format::Postman),
+            (postman::detect_environment, Format::PostmanEnvironment),
+            (insomnia_v5::detect, Format::InsomniaV5),
+            (insomnia::detect, Format::Insomnia),
+            (opencollection::detect, Format::Opencollection),
+            (thunder::detect, Format::Thunder),
+            (httpie::detect, Format::Httpie),
+            (hoppscotch::detect, Format::Hoppscotch),
+            (openapi::detect, Format::Openapi),
+            (har::detect, Format::Har),
+            (graphql_schema::detect_introspection, Format::GraphqlSchema),
+        ];
+        if postman_v1::detect_dump(input, Some(value)) {
+            return Some(Format::PostmanDump);
         }
-        if postman::detect_environment(value) {
-            return Some(Format::PostmanEnvironment);
-        }
-        if insomnia::detect(value) {
-            return Some(Format::Insomnia);
-        }
-        if openapi::detect(value) {
-            return Some(Format::Openapi);
-        }
-        if har::detect(value) {
-            return Some(Format::Har);
-        }
-        if graphql_schema::detect_introspection(value) {
-            return Some(Format::GraphqlSchema);
-        }
-        return None;
+        return known
+            .iter()
+            .find(|(detect, _)| detect(value))
+            .map(|(_, format)| *format);
     }
     if lower.ends_with(".graphql")
         || lower.ends_with(".graphqls")
@@ -63,17 +82,66 @@ pub fn detect(input: &Input) -> Option<Format> {
     None
 }
 
-/// Importe l'entrée dans l'IR, au format détecté.
+/// Importe l'entrée dans l'IR, au format détecté. Un export de compte Postman
+/// contient plusieurs collections : voir [`import_all`].
 pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
-    match detect(input) {
+    let mut all = import_all(input, ids)?;
+    if all.len() != 1 {
+        let count = u32::try_from(all.len()).unwrap_or(u32::MAX);
+        return Err(CoreError::new("import-several").arg("count", count));
+    }
+    Ok(all.remove(0))
+}
+
+/// Importe toutes les collections de l'entrée (une seule, sauf export de compte).
+pub fn import_all(input: &Input, ids: Ids<'_>) -> Result<Vec<Import>, CoreError> {
+    let mut imports = match detect(input) {
+        Some(Format::PostmanDump) => postman_v1::import_dump(input, ids)?,
+        format => vec![import_format(input, format, ids)?],
+    };
+    imports.iter_mut().for_each(common::classify);
+    Ok(imports)
+}
+
+fn import_format(input: &Input, format: Option<Format>, ids: Ids<'_>) -> Result<Import, CoreError> {
+    match format {
         Some(Format::Curl) => curl::import(input, ids),
         Some(Format::Postman | Format::PostmanEnvironment) => postman::import(input, ids),
         Some(Format::Insomnia) => insomnia::import(input, ids),
+        Some(Format::InsomniaV5) => insomnia_v5::import(input, ids),
+        Some(Format::Opencollection) => opencollection::import(input, ids),
+        Some(Format::Hoppscotch) => hoppscotch::import(input, ids),
+        Some(Format::Thunder) => thunder::import(input, ids),
+        Some(Format::Httpie) => httpie::import(input, ids),
+        Some(Format::HttpFile) => http_file::import(input, ids),
         Some(Format::Openapi) => openapi::import(input, ids),
         Some(Format::Har) => har::import(input, ids),
         Some(Format::GraphqlSchema) => graphql_schema::import(input, ids),
-        None => Err(ir::unknown_format(input)),
+        Some(Format::PostmanDump) | None => Err(ir::unknown_format(input)),
     }
+}
+
+/// Formats dans lesquels une collection s'exporte.
+pub const EXPORTS: &[Format] = &[
+    Format::Postman,
+    Format::Opencollection,
+    Format::InsomniaV5,
+    Format::Hoppscotch,
+    Format::Httpie,
+    Format::HttpFile,
+];
+
+/// Écrit la collection au format `to` ; `None` s'il ne s'exporte pas.
+pub fn export(import: &Import, to: Format) -> Option<Export> {
+    Some(match to {
+        Format::Postman => postman::export(import),
+        Format::Opencollection => opencollection::export(import),
+        Format::InsomniaV5 => insomnia_v5::export(import),
+        Format::Hoppscotch => hoppscotch::export(import),
+        Format::Httpie => httpie::export(import),
+        Format::HttpFile => http_file::export(import),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

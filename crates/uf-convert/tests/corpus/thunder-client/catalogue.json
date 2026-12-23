@@ -1,0 +1,19 @@
+{
+  "clientName": "Thunder Client", "collectionName": "Catalogue", "collectionId": "c", "dateExported": "2026-01-01T00:00:00.000Z", "version": "1.2",
+  "folders": [
+    { "_id": "f2", "name": "Second", "containerId": "", "created": "2026-01-01T00:00:00.000Z", "sortNum": 20000 },
+    { "_id": "f1", "name": "Premier", "containerId": "", "created": "2026-01-01T00:00:00.000Z", "sortNum": 10000, "settings": { "auth": { "type": "bearer", "bearer": "{{token}}" }, "headers": [{ "name": "X-App", "value": "demo" }] } }
+  ],
+  "requests": [
+    { "_id": "r1", "colId": "c", "containerId": "f1", "name": "Lister", "url": "{{host}}/products/{id}?page=1", "method": "GET", "sortNum": 10000, "created": "", "modified": "",
+      "headers": [{ "name": "Accept", "value": "*/*" }, { "name": "X-Off", "value": "1", "isDisabled": true }],
+      "params": [{ "name": "page", "value": "1", "isPath": false }, { "name": "id", "value": "7", "isPath": true }],
+      "tests": [{ "type": "res-code", "custom": "", "action": "equal", "value": "200" }, { "type": "json-query", "custom": "json.id", "action": "setto", "value": "{{id}}" }] },
+    { "_id": "r2", "colId": "c", "containerId": "", "name": "Envoyer", "url": "{{host}}/files", "method": "POST", "sortNum": 30000, "headers": [], "params": [], "tests": [],
+      "auth": { "type": "basic", "basic": { "username": "u", "password": "p" } },
+      "body": { "type": "formdata", "raw": "", "form": [{ "name": "note", "value": "x" }], "files": [{ "name": "file", "value": "a.png" }] } },
+    { "_id": "r3", "colId": "c", "containerId": "f2", "name": "Recherche", "url": "{{host}}/graphql", "method": "POST", "sortNum": 40000, "headers": [], "params": [], "tests": [],
+      "body": { "type": "graphql", "raw": "", "form": [], "graphql": { "query": "{ ping }", "variables": "" } } }
+  ],
+  "ref": "x"
+}

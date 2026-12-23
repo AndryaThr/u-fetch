@@ -1,0 +1,10 @@
+{
+  "info": { "name": "Scripts", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+  "item": [
+    { "name": "Jeton", "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["pm.environment.set('start', Date.now());"] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('ok', () => {", "  pm.response.to.have.status(200);", "});", "pm.visualizer.set('<p>{{a}}</p>', {});"] } } ],
+      "request": { "method": "POST", "url": "{{base}}/token", "header": [], "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } } } }
+  ],
+  "variable": [{ "key": "base", "value": "http://localhost" }]
+}
