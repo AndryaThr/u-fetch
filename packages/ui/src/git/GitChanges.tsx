@@ -22,7 +22,7 @@ const TYPES = [
 ] as const;
 
 /** Changements : indexation par bloc et par ligne, commit signé, aide Conventional Commits (plan 37). */
-export function GitChanges({ collectionId, snapshot, busy, act, run }: GitPanelProps) {
+export function GitChanges({ collectionId, snapshot, busy, act, run, setError }: GitPanelProps) {
   const { i18n, transport } = useApp();
   const { t } = i18n;
   const { files, overview } = snapshot;

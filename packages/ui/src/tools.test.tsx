@@ -365,6 +365,9 @@ describe("outils de la collection", () => {
     });
     const context = setup({
       gitCommit,
+      gitStatus: async () => [
+        { path: "collection/users.req.yaml", index: "M", worktree: " " },
+      ],
       secretScanAllow,
       secretConvert,
       secretScan: async () => ({ findings, files: 3 }),
@@ -391,7 +394,7 @@ describe("outils de la collection", () => {
     expect(within(dialog).getByText(/1 potential secret/)).toBeTruthy();
     await user.type(within(dialog).getByLabelText("Commit message"), "test: secret");
     await user.click(within(dialog).getByRole("button", { name: "Commit" }));
-    expect(gitCommit).toHaveBeenCalledWith("C1", "test: secret", false);
+    expect(gitCommit).toHaveBeenCalledWith("C1", "test: secret", false, false);
     expect((await within(dialog).findByRole("alert")).textContent).toMatch(/Commit blocked/);
     await user.type(within(dialog).getByLabelText("Variable name (optional)"), "MY_TOKEN");
     await user.click(within(dialog).getByRole("button", { name: "Convert to secret" }));

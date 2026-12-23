@@ -1547,3 +1547,702 @@ fn restore_preview_to(
         target: id,
         message,
         date,
+        files,
+        additions,
+        deletions,
+        operation: operation.to_owned(),
+    })
+}
+
+/// Aperçu de ce que ferait un reset vers un commit (fichiers, lignes, commits).
+pub fn reset_preview(dir: &Path, commit: &str) -> Result<RestorePreview, CoreError> {
+    let id = resolve(dir, commit)?;
+    restore_preview_to(dir, &id, "")
+}
+
+/// Entrée du reflog de HEAD.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ReflogEntry {
+    pub id: String,
+    pub short: String,
+    /// Sélecteur git (HEAD@{0}, HEAD@{1}…), le plus récent en premier.
+    pub selector: String,
+    pub message: String,
+    /// Date de l'entrée (secondes Unix).
+    pub date: f64,
+}
+
+/// Dernières entrées du reflog de HEAD, la plus récente en premier.
+pub fn reflog(dir: &Path, limit: u32) -> Result<Vec<ReflogEntry>, CoreError> {
+    if run(dir, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() {
+        return Ok(Vec::new());
+    }
+    let limit = limit.clamp(1, 500).to_string();
+    let format = "--format=%H\u{1f}%h\u{1f}%gs\u{1f}%gD";
+    let out = output(&top(dir), &["reflog", "--date=unix", format, "-n", &limit])?;
+    if !out.status.success() {
+        return Err(failed(
+            &["reflog"],
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut entries = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let fields: Vec<&str> = line.split('\u{1f}').collect();
+        if fields.len() < 4 {
+            continue;
+        }
+        let date = fields[3]
+            .rsplit_once("@{")
+            .and_then(|(_, rest)| rest.trim_end_matches('}').parse::<f64>().ok())
+            .unwrap_or(0.0);
+        entries.push(ReflogEntry {
+            id: fields[0].to_owned(),
+            short: fields[1].to_owned(),
+            selector: format!("HEAD@{{{index}}}"),
+            message: fields[2].to_owned(),
+            date,
+        });
+    }
+    Ok(entries)
+}
+
+fn undo_operation(message: &str) -> Option<&'static str> {
+    if message.starts_with("rebase") {
+        Some("rebase")
+    } else if message.starts_with("merge") {
+        Some("merge")
+    } else if message.starts_with("commit") {
+        Some("commit")
+    } else if message.starts_with("reset") {
+        Some("reset")
+    } else if message.starts_with("cherry-pick") {
+        Some("cherry-pick")
+    } else if message.starts_with("revert") {
+        Some("revert")
+    } else if message.starts_with("pull") {
+        Some("pull")
+    } else {
+        None
+    }
+}
+
+/// Rang de l'entrée du reflog à restaurer pour annuler la dernière opération.
+fn undo_index(entries: &[ReflogEntry]) -> Option<(usize, &'static str)> {
+    let first = entries.first()?;
+    let operation = undo_operation(&first.message)?;
+    if entries.len() < 2 {
+        return None;
+    }
+    let index = if operation == "rebase" {
+        entries
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find(|(_, entry)| entry.message.starts_with("rebase (start)"))
+            .map(|(index, _)| index + 1)
+            .unwrap_or(1)
+    } else {
+        1
+    };
+    entries.get(index)?;
+    Some((index, operation))
+}
+
+/// Aperçu de l'annulation de la dernière opération (via le reflog).
+pub fn undo_preview(dir: &Path) -> Result<RestorePreview, CoreError> {
+    let entries = reflog(dir, 100)?;
+    let (index, operation) =
+        undo_index(&entries).ok_or_else(|| CoreError::new("git-nothing-to-undo"))?;
+    let target = entries[index].id.clone();
+    restore_preview_to(dir, &target, operation)
+}
+
+fn reset_keep(dir: &Path, target: &str) -> Result<(), CoreError> {
+    let target = resolve(dir, target)?;
+    run(dir, &["reset", "--keep", &target]).map(drop)
+}
+
+/// Annule la dernière opération : git reset --keep sur l'état précédent du reflog.
+pub fn undo(dir: &Path) -> Result<(), CoreError> {
+    let entries = reflog(dir, 100)?;
+    let (index, _) = undo_index(&entries).ok_or_else(|| CoreError::new("git-nothing-to-undo"))?;
+    reset_keep(dir, &entries[index].id)
+}
+
+/// Aperçu de la restauration d'une entrée du reflog quelconque.
+pub fn reflog_preview(dir: &Path, commit: &str) -> Result<RestorePreview, CoreError> {
+    let id = resolve(dir, commit)?;
+    restore_preview_to(dir, &id, "")
+}
+
+/// Ramène la copie de travail et la branche à une entrée du reflog sans perdre
+/// les modifications locales (git reset --keep).
+pub fn reflog_restore(dir: &Path, commit: &str) -> Result<(), CoreError> {
+    reset_keep(dir, commit)
+}
+
+// ------------------------------------------------------------ remotes (plan 37)
+
+/// Dépôt distant configuré.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RemoteRow {
+    pub name: String,
+    pub url: String,
+    /// URL de push distincte, si elle a été configurée séparément.
+    pub push_url: Option<String>,
+}
+
+/// Remotes configurés.
+pub fn remotes(dir: &Path) -> Result<Vec<RemoteRow>, CoreError> {
+    let names = run(dir, &["remote"])?;
+    let mut out = Vec::new();
+    for name in names.lines().filter(|line| !line.is_empty()) {
+        let url = run(dir, &["remote", "get-url", name])?.trim().to_owned();
+        let push = run(dir, &["remote", "get-url", "--push", name])
+            .ok()
+            .map(|value| value.trim().to_owned());
+        out.push(RemoteRow {
+            name: name.to_owned(),
+            url: url.clone(),
+            push_url: push.filter(|value| value != &url),
+        });
+    }
+    Ok(out)
+}
+
+/// Ajoute un dépôt distant (HTTPS ou SSH).
+pub fn remote_add(dir: &Path, name: &str, url: &str) -> Result<(), CoreError> {
+    check_name(name)?;
+    check_url(url)?;
+    run(dir, &["remote", "add", name, url]).map(drop)
+}
+
+/// Modifie l'URL d'un dépôt distant existant.
+pub fn remote_set_url(dir: &Path, name: &str, url: &str) -> Result<(), CoreError> {
+    check_name(name)?;
+    check_url(url)?;
+    let previous = run(dir, &["remote", "get-url", name])?;
+    let previous_push = run(dir, &["remote", "get-url", "--push", name]).ok();
+    run(dir, &["remote", "set-url", name, url])?;
+    if previous_push.is_some_and(|push| push != previous) {
+        run(dir, &["remote", "set-url", "--push", name, url])?;
+    }
+    Ok(())
+}
+
+/// Supprime un dépôt distant.
+pub fn remote_remove(dir: &Path, name: &str) -> Result<(), CoreError> {
+    check_name(name)?;
+    run(dir, &["remote", "remove", name]).map(drop)
+}
+
+/// git fetch, d'un distant ou de tous, avec prune optionnel.
+pub fn fetch_prune(dir: &Path, remote: Option<&str>, prune: bool) -> Result<String, CoreError> {
+    let mut args: Vec<&str> = vec!["fetch"];
+    if remote.is_none() {
+        args.push("--all");
+    }
+    if prune {
+        args.push("--prune");
+    }
+    if let Some(remote) = remote {
+        check_name(remote)?;
+        args.push(remote);
+    }
+    run(dir, &args)
+}
+
+/// git pull --ff-only : jamais de merge ni de rebase implicite.
+pub fn pull_ff_only(dir: &Path, remote: Option<&str>) -> Result<String, CoreError> {
+    let mut args: Vec<&str> = vec!["pull", "--ff-only"];
+    if let Some(remote) = remote {
+        check_name(remote)?;
+        args.push(remote);
+    }
+    run_committing(dir, &args)
+}
+
+/// Le seul push forcé de l'API : force-with-lease, qui refuse d'écraser des
+/// commits distants inconnus. Aucune variante de forcage simple n'existe.
+pub fn push_force_with_lease(dir: &Path, remote: Option<&str>) -> Result<String, CoreError> {
+    let mut args: Vec<&str> = vec!["push", "--force-with-lease"];
+    if let Some(remote) = remote {
+        check_name(remote)?;
+        args.push(remote);
+        args.push("HEAD");
+    }
+    run(dir, &args)
+}
+
+// ------------------------------------------------------------ stash (plan 37)
+
+/// Entrée de la pile de stash.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct StashRow {
+    pub index: u32,
+    pub selector: String,
+    pub id: String,
+    pub message: String,
+    pub date: f64,
+}
+
+/// Stashes, du plus récent au plus ancien.
+pub fn stash_list(dir: &Path) -> Result<Vec<StashRow>, CoreError> {
+    let text = run(
+        dir,
+        &["stash", "list", "--format=%gd\u{1f}%H\u{1f}%gs\u{1f}%at"],
+    )?;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split('\u{1f}').collect();
+        if fields.len() < 4 {
+            continue;
+        }
+        let index = fields[0]
+            .trim_start_matches("stash@{")
+            .trim_end_matches('}')
+            .parse()
+            .unwrap_or(0);
+        out.push(StashRow {
+            index,
+            selector: fields[0].to_owned(),
+            id: fields[1].to_owned(),
+            message: fields[2].to_owned(),
+            date: fields[3].parse().unwrap_or(0.0),
+        });
+    }
+    Ok(out)
+}
+
+/// git stash push, avec les fichiers non suivis en option.
+pub fn stash_push_with(
+    dir: &Path,
+    message: Option<&str>,
+    untracked: bool,
+) -> Result<(), CoreError> {
+    let mut args: Vec<&str> = vec!["stash", "push", "-q"];
+    if untracked {
+        args.push("--include-untracked");
+    }
+    if let Some(message) = message {
+        args.push("-m");
+        args.push(message);
+    }
+    run(dir, &args).map(drop)
+}
+
+fn stash_selector(index: u32) -> String {
+    format!("stash@{{{index}}}")
+}
+
+/// Aperçu d'un stash (git stash show -p).
+pub fn stash_show(dir: &Path, index: u32) -> Result<String, CoreError> {
+    let selector = stash_selector(index);
+    let out = output(dir, &["stash", "show", "-p", &selector])?;
+    if !out.status.success() {
+        return Err(failed(
+            &["stash", "show", "-p", &selector],
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// git stash apply sur une entrée précise.
+pub fn stash_apply_at(dir: &Path, index: u32) -> Result<(), CoreError> {
+    run(dir, &["stash", "apply", "-q", &stash_selector(index)]).map(drop)
+}
+
+/// git stash pop sur une entrée précise.
+pub fn stash_pop_at(dir: &Path, index: u32) -> Result<(), CoreError> {
+    run(dir, &["stash", "pop", "-q", &stash_selector(index)]).map(drop)
+}
+
+/// git stash drop sur une entrée précise.
+pub fn stash_drop_at(dir: &Path, index: u32) -> Result<(), CoreError> {
+    run(dir, &["stash", "drop", "-q", &stash_selector(index)]).map(drop)
+}
+
+// ------------------------------------------------------------ .gitignore et extras (plan 37)
+
+/// Contenu de .gitignore à la racine du dépôt (vide s'il n'existe pas).
+pub fn read_ignore(dir: &Path) -> Result<String, CoreError> {
+    let file = top(dir).join(".gitignore");
+    match std::fs::read(&file) {
+        Ok(bytes) => String::from_utf8(bytes)
+            .map_err(|_| CoreError::new("file-not-utf8").arg("path", ".gitignore")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(io_error(&file, error)),
+    }
+}
+
+/// Écrit .gitignore à la racine du dépôt.
+pub fn write_ignore(dir: &Path, text: &str) -> Result<(), CoreError> {
+    let file = top(dir).join(".gitignore");
+    std::fs::write(&file, text).map_err(|error| io_error(&file, error))
+}
+
+fn io_error(path: &Path, error: std::io::Error) -> CoreError {
+    CoreError::new("io")
+        .arg("path", path.to_string_lossy().into_owned())
+        .arg("message", error.to_string())
+}
+
+/// Signaux que le dépôt utilise git LFS ou des sous-modules : détectés et
+/// signalés, pas gérés par u-fetch.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RepoExtras {
+    pub lfs: bool,
+    pub submodules: Vec<String>,
+}
+
+/// Détecte LFS et sous-modules dans le dépôt.
+pub fn extras(dir: &Path) -> Result<RepoExtras, CoreError> {
+    let top_dir = top(dir);
+    let attributes = std::fs::read_to_string(top_dir.join(".gitattributes")).unwrap_or_default();
+    let lfs =
+        attributes.to_lowercase().contains("filter=lfs") || top_dir.join(".lfsconfig").exists();
+    let mut submodules: Vec<String> = Vec::new();
+    if let Ok(text) = std::fs::read_to_string(top_dir.join(".gitmodules")) {
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some((key, value)) = line.split_once('=')
+                && key.trim() == "path"
+            {
+                let value = value.trim().trim_matches('"').to_owned();
+                if !value.is_empty() && !submodules.contains(&value) {
+                    submodules.push(value);
+                }
+            }
+        }
+    }
+    if let Ok(text) = run(&top_dir, &["ls-files", "--stage"]) {
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("160000 ")
+                && let Some((_, path)) = rest.split_once('\t')
+            {
+                let path = path.trim().to_owned();
+                if !path.is_empty() && !submodules.contains(&path) {
+                    submodules.push(path);
+                }
+            }
+        }
+    }
+    Ok(RepoExtras { lfs, submodules })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("uf-git-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn repo_with_commit(dir: &Path) {
+        init(dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        commit_all(dir, "chore: first").unwrap();
+    }
+
+    #[test]
+    fn parses_progress_lines() {
+        assert_eq!(
+            parse_progress("Receiving objects:  45% (45/100), 1.2 MiB | 3 MiB/s"),
+            Some(Progress {
+                phase: "Receiving objects".into(),
+                percent: 45
+            })
+        );
+        assert_eq!(
+            parse_progress("remote: Counting objects: 100% (3/3), done.")
+                .unwrap()
+                .phase,
+            "Counting objects"
+        );
+        assert_eq!(parse_progress("Cloning into 'x'..."), None);
+    }
+
+    #[test]
+    fn init_commit_branch_and_status() {
+        let dir = temp("init");
+        init(&dir).unwrap();
+        assert!(branch(&dir).is_some(), "branche d'un dépôt vide");
+        assert!(!has_unpushed(&dir).unwrap());
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        assert!(has_unpushed(&dir).unwrap(), "fichier non commité");
+        commit_all(&dir, "chore: first").unwrap();
+        assert!(has_unpushed(&dir).unwrap(), "commit sans distant");
+        assert_eq!(run(&dir, &["log", "--format=%s"]).unwrap(), "chore: first");
+        assert_eq!(run(&dir, &["status", "--porcelain"]).unwrap(), "");
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        assert_eq!(
+            std::fs::canonicalize(toplevel(&sub).unwrap()).unwrap(),
+            std::fs::canonicalize(&dir).unwrap()
+        );
+        assert_eq!(remote_url(&dir), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn clones_a_local_bare_repository() {
+        let root = temp("clone");
+        let source = root.join("source");
+        repo_with_commit(&source);
+        let bare = root.join("bare.git");
+        run(&root, &["clone", "--quiet", "--bare", "source", "bare.git"]).unwrap();
+        let target = root.join("deep/copy");
+        let mut steps = Vec::new();
+        clone(
+            &bare.to_string_lossy(),
+            &target,
+            |p| steps.push(p),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(target.join("a.txt").is_file());
+        assert!(remote_url(&target).is_some());
+        assert!(!has_unpushed(&target).unwrap());
+
+        let missing = clone(
+            &root.join("nope.git").to_string_lossy(),
+            &root.join("x"),
+            |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+        assert_eq!(missing.code, "git-failed");
+
+        let cancelled = clone(
+            &bare.to_string_lossy(),
+            &root.join("cancelled"),
+            |_| {},
+            &AtomicBool::new(true),
+        )
+        .unwrap_err();
+        assert_eq!(cancelled.code, "git-cancelled");
+        assert!(!root.join("cancelled").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+    #[test]
+    fn overview_log_branches_and_status() {
+        let dir = temp("overview");
+        repo_with_commit(&dir);
+        let log = log(&dir, 10).unwrap();
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].message, "chore: first");
+        assert!(log[0].date > 0.0);
+        assert_eq!(log[0].parents.len(), 0);
+        let info = overview(&dir).unwrap();
+        assert_eq!(info.branch.as_deref(), branch(&dir).as_deref());
+        assert_eq!(info.dirty_count, 0);
+        assert_eq!(info.last_commit.as_ref().unwrap().id, log[0].id);
+        assert!(info.operation.is_none());
+        let branches = branches(&dir).unwrap();
+        assert!(branches.iter().any(|row| row.current));
+        std::fs::write(dir.join("a.txt"), "changed").unwrap();
+        let rows = status(&dir).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].path, "a.txt");
+        assert_eq!(rows[0].worktree, "M");
+        assert_eq!(overview(&dir).unwrap().dirty_count, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn operations_stage_commit_branch_merge_stash() {
+        let dir = temp("operations");
+        init(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "1").unwrap();
+        commit_all(&dir, "one").unwrap();
+        let main = branch(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "2").unwrap();
+        let paths = vec!["a.txt".to_owned()];
+        stage(&dir, &paths).unwrap();
+        assert_eq!(status(&dir).unwrap()[0].index, "M");
+        unstage(&dir, &paths).unwrap();
+        assert_eq!(status(&dir).unwrap()[0].worktree, "M");
+        stage(&dir, &paths).unwrap();
+        commit(&dir, "two", false).unwrap();
+        assert_eq!(log(&dir, 10).unwrap().len(), 2);
+        branch_create(&dir, "feature").unwrap();
+        std::fs::write(dir.join("b.txt"), "b").unwrap();
+        commit_all(&dir, "three").unwrap();
+        switch(&dir, &main).unwrap();
+        merge(&dir, "feature", false).unwrap();
+        assert_eq!(log(&dir, 10).unwrap().len(), 3);
+        std::fs::write(dir.join("a.txt"), "stash").unwrap();
+        stash_push(&dir, Some("wip")).unwrap();
+        assert!(status(&dir).unwrap().is_empty());
+        stash_pop(&dir).unwrap();
+        assert!(!status(&dir).unwrap().is_empty());
+        discard(&dir, &paths).unwrap();
+        assert!(status(&dir).unwrap().is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn clone_modify_commit_push_cycle() {
+        let root = temp("cycle");
+        let source = root.join("source");
+        repo_with_commit(&source);
+        let bare = root.join("bare.git");
+        run(&root, &["clone", "--quiet", "--bare", "source", "bare.git"]).unwrap();
+        let target = root.join("copy");
+        clone(
+            &bare.to_string_lossy(),
+            &target,
+            |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        std::fs::write(target.join("b.txt"), "b").unwrap();
+        stage(&target, &["b.txt".to_owned()]).unwrap();
+        commit(&target, "cycle: b", false).unwrap();
+        push(&target, None, true).unwrap();
+        assert!(!has_unpushed(&target).unwrap());
+        let top = run(&bare, &["log", "-1", "--format=%s"]).unwrap();
+        assert_eq!(top, "cycle: b");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn git_ok(dir: &Path, args: &[&str]) {
+        run(dir, args).unwrap();
+    }
+
+    #[test]
+    fn status_reads_renames_and_stage_works_from_a_subfolder() {
+        let dir = temp("rename");
+        let sub = dir.join("api");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("old.txt"), "a long enough line\n").unwrap();
+        repo_with_commit(&dir);
+        git_ok(&dir, &["mv", "api/old.txt", "api/new.txt"]);
+        std::fs::write(sub.join("other.txt"), "b").unwrap();
+        stage(&sub, &["api/other.txt".to_owned()]).unwrap();
+        let rows: Vec<(String, String)> = status(&sub)
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.index, row.path))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("R".to_owned(), "api/new.txt".to_owned()),
+                ("A".to_owned(), "api/other.txt".to_owned()),
+            ]
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn graph_page_places_a_merge_and_pages_join() {
+        let dir = temp("graph");
+        repo_with_commit(&dir);
+        let main = branch(&dir).unwrap();
+        git_ok(&dir, &["switch", "-c", "feature"]);
+        std::fs::write(dir.join("f.txt"), "f").unwrap();
+        commit_all(&dir, "feat: f").unwrap();
+        git_ok(&dir, &["switch", &main]);
+        std::fs::write(dir.join("b.txt"), "b").unwrap();
+        commit_all(&dir, "feat: b").unwrap();
+        merge(&dir, "feature", true).unwrap();
+        let page = graph_page(&dir, 0, 50).unwrap();
+        assert_eq!(page.commits.len(), 4);
+        assert_eq!(page.lanes.len(), 4);
+        assert_eq!(page.commits[0].parents.len(), 2, "commit de fusion en tête");
+        assert_eq!(page.lanes[0].column, 0);
+        assert_eq!(page.lanes[0].width, 2);
+        // Une page plus loin se raccorde au même placement.
+        let second = graph_page(&dir, 2, 2).unwrap();
+        assert_eq!(second.lanes, page.lanes[2..]);
+        assert_eq!(second.commits, page.commits[2..]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn commit_diff_lists_files_and_patches() {
+        let dir = temp("diff");
+        repo_with_commit(&dir);
+        let root = log(&dir, 1).unwrap().remove(0);
+        let first = commit_diff(&dir, &root.id).unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!(
+            (first[0].path.as_str(), first[0].status.as_str()),
+            ("a.txt", "A")
+        );
+        assert_eq!(first[0].additions, 1);
+
+        std::fs::write(dir.join("a.txt"), "a\nb\n").unwrap();
+        std::fs::write(dir.join("é.bin"), [0u8, 1, 2, 255]).unwrap();
+        std::fs::write(dir.join("long.txt"), "line\n".repeat(20)).unwrap();
+        commit_all(&dir, "feat: more").unwrap();
+        git_ok(&dir, &["mv", "long.txt", "renamed.txt"]);
+        std::fs::write(dir.join("a.txt"), "b\n").unwrap();
+        commit_all(&dir, "refactor: rename").unwrap();
+
+        let head = log(&dir, 1).unwrap().remove(0);
+        let files = commit_diff(&dir, &head.id).unwrap();
+        let renamed = files.iter().find(|f| f.status == "R").unwrap();
+        assert_eq!(renamed.path, "renamed.txt");
+        assert_eq!(renamed.old_path.as_deref(), Some("long.txt"));
+        let modified = files.iter().find(|f| f.path == "a.txt").unwrap();
+        assert_eq!((modified.additions, modified.deletions), (0, 1));
+        assert!(modified.patch.contains("-a"));
+
+        let previous = log_page(&dir, 1, 1).unwrap().remove(0);
+        let files = commit_diff(&dir, &previous.id).unwrap();
+        let binary = files.iter().find(|f| f.path == "é.bin").unwrap();
+        assert!(binary.binary);
+        assert!(binary.patch.is_empty());
+        assert!(commit_diff(&dir, "--output=x").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn overview_works_offline_with_an_unreachable_remote() {
+        let dir = temp("offline");
+        repo_with_commit(&dir);
+        let main = branch(&dir).unwrap();
+        // Distant injoignable (port fermé) et suivi configuré à la main.
+        git_ok(
+            &dir,
+            &["remote", "add", "origin", "http://127.0.0.1:9/none.git"],
+        );
+        let head = run(&dir, &["rev-parse", "HEAD"]).unwrap();
+        git_ok(
+            &dir,
+            &["update-ref", &format!("refs/remotes/origin/{main}"), &head],
+        );
+        git_ok(
+            &dir,
+            &["branch", "--set-upstream-to", &format!("origin/{main}")],
+        );
+        std::fs::write(dir.join("b.txt"), "b").unwrap();
+        commit_all(&dir, "feat: b").unwrap();
+        let started = std::time::Instant::now();
+        let view = overview(&dir).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(view.upstream, Some(format!("origin/{main}")));
+        assert_eq!((view.ahead, view.behind), (1, 0));
+        // Aucun fetch : pas de FETCH_HEAD, la ref distante n'a pas bougé.
+        assert!(!dir.join(".git").join("FETCH_HEAD").exists());
+        assert_eq!(
+            run(&dir, &["rev-parse", &format!("origin/{main}")]).unwrap(),
+            head
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

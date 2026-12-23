@@ -243,6 +243,39 @@ export type Diagnostic = {
 /**  Format retenu pour la comparaison. */
 export type DiffFormat = "json" | "xml" | "text";
 
+/**  Bloc (`@@ … @@`) d'un fichier. */
+export type DiffHunk = {
+	/**  Rang du bloc dans le fichier. */
+	id: number,
+	/**  En-tête complet, tel que git l'a produit. */
+	header: string,
+	oldStart: number,
+	oldCount: number,
+	newStart: number,
+	newCount: number,
+	lines: DiffLine[],
+};
+
+/**  Ligne d'un bloc, telle que l'UI la montre et la sélectionne. */
+export type DiffLine = {
+	kind: DiffLineKind,
+	/**  Sans le signe initial. */
+	text: string,
+	/**
+	 *  Numéros dans les versions ancienne et nouvelle (absents pour un ajout
+	 *  ou une suppression).
+	 */
+	oldLine?: number | null,
+	newLine?: number | null,
+	/**  Identifiant dans le fichier : c'est lui que l'UI renvoie pour sélectionner. */
+	id: number,
+};
+
+/**  Nature d'une ligne d'un diff unifié. */
+export type DiffLineKind = "context" | "add" | "del" | 
+/**  Ligne de métadonnées (`\ No newline at end of file`). */
+"meta";
+
 /**  Bilan d'une comparaison (les différences arrivent par le canal). */
 export type DiffSummary = {
 	format: DiffFormat,
@@ -340,10 +373,42 @@ export type FileDiff = {
 	patch: string,
 };
 
+/**  Remplacement effectué dans un fichier, avec son aperçu. */
+export type FileEdit = {
+	collectionId: string,
+	path: string,
+	/**  Nombre de remplacements dans ce fichier. */
+	count: number,
+	/**  Lignes du fichier avant le remplacement. */
+	before: string[],
+	/**  Lignes du fichier après le remplacement : ce qui sera écrit (forme canonique). */
+	after: string[],
+};
+
 /**  Fichier de collection illisible, avec son erreur. */
 export type FileIssue = {
 	path: string,
 	error: CoreError,
+};
+
+/**  Diff d'un fichier, découpé en blocs sélectionnables. */
+export type FilePatch = {
+	path: string,
+	/**
+	 *  Vrai pour le diff de l'index (HEAD → index) plutôt que de la copie de
+	 *  travail (index → copie de travail).
+	 */
+	staged: boolean,
+	binary: boolean,
+	hunks: DiffHunk[],
+};
+
+/**  Un fichier changé par une restauration, avec ses lignes. */
+export type FileStat = {
+	path: string,
+	additions: number,
+	deletions: number,
+	binary: boolean,
 };
 
 /**  Fichier modifié vu par `git status`. */
@@ -695,6 +760,62 @@ export type RecipientView = {
 	publicKey: string,
 };
 
+/**  Entrée du reflog de HEAD. */
+export type ReflogEntry = {
+	id: string,
+	short: string,
+	/**  Sélecteur git (HEAD@{0}, HEAD@{1}…), le plus récent en premier. */
+	selector: string,
+	message: string,
+	/**  Date de l'entrée (secondes Unix). */
+	date: number | null,
+};
+
+/**  Dépôt distant configuré. */
+export type RemoteRow = {
+	name: string,
+	url: string,
+	/**  URL de push distincte, si elle a été configurée séparément. */
+	pushUrl?: string | null,
+};
+
+/**  Bilan d'un remplacement appliqué ou annulé. */
+export type ReplaceApplied = {
+	/**  Nombre de fichiers écrits. */
+	files: number,
+	/**  Nombre d'occurrences remplacées. */
+	count: number,
+};
+
+/**  Aperçu du dernier remplacement : plan gardé côté cœur jusqu'à l'application. */
+export type ReplacePreview = {
+	id: number,
+	edits: FileEdit[],
+	skipped: ReplaceSkip[],
+};
+
+/**
+ *  Fichier contenant des occurrences mais laissé intact (illisible, format en
+ *  lecture seule ou texte remplacé invalide).
+ */
+export type ReplaceSkip = {
+	collectionId: string,
+	path: string,
+	error: CoreError,
+};
+
+/**
+ *  Signaux que le dépôt utilise git LFS ou des sous-modules : détectés et
+ *  signalés, pas gérés par u-fetch.
+ */
+export type RepoExtras = {
+	lfs: boolean,
+	submodules: string[],
+};
+
+/**  Mode d'un git reset. */
+export type ResetMode = "soft" | "mixed" | "hard";
+
 /**  Résolution d'un fichier en conflit. */
 export type Resolution = 
 /**
@@ -753,6 +874,23 @@ export type ResponseRef =
 { kind: "history"; id: number | null } | 
 /**  Texte brut, sans passer par le disque. */
 { kind: "text"; body: string };
+
+/**  Ce que ferait un reset ou une annulation : fichiers et lignes perdus ou ramenés. */
+export type RestorePreview = {
+	target: string,
+	short: string,
+	message: string,
+	date: number | null,
+	files: FileStat[],
+	additions: number,
+	deletions: number,
+	/**  Commits de HEAD qui ne seraient plus sur la branche. */
+	commitsRemoved: number,
+	/**  Commits du reflog ramenés sur la branche. */
+	commitsRestored: number,
+	/**  Opération reconnue dans le reflog (commit, merge, reset, rebase…), sinon vide. */
+	operation: string,
+};
 
 /**  Exécution interrompue, telle que la propose l'interface. */
 export type Resumable = {
@@ -889,6 +1027,15 @@ export type SentRequest = {
 
 export type Side = "mine" | "theirs";
 
+/**  Entrée de la pile de stash. */
+export type StashRow = {
+	index: number,
+	selector: string,
+	id: string,
+	message: string,
+	date: number | null,
+};
+
 /**  Dernière réponse d'une étape, secrets masqués, pour choisir un extracteur. */
 export type StepResponse = {
 	status: number,
@@ -937,6 +1084,15 @@ export type TablePage = {
 	offset: number | null,
 };
 
+/**  Tag existant. */
+export type TagRow = {
+	name: string,
+	/**  Commit pointé (tag annoté déplié). */
+	commit: string,
+	annotated: boolean,
+	message: string,
+};
+
 /**  État des secrets d'équipe : identité publique, destinataires, fichiers chiffrés. */
 export type TeamState = {
 	publicKey: string,
@@ -964,6 +1120,42 @@ export type TextSpan = {
 	start: number | null,
 	end: number | null,
 };
+
+/**
+ *  Schéma de couleurs : un fichier `themes/*.yaml`.
+ * 
+ *  Tous les champs sont facultatifs ; un fichier peut ne contenir que ce qu'il
+ *  change par rapport à son parent (`extends`).
+ */
+export type Theme = {
+	/**  Référence au schéma JSON du fichier (`$schema`), conservée telle quelle. */
+	$schema?: string | null,
+	/**  Nom affiché du schéma. */
+	name?: string | null,
+	/**  Identifiant du schéma parent (résolu récursivement par `uf-core::theme`). */
+	extends?: string | null,
+	/**  Jetons de l'interface : `bg`, `fg`, `method.get`, `status.4xx`… */
+	colors?: { [key in string]: string },
+	/**  Jetons de coloration syntaxique : `string`, `keyword`, `comment`… */
+	syntax?: { [key in string]: string },
+	/**  Variantes daltonisme : forme associée à un jeton (`method.get` → `●`). */
+	shapes?: { [key in string]: string },
+	/**  Variantes daltonisme : libellé associé à un jeton (`method.get` → `GET`). */
+	labels?: { [key in string]: string },
+};
+
+/**  Entrée de `themes_list` : de quoi peupler la liste sans charger les couleurs. */
+export type ThemeInfo = {
+	id: string,
+	name: string,
+	source: ThemeSource,
+	/**  Vrai si le fond (`bg`) est sombre. */
+	dark: boolean,
+	extends?: string | null,
+};
+
+/**  Origine d'un schéma : livré avec l'application ou fichier utilisateur. */
+export type ThemeSource = "builtin" | "user";
 
 /**  Temps écoulés depuis le début de l'envoi, en millisecondes. */
 export type Timings = {
