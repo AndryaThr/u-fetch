@@ -179,17 +179,31 @@ pub fn operate(
 
 /// `git stash pop`, avec le même traitement des conflits.
 pub fn stash_pop(root: &Path) -> Result<(), CoreError> {
+    stash_pop_index(root, 0)
+}
+
+/// `git stash pop` sur une entrée précise de la pile.
+pub fn stash_pop_index(root: &Path, index: u32) -> Result<(), CoreError> {
     let mut conflicted = false;
     operate(root, || {
-        let result = uf_git::stash_pop(root);
+        let result = if index == 0 {
+            uf_git::stash_pop(root)
+        } else {
+            uf_git::stash_pop_at(root, index)
+        };
         conflicted = result.is_err() && !uf_git::unmerged(root)?.is_empty();
         result
     })?;
     // Après un conflit, git garde le stash : il ne sert plus si tout est réglé.
     if conflicted && uf_git::unmerged(root)?.is_empty() {
-        uf_git::stash_drop(root)?;
+        uf_git::stash_drop_at(root, index)?;
     }
     Ok(())
+}
+
+/// `git stash apply` sur une entrée précise, avec le traitement sémantique des conflits.
+pub fn stash_apply_index(root: &Path, index: u32) -> Result<(), CoreError> {
+    operate(root, || uf_git::stash_apply_at(root, index))
 }
 
 fn settle(root: &Path, mut result: Result<(), CoreError>) -> Result<(), CoreError> {

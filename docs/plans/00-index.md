@@ -171,7 +171,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [x] [34 CLI `ufetch` et profils](34-cli-profils.md) (images Docker et installeurs du bureau à reconstruire)
 - [x] [35 Import / export étendu](35-import-export-etendu.md) (Linux à vérifier ; Paw et RAML : lot P5)
 - [x] [36 Diff et merge sémantiques](36-diff-merge-semantiques.md) (Linux à vérifier)
-- [ ] [37 Gestionnaire git avancé](37-git-gestionnaire-avance.md)
+- [x] [37 Gestionnaire git avancé](37-git-gestionnaire-avance.md) (Windows ; Linux et app lancée à vérifier ; scan de secrets : API prête pour le plan 38)
 - [ ] [38 Scan de secrets](38-scan-secrets.md)
 - [ ] [39 Comparaison de réponses](39-comparaison-reponses.md)
 - [ ] [40 Mode watch](40-mode-watch.md)

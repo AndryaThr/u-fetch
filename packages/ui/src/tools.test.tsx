@@ -4,10 +4,13 @@ import type {
   CommitRow,
   CookieDraft,
   CookieView,
+  FilePatch,
+  GitOverview,
   HistoryDetail,
   HistoryRow,
   ImportSummary,
   ItemResult,
+  RestorePreview,
   RunEvent,
   RunRequest,
 } from "./bindings";
@@ -182,6 +185,7 @@ describe("outils de la collection", () => {
       gitCommitDiff,
     });
     const dialog = await openTool(context, "Git");
+    await context.user.click(within(dialog).getByRole("tab", { name: "History" }));
     expect(await within(dialog).findByText(/Merge feature/)).toBeTruthy();
     expect(within(dialog).getByText("HEAD -> main")).toBeTruthy();
     await context.user.click(within(dialog).getByRole("button", { name: "Show commit m000000" }));
@@ -319,6 +323,7 @@ describe("outils de la collection", () => {
     });
     const { user } = context;
     const dialog = await openTool(context, "Git");
+    await user.click(within(dialog).getByRole("tab", { name: "Branches" }));
     const press = async (name: string) =>
       user.click(await within(dialog).findByRole("button", { name }));
     await press("Compare with feature");
@@ -327,6 +332,7 @@ describe("outils de la collection", () => {
     await press("Merge feature into the current branch");
     expect(gitMerge).toHaveBeenCalledWith("C1", "feature", false);
     expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    await user.click(within(dialog).getByRole("tab", { name: "Tools" }));
     await press("Install the merge driver");
     expect(gitDriverInstall).toHaveBeenCalledWith("C1");
   });
@@ -389,6 +395,268 @@ describe("outils de la collection", () => {
     expect(await axeViolations(dialog)).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Re-run failures" }));
     await waitFor(() => expect(plans[1]?.items).toEqual([getUser.path]));
+  });
+
+  it("Changements : indexe une ligne par patch partiel, aide Conventional Commits et signe", async () => {
+    const patch: FilePatch = {
+      path: "collection/a.req.yaml",
+      staged: false,
+      binary: false,
+      hunks: [
+        {
+          id: 0,
+          header: "@@ -1,2 +1,2 @@",
+          oldStart: 1,
+          oldCount: 2,
+          newStart: 1,
+          newCount: 2,
+          lines: [
+            { kind: "context", text: "url: a", oldLine: 1, newLine: 1, id: 0 },
+            { kind: "del", text: "url: old", oldLine: 2, newLine: null, id: 1 },
+            { kind: "add", text: "url: new", oldLine: null, newLine: 2, id: 2 },
+          ],
+        },
+      ],
+    };
+    const gitFileDiff = vi.fn<Transport["gitFileDiff"]>().mockResolvedValue(patch);
+    const gitStageLines = vi.fn<Transport["gitStageLines"]>().mockResolvedValue({} as GitOverview);
+    const gitCommit = vi.fn<Transport["gitCommit"]>().mockResolvedValue({} as GitOverview);
+    const context = setup({
+      gitStatus: async () => [
+        { path: "collection/a.req.yaml", index: " ", worktree: "M", conflict: false },
+      ],
+      gitFileDiff,
+      gitStageLines,
+      gitCommit,
+    });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    await user.click(await within(dialog).findByRole("button", { name: /a\.req\.yaml/ }));
+    await waitFor(() =>
+      expect(gitFileDiff).toHaveBeenCalledWith("C1", "collection/a.req.yaml", false),
+    );
+    await user.click(await within(dialog).findByRole("checkbox", { name: /Select line 2 \+/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Stage selection (1)" }));
+    await waitFor(() =>
+      expect(gitStageLines).toHaveBeenCalledWith("C1", "collection/a.req.yaml", [2]),
+    );
+    await waitFor(() => expect(gitFileDiff).toHaveBeenCalledTimes(2));
+    await user.click(within(dialog).getByText("Conventional Commits helper"));
+    await user.selectOptions(within(dialog).getByLabelText("Commit type"), "fix");
+    await user.type(within(dialog).getByLabelText("Scope (optional)"), "git");
+    await user.type(within(dialog).getByLabelText("Short description"), "corrige la ligne");
+    await user.click(within(dialog).getByRole("button", { name: "Compose the message" }));
+    expect((within(dialog).getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe(
+      "fix(git): corrige la ligne",
+    );
+    await user.click(within(dialog).getByRole("checkbox", { name: "Add Signed-off-by" }));
+    await user.click(within(dialog).getByRole("button", { name: "Commit" }));
+    await waitFor(() =>
+      expect(gitCommit).toHaveBeenCalledWith("C1", "fix(git): corrige la ligne", false, true),
+    );
+    expect(await axeViolations(dialog)).toEqual([]);
+  });
+
+  it("Historique : ouvre la forge, crée une branche ici et confirme un reset hard", async () => {
+    const commit: CommitRow = {
+      id: "c111111aaa",
+      short: "c111111",
+      parents: [],
+      author: "Zoé",
+      date: 1_700_000_000,
+      message: "feat: c",
+      refs: [],
+    };
+    const gitCommitDiff = vi.fn<Transport["gitCommitDiff"]>().mockResolvedValue([]);
+    const gitCommitUrl = vi
+      .fn<Transport["gitCommitUrl"]>()
+      .mockResolvedValue("https://github.com/o/r/commit/c111111aaa");
+    const openExternal = vi.fn<Transport["openExternal"]>().mockResolvedValue(null);
+    const gitBranchAt = vi.fn<Transport["gitBranchAt"]>().mockResolvedValue({} as GitOverview);
+    const preview: RestorePreview = {
+      target: commit.id,
+      short: commit.short,
+      message: commit.message,
+      date: commit.date,
+      files: [{ path: "a.txt", additions: 1, deletions: 2, binary: false }],
+      additions: 1,
+      deletions: 2,
+      commitsRemoved: 1,
+      commitsRestored: 0,
+      operation: "",
+    };
+    const gitResetPreview = vi.fn<Transport["gitResetPreview"]>().mockResolvedValue(preview);
+    const gitReset = vi.fn<Transport["gitReset"]>().mockResolvedValue({} as GitOverview);
+    const context = setup({
+      gitGraph: async () => ({ commits: [commit], lanes: [] }),
+      gitCommitDiff,
+      gitCommitUrl,
+      openExternal,
+      gitBranchAt,
+      gitResetPreview,
+      gitReset,
+    });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    await user.click(within(dialog).getByRole("tab", { name: "History" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Show commit c111111" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Open on forge" }));
+    await waitFor(() =>
+      expect(openExternal).toHaveBeenCalledWith("https://github.com/o/r/commit/c111111aaa"),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Create a branch here" }));
+    await user.type(await screen.findByLabelText("Branch name"), "sujet");
+    await user.click(screen.getByRole("button", { name: "Create the branch" }));
+    await waitFor(() => expect(gitBranchAt).toHaveBeenCalledWith("C1", "sujet", commit.id));
+    await user.click(within(dialog).getByRole("button", { name: "Hard reset" }));
+    const confirm = await screen.findByRole("dialog", { name: "Reset hard to c111111?" });
+    expect(within(confirm).getByText(/1 file\(s\) changed/)).toBeTruthy();
+    expect(within(confirm).getByText("a.txt (+1 −2)")).toBeTruthy();
+    await user.click(within(confirm).getByRole("button", { name: "Hard reset" }));
+    await waitFor(() => expect(gitReset).toHaveBeenCalledWith("C1", commit.id, "hard"));
+  });
+
+  it("Branches : confirme la suppression d'une branche non fusionnée avec ses commits perdus", async () => {
+    const branch = (name: string, current: boolean) => ({
+      name,
+      current,
+      upstream: null,
+      ahead: 0,
+      behind: 0,
+    });
+    const gitBranchUnmerged = vi.fn<Transport["gitBranchUnmerged"]>().mockResolvedValue(2);
+    const gitBranchDelete = vi
+      .fn<Transport["gitBranchDelete"]>()
+      .mockResolvedValue({} as GitOverview);
+    const context = setup({
+      gitBranches: async () => [branch("main", true), branch("feature", false)],
+      gitBranchUnmerged,
+      gitBranchDelete,
+    });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    await user.click(within(dialog).getByRole("tab", { name: "Branches" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Delete" }));
+    const confirm = await screen.findByRole("dialog", { name: "Delete branch feature?" });
+    expect(
+      within(confirm).getByText("2 commit(s) of feature are not in HEAD and will be lost."),
+    ).toBeTruthy();
+    await user.click(within(confirm).getByRole("button", { name: "Delete forcefully" }));
+    await waitFor(() => expect(gitBranchDelete).toHaveBeenCalledWith("C1", "feature", true));
+  });
+
+  it("Remotes : ajoute un distant et n'offre que force-with-lease avec confirmation", async () => {
+    const gitRemoteAdd = vi.fn<Transport["gitRemoteAdd"]>().mockResolvedValue({} as GitOverview);
+    const gitPushForceWithLease = vi
+      .fn<Transport["gitPushForceWithLease"]>()
+      .mockResolvedValue({} as GitOverview);
+    const context = setup({ gitRemoteAdd, gitPushForceWithLease });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    await user.click(within(dialog).getByRole("tab", { name: "Remotes" }));
+    await user.type(within(dialog).getByLabelText("Remote name"), "upstream");
+    await user.type(
+      within(dialog).getByLabelText("Remote URL (HTTPS or SSH)"),
+      "git@github.com:o/r.git",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Add the remote" }));
+    await waitFor(() =>
+      expect(gitRemoteAdd).toHaveBeenCalledWith("C1", "upstream", "git@github.com:o/r.git"),
+    );
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole<HTMLButtonElement>("button", {
+          name: "Push force-with-lease",
+        }).disabled,
+      ).toBe(false),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Push force-with-lease" }));
+    const confirm = await screen.findByRole("dialog", {
+      name: "Overwrite the remote branch with force-with-lease?",
+    });
+    expect(within(confirm).getByText(/remote commit\(s\) behind/)).toBeTruthy();
+    await user.click(within(confirm).getByRole("button", { name: "Push force-with-lease" }));
+    await waitFor(() => expect(gitPushForceWithLease).toHaveBeenCalledWith("C1", null));
+  });
+
+  it("Annuler : montre l'aperçu du reflog et restaure après confirmation", async () => {
+    const preview: RestorePreview = {
+      target: "aaa1111",
+      short: "aaa1111",
+      message: "feat: x",
+      date: 1_700_000_000,
+      files: [],
+      additions: 0,
+      deletions: 0,
+      commitsRemoved: 1,
+      commitsRestored: 0,
+      operation: "commit",
+    };
+    const gitUndoPreview = vi.fn<Transport["gitUndoPreview"]>().mockResolvedValue(preview);
+    const gitUndo = vi.fn<Transport["gitUndo"]>().mockResolvedValue({} as GitOverview);
+    const context = setup({
+      gitReflog: async () => [
+        {
+          id: "aaa1111",
+          short: "aaa1111",
+          selector: "HEAD@{0}",
+          message: "commit: feat: x",
+          date: 1_700_000_000,
+        },
+      ],
+      gitUndoPreview,
+      gitUndo,
+    });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    await user.click(within(dialog).getByRole("tab", { name: "Undo" }));
+    expect(await within(dialog).findByText("Detected operation: commit")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Undo the last operation" }));
+    const confirm = await screen.findByRole("dialog", { name: "Undo commit?" });
+    await user.click(within(confirm).getByRole("button", { name: "Undo the last operation" }));
+    await waitFor(() => expect(gitUndo).toHaveBeenCalledWith("C1"));
+  });
+
+  it("Stash, étiquettes et .gitignore : options, aperçu et enregistrement", async () => {
+    const gitStashPush = vi.fn<Transport["gitStashPush"]>().mockResolvedValue({} as GitOverview);
+    const gitStashShow = vi
+      .fn<Transport["gitStashShow"]>()
+      .mockResolvedValue("diff --git a/a b/a\n+a\n");
+    const gitTagCreate = vi.fn<Transport["gitTagCreate"]>().mockResolvedValue({} as GitOverview);
+    const gitWriteIgnore = vi
+      .fn<Transport["gitWriteIgnore"]>()
+      .mockResolvedValue({} as GitOverview);
+    const context = setup({
+      gitStashList: async () => [
+        { index: 0, selector: "stash@{0}", id: "abc", message: "WIP", date: 1_700_000_000 },
+      ],
+      gitStashPush,
+      gitStashShow,
+      gitTagCreate,
+      gitWriteIgnore,
+      gitReadIgnore: async () => ".ufetch/\n",
+    });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    await user.click(within(dialog).getByRole("tab", { name: "Stash" }));
+    await user.type(within(dialog).getByLabelText("Stash message"), "wip");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Include untracked files" }));
+    await user.click(within(dialog).getByRole("button", { name: "Stash changes" }));
+    await waitFor(() => expect(gitStashPush).toHaveBeenCalledWith("C1", "wip", true));
+    await user.click(await within(dialog).findByRole("button", { name: "Preview" }));
+    expect(await within(dialog).findByText("+a")).toBeTruthy();
+    expect(gitStashShow).toHaveBeenCalledWith("C1", 0);
+    await user.click(within(dialog).getByRole("tab", { name: "Tags" }));
+    await user.type(within(dialog).getByLabelText("Tag name"), "v1");
+    await user.type(within(dialog).getByLabelText("Message (empty: lightweight tag)"), "release");
+    await user.click(within(dialog).getByRole("button", { name: "Create the tag" }));
+    await waitFor(() => expect(gitTagCreate).toHaveBeenCalledWith("C1", "v1", "release", null));
+    await user.click(within(dialog).getByRole("tab", { name: "Tools" }));
+    const ignore = within(dialog).getByLabelText("Content of .gitignore") as HTMLTextAreaElement;
+    expect(ignore.value).toBe(".ufetch/\n");
+    fireEvent.change(ignore, { target: { value: ".ufetch/\n*.log" } });
+    await user.click(within(dialog).getByRole("button", { name: "Save .gitignore" }));
+    await waitFor(() => expect(gitWriteIgnore).toHaveBeenCalledWith("C1", ".ufetch/\n*.log"));
   });
 });
 

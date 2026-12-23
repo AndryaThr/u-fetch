@@ -10,9 +10,17 @@ use std::time::Duration;
 
 use uf_model::CoreError;
 
+pub mod conventional;
+pub mod forge;
 pub mod graph;
+pub mod patch;
 
+pub use forge::{
+    Forge, branch_url as forge_branch_url, commit_url as forge_commit_url,
+    compare_url as forge_compare_url, remote as forge_remote,
+};
 pub use graph::{Edge, LaneRow, Lanes, graph_lanes};
+pub use patch::{DiffHunk, DiffLine, DiffLineKind, FilePatch};
 
 /// Identité utilisée seulement si git n'en a aucune de configurée.
 const FALLBACK_NAME: &str = "u-fetch";
@@ -271,7 +279,10 @@ pub struct GitOverview {
 
 /// Statut porcelain v1 (`git status --porcelain=v1 -z`).
 pub fn status(dir: &Path) -> Result<Vec<FileStatus>, CoreError> {
-    let text = run(dir, &["status", "--porcelain=v1", "-z"])?;
+    let text = run(
+        dir,
+        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+    )?;
     let mut out = Vec::new();
     let mut entries = text.split('\0');
     while let Some(entry) = entries.next() {
@@ -394,7 +405,11 @@ pub fn operation(dir: &Path) -> Option<String> {
     if path.join("rebase-merge").exists() || path.join("rebase-apply").exists() {
         return Some("rebase".to_owned());
     }
-    for (file, name) in [("MERGE_HEAD", "merge"), ("CHERRY_PICK_HEAD", "cherry-pick")] {
+    for (file, name) in [
+        ("MERGE_HEAD", "merge"),
+        ("CHERRY_PICK_HEAD", "cherry-pick"),
+        ("REVERT_HEAD", "revert"),
+    ] {
         if path.join(file).exists() {
             return Some(name.to_owned());
         }
@@ -835,6 +850,7 @@ pub fn proceed(dir: &Path, operation: &str) -> Result<(), CoreError> {
             run(dir, &["cherry-pick", "--skip"])
         }
         "cherry-pick" => run_committing(dir, &["cherry-pick", "--continue"]),
+        "revert" => run_committing(dir, &["revert", "--continue"]),
         _ => return Err(failed(&[operation, "--continue"], "unknown operation")),
     }
     .map(drop)
@@ -846,6 +862,7 @@ pub fn abort(dir: &Path) -> Result<(), CoreError> {
         Some("merge") => run(dir, &["merge", "--abort"]),
         Some("rebase") => run(dir, &["rebase", "--abort"]),
         Some("cherry-pick") => run(dir, &["cherry-pick", "--abort"]),
+        Some("revert") => run(dir, &["revert", "--abort"]),
         _ => return Ok(()),
     }
     .map(drop)
@@ -959,6 +976,968 @@ pub fn stash_pop(dir: &Path) -> Result<(), CoreError> {
 pub fn stash_drop(dir: &Path) -> Result<(), CoreError> {
     run(dir, &["stash", "drop", "-q"]).map(drop)
 }
+// ------------------------------------------------------------ changements (plan 37)
+
+/// Vérifie qu'un nom (branche, tag, distant) ne peut pas être lu comme une option
+/// ou casser la ligne de commande. La validité complète est laissée à git.
+fn check_name(name: &str) -> Result<(), CoreError> {
+    if name.is_empty()
+        || name.starts_with('-')
+        || name.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(CoreError::new("git-invalid-name").arg("name", name));
+    }
+    Ok(())
+}
+
+fn check_url(url: &str) -> Result<(), CoreError> {
+    if url.is_empty() || url.starts_with('-') || url.chars().any(char::is_control) {
+        return Err(CoreError::new("git-invalid-url").arg("url", url));
+    }
+    Ok(())
+}
+
+/// Chemin relatif à la racine du dépôt, sans remontée ni .git.
+fn relative_path(path: &str) -> Result<(), CoreError> {
+    let invalid = path.is_empty()
+        || path.starts_with('-')
+        || Path::new(path).is_absolute()
+        || path.contains('\0')
+        || path.contains('\n')
+        || path.contains('\r')
+        || path
+            .split(['/', '\\'])
+            .any(|part| part == ".." || part == ".git");
+    if invalid {
+        return Err(CoreError::new("git-invalid-path").arg("path", path));
+    }
+    Ok(())
+}
+
+/// Diff brut (texte) d'un fichier : index → copie de travail, ou HEAD → index.
+fn raw_diff(dir: &Path, path: &str, staged: bool) -> Result<String, CoreError> {
+    let mut args: Vec<&str> = vec![
+        "-c",
+        "core.quotepath=false",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "-U3",
+    ];
+    if staged {
+        args.push("--cached");
+    }
+    args.push("--");
+    args.push(path);
+    let out = output(dir, &args)?;
+    if !out.status.success() {
+        return Err(failed(
+            &args,
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Vrai si le chemin correspond à un fichier non suivi de la copie de travail.
+fn untracked(dir: &Path, path: &str) -> Result<bool, CoreError> {
+    Ok(status(dir)?
+        .iter()
+        .any(|row| row.path == path && row.index == "?" && row.worktree == "?"))
+}
+
+/// Diff d'un fichier, découpé en blocs et lignes sélectionnables.
+///
+/// `staged = true` lit HEAD → index (pour désindexer), sinon index → copie de
+/// travail. Un fichier non suivi reçoit un diff synthétique (que des ajouts).
+pub fn file_patch(dir: &Path, path: &str, staged: bool) -> Result<patch::FilePatch, CoreError> {
+    relative_path(path)?;
+    let top_dir = top(dir);
+    if !staged && untracked(&top_dir, path)? {
+        let file = top_dir.join(path);
+        let bytes = std::fs::read(&file).map_err(|e| failed(&["diff", path], e.to_string()))?;
+        let binary = bytes.contains(&0);
+        let Ok(text) = String::from_utf8(bytes) else {
+            return Ok(patch::FilePatch {
+                path: path.to_owned(),
+                staged,
+                binary: true,
+                hunks: Vec::new(),
+            });
+        };
+        if binary {
+            return Ok(patch::FilePatch {
+                path: path.to_owned(),
+                staged,
+                binary: true,
+                hunks: Vec::new(),
+            });
+        }
+        let diff = patch::new_file_diff(path, &text);
+        return Ok(patch::to_file_patch(&diff, path, staged));
+    }
+    let text = raw_diff(&top_dir, path, staged)?;
+    Ok(patch::to_file_patch(&text, path, staged))
+}
+
+/// Lance git avec un texte sur son entrée standard.
+fn run_input(dir: &Path, args: &[&str], input: &str) -> Result<String, CoreError> {
+    use std::io::Write;
+    let mut child = git(dir)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| spawn_error(args, e))?;
+    let Some(mut stdin) = child.stdin.take() else {
+        return Err(failed(args, "no stdin"));
+    };
+    let input = input.to_owned();
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let out = child
+        .wait_with_output()
+        .map_err(|e| failed(args, e.to_string()))?;
+    let _ = writer.join();
+    if !out.status.success() {
+        return Err(failed(
+            args,
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
+}
+
+/// Applique un patch partiel à l'index seulement (la copie de travail ne bouge pas).
+fn apply_to_index(dir: &Path, patch_text: &str, reverse: bool) -> Result<(), CoreError> {
+    let mut args = vec![
+        "-c",
+        "core.quotepath=false",
+        "apply",
+        "--cached",
+        "--recount",
+        "--whitespace=nowarn",
+    ];
+    if reverse {
+        args.push("--reverse");
+    }
+    args.push("-");
+    run_input(dir, &args, patch_text).map(drop)
+}
+
+/// Indexe exactement les lignes choisies (identifiants de [patch::DiffLine]) d'un
+/// fichier. Le patch est construit dans le cœur puis appliqué par git apply --cached.
+pub fn stage_lines(dir: &Path, path: &str, lines: &[u32]) -> Result<(), CoreError> {
+    relative_path(path)?;
+    if lines.is_empty() {
+        return Err(CoreError::new("git-nothing-selected"));
+    }
+    let top_dir = top(dir);
+    let diff = if untracked(&top_dir, path)? {
+        let bytes = std::fs::read(top_dir.join(path))
+            .map_err(|e| failed(&["apply", "--cached"], e.to_string()))?;
+        if bytes.contains(&0) {
+            return Err(CoreError::new("git-partial-unsupported"));
+        }
+        let text =
+            String::from_utf8(bytes).map_err(|_| CoreError::new("git-partial-unsupported"))?;
+        patch::new_file_diff(path, &text)
+    } else {
+        raw_diff(&top_dir, path, false)?
+    };
+    let Some(partial) = patch::partial_patch(&diff, lines)? else {
+        return Err(CoreError::new("git-nothing-selected"));
+    };
+    apply_to_index(&top_dir, &partial, false)
+}
+
+/// Fichier de l'index, prêt pour le scan de secrets avant commit (plan 38).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StagedFile {
+    pub path: String,
+    pub content: Vec<u8>,
+}
+
+/// Fichiers ajoutés ou modifiés dans l'index, avec leur contenu.
+pub fn staged_files(dir: &Path) -> Result<Vec<StagedFile>, CoreError> {
+    let top_dir = top(dir);
+    let names = run(
+        &top_dir,
+        &[
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--cached",
+            "--name-only",
+            "--diff-filter=ACMR",
+            "-z",
+        ],
+    )?;
+    let paths: Vec<String> = names
+        .split('\0')
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let blob_names: Vec<String> = paths.iter().map(|path| format!(":{path}")).collect();
+    let blobs = blobs(&top_dir, &blob_names)?;
+    Ok(paths
+        .into_iter()
+        .zip(blobs)
+        .filter_map(|(path, blob)| blob.map(|content| StagedFile { path, content }))
+        .collect())
+}
+
+/// Commit avec option Signed-off-by (git commit -s).
+pub fn commit_signed(
+    dir: &Path,
+    message: &str,
+    amend: bool,
+    signoff: bool,
+) -> Result<(), CoreError> {
+    let mut args = identity(dir)?;
+    args.extend([
+        "commit".to_owned(),
+        "--quiet".to_owned(),
+        "--no-verify".to_owned(),
+        "-m".to_owned(),
+        message.to_owned(),
+    ]);
+    if amend {
+        args.push("--amend".to_owned());
+    }
+    if signoff {
+        args.push("--signoff".to_owned());
+    }
+    run_owned(dir, &args).map(drop)
+}
+
+/// Point d'entrée du scan de secrets avant commit (plan 38) : le contrôle reçoit
+/// les fichiers indexés et renvoie Err pour bloquer le commit.
+pub fn commit_checked<F>(
+    dir: &Path,
+    message: &str,
+    amend: bool,
+    signoff: bool,
+    check: F,
+) -> Result<(), CoreError>
+where
+    F: FnOnce(&[StagedFile]) -> Result<(), CoreError>,
+{
+    let files = staged_files(dir)?;
+    check(&files)?;
+    commit_signed(dir, message, amend, signoff)
+}
+
+// ------------------------------------------------------------ historique (plan 37)
+
+/// Bascule en HEAD détaché sur un commit.
+pub fn checkout_detached(dir: &Path, commit: &str) -> Result<(), CoreError> {
+    let commit = resolve(dir, commit)?;
+    run(dir, &["switch", "--detach", &commit]).map(drop)
+}
+
+/// Crée une branche à partir d'un commit et s'y place.
+pub fn branch_create_at(dir: &Path, name: &str, start: &str) -> Result<(), CoreError> {
+    check_name(name)?;
+    let start = resolve(dir, start)?;
+    run(dir, &["switch", "-c", name, &start]).map(drop)
+}
+
+/// Renomme une branche (locale).
+pub fn branch_rename(dir: &Path, old: &str, new: &str) -> Result<(), CoreError> {
+    check_name(old)?;
+    check_name(new)?;
+    run(dir, &["branch", "-m", old, new]).map(drop)
+}
+
+/// Supprime une branche du dépôt distant (git push --delete, sans force).
+pub fn branch_delete_remote(dir: &Path, remote: &str, name: &str) -> Result<String, CoreError> {
+    check_name(remote)?;
+    check_name(name)?;
+    run(dir, &["push", "--delete", remote, name])
+}
+
+/// Définit ou retire le suivi d'une branche.
+pub fn set_upstream(dir: &Path, branch: &str, upstream: Option<&str>) -> Result<(), CoreError> {
+    check_name(branch)?;
+    match upstream.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(upstream) => {
+            check_name(upstream)?;
+            run(
+                dir,
+                &["branch", &format!("--set-upstream-to={upstream}"), branch],
+            )
+            .map(drop)
+        }
+        None => run(dir, &["branch", "--unset-upstream", branch]).map(drop),
+    }
+}
+
+/// Rebase la branche courante sur une autre référence.
+pub fn rebase(dir: &Path, onto: &str) -> Result<(), CoreError> {
+    let onto = resolve(dir, onto)?;
+    run_committing(dir, &["rebase", &onto]).map(drop)
+}
+
+/// Nombre de commits d'une branche absents de HEAD (ce que perdrait sa suppression).
+pub fn branch_unmerged(dir: &Path, name: &str) -> Result<u32, CoreError> {
+    check_name(name)?;
+    let text = run(dir, &["rev-list", "--count", name, "--not", "HEAD"])?;
+    Ok(text.trim().parse().unwrap_or(0))
+}
+
+/// Branches distantes connues (sans origin/HEAD), pour proposer un upstream.
+pub fn remote_branches(dir: &Path) -> Result<Vec<String>, CoreError> {
+    let text = run(
+        dir,
+        &["for-each-ref", "--format=%(refname:short)", "refs/remotes"],
+    )?;
+    Ok(text
+        .lines()
+        .filter(|line| !line.is_empty() && !line.ends_with("/HEAD"))
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Tag léger ou annoté (message non vide), sur HEAD par défaut.
+pub fn tag_create(
+    dir: &Path,
+    name: &str,
+    message: Option<&str>,
+    commit: Option<&str>,
+) -> Result<(), CoreError> {
+    check_name(name)?;
+    let message = message.map(str::trim).filter(|value| !value.is_empty());
+    let target = commit.map(|commit| resolve(dir, commit)).transpose()?;
+    let mut args: Vec<String> = vec!["tag".to_owned()];
+    if message.is_some() {
+        args.push("-a".to_owned());
+    }
+    args.push(name.to_owned());
+    if let Some(message) = message {
+        args.push("-m".to_owned());
+        args.push(message.to_owned());
+    }
+    if let Some(target) = target {
+        args.push(target);
+    }
+    if args.iter().any(|arg| arg == "-a") {
+        let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
+        run_committing(dir, &borrowed).map(drop)
+    } else {
+        run_owned(dir, &args).map(drop)
+    }
+}
+
+/// Tag existant.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct TagRow {
+    pub name: String,
+    /// Commit pointé (tag annoté déplié).
+    pub commit: String,
+    pub annotated: bool,
+    pub message: String,
+}
+
+/// Tags locaux, avec le commit qu'ils désignent.
+pub fn tags(dir: &Path) -> Result<Vec<TagRow>, CoreError> {
+    let format = "--format=%(refname:short)\u{1f}%(objecttype)\u{1f}%(objectname)\u{1f}%(*objectname)\u{1f}%(contents:subject)";
+    let text = run(dir, &["for-each-ref", format, "refs/tags"])?;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split('\u{1f}').collect();
+        if fields.len() < 5 {
+            continue;
+        }
+        let annotated = fields[1] == "tag";
+        let commit = if !fields[3].is_empty() {
+            fields[3].to_owned()
+        } else {
+            fields[2].to_owned()
+        };
+        out.push(TagRow {
+            name: fields[0].to_owned(),
+            commit,
+            annotated,
+            message: if annotated {
+                fields[4].to_owned()
+            } else {
+                String::new()
+            },
+        });
+    }
+    Ok(out)
+}
+
+/// Supprime un tag local.
+pub fn tag_delete(dir: &Path, name: &str) -> Result<(), CoreError> {
+    check_name(name)?;
+    run(dir, &["tag", "-d", name]).map(drop)
+}
+
+/// Pousse un tag vers un distant (sans force : un tag divergent est refusé).
+pub fn push_tag(dir: &Path, remote: Option<&str>, name: &str) -> Result<String, CoreError> {
+    check_name(name)?;
+    let remote = remote.unwrap_or("origin");
+    check_name(remote)?;
+    run(dir, &["push", remote, &format!("refs/tags/{name}")])
+}
+
+/// Supprime un tag du dépôt distant.
+pub fn delete_remote_tag(dir: &Path, remote: &str, name: &str) -> Result<String, CoreError> {
+    check_name(remote)?;
+    check_name(name)?;
+    run(dir, &["push", remote, &format!(":refs/tags/{name}")])
+}
+
+/// Cherry-pick d'un commit ; les conflits sont réglés par git_semantic::operate.
+pub fn cherry_pick(dir: &Path, commit: &str) -> Result<(), CoreError> {
+    let id = resolve(dir, commit)?;
+    run_committing(dir, &["cherry-pick", &id]).map(drop)
+}
+
+/// Revert d'un commit (message généré, sans éditeur).
+pub fn revert(dir: &Path, commit: &str) -> Result<(), CoreError> {
+    let id = resolve(dir, commit)?;
+    run_committing(dir, &["revert", "--no-edit", &id]).map(drop)
+}
+
+/// Mode d'un git reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum ResetMode {
+    Soft,
+    Mixed,
+    Hard,
+}
+
+impl ResetMode {
+    fn flag(self) -> &'static str {
+        match self {
+            ResetMode::Soft => "--soft",
+            ResetMode::Mixed => "--mixed",
+            ResetMode::Hard => "--hard",
+        }
+    }
+}
+
+/// git reset --soft, --mixed ou --hard vers un commit.
+pub fn reset(dir: &Path, commit: &str, mode: ResetMode) -> Result<(), CoreError> {
+    let id = resolve(dir, commit)?;
+    run(dir, &["reset", "--quiet", mode.flag(), &id]).map(drop)
+}
+
+/// Un fichier changé par une restauration, avec ses lignes.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FileStat {
+    pub path: String,
+    pub additions: u32,
+    pub deletions: u32,
+    pub binary: bool,
+}
+
+/// Ce que ferait un reset ou une annulation : fichiers et lignes perdus ou ramenés.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RestorePreview {
+    pub target: String,
+    pub short: String,
+    pub message: String,
+    pub date: f64,
+    pub files: Vec<FileStat>,
+    pub additions: u32,
+    pub deletions: u32,
+    /// Commits de HEAD qui ne seraient plus sur la branche.
+    pub commits_removed: u32,
+    /// Commits du reflog ramenés sur la branche.
+    pub commits_restored: u32,
+    /// Opération reconnue dans le reflog (commit, merge, reset, rebase…), sinon vide.
+    pub operation: String,
+}
+
+/// Diff numstat entre une référence et la copie de travail.
+fn numstat(dir: &Path, from: &str) -> Result<Vec<FileStat>, CoreError> {
+    let out = output(
+        dir,
+        &[
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--numstat",
+            "-z",
+            from,
+            "--",
+        ],
+    )?;
+    if !out.status.success() {
+        return Err(failed(
+            &["diff", "--numstat", "-z", from],
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let fields: Vec<&str> = text.split('\0').collect();
+    let mut index = 0usize;
+    let mut stats = Vec::new();
+    while index < fields.len() {
+        let field = fields[index];
+        index += 1;
+        if field.is_empty() {
+            continue;
+        }
+        let mut parts = field.splitn(3, '\t');
+        let added = parts.next().unwrap_or("-");
+        let deleted = parts.next().unwrap_or("-");
+        let path_part = parts.next().unwrap_or("");
+        let path = if path_part.is_empty() {
+            // Renommage : ancien chemin puis nouveau, séparés par NUL.
+            let _old = fields.get(index).copied().unwrap_or("");
+            index += 1;
+            let new = fields.get(index).copied().unwrap_or("");
+            index += 1;
+            new.to_owned()
+        } else {
+            path_part.to_owned()
+        };
+        let binary = added == "-" || deleted == "-";
+        stats.push(FileStat {
+            path,
+            additions: added.parse().unwrap_or(0),
+            deletions: deleted.parse().unwrap_or(0),
+            binary,
+        });
+    }
+    Ok(stats)
+}
+
+fn restore_preview_to(
+    dir: &Path,
+    target: &str,
+    operation: &str,
+) -> Result<RestorePreview, CoreError> {
+    let id = resolve(dir, target)?;
+    let info = run(dir, &["log", "-1", "--format=%s\u{1f}%at", &id])?;
+    let (message, date) = info
+        .split_once('\u{1f}')
+        .map(|(message, date)| (message.to_owned(), date.parse().unwrap_or(0.0)))
+        .unwrap_or_default();
+    let files = numstat(dir, &id)?;
+    let additions = files.iter().map(|file| file.additions).sum();
+    let deletions = files.iter().map(|file| file.deletions).sum();
+    let count = |range: &str| -> u32 {
+        run(dir, &["rev-list", "--count", range])
+            .ok()
+            .and_then(|count| count.trim().parse().ok())
+            .unwrap_or(0)
+    };
+    Ok(RestorePreview {
+        short: id.chars().take(7).collect(),
+        commits_removed: count(&format!("{id}..HEAD")),
+        commits_restored: count(&format!("HEAD..{id}")),
+        target: id,
+        message,
+        date,
+        files,
+        additions,
+        deletions,
+        operation: operation.to_owned(),
+    })
+}
+
+/// Aperçu de ce que ferait un reset vers un commit (fichiers, lignes, commits).
+pub fn reset_preview(dir: &Path, commit: &str) -> Result<RestorePreview, CoreError> {
+    let id = resolve(dir, commit)?;
+    restore_preview_to(dir, &id, "")
+}
+
+/// Entrée du reflog de HEAD.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ReflogEntry {
+    pub id: String,
+    pub short: String,
+    /// Sélecteur git (HEAD@{0}, HEAD@{1}…), le plus récent en premier.
+    pub selector: String,
+    pub message: String,
+    /// Date de l'entrée (secondes Unix).
+    pub date: f64,
+}
+
+/// Dernières entrées du reflog de HEAD, la plus récente en premier.
+pub fn reflog(dir: &Path, limit: u32) -> Result<Vec<ReflogEntry>, CoreError> {
+    if run(dir, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() {
+        return Ok(Vec::new());
+    }
+    let limit = limit.clamp(1, 500).to_string();
+    let format = "--format=%H\u{1f}%h\u{1f}%gs\u{1f}%gD";
+    let out = output(&top(dir), &["reflog", "--date=unix", format, "-n", &limit])?;
+    if !out.status.success() {
+        return Err(failed(
+            &["reflog"],
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut entries = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let fields: Vec<&str> = line.split('\u{1f}').collect();
+        if fields.len() < 4 {
+            continue;
+        }
+        let date = fields[3]
+            .rsplit_once("@{")
+            .and_then(|(_, rest)| rest.trim_end_matches('}').parse::<f64>().ok())
+            .unwrap_or(0.0);
+        entries.push(ReflogEntry {
+            id: fields[0].to_owned(),
+            short: fields[1].to_owned(),
+            selector: format!("HEAD@{{{index}}}"),
+            message: fields[2].to_owned(),
+            date,
+        });
+    }
+    Ok(entries)
+}
+
+fn undo_operation(message: &str) -> Option<&'static str> {
+    if message.starts_with("rebase") {
+        Some("rebase")
+    } else if message.starts_with("merge") {
+        Some("merge")
+    } else if message.starts_with("commit") {
+        Some("commit")
+    } else if message.starts_with("reset") {
+        Some("reset")
+    } else if message.starts_with("cherry-pick") {
+        Some("cherry-pick")
+    } else if message.starts_with("revert") {
+        Some("revert")
+    } else if message.starts_with("pull") {
+        Some("pull")
+    } else {
+        None
+    }
+}
+
+/// Rang de l'entrée du reflog à restaurer pour annuler la dernière opération.
+fn undo_index(entries: &[ReflogEntry]) -> Option<(usize, &'static str)> {
+    let first = entries.first()?;
+    let operation = undo_operation(&first.message)?;
+    if entries.len() < 2 {
+        return None;
+    }
+    let index = if operation == "rebase" {
+        entries
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find(|(_, entry)| entry.message.starts_with("rebase (start)"))
+            .map(|(index, _)| index + 1)
+            .unwrap_or(1)
+    } else {
+        1
+    };
+    entries.get(index)?;
+    Some((index, operation))
+}
+
+/// Aperçu de l'annulation de la dernière opération (via le reflog).
+pub fn undo_preview(dir: &Path) -> Result<RestorePreview, CoreError> {
+    let entries = reflog(dir, 100)?;
+    let (index, operation) =
+        undo_index(&entries).ok_or_else(|| CoreError::new("git-nothing-to-undo"))?;
+    let target = entries[index].id.clone();
+    restore_preview_to(dir, &target, operation)
+}
+
+fn reset_keep(dir: &Path, target: &str) -> Result<(), CoreError> {
+    let target = resolve(dir, target)?;
+    run(dir, &["reset", "--keep", &target]).map(drop)
+}
+
+/// Annule la dernière opération : git reset --keep sur l'état précédent du reflog.
+pub fn undo(dir: &Path) -> Result<(), CoreError> {
+    let entries = reflog(dir, 100)?;
+    let (index, _) = undo_index(&entries).ok_or_else(|| CoreError::new("git-nothing-to-undo"))?;
+    reset_keep(dir, &entries[index].id)
+}
+
+/// Aperçu de la restauration d'une entrée du reflog quelconque.
+pub fn reflog_preview(dir: &Path, commit: &str) -> Result<RestorePreview, CoreError> {
+    let id = resolve(dir, commit)?;
+    restore_preview_to(dir, &id, "")
+}
+
+/// Ramène la copie de travail et la branche à une entrée du reflog sans perdre
+/// les modifications locales (git reset --keep).
+pub fn reflog_restore(dir: &Path, commit: &str) -> Result<(), CoreError> {
+    reset_keep(dir, commit)
+}
+
+// ------------------------------------------------------------ remotes (plan 37)
+
+/// Dépôt distant configuré.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RemoteRow {
+    pub name: String,
+    pub url: String,
+    /// URL de push distincte, si elle a été configurée séparément.
+    pub push_url: Option<String>,
+}
+
+/// Remotes configurés.
+pub fn remotes(dir: &Path) -> Result<Vec<RemoteRow>, CoreError> {
+    let names = run(dir, &["remote"])?;
+    let mut out = Vec::new();
+    for name in names.lines().filter(|line| !line.is_empty()) {
+        let url = run(dir, &["remote", "get-url", name])?.trim().to_owned();
+        let push = run(dir, &["remote", "get-url", "--push", name])
+            .ok()
+            .map(|value| value.trim().to_owned());
+        out.push(RemoteRow {
+            name: name.to_owned(),
+            url: url.clone(),
+            push_url: push.filter(|value| value != &url),
+        });
+    }
+    Ok(out)
+}
+
+/// Ajoute un dépôt distant (HTTPS ou SSH).
+pub fn remote_add(dir: &Path, name: &str, url: &str) -> Result<(), CoreError> {
+    check_name(name)?;
+    check_url(url)?;
+    run(dir, &["remote", "add", name, url]).map(drop)
+}
+
+/// Modifie l'URL d'un dépôt distant existant.
+pub fn remote_set_url(dir: &Path, name: &str, url: &str) -> Result<(), CoreError> {
+    check_name(name)?;
+    check_url(url)?;
+    let previous = run(dir, &["remote", "get-url", name])?;
+    let previous_push = run(dir, &["remote", "get-url", "--push", name]).ok();
+    run(dir, &["remote", "set-url", name, url])?;
+    if previous_push.is_some_and(|push| push != previous) {
+        run(dir, &["remote", "set-url", "--push", name, url])?;
+    }
+    Ok(())
+}
+
+/// Supprime un dépôt distant.
+pub fn remote_remove(dir: &Path, name: &str) -> Result<(), CoreError> {
+    check_name(name)?;
+    run(dir, &["remote", "remove", name]).map(drop)
+}
+
+/// git fetch, d'un distant ou de tous, avec prune optionnel.
+pub fn fetch_prune(dir: &Path, remote: Option<&str>, prune: bool) -> Result<String, CoreError> {
+    let mut args: Vec<&str> = vec!["fetch"];
+    if remote.is_none() {
+        args.push("--all");
+    }
+    if prune {
+        args.push("--prune");
+    }
+    if let Some(remote) = remote {
+        check_name(remote)?;
+        args.push(remote);
+    }
+    run(dir, &args)
+}
+
+/// git pull --ff-only : jamais de merge ni de rebase implicite.
+pub fn pull_ff_only(dir: &Path, remote: Option<&str>) -> Result<String, CoreError> {
+    let mut args: Vec<&str> = vec!["pull", "--ff-only"];
+    if let Some(remote) = remote {
+        check_name(remote)?;
+        args.push(remote);
+    }
+    run_committing(dir, &args)
+}
+
+/// Le seul push forcé de l'API : force-with-lease, qui refuse d'écraser des
+/// commits distants inconnus. Aucune variante de forcage simple n'existe.
+pub fn push_force_with_lease(dir: &Path, remote: Option<&str>) -> Result<String, CoreError> {
+    let mut args: Vec<&str> = vec!["push", "--force-with-lease"];
+    if let Some(remote) = remote {
+        check_name(remote)?;
+        args.push(remote);
+        args.push("HEAD");
+    }
+    run(dir, &args)
+}
+
+// ------------------------------------------------------------ stash (plan 37)
+
+/// Entrée de la pile de stash.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct StashRow {
+    pub index: u32,
+    pub selector: String,
+    pub id: String,
+    pub message: String,
+    pub date: f64,
+}
+
+/// Stashes, du plus récent au plus ancien.
+pub fn stash_list(dir: &Path) -> Result<Vec<StashRow>, CoreError> {
+    let text = run(
+        dir,
+        &["stash", "list", "--format=%gd\u{1f}%H\u{1f}%gs\u{1f}%at"],
+    )?;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split('\u{1f}').collect();
+        if fields.len() < 4 {
+            continue;
+        }
+        let index = fields[0]
+            .trim_start_matches("stash@{")
+            .trim_end_matches('}')
+            .parse()
+            .unwrap_or(0);
+        out.push(StashRow {
+            index,
+            selector: fields[0].to_owned(),
+            id: fields[1].to_owned(),
+            message: fields[2].to_owned(),
+            date: fields[3].parse().unwrap_or(0.0),
+        });
+    }
+    Ok(out)
+}
+
+/// git stash push, avec les fichiers non suivis en option.
+pub fn stash_push_with(
+    dir: &Path,
+    message: Option<&str>,
+    untracked: bool,
+) -> Result<(), CoreError> {
+    let mut args: Vec<&str> = vec!["stash", "push", "-q"];
+    if untracked {
+        args.push("--include-untracked");
+    }
+    if let Some(message) = message {
+        args.push("-m");
+        args.push(message);
+    }
+    run(dir, &args).map(drop)
+}
+
+fn stash_selector(index: u32) -> String {
+    format!("stash@{{{index}}}")
+}
+
+/// Aperçu d'un stash (git stash show -p).
+pub fn stash_show(dir: &Path, index: u32) -> Result<String, CoreError> {
+    let selector = stash_selector(index);
+    let out = output(dir, &["stash", "show", "-p", &selector])?;
+    if !out.status.success() {
+        return Err(failed(
+            &["stash", "show", "-p", &selector],
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// git stash apply sur une entrée précise.
+pub fn stash_apply_at(dir: &Path, index: u32) -> Result<(), CoreError> {
+    run(dir, &["stash", "apply", "-q", &stash_selector(index)]).map(drop)
+}
+
+/// git stash pop sur une entrée précise.
+pub fn stash_pop_at(dir: &Path, index: u32) -> Result<(), CoreError> {
+    run(dir, &["stash", "pop", "-q", &stash_selector(index)]).map(drop)
+}
+
+/// git stash drop sur une entrée précise.
+pub fn stash_drop_at(dir: &Path, index: u32) -> Result<(), CoreError> {
+    run(dir, &["stash", "drop", "-q", &stash_selector(index)]).map(drop)
+}
+
+// ------------------------------------------------------------ .gitignore et extras (plan 37)
+
+/// Contenu de .gitignore à la racine du dépôt (vide s'il n'existe pas).
+pub fn read_ignore(dir: &Path) -> Result<String, CoreError> {
+    let file = top(dir).join(".gitignore");
+    match std::fs::read(&file) {
+        Ok(bytes) => String::from_utf8(bytes)
+            .map_err(|_| CoreError::new("file-not-utf8").arg("path", ".gitignore")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(io_error(&file, error)),
+    }
+}
+
+/// Écrit .gitignore à la racine du dépôt.
+pub fn write_ignore(dir: &Path, text: &str) -> Result<(), CoreError> {
+    let file = top(dir).join(".gitignore");
+    std::fs::write(&file, text).map_err(|error| io_error(&file, error))
+}
+
+fn io_error(path: &Path, error: std::io::Error) -> CoreError {
+    CoreError::new("io")
+        .arg("path", path.to_string_lossy().into_owned())
+        .arg("message", error.to_string())
+}
+
+/// Signaux que le dépôt utilise git LFS ou des sous-modules : détectés et
+/// signalés, pas gérés par u-fetch.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RepoExtras {
+    pub lfs: bool,
+    pub submodules: Vec<String>,
+}
+
+/// Détecte LFS et sous-modules dans le dépôt.
+pub fn extras(dir: &Path) -> Result<RepoExtras, CoreError> {
+    let top_dir = top(dir);
+    let attributes = std::fs::read_to_string(top_dir.join(".gitattributes")).unwrap_or_default();
+    let lfs =
+        attributes.to_lowercase().contains("filter=lfs") || top_dir.join(".lfsconfig").exists();
+    let mut submodules: Vec<String> = Vec::new();
+    if let Ok(text) = std::fs::read_to_string(top_dir.join(".gitmodules")) {
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some((key, value)) = line.split_once('=')
+                && key.trim() == "path"
+            {
+                let value = value.trim().trim_matches('"').to_owned();
+                if !value.is_empty() && !submodules.contains(&value) {
+                    submodules.push(value);
+                }
+            }
+        }
+    }
+    if let Ok(text) = run(&top_dir, &["ls-files", "--stage"]) {
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("160000 ")
+                && let Some((_, path)) = rest.split_once('\t')
+            {
+                let path = path.trim().to_owned();
+                if !path.is_empty() && !submodules.contains(&path) {
+                    submodules.push(path);
+                }
+            }
+        }
+    }
+    Ok(RepoExtras { lfs, submodules })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

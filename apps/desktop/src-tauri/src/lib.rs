@@ -26,7 +26,8 @@ use uf_core::db::{HistoryRow, LocalDb};
 use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
 use uf_core::git::{
-    BranchRow, CommitRow, FileDiff, FileStatus, FileVersion, GitOverview, GraphPage,
+    BranchRow, CommitRow, FileDiff, FilePatch, FileStat, FileStatus, FileVersion, GitOverview,
+    GraphPage, ReflogEntry, RemoteRow, RepoExtras, ResetMode, RestorePreview, StashRow, TagRow,
 };
 use uf_core::git_semantic::{ConflictFile, ItemComparison, ItemDiff, Resolution};
 use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
@@ -2103,10 +2104,13 @@ async fn git_commit(
     collection_id: String,
     message: String,
     amend: bool,
+    sign_off: bool,
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::commit(tree.root(), &message, amend)?;
+        // Point d'entrée du scan de secrets avant commit (plan 38) : le contrôle
+        // reçoit les fichiers indexés et pourra bloquer le commit.
+        uf_core::git::commit_checked(tree.root(), &message, amend, sign_off, |_| Ok(()))?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -2177,26 +2181,27 @@ async fn git_fetch(
     app: tauri::AppHandle,
     collection_id: String,
     remote: Option<String>,
+    prune: bool,
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::fetch(tree.root(), remote.as_deref())?;
+        uf_core::git::fetch_prune(tree.root(), remote.as_deref(), prune)?;
         uf_core::git::overview(tree.root())
     })
     .await
 }
 
+/// Pull en avance rapide seulement (jamais de fusion ni de rebase implicite).
 #[tauri::command]
 async fn git_pull(
     app: tauri::AppHandle,
     collection_id: String,
-    rebase: bool,
     remote: Option<String>,
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         uf_core::git_semantic::operate(tree.root(), || {
-            uf_core::git::pull(tree.root(), rebase, remote.as_deref()).map(drop)
+            uf_core::git::pull_ff_only(tree.root(), remote.as_deref()).map(drop)
         })?;
         uf_core::git::overview(tree.root())
     })
@@ -2223,10 +2228,11 @@ async fn git_stash_push(
     app: tauri::AppHandle,
     collection_id: String,
     message: Option<String>,
+    untracked: bool,
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::stash_push(tree.root(), message.as_deref())?;
+        uf_core::git::stash_push_with(tree.root(), message.as_deref(), untracked)?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -2236,10 +2242,11 @@ async fn git_stash_push(
 async fn git_stash_pop(
     app: tauri::AppHandle,
     collection_id: String,
+    index: u32,
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git_semantic::stash_pop(tree.root())?;
+        uf_core::git_semantic::stash_pop_index(tree.root(), index)?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -2249,10 +2256,11 @@ async fn git_stash_pop(
 async fn git_stash_drop(
     app: tauri::AppHandle,
     collection_id: String,
+    index: u32,
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::stash_drop(tree.root())?;
+        uf_core::git::stash_drop_at(tree.root(), index)?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -2341,6 +2349,548 @@ async fn git_driver_install(app: tauri::AppHandle, collection_id: String) -> Res
         uf_core::git_semantic::install_driver(tree.root())
     })
     .await
+}
+
+// ------------------------------------------------------ gestionnaire git avancé (plan 37)
+
+/// Diff d'un fichier, découpé en blocs et lignes sélectionnables.
+#[tauri::command]
+async fn git_file_diff(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    staged: bool,
+) -> Result<FilePatch, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::file_patch(tree.root(), &path, staged)
+    })
+    .await
+}
+
+/// Indexe exactement les lignes choisies d'un fichier (patch partiel + git apply --cached).
+#[tauri::command]
+async fn git_stage_lines(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    lines: Vec<u32>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::stage_lines(tree.root(), &path, &lines)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Bascule sur un commit en HEAD détaché.
+#[tauri::command]
+async fn git_checkout(
+    app: tauri::AppHandle,
+    collection_id: String,
+    commit: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::checkout_detached(tree.root(), &commit)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Crée une branche à partir d'un commit et s'y place.
+#[tauri::command]
+async fn git_branch_at(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+    commit: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::branch_create_at(tree.root(), &name, &commit)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Cherry-pick d'un commit, avec résolution sémantique des conflits.
+#[tauri::command]
+async fn git_cherry_pick(
+    app: tauri::AppHandle,
+    collection_id: String,
+    commit: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::operate(tree.root(), || {
+            uf_core::git::cherry_pick(tree.root(), &commit)
+        })?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Revert d'un commit, avec résolution sémantique des conflits.
+#[tauri::command]
+async fn git_revert(
+    app: tauri::AppHandle,
+    collection_id: String,
+    commit: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::operate(tree.root(), || uf_core::git::revert(tree.root(), &commit))?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Reset soft, mixed ou hard.
+#[tauri::command]
+async fn git_reset(
+    app: tauri::AppHandle,
+    collection_id: String,
+    commit: String,
+    mode: ResetMode,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::reset(tree.root(), &commit, mode)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Aperçu de ce que ferait un reset : fichiers, lignes, commits.
+#[tauri::command]
+async fn git_reset_preview(
+    app: tauri::AppHandle,
+    collection_id: String,
+    commit: String,
+) -> Result<RestorePreview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::reset_preview(tree.root(), &commit)
+    })
+    .await
+}
+
+/// Reflog de HEAD, du plus récent au plus ancien.
+#[tauri::command]
+async fn git_reflog(
+    app: tauri::AppHandle,
+    collection_id: String,
+    limit: u32,
+) -> Result<Vec<ReflogEntry>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::reflog(tree.root(), limit)
+    })
+    .await
+}
+
+/// Aperçu de l'annulation de la dernière opération.
+#[tauri::command]
+async fn git_undo_preview(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<RestorePreview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::undo_preview(tree.root())
+    })
+    .await
+}
+
+/// Annule la dernière opération par git reset --keep.
+#[tauri::command]
+async fn git_undo(app: tauri::AppHandle, collection_id: String) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::undo(tree.root())?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Aperçu de la restauration d'une entrée du reflog.
+#[tauri::command]
+async fn git_reflog_preview(
+    app: tauri::AppHandle,
+    collection_id: String,
+    commit: String,
+) -> Result<RestorePreview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::reflog_preview(tree.root(), &commit)
+    })
+    .await
+}
+
+/// Restaure une entrée du reflog par git reset --keep.
+#[tauri::command]
+async fn git_reflog_restore(
+    app: tauri::AppHandle,
+    collection_id: String,
+    commit: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::reflog_restore(tree.root(), &commit)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Tags locaux.
+#[tauri::command]
+async fn git_tags(app: tauri::AppHandle, collection_id: String) -> Result<Vec<TagRow>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::tags(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_tag_create(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+    message: Option<String>,
+    commit: Option<String>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::tag_create(tree.root(), &name, message.as_deref(), commit.as_deref())?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_tag_delete(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::tag_delete(tree.root(), &name)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_tag_push(
+    app: tauri::AppHandle,
+    collection_id: String,
+    remote: Option<String>,
+    name: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::push_tag(tree.root(), remote.as_deref(), &name)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_tag_delete_remote(
+    app: tauri::AppHandle,
+    collection_id: String,
+    remote: String,
+    name: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::delete_remote_tag(tree.root(), &remote, &name)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_branch_rename(
+    app: tauri::AppHandle,
+    collection_id: String,
+    old: String,
+    new: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::branch_rename(tree.root(), &old, &new)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Ce que perdrait la suppression forcée d'une branche.
+#[tauri::command]
+async fn git_branch_unmerged(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+) -> Result<u32, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::branch_unmerged(tree.root(), &name)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_branch_delete_remote(
+    app: tauri::AppHandle,
+    collection_id: String,
+    remote: String,
+    name: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::branch_delete_remote(tree.root(), &remote, &name)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_set_upstream(
+    app: tauri::AppHandle,
+    collection_id: String,
+    branch: String,
+    upstream: Option<String>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::set_upstream(tree.root(), &branch, upstream.as_deref())?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_rebase(
+    app: tauri::AppHandle,
+    collection_id: String,
+    onto: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::operate(tree.root(), || uf_core::git::rebase(tree.root(), &onto))?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_remote_branches(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<Vec<String>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::remote_branches(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_remotes(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<Vec<RemoteRow>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::remotes(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_remote_add(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+    url: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::remote_add(tree.root(), &name, &url)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_remote_set(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+    url: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::remote_set_url(tree.root(), &name, &url)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_remote_remove(
+    app: tauri::AppHandle,
+    collection_id: String,
+    name: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::remote_remove(tree.root(), &name)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Seul push forcé exposé : force-with-lease (refuse les commits distants inconnus).
+#[tauri::command]
+async fn git_push_force_with_lease(
+    app: tauri::AppHandle,
+    collection_id: String,
+    remote: Option<String>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::push_force_with_lease(tree.root(), remote.as_deref())?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_stash_list(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<Vec<StashRow>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::stash_list(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_stash_show(
+    app: tauri::AppHandle,
+    collection_id: String,
+    index: u32,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::stash_show(tree.root(), index)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_stash_apply(
+    app: tauri::AppHandle,
+    collection_id: String,
+    index: u32,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::stash_apply_index(tree.root(), index)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_read_ignore(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::read_ignore(tree.root())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn git_write_ignore(
+    app: tauri::AppHandle,
+    collection_id: String,
+    text: String,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::write_ignore(tree.root(), &text)?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Git LFS et sous-modules détectés (signalés, non gérés).
+#[tauri::command]
+async fn git_extras(app: tauri::AppHandle, collection_id: String) -> Result<RepoExtras, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::extras(tree.root())
+    })
+    .await
+}
+
+fn primary_remote(dir: &Path) -> Option<String> {
+    uf_core::git::remote_url(dir).or_else(|| {
+        uf_core::git::remotes(dir)
+            .ok()
+            .and_then(|rows| rows.into_iter().next().map(|row| row.url))
+    })
+}
+
+/// Lien vers un commit sur la forge (GitHub, GitLab, Gitea, Bitbucket, Azure DevOps).
+#[tauri::command]
+async fn git_commit_url(
+    app: tauri::AppHandle,
+    collection_id: String,
+    commit: String,
+) -> Result<Option<String>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        Ok(primary_remote(tree.root())
+            .and_then(|url| uf_core::git::forge_commit_url(&url, &commit)))
+    })
+    .await
+}
+
+/// Lien vers une branche ou un tag sur la forge.
+#[tauri::command]
+async fn git_branch_url(
+    app: tauri::AppHandle,
+    collection_id: String,
+    branch: String,
+) -> Result<Option<String>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        Ok(primary_remote(tree.root())
+            .and_then(|url| uf_core::git::forge_branch_url(&url, &branch)))
+    })
+    .await
+}
+
+/// Ouvre une URL http(s) dans le navigateur du système (lien de forge).
+#[tauri::command]
+fn open_external(url: String) -> Result<(), CoreError> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(CoreError::new("open-failed").arg("message", "unsupported URL"));
+    }
+    open::that_detached(url)
+        .map_err(|error| CoreError::new("open-failed").arg("message", error.to_string()))
 }
 
 /// Versions d'un élément, suivi par son identifiant.
@@ -3341,6 +3891,44 @@ fn builder() -> Builder<tauri::Wry> {
                 git_abort,
                 git_driver_installed,
                 git_driver_install,
+                git_file_diff,
+                git_stage_lines,
+                git_checkout,
+                git_branch_at,
+                git_cherry_pick,
+                git_revert,
+                git_reset,
+                git_reset_preview,
+                git_reflog,
+                git_undo_preview,
+                git_undo,
+                git_reflog_preview,
+                git_reflog_restore,
+                git_tags,
+                git_tag_create,
+                git_tag_delete,
+                git_tag_push,
+                git_tag_delete_remote,
+                git_branch_rename,
+                git_branch_unmerged,
+                git_branch_delete_remote,
+                git_set_upstream,
+                git_rebase,
+                git_remote_branches,
+                git_remotes,
+                git_remote_add,
+                git_remote_set,
+                git_remote_remove,
+                git_push_force_with_lease,
+                git_stash_list,
+                git_stash_show,
+                git_stash_apply,
+                git_read_ignore,
+                git_write_ignore,
+                git_extras,
+                git_commit_url,
+                git_branch_url,
+                open_external,
                 item_history,
                 item_compare,
                 item_restore,
@@ -3453,6 +4041,15 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<Resolution>()
         .register::<FileVersion>()
         .register::<ItemComparison>()
+        .register::<FilePatch>()
+        .register::<FileStat>()
+        .register::<ResetMode>()
+        .register::<RestorePreview>()
+        .register::<ReflogEntry>()
+        .register::<TagRow>()
+        .register::<RemoteRow>()
+        .register::<StashRow>()
+        .register::<RepoExtras>()
         .register::<LinesInfo>()
         .register::<GraphqlDiagnostic>()
         .register::<GraphqlParts>()

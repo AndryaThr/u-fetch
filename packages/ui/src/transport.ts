@@ -16,7 +16,15 @@ import type {
   EffectiveAuth,
   EntryKind,
   ConflictFile,
+  FilePatch,
   FileVersion,
+  ReflogEntry,
+  RemoteRow,
+  RepoExtras,
+  ResetMode,
+  RestorePreview,
+  StashRow,
+  TagRow,
   ItemComparison,
   ItemDiff,
   Resolution,
@@ -341,17 +349,27 @@ export interface Transport {
   gitStage(collectionId: string, paths: string[]): Promise<GitOverview>;
   gitUnstage(collectionId: string, paths: string[]): Promise<GitOverview>;
   gitDiscard(collectionId: string, paths: string[]): Promise<GitOverview>;
-  gitCommit(collectionId: string, message: string, amend: boolean): Promise<GitOverview>;
+  gitCommit(
+    collectionId: string,
+    message: string,
+    amend: boolean,
+    signOff: boolean,
+  ): Promise<GitOverview>;
   gitSwitch(collectionId: string, name: string): Promise<GitOverview>;
   gitBranchCreate(collectionId: string, name: string): Promise<GitOverview>;
   gitBranchDelete(collectionId: string, name: string, force: boolean): Promise<GitOverview>;
   gitMerge(collectionId: string, name: string, noFf: boolean): Promise<GitOverview>;
-  gitFetch(collectionId: string, remote: string | null): Promise<GitOverview>;
-  gitPull(collectionId: string, rebase: boolean, remote: string | null): Promise<GitOverview>;
+  gitFetch(collectionId: string, remote: string | null, prune: boolean): Promise<GitOverview>;
+  /** Pull en avance rapide seulement (jamais de fusion implicite). */
+  gitPull(collectionId: string, remote: string | null): Promise<GitOverview>;
   gitPush(collectionId: string, remote: string | null, setUpstream: boolean): Promise<GitOverview>;
-  gitStashPush(collectionId: string, message: string | null): Promise<GitOverview>;
-  gitStashPop(collectionId: string): Promise<GitOverview>;
-  gitStashDrop(collectionId: string): Promise<GitOverview>;
+  gitStashPush(
+    collectionId: string,
+    message: string | null,
+    untracked: boolean,
+  ): Promise<GitOverview>;
+  gitStashPop(collectionId: string, index: number): Promise<GitOverview>;
+  gitStashDrop(collectionId: string, index: number): Promise<GitOverview>;
   /** Changements de `from` à `to` (`null` : la copie de travail). */
   gitCompare(collectionId: string, from: string, to: string | null): Promise<ItemDiff[]>;
   gitConflicts(collectionId: string): Promise<ConflictFile[]>;
@@ -361,6 +379,58 @@ export interface Transport {
   /** Vrai si `git merge` en ligne de commande passe par u-fetch dans ce dépôt. */
   gitDriverInstalled(collectionId: string): Promise<boolean>;
   gitDriverInstall(collectionId: string): Promise<null>;
+  /** Diff d'un fichier, en blocs et lignes sélectionnables (plan 37). */
+  gitFileDiff(collectionId: string, path: string, staged: boolean): Promise<FilePatch>;
+  gitStageLines(collectionId: string, path: string, lines: number[]): Promise<GitOverview>;
+  gitCheckout(collectionId: string, commit: string): Promise<GitOverview>;
+  gitBranchAt(collectionId: string, name: string, commit: string): Promise<GitOverview>;
+  gitCherryPick(collectionId: string, commit: string): Promise<GitOverview>;
+  gitRevert(collectionId: string, commit: string): Promise<GitOverview>;
+  gitReset(collectionId: string, commit: string, mode: ResetMode): Promise<GitOverview>;
+  gitResetPreview(collectionId: string, commit: string): Promise<RestorePreview>;
+  gitReflog(collectionId: string, limit: number): Promise<ReflogEntry[]>;
+  gitUndoPreview(collectionId: string): Promise<RestorePreview>;
+  gitUndo(collectionId: string): Promise<GitOverview>;
+  gitReflogPreview(collectionId: string, commit: string): Promise<RestorePreview>;
+  gitReflogRestore(collectionId: string, commit: string): Promise<GitOverview>;
+  gitTags(collectionId: string): Promise<TagRow[]>;
+  gitTagCreate(
+    collectionId: string,
+    name: string,
+    message: string | null,
+    commit: string | null,
+  ): Promise<GitOverview>;
+  gitTagDelete(collectionId: string, name: string): Promise<GitOverview>;
+  gitTagPush(collectionId: string, remote: string | null, name: string): Promise<GitOverview>;
+  gitTagDeleteRemote(collectionId: string, remote: string, name: string): Promise<GitOverview>;
+  gitBranchRename(collectionId: string, old: string, newName: string): Promise<GitOverview>;
+  /** Commits d'une branche absents de HEAD (perdus en la supprimant de force). */
+  gitBranchUnmerged(collectionId: string, name: string): Promise<number>;
+  gitBranchDeleteRemote(collectionId: string, remote: string, name: string): Promise<GitOverview>;
+  gitSetUpstream(
+    collectionId: string,
+    branch: string,
+    upstream: string | null,
+  ): Promise<GitOverview>;
+  gitRebase(collectionId: string, onto: string): Promise<GitOverview>;
+  gitRemoteBranches(collectionId: string): Promise<string[]>;
+  gitRemotes(collectionId: string): Promise<RemoteRow[]>;
+  gitRemoteAdd(collectionId: string, name: string, url: string): Promise<GitOverview>;
+  gitRemoteSet(collectionId: string, name: string, url: string): Promise<GitOverview>;
+  gitRemoteRemove(collectionId: string, name: string): Promise<GitOverview>;
+  /** Seul push forcé : force-with-lease (jamais de force simple). */
+  gitPushForceWithLease(collectionId: string, remote: string | null): Promise<GitOverview>;
+  gitStashList(collectionId: string): Promise<StashRow[]>;
+  gitStashShow(collectionId: string, index: number): Promise<string>;
+  gitStashApply(collectionId: string, index: number): Promise<GitOverview>;
+  gitReadIgnore(collectionId: string): Promise<string>;
+  gitWriteIgnore(collectionId: string, text: string): Promise<GitOverview>;
+  /** Git LFS et sous-modules détectés (signalés, non gérés). */
+  gitExtras(collectionId: string): Promise<RepoExtras>;
+  gitCommitUrl(collectionId: string, commit: string): Promise<string | null>;
+  gitBranchUrl(collectionId: string, branch: string): Promise<string | null>;
+  /** Ouvre une URL http(s) de la forge dans le navigateur du système. */
+  openExternal(url: string): Promise<null>;
   /** Commits qui ont changé un élément, renommages et déplacements compris. */
   itemHistory(collectionId: string, path: string, limit: number): Promise<FileVersion[]>;
   itemCompare(
