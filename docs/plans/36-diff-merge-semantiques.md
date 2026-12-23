@@ -1,6 +1,6 @@
 # 36 : Diff et merge sémantiques
 
-**Phase** P2 · **Statut** à faire · **Dépend de** 03, 21
+**Phase** P2 · **Statut** fait (Linux à vérifier) · **Dépend de** 03, 21
 
 ## But
 Diff au niveau du modèle (« header `X-Api-Key` ajouté »), merge à trois voies champ par champ ; u-fetch enregistré comme driver de merge git, pour que ce soit vrai aussi en ligne de commande et en CI.
@@ -35,6 +35,28 @@ Diff au niveau du modèle (« header `X-Api-Key` ajouté »), merge à trois voi
 - Réordonner des headers : diff vide.
 
 ## Critères d'acceptation
-- [ ] Deux branches qui modifient des champs différents d'une même requête fusionnent sans conflit, dans l'app comme avec `git merge` en ligne de commande.
-- [ ] Le merge est idempotent et commutatif sur des champs disjoints (`proptest`).
-- [ ] Réordonner des headers ne produit aucun diff sémantique.
+- [x] Deux branches qui modifient des champs différents d'une même requête fusionnent sans conflit, dans l'app comme avec `git merge` en ligne de commande.
+- [x] Le merge est idempotent et commutatif sur des champs disjoints (`proptest`).
+- [x] Réordonner des headers ne produit aucun diff sémantique.
+
+## Réalisé
+- `crates/uf-store/src/semantic/` (portable, à côté de l'émetteur YAML) : `diff`, `merge_texts`, `merge_file`. `crates/uf-core/src/git_semantic.rs` : driver, conflits, résolution, historique, restauration. `uf-git` : `cat-file --batch`, `ls-files --unmerged`, continuer et abandonner.
+- Dans l'app, un merge, un pull ou un `stash pop` en conflit est réglé champ par champ, puis poursuivi si rien ne reste (un rebase, commit après commit). Pas besoin du driver.
+- `ufetch merge-driver` : code 0, 1 avec conflit, 129 en cas d'erreur. Le fichier marqué reste du YAML lisible.
+- UI : outil Git (modifications, commit, comparaison, fusion et changement de branche, conflits, bouton d'installation du driver) ; « Historique des versions » dans le menu de l'arbre (comparer deux commits ou branches, restaurer).
+- Tests : 3 propriétés `proptest` (aussi passées avec 20 000 cas), `crates/uf-core/tests/git_semantic.rs` sur de vrais dépôts, `apps/cli/tests/merge_driver.rs` avec `git merge`.
+
+## Corrigé au passage
+- `git status` lisait mal un renommage indexé ; indexer ou annuler échouait pour une collection placée dans un sous-dossier du dépôt.
+- Sans identité git, un merge ou un pull échouait là où un commit passait.
+- Le bouton « Rafraîchir » de l'outil Git ne rafraîchissait rien.
+
+## Décisions et écarts
+- `diffy` pour le diff des textes comme pour leur merge, au lieu de `similar`.
+- Le driver est `ufetch`, pas un second binaire. L'installation cherche celui à côté de l'application, puis celui du `PATH`, et refuse s'il n'y en a pas : git laisserait des conflits sans marqueurs.
+- Le bouton d'installation est dans l'outil Git, pas dans les paramètres : il vaut pour un dépôt.
+- Pendant un rebase, « la mienne » est la version de l'utilisateur, à l'inverse de git.
+
+## Reste
+- Pas de marque « en conflit » dans l'arbre : les conflits se voient dans l'outil Git.
+- La comparaison d'un exemple de réponse entre deux branches existe dans le cœur, sans écran.
