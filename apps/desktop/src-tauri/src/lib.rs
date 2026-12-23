@@ -900,6 +900,12 @@ async fn request_send(
     .await
 }
 
+/// Session de watch en cours (plan 40) : son drapeau d'arrêt et son fil.
+struct WatchSession {
+    cancel: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
 /// Exécutions du runner en cours ou terminées (plan 30).
 #[derive(Default)]
 struct Runs {
@@ -912,6 +918,8 @@ struct Runs {
     /// Sorties de la dernière exécution, en mémoire seulement : elles peuvent
     /// contenir des secrets.
     contexts: Mutex<HashMap<String, RunContext>>,
+    /// Sessions du mode watch en cours, par identifiant (plan 40).
+    watches: Mutex<HashMap<String, WatchSession>>,
 }
 
 /// Lance une exécution de collection ; rend son `run_id` aussitôt, les
@@ -1251,6 +1259,109 @@ async fn run_pick_data(app: tauri::AppHandle) -> Result<Option<RunData>, CoreErr
                 .unwrap_or_default(),
             text,
         }))
+    })
+    .await
+}
+
+/// Démarre une session de watch : rend son identifiant aussitôt, les
+/// événements arrivent par `on_event` (plan 40).
+#[tauri::command]
+async fn watch_start(
+    app: tauri::AppHandle,
+    collection_id: String,
+    run: uf_core::watch_run::WatchRun,
+    on_event: Channel<uf_core::watch_run::WatchEvent>,
+) -> Result<String, CoreError> {
+    let (tree, _) = {
+        let app = app.clone();
+        let id = collection_id.clone();
+        blocking(move || open_tree(&app, &id, None)).await?
+    };
+    // Échoue tout de suite (déclencheur, cible, chemins) plutôt que dans le fil.
+    {
+        let pipeline = pipeline(&app, &tree, &collection_id);
+        uf_core::watch_run::check(&pipeline, &run)?;
+    }
+    let watch_id = uf_core::collections::new_id();
+    let cancel = Arc::new(AtomicBool::new(false));
+    app.state::<Runs>().watches.lock().expect("verrou").insert(
+        watch_id.clone(),
+        WatchSession {
+            cancel: cancel.clone(),
+            thread: None,
+        },
+    );
+    let handle = app.clone();
+    let id = watch_id.clone();
+    let stopping = cancel.clone();
+    let thread = std::thread::spawn(move || {
+        let mut pipeline = pipeline(&handle, &tree, &collection_id);
+        let engine = handle.clone();
+        let stop = stopping.clone();
+        pipeline.send = Arc::new(move |request| {
+            let engine = &engine.state::<Http>().engine;
+            uf_core::send::wait_unless(engine, request, &|| stop.load(Ordering::SeqCst))
+        });
+        if let Err(error) = uf_core::watch_run::run(&pipeline, &run, stopping, |event| {
+            let _ = on_event.send(event);
+        }) {
+            let _ = on_event.send(uf_core::watch_run::WatchEvent::Failed { error });
+        }
+        handle
+            .state::<Runs>()
+            .watches
+            .lock()
+            .expect("verrou")
+            .remove(&id);
+    });
+    if let Some(session) = app
+        .state::<Runs>()
+        .watches
+        .lock()
+        .expect("verrou")
+        .get_mut(&watch_id)
+    {
+        session.thread = Some(thread);
+    }
+    Ok(watch_id)
+}
+
+/// Arrête une session de watch et attend qu'elle ait annulé son exécution en
+/// cours et fermé ses watchers (plan 40). Inconnue ou déjà finie : sans effet.
+#[tauri::command]
+async fn watch_stop(app: tauri::AppHandle, watch_id: String) -> Result<(), CoreError> {
+    let session = app
+        .state::<Runs>()
+        .watches
+        .lock()
+        .expect("verrou")
+        .remove(&watch_id);
+    let Some(mut session) = session else {
+        return Ok(());
+    };
+    session.cancel.store(true, Ordering::SeqCst);
+    if let Some(thread) = session.thread.take() {
+        blocking(move || {
+            let _ = thread.join();
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+/// Résultats du mode watch pour une cible, du plus récent au plus ancien.
+#[tauri::command]
+async fn watch_history(
+    app: tauri::AppHandle,
+    collection_id: String,
+    target: uf_core::watch_run::WatchTarget,
+    limit: Option<u32>,
+) -> Result<Vec<uf_core::watch_run::WatchRecord>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let limit = limit.unwrap_or(uf_core::db::MAX_WATCH_RUNS as u32) as usize;
+        uf_core::watch_run::history(&tree, &target, limit)
     })
     .await
 }
@@ -4270,6 +4381,9 @@ fn builder() -> Builder<tauri::Wry> {
                 output_tracked,
                 output_ignore,
                 run_pick_data,
+                watch_start,
+                watch_stop,
+                watch_history,
                 $($extra)*
             ]
         };
@@ -4391,7 +4505,13 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<AutomationStart>()
         .register::<AutomationReport>()
         .register::<Resumable>()
-        .register::<StepResponse>();
+        .register::<StepResponse>()
+        .register::<uf_core::watch_run::WatchRun>()
+        .register::<uf_core::watch_run::WatchTarget>()
+        .register::<uf_core::watch_run::WatchTriggers>()
+        .register::<uf_core::watch_run::WatchRecord>()
+        .register::<uf_core::watch_run::WatchTest>()
+        .register::<uf_core::watch_run::WatchEvent>();
     let types = types
         .register::<Theme>()
         .register::<ThemeInfo>()

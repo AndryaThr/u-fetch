@@ -327,3 +327,13 @@ error-secret-scan-stale = The file changed since the scan. Scan it again.
 error-secret-scan-fingerprint-invalid = Invalid fingerprint: expected a SHA-256 in hexadecimal.
 error-secret-scan-convert-failed = The file would no longer be valid after conversion.
 error-secret-scan-path-invalid = The path is outside the collection.
+
+# watch (plan 40)
+error-watch-no-triggers = Watch mode has no trigger: watch the collection, a path, or set an interval.
+error-watch-interval-zero = The watch interval must be greater than zero.
+error-watch-target-unknown = Watch target not found: { $target }.
+error-watch-target-kind = { $target } is not a { $kind } target.
+error-watch-path-missing = The monitored path does not exist: { $path }.
+error-watch-failed = Could not watch files: { $reason }
+error-cli-watch-option = { $option } is not supported with --watch.
+error-cli-watch-required = --watch-path and --interval require --watch.

@@ -1191,3 +1191,63 @@ export type VariableView = {
 
 /**  Raison d'une attente. */
 export type WaitReason = "delay" | "retry" | "rateLimit";
+
+/**  Événements en flux d'une session de watch. */
+export type WatchEvent = { event: "runStarted"; runId: string; startedAt: number | null; 
+/**  Rang de l'exécution dans la session, à partir de 1. */
+runs: number } | { event: "runFinished"; record: WatchRecord } | 
+/**  Émis juste après `RunFinished` quand un test était vert et devient rouge. */
+{ event: "regression"; runId: string; tests: string[] } | 
+/**  Une erreur empêche de continuer la surveillance (les watchers sont fermés). */
+{ event: "failed"; error: CoreError } | { event: "stopped"; runs: number };
+
+/**  Résultat d'une exécution du mode watch, conservé dans l'historique local. */
+export type WatchRecord = {
+	runId: string,
+	/**  Millisecondes Unix du début de l'exécution. */
+	startedAt: number | null,
+	durationMs: number | null,
+	summary: RunSummary,
+	tests: WatchTest[],
+	/**  Tests passés de vert à rouge depuis l'exécution précédente. */
+	regressions?: string[],
+	/**  Erreur qui a empêché l'exécution (cible disparue…) ; pas un échec de test. */
+	error?: CoreError | null,
+};
+
+/**  Configuration d'une session de watch. */
+export type WatchRun = {
+	target: WatchTarget,
+	triggers?: WatchTriggers,
+	/**  Silence avant de relancer après une modification (300 ms par défaut). */
+	debounce?: number | null,
+	/**  Environnement imposé (identificateur ou nom) ; sinon l'actif. */
+	environment?: string | null,
+};
+
+/**
+ *  Cible du mode watch : un fichier de requête, un dossier ou une automatisation.
+ *  Les chemins sont des chemins de la collection, avec `/`.
+ */
+export type WatchTarget = { kind: "request"; path: string } | 
+/**  Dossier de requêtes ; `collection` désigne toute la collection. */
+{ kind: "folder"; path: string } | { kind: "automation"; path: string };
+
+/**  État d'un test à la fin d'une exécution, pour la tendance et les régressions. */
+export type WatchTest = {
+	/**  Nom lisible : `Requête › nom du test` (ou `Étape › nom du test`). */
+	name: string,
+	passed: boolean,
+	skipped?: boolean,
+	error?: string | null,
+};
+
+/**  Déclencheurs du mode watch. Sans aucun des trois, rien ne relancerait. */
+export type WatchTriggers = {
+	/**  Surveiller toute la collection (fichiers de requêtes et automatisations). */
+	collection?: boolean,
+	/**  Dossiers ou fichiers externes (code source de l'API). */
+	paths?: string[],
+	/**  Intervalle de relance ; `None` : aucun minuteur. */
+	interval?: number | null,
+};

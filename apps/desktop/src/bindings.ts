@@ -453,6 +453,18 @@ export const commands = {
 	outputIgnore: (collectionId: string, file: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("output_ignore", { collectionId, file }, options),
 	/** Choisit un fichier de données (CSV ou JSON) et le lit pour le runner. */
 	runPickData: (options?: InvokeOptions) => __TAURI_INVOKE<RunData | null>("run_pick_data", undefined, options),
+	/**
+	 * Démarre une session de watch : rend son identifiant aussitôt, les
+	 * événements arrivent par `on_event` (plan 40).
+	 */
+	watchStart: (collectionId: string, run: WatchRun_Deserialize, onEvent: Channel<WatchEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<string>("watch_start", { collectionId, run, onEvent }, options),
+	/**
+	 * Arrête une session de watch et attend qu'elle ait annulé son exécution en
+	 * cours et fermé ses watchers (plan 40). Inconnue ou déjà finie : sans effet.
+	 */
+	watchStop: (watchId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("watch_stop", { watchId }, options),
+	/** Résultats du mode watch pour une cible, du plus récent au plus ancien. */
+	watchHistory: (collectionId: string, target: WatchTarget, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<WatchRecord_Serialize[]>("watch_history", { collectionId, target, limit }, options),
 };
 
 /** Built-in Tauri events */
@@ -2509,6 +2521,133 @@ export type VariableView_Serialize = {
 
 /**  Raison d'une attente. */
 export type WaitReason = "delay" | "retry" | "rateLimit";
+
+/**  Événements en flux d'une session de watch. */
+export type WatchEvent = WatchEvent_Serialize | WatchEvent_Deserialize;
+
+/**  Événements en flux d'une session de watch. */
+export type WatchEvent_Deserialize = { event: "runStarted"; runId: string; startedAt: number | null; 
+/**  Rang de l'exécution dans la session, à partir de 1. */
+runs: number } | { event: "runFinished"; record: WatchRecord_Deserialize } | 
+/**  Émis juste après `RunFinished` quand un test était vert et devient rouge. */
+{ event: "regression"; runId: string; tests: string[] } | 
+/**  Une erreur empêche de continuer la surveillance (les watchers sont fermés). */
+{ event: "failed"; error: CoreError } | { event: "stopped"; runs: number };
+
+/**  Événements en flux d'une session de watch. */
+export type WatchEvent_Serialize = { event: "runStarted"; runId: string; startedAt: number | null; 
+/**  Rang de l'exécution dans la session, à partir de 1. */
+runs: number } | { event: "runFinished"; record: WatchRecord_Serialize } | 
+/**  Émis juste après `RunFinished` quand un test était vert et devient rouge. */
+{ event: "regression"; runId: string; tests: string[] } | 
+/**  Une erreur empêche de continuer la surveillance (les watchers sont fermés). */
+{ event: "failed"; error: CoreError } | { event: "stopped"; runs: number };
+
+/**  Résultat d'une exécution du mode watch, conservé dans l'historique local. */
+export type WatchRecord = WatchRecord_Serialize | WatchRecord_Deserialize;
+
+/**  Résultat d'une exécution du mode watch, conservé dans l'historique local. */
+export type WatchRecord_Deserialize = {
+	runId: string,
+	/**  Millisecondes Unix du début de l'exécution. */
+	startedAt: number | null,
+	durationMs: number | null,
+	summary: RunSummary,
+	tests: WatchTest_Deserialize[],
+	/**  Tests passés de vert à rouge depuis l'exécution précédente. */
+	regressions?: string[],
+	/**  Erreur qui a empêché l'exécution (cible disparue…) ; pas un échec de test. */
+	error?: CoreError | null,
+};
+
+/**  Résultat d'une exécution du mode watch, conservé dans l'historique local. */
+export type WatchRecord_Serialize = {
+	runId: string,
+	/**  Millisecondes Unix du début de l'exécution. */
+	startedAt: number | null,
+	durationMs: number | null,
+	summary: RunSummary,
+	tests: WatchTest_Serialize[],
+	/**  Tests passés de vert à rouge depuis l'exécution précédente. */
+	regressions: string[],
+	/**  Erreur qui a empêché l'exécution (cible disparue…) ; pas un échec de test. */
+	error: CoreError | null,
+};
+
+/**  Configuration d'une session de watch. */
+export type WatchRun = WatchRun_Serialize | WatchRun_Deserialize;
+
+/**  Configuration d'une session de watch. */
+export type WatchRun_Deserialize = {
+	target: WatchTarget,
+	triggers?: WatchTriggers_Deserialize,
+	/**  Silence avant de relancer après une modification (300 ms par défaut). */
+	debounce?: number | null,
+	/**  Environnement imposé (identificateur ou nom) ; sinon l'actif. */
+	environment?: string | null,
+};
+
+/**  Configuration d'une session de watch. */
+export type WatchRun_Serialize = {
+	target: WatchTarget,
+	triggers: WatchTriggers_Serialize,
+	/**  Silence avant de relancer après une modification (300 ms par défaut). */
+	debounce: number | null,
+	/**  Environnement imposé (identificateur ou nom) ; sinon l'actif. */
+	environment: string | null,
+};
+
+/**
+ *  Cible du mode watch : un fichier de requête, un dossier ou une automatisation.
+ *  Les chemins sont des chemins de la collection, avec `/`.
+ */
+export type WatchTarget = { kind: "request"; path: string } | 
+/**  Dossier de requêtes ; `collection` désigne toute la collection. */
+{ kind: "folder"; path: string } | { kind: "automation"; path: string };
+
+/**  État d'un test à la fin d'une exécution, pour la tendance et les régressions. */
+export type WatchTest = WatchTest_Serialize | WatchTest_Deserialize;
+
+/**  État d'un test à la fin d'une exécution, pour la tendance et les régressions. */
+export type WatchTest_Deserialize = {
+	/**  Nom lisible : `Requête › nom du test` (ou `Étape › nom du test`). */
+	name: string,
+	passed: boolean,
+	skipped?: boolean,
+	error?: string | null,
+};
+
+/**  État d'un test à la fin d'une exécution, pour la tendance et les régressions. */
+export type WatchTest_Serialize = {
+	/**  Nom lisible : `Requête › nom du test` (ou `Étape › nom du test`). */
+	name: string,
+	passed: boolean,
+	skipped: boolean,
+	error: string | null,
+};
+
+/**  Déclencheurs du mode watch. Sans aucun des trois, rien ne relancerait. */
+export type WatchTriggers = WatchTriggers_Serialize | WatchTriggers_Deserialize;
+
+/**  Déclencheurs du mode watch. Sans aucun des trois, rien ne relancerait. */
+export type WatchTriggers_Deserialize = {
+	/**  Surveiller toute la collection (fichiers de requêtes et automatisations). */
+	collection?: boolean,
+	/**  Dossiers ou fichiers externes (code source de l'API). */
+	paths?: string[],
+	/**  Intervalle de relance ; `None` : aucun minuteur. */
+	interval?: number | null,
+};
+
+/**  Déclencheurs du mode watch. Sans aucun des trois, rien ne relancerait. */
+export type WatchTriggers_Serialize = {
+	/**  Surveiller toute la collection (fichiers de requêtes et automatisations). */
+	collection: boolean,
+	/**  Dossiers ou fichiers externes (code source de l'API). */
+	paths: string[],
+	/**  Intervalle de relance ; `None` : aucun minuteur. */
+	interval: number | null,
+};
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

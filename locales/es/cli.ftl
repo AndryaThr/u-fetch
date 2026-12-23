@@ -211,3 +211,12 @@ cli-option-paths = Archivos o carpetas que analizar. Por defecto, la carpeta act
 cli-option-staged = Analiza solo los archivos preparados en git.
 cli-scan-clean = Ningún secreto encontrado en { $files } archivos.
 cli-scan-found = { $count } secreto(s) encontrado(s) en { $files } archivos.
+
+# watch (plan 40)
+cli-option-watch = Vuelve a ejecutar la cible cuando cambia un archivo vigilado o a intervalo fijo.
+cli-option-watch-path = Carpeta o archivo externo que vigilar además de la colección. Repetible.
+cli-option-interval = Intervalo de reejecución del modo watch: 500ms, 10s, 2m…
+cli-watch-waiting = Modo watch: Ctrl+C para detener.
+cli-watch-stopped = Modo watch detenido: { $runs } ejecuciones.
+cli-watch-regression = Regresión: { $tests }
+cli-watch-test-failed = ✗ { $name } — { $error }

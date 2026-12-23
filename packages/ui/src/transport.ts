@@ -76,6 +76,10 @@ import type {
   Theme,
   ThemeInfo,
   TreeSnapshot,
+  WatchEvent,
+  WatchRecord,
+  WatchRun,
+  WatchTarget,
 } from "./bindings";
 
 /**
@@ -527,6 +531,22 @@ export interface Transport {
   runReport(runId: string, format: "cli" | "json" | "junit" | "html"): Promise<string>;
   /** Choisit un fichier de données (CSV ou JSON) et le lit. */
   runPickData(): Promise<RunData | null>;
+
+  // Mode watch (plan 40).
+  /** Démarre la surveillance ; rend son identifiant, les événements arrivent par `onEvent`. */
+  watchStart(
+    collectionId: string,
+    run: WatchRun,
+    onEvent: (event: WatchEvent) => void,
+  ): Promise<string>;
+  /** Arrête la surveillance : exécution en cours annulée, watchers fermés. */
+  watchStop(watchId: string): Promise<void>;
+  /** Dernières exécutions watch d'une cible, de la plus récente à la plus ancienne. */
+  watchHistory(
+    collectionId: string,
+    target: WatchTarget,
+    limit?: number | null,
+  ): Promise<WatchRecord[]>;
 
   // Automatisations (plan 31).
   automationRead(collectionId: string, path: string): Promise<JsonValue>;

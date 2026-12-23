@@ -7,10 +7,12 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use uf_core::CoreError;
+use uf_core::EntryKind;
 use uf_core::automation::{self, AutoEvent, Control, Launch, Outcome, StepResult, StepState};
 use uf_core::collections::{Collections, expand_home, new_id};
 use uf_core::runner::{self, Kept, RunData, RunEvent, RunReport, RunRequest, report};
 use uf_core::secrets::{MemSecretStore, SecretStore};
+use uf_core::watch_run::{self, WatchEvent, WatchRecord, WatchRun, WatchTarget};
 use uf_model::automation::{Automation, Output, Step};
 use uf_model::collection::{Environment, FORMAT, Variable};
 use uf_model::node::Map;
@@ -153,6 +155,9 @@ fn reports(ui: &Ui, args: &RunArgs, report: &RunReport) -> Result<(), CoreError>
 }
 
 pub fn run(ui: &Ui, args: &RunArgs) -> Result<(), Stop> {
+    if !args.watch && (!args.watch_path.is_empty() || args.interval.is_some()) {
+        return Err(Stop::usage(CoreError::new("cli-watch-required")));
+    }
     let imported = foreign(&args.target)?;
     let (session, inside) = match &imported {
         Some(imported) => (
@@ -171,11 +176,15 @@ pub fn run(ui: &Ui, args: &RunArgs) -> Result<(), Stop> {
             (session, place.inside)
         }
     };
-    let result = match &inside {
-        Some(path) if Kind::of(path) == Some(Kind::Automation) => {
-            run_automation(ui, args, &session, path)
+    let result = if args.watch {
+        run_watch(ui, args, &session, inside.as_deref())
+    } else {
+        match &inside {
+            Some(path) if Kind::of(path) == Some(Kind::Automation) => {
+                run_automation(ui, args, &session, path)
+            }
+            _ => run_requests(ui, args, &session, inside.as_deref()),
         }
-        _ => run_requests(ui, args, &session, inside.as_deref()),
     };
     // Un fichier ouvert empêcherait de supprimer le dossier sous Windows.
     session.tree.close();
@@ -464,4 +473,156 @@ fn step_line(ui: &Ui, result: &StepResult) -> Option<String> {
         text.push_str(&format!("    {detail}\n"));
     }
     Some(text)
+}
+
+/// Options de `run` que le mode watch n'applique pas.
+fn watch_unsupported(args: &RunArgs) -> impl Iterator<Item = &'static str> + '_ {
+    [
+        ("--iterations", args.iterations.is_some()),
+        ("--iteration-data", args.iteration_data.is_some()),
+        ("--delay-request", args.delay_request > 0),
+        ("--bail", args.bail),
+        (
+            "--reporters",
+            args.reporters
+                .iter()
+                .any(|reporter| *reporter != Reporter::Cli),
+        ),
+        (
+            "--reporter-json-export",
+            args.reporter_json_export.is_some(),
+        ),
+        (
+            "--reporter-junit-export",
+            args.reporter_junit_export.is_some(),
+        ),
+        (
+            "--reporter-html-export",
+            args.reporter_html_export.is_some(),
+        ),
+        ("--export-environment", args.export_environment.is_some()),
+        ("--input", !args.input.is_empty()),
+        ("--input-from-env", !args.input_from_env.is_empty()),
+        ("--from-step", args.from_step.is_some()),
+        ("--resume", args.resume),
+        ("--output", args.output.is_some()),
+        ("--persist-variables", args.context.persist_variables),
+    ]
+    .into_iter()
+    .filter_map(|(option, given)| given.then_some(option))
+}
+
+/// Cible watch désignée par le chemin, le dossier ou l'identifiant `inside`.
+fn watch_target(session: &Session, inside: Option<&str>) -> Result<WatchTarget, CoreError> {
+    let Some(raw) = inside else {
+        return Ok(WatchTarget::Folder {
+            path: "collection".to_owned(),
+        });
+    };
+    let path = raw.trim_end_matches('/');
+    let snapshot = session.tree.snapshot();
+    let entry = snapshot
+        .entries
+        .iter()
+        .find(|entry| entry.path == path || entry.id == path)
+        .or_else(|| {
+            snapshot.entries.iter().find(|entry| {
+                entry.kind == EntryKind::Folder
+                    && entry
+                        .path
+                        .trim_end_matches("_folder.yaml")
+                        .trim_end_matches('/')
+                        == path
+            })
+        });
+    if let Some(entry) = entry {
+        return match entry.kind {
+            EntryKind::Automation => Ok(WatchTarget::Automation {
+                path: entry.path.clone(),
+            }),
+            EntryKind::Folder => Ok(WatchTarget::Folder {
+                path: entry.path.clone(),
+            }),
+            EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => Ok(WatchTarget::Request {
+                path: entry.path.clone(),
+            }),
+            _ => Err(CoreError::new("cli-nothing-to-run").arg("target", path.to_owned())),
+        };
+    }
+    if path == "collection" {
+        return Ok(WatchTarget::Folder {
+            path: "collection".to_owned(),
+        });
+    }
+    Err(CoreError::new("cli-nothing-to-run").arg("target", path.to_owned()))
+}
+
+/// `ufetch run <cible> --watch` : rejoue jusqu'à Ctrl+C (code 130).
+fn run_watch(ui: &Ui, args: &RunArgs, session: &Session, inside: Option<&str>) -> Result<(), Stop> {
+    if let Some(option) = watch_unsupported(args).next() {
+        return Err(Stop::usage(
+            CoreError::new("cli-watch-option").arg("option", option),
+        ));
+    }
+    let target = watch_target(session, inside)?;
+    let mut run = WatchRun::new(target);
+    run.environment = session.environment(&args.context);
+    run.triggers.interval = args.interval;
+    for path in &args.watch_path {
+        let expanded = expand_home(&path.to_string_lossy());
+        let absolute =
+            std::path::absolute(&expanded).map_err(|error| super::io_error(&expanded, &error))?;
+        run.triggers.paths.push(absolute);
+    }
+    ui.note(&ui.text("watch-waiting", &[]));
+    let pipeline = session.pipeline();
+    let summary = watch_run::run(
+        &pipeline,
+        &run,
+        session.cancel.clone(),
+        |event| match event {
+            WatchEvent::RunFinished { record } => show_watch_record(ui, &record),
+            WatchEvent::Regression { tests, .. } => {
+                let text = ui.text("watch-regression", &[("tests", &tests.join(", "))]);
+                ui.note(&ui.paint_err(Tone::Bad, &text));
+            }
+            WatchEvent::Failed { error } => ui.error(&error),
+            WatchEvent::RunStarted { .. } | WatchEvent::Stopped { .. } => {}
+        },
+    )?;
+    if session.interrupted() {
+        return Err(Stop::code(INTERRUPTED));
+    }
+    ui.note(&ui.text("watch-stopped", &[("runs", &summary.runs.to_string())]));
+    Ok(())
+}
+
+/// Bilan d'une exécution watch : une ligne par bilan, les tests en échec, et
+/// pour les formats machine l'objet complet (un par exécution).
+fn show_watch_record(ui: &Ui, record: &WatchRecord) {
+    if !ui.human() {
+        ui.data(record);
+        return;
+    }
+    let failed =
+        record.error.is_some() || record.summary.failed > 0 || record.summary.failed_tests > 0;
+    if ui.quiet && !failed {
+        return;
+    }
+    let tone = if failed { Tone::Bad } else { Tone::Good };
+    let text = report::cli_summary(&record.summary, &ui.words);
+    ui.line(&ui.paint(tone, &text));
+    if let Some(error) = &record.error {
+        ui.line(&ui.paint(Tone::Bad, &ui.words.error(error)));
+    }
+    for test in &record.tests {
+        if !test.passed && !test.skipped {
+            let details = test.error.clone().unwrap_or_default();
+            let text = ui.text(
+                "watch-test-failed",
+                &[("name", &test.name), ("error", &details)],
+            );
+            ui.line(&ui.paint(Tone::Bad, &text));
+        }
+    }
 }

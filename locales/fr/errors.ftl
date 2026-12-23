@@ -327,3 +327,13 @@ error-secret-scan-stale = Le fichier a changé depuis le scan. Relancez le scan.
 error-secret-scan-fingerprint-invalid = Empreinte invalide : SHA-256 hexadécimal attendu.
 error-secret-scan-convert-failed = Le fichier ne serait plus valide après la conversion.
 error-secret-scan-path-invalid = Le chemin est hors de la collection.
+
+# watch (plan 40)
+error-watch-no-triggers = Le mode watch n’a aucun déclencheur : surveillez la collection, un chemin ou choisissez un intervalle.
+error-watch-interval-zero = L’intervalle du mode watch doit être strictement positif.
+error-watch-target-unknown = Cible du mode watch introuvable : { $target }.
+error-watch-target-kind = { $target } n’est pas une cible de type { $kind }.
+error-watch-path-missing = Le chemin à surveiller n’existe pas : { $path }.
+error-watch-failed = Impossible de surveiller les fichiers : { $reason }
+error-cli-watch-option = { $option } n’est pas pris en charge avec --watch.
+error-cli-watch-required = --watch-path et --interval demandent --watch.

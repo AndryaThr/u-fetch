@@ -23,6 +23,19 @@ pub fn watch(
     keep: impl Fn(&Path) -> bool + Send + 'static,
     on_batch: impl Fn(Vec<PathBuf>) + Send + 'static,
 ) -> notify::Result<Watcher> {
+    watch_with(dir, recursive, DEBOUNCE, keep, on_batch)
+}
+
+/// Comme [`watch`], avec un silence de regroupement propre (mode watch, plan
+/// 40) : les premiers événements d'une rafale attendent `debounce` avant
+/// d'être livrés.
+pub fn watch_with(
+    dir: &Path,
+    recursive: bool,
+    debounce: Duration,
+    keep: impl Fn(&Path) -> bool + Send + 'static,
+    on_batch: impl Fn(Vec<PathBuf>) + Send + 'static,
+) -> notify::Result<Watcher> {
     std::fs::create_dir_all(dir).map_err(notify::Error::io)?;
     let (tx, rx) = mpsc::channel::<Vec<PathBuf>>();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -49,7 +62,7 @@ pub fn watch(
         while let Ok(first) = rx.recv() {
             let mut rescan = first.is_empty();
             let mut batch: BTreeSet<PathBuf> = first.into_iter().collect();
-            while let Ok(more) = rx.recv_timeout(DEBOUNCE) {
+            while let Ok(more) = rx.recv_timeout(debounce) {
                 rescan |= more.is_empty();
                 batch.extend(more);
             }

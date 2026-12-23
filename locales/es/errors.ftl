@@ -327,3 +327,13 @@ error-secret-scan-stale = El archivo cambió desde el análisis. Vuelva a analiz
 error-secret-scan-fingerprint-invalid = Huella no válida: se espera un SHA-256 hexadecimal.
 error-secret-scan-convert-failed = El archivo ya no sería válido tras la conversión.
 error-secret-scan-path-invalid = La ruta está fuera de la colección.
+
+# watch (plan 40)
+error-watch-no-triggers = El modo watch no tiene ningún disparador: vigile la colección, una ruta o elija un intervalo.
+error-watch-interval-zero = El intervalo del modo watch debe ser mayor que cero.
+error-watch-target-unknown = No se encuentra el objetivo del modo watch: { $target }.
+error-watch-target-kind = { $target } no es un objetivo de tipo { $kind }.
+error-watch-path-missing = La ruta que vigilar no existe: { $path }.
+error-watch-failed = No se pudieron vigilar los archivos: { $reason }
+error-cli-watch-option = { $option } no es compatible con --watch.
+error-cli-watch-required = --watch-path e --interval requieren --watch.

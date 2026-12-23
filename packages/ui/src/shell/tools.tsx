@@ -6,6 +6,7 @@ import { RunnerDialog } from "../runner/RunnerDialog";
 import { TokensDialog } from "../tokens/TokensDialog";
 import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
+import { WatchDialog } from "../watch/WatchDialog";
 
 /** Outils d'une collection, ouverts depuis le rail ou la palette. */
 const DIALOGS = {
@@ -16,6 +17,7 @@ const DIALOGS = {
   tokens: TokensDialog,
   git: GitDialog,
   diagnostics: DiagnosticsDialog,
+  watch: WatchDialog,
 };
 export type Tool = keyof typeof DIALOGS;
 
@@ -27,6 +29,7 @@ export const TOOLS: readonly { id: Tool; icon: IconName; label: string }[] = [
   { id: "tokens", icon: "app.tokens", label: "tokens-title" },
   { id: "git", icon: "git.branch", label: "git-title" },
   { id: "diagnostics", icon: "action.check", label: "diagnostics-title" },
+  { id: "watch", icon: "action.watch", label: "watch-title" },
 ];
 
 export function ToolDialog({

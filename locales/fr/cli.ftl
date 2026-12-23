@@ -211,3 +211,12 @@ cli-option-paths = Fichiers ou dossiers à scanner. Par défaut, le dossier cour
 cli-option-staged = Ne scanner que les fichiers indexés dans git.
 cli-scan-clean = Aucun secret trouvé dans { $files } fichiers.
 cli-scan-found = { $count } secret(s) trouvé(s) dans { $files } fichiers.
+
+# watch (plan 40)
+cli-option-watch = Relance la cible à chaque changement des fichiers surveillés ou à intervalle fixe.
+cli-option-watch-path = Dossier ou fichier externe à surveiller en plus de la collection. Répétable.
+cli-option-interval = Intervalle de relance du mode watch : 500ms, 10s, 2m…
+cli-watch-waiting = Mode watch : Ctrl+C pour arrêter.
+cli-watch-stopped = Mode watch arrêté : { $runs } exécutions.
+cli-watch-regression = Régression : { $tests }
+cli-watch-test-failed = ✗ { $name } — { $error }

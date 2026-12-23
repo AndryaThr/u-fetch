@@ -55,6 +55,8 @@ fn sample(arg: &Arg, dir: &Path) -> (Vec<String>, Value) {
         || key_of(arg) == "delay-request"
     {
         return (vec!["7".into()], json!(7));
+    } else if key_of(arg) == "interval" {
+        return (vec!["10s".into()], json!("10s"));
     } else {
         match arg.get_value_hint() {
             ValueHint::FilePath | ValueHint::DirPath | ValueHint::AnyPath => {

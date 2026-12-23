@@ -300,6 +300,28 @@
           "type": "string",
           "description": "File written by the automation, instead of the one it defines."
         },
+        "watch": {
+          "type": "boolean",
+          "description": "Re-runs the target whenever a watched file changes or at a fixed interval."
+        },
+        "watch-path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Extra external folder or file to watch besides the collection. Repeatable."
+        },
+        "interval": {
+          "type": "string",
+          "description": "Watch mode rerun interval: 500ms, 10s, 2m…"
+        },
         "lang": {
           "enum": [
             "en",

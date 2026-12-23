@@ -47,5 +47,8 @@ Ejecuta una colección, una carpeta, una solicitud, una automatización o un arc
 - `--from-step <from-step>`: Empieza la automatización en este paso.
 - `--resume`: Continúa la última ejecución interrumpida de la automatización.
 - `-o`, `--output <output>`: Archivo escrito por la automatización, en lugar del que define.
+- `--watch`: Vuelve a ejecutar la cible cuando cambia un archivo vigilado o a intervalo fijo.
+- `--watch-path <watch-path>`: Carpeta o archivo externo que vigilar además de la colección. Repetible.
+- `--interval <interval>`: Intervalo de reejecución del modo watch: 500ms, 10s, 2m…
 
 <!-- /options -->

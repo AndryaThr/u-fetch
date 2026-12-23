@@ -1,0 +1,24 @@
+# Modo watch (plan 40)
+watch-title = Modo watch
+watch-target = Objetivo
+watch-target-collection = Toda la colección
+watch-triggers = Disparadores
+watch-trigger-collection = Vigilar la colección
+watch-trigger-paths = Rutas externas que vigilar (una por línea)
+watch-interval = Intervalo (segundos, vacío: ninguno)
+watch-debounce = Silencio antes de relanzar (ms)
+watch-start = Iniciar la vigilancia
+watch-stop = Detener
+watch-executing = Ejecutando…
+watch-waiting = Esperando un cambio…
+watch-last = Último resultado
+watch-no-result = Aún no hay ejecuciones.
+watch-summary = { $requests } solicitudes, { $failed } con error, { $tests } pruebas con { $failedTests } en error.
+watch-failed-tests = Pruebas en error
+watch-trend = Tendencia de las pruebas
+watch-trend-empty = No hay historial para este objetivo.
+watch-trend-summary = { $runs } ejecuciones, { $failed } con error.
+watch-trend-passed = Correcta
+watch-trend-failed = Con error
+watch-regression-toast = Regresión: { $tests }
+watch-toast-dismiss = Ocultar la notificación

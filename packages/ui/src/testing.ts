@@ -941,6 +941,9 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     runCancel: async () => {},
     runReport: async () => "",
     runPickData: async () => null,
+    watchStart: async () => "WATCH",
+    watchStop: async () => {},
+    watchHistory: async () => [],
     automationRead: async (_collectionId, path) => {
       throw { code: "item-unknown", args: { path } };
     },

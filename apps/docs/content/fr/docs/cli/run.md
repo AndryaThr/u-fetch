@@ -47,5 +47,8 @@ Exécute une collection, un dossier, une requête, une automatisation ou un fich
 - `--from-step <from-step>` : Commence l’automatisation à cette étape.
 - `--resume` : Reprend la dernière exécution interrompue de l’automatisation.
 - `-o`, `--output <output>` : Fichier écrit par l’automatisation, à la place de celui qu’elle définit.
+- `--watch` : Relance la cible à chaque changement des fichiers surveillés ou à intervalle fixe.
+- `--watch-path <watch-path>` : Dossier ou fichier externe à surveiller en plus de la collection. Répétable.
+- `--interval <interval>` : Intervalle de relance du mode watch : 500ms, 10s, 2m…
 
 <!-- /options -->

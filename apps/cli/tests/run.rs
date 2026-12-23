@@ -432,3 +432,91 @@ fn a_jetbrains_http_file_runs_and_survives_conversion() {
         assert_eq!(converted[count], summary[count], "{summary} / {converted}");
     }
 }
+
+/// `run --watch` : exécution initiale, relance sur modification, arrêt propre.
+/// Ctrl+C (code 130) est vérifié sous Unix ; sous Windows le test tue le
+/// processus après les relances (le gestionnaire Ctrl+C est celui du CLI).
+#[test]
+fn watch_reruns_on_change_and_stops() {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    fn received(server: &TestServer) -> usize {
+        let log = server.admin("GET", "/log?path=/anything", None).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&log.body).unwrap();
+        value["entries"].as_array().unwrap().len()
+    }
+
+    fn wait_for(server: &TestServer, count: usize) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while received(server) < count {
+            assert!(Instant::now() < deadline, "exécution watch attendue");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    shop(&cli, server.url());
+    let mut child = cli
+        .command(&[
+            "run",
+            "shop/collection/good",
+            "--watch",
+            "--env-var",
+            "who=me",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = child.stdout.take().unwrap();
+    let mut err = child.stderr.take().unwrap();
+    let out_thread = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = out.read_to_string(&mut text);
+        text
+    });
+    let err_thread = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = err.read_to_string(&mut text);
+        text
+    });
+
+    wait_for(&server, 1);
+    let path = "shop/collection/good/echo.req.yaml";
+    let current = cli.read(path);
+    cli.write(path, &format!("{current}# relance watch\n"));
+    wait_for(&server, 2);
+    // Une seule relance par modification : le backend ne voit rien de plus.
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(received(&server), 2, "aucune relance surnuméraire");
+
+    #[cfg(unix)]
+    {
+        let killed = std::process::Command::new("kill")
+            .args(["-INT", &child.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(killed.success());
+    }
+    #[cfg(not(unix))]
+    child.kill().unwrap();
+    let status = child.wait().unwrap();
+    #[cfg(unix)]
+    assert_eq!(status.code(), Some(130));
+    #[cfg(not(unix))]
+    assert!(!status.success());
+    let out = out_thread.join().unwrap();
+    let err = err_thread.join().unwrap();
+    assert!(
+        out.contains("requests") && out.matches("requests").count() >= 2,
+        "un bilan par exécution : {out:?} / {err:?}"
+    );
+    assert!(!err.contains("panicked"), "{err:?}");
+    // Après la fin du processus, plus aucune requête.
+    let last = received(&server);
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(received(&server), last, "aucune exécution orpheline");
+}

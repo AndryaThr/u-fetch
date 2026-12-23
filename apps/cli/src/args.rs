@@ -2,6 +2,7 @@
 //! (`cli-command-<commande>`, `cli-option-<option>`), posés par [`command`].
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use clap::builder::{BoolishValueParser, PossibleValuesParser, TypedValueParser};
 use clap::{
@@ -210,6 +211,38 @@ pub struct RunArgs {
     pub resume: bool,
     #[arg(short, long, value_hint = ValueHint::FilePath)]
     pub output: Option<PathBuf>,
+    /// Relance la cible à chaque changement ou à intervalle fixe.
+    #[arg(long)]
+    pub watch: bool,
+    /// Dossier ou fichier externe à surveiller en plus de la collection.
+    #[arg(long, value_hint = ValueHint::AnyPath)]
+    pub watch_path: Vec<PathBuf>,
+    /// Intervalle de relance du mode watch : 500ms, 10s, 2m…
+    #[arg(long, value_parser = duration)]
+    pub interval: Option<Duration>,
+}
+
+/// Durée d'un intervalle : nombre entier suivi de `ms`, `s`, `m` ou `h`
+/// (sans unité, des secondes). Zéro et les formes invalides sont refusés.
+pub fn duration(text: &str) -> Result<Duration, String> {
+    let text = text.trim();
+    let at = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    let (number, unit) = text.split_at(at);
+    let value: u64 = number.parse().map_err(|_| String::new())?;
+    let factor = match unit {
+        "" | "s" => 1_000,
+        "ms" => 1,
+        "m" => 60_000,
+        "h" => 3_600_000,
+        _ => return Err(String::new()),
+    };
+    let ms = value
+        .checked_mul(factor)
+        .filter(|ms| *ms > 0)
+        .ok_or_else(String::new)?;
+    Ok(Duration::from_millis(ms))
 }
 
 #[derive(Debug, Args)]
@@ -579,4 +612,56 @@ pub fn paths(root: &Command) -> Vec<Vec<String>> {
     let mut out = Vec::new();
     walk(root, &[], &mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_watch_intervals() {
+        assert_eq!(duration("500ms"), Ok(Duration::from_millis(500)));
+        assert_eq!(duration("10s"), Ok(Duration::from_secs(10)));
+        assert_eq!(duration("10"), Ok(Duration::from_secs(10)));
+        assert_eq!(duration("2m"), Ok(Duration::from_secs(120)));
+        assert_eq!(duration("1h"), Ok(Duration::from_secs(3600)));
+        for bad in [
+            "",
+            "0",
+            "0s",
+            "abc",
+            "10x",
+            "-5s",
+            "1.5s",
+            "999999999999999999999h",
+        ] {
+            assert!(duration(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn parses_watch_flags() {
+        let matches = Cli::try_parse_from([
+            "ufetch",
+            "run",
+            ".",
+            "--watch",
+            "--watch-path",
+            "./src",
+            "--watch-path",
+            "./lib",
+            "--interval",
+            "10s",
+        ])
+        .unwrap();
+        let Action::Run(args) = matches.action else {
+            panic!("commande run attendue");
+        };
+        assert!(args.watch);
+        assert_eq!(
+            args.watch_path,
+            [PathBuf::from("./src"), PathBuf::from("./lib")]
+        );
+        assert_eq!(args.interval, Some(Duration::from_secs(10)));
+    }
 }

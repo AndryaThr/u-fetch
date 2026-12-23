@@ -138,10 +138,21 @@ const LOCAL_MIGRATIONS: &[&str] = &[
         path TEXT NOT NULL,
         PRIMARY KEY (item_id, path)
     );",
+    // 10 : exécutions du mode watch (plan 40), résultat JSON sans secret.
+    "CREATE TABLE watch_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        target TEXT NOT NULL,
+        started_at REAL NOT NULL,
+        record TEXT NOT NULL
+    );
+    CREATE INDEX watch_runs_order ON watch_runs(target, started_at);",
 ];
 
 /// Rapports conservés par automatisation.
 pub const MAX_AUTOMATION_RUNS: usize = 20;
+
+/// Résultats conservés par cible du mode watch.
+pub const MAX_WATCH_RUNS: usize = 50;
 
 /// Récents conservés par type d'élément.
 pub const MAX_RECENTS: usize = 50;
@@ -805,6 +816,48 @@ impl LocalDb {
         .map_err(db_error)
     }
 
+    /// Enregistre le résultat (JSON) d'une exécution du mode watch et oublie
+    /// les plus anciens.
+    pub fn watch_run_insert(
+        &self,
+        target: &str,
+        started_at: f64,
+        record: &str,
+    ) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO watch_runs (target, started_at, record) VALUES (?1, ?2, ?3)",
+                params![target, started_at, record],
+            )
+            .map_err(db_error)?;
+        self.conn
+            .execute(
+                "DELETE FROM watch_runs WHERE target = ?1 AND id NOT IN (
+                     SELECT id FROM watch_runs WHERE target = ?1
+                     ORDER BY started_at DESC, id DESC LIMIT ?2)",
+                params![target, MAX_WATCH_RUNS as i64],
+            )
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    /// Résultats (JSON) d'une cible du mode watch, du plus récent au plus
+    /// ancien.
+    pub fn watch_runs(&self, target: &str, limit: usize) -> Result<Vec<String>, CoreError> {
+        let limit = limit.clamp(1, MAX_WATCH_RUNS) as i64;
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT record FROM watch_runs WHERE target = ?1
+                 ORDER BY started_at DESC, id DESC LIMIT ?2",
+            )
+            .map_err(db_error)?;
+        statement
+            .query_map(params![target, limit], |row| row.get(0))
+            .and_then(Iterator::collect)
+            .map_err(db_error)
+    }
+
     pub fn automation_state(&self, automation_id: &str) -> Result<Option<String>, CoreError> {
         self.conn
             .query_row(
@@ -1412,6 +1465,27 @@ mod tests {
         assert_eq!(runs.len(), MAX_AUTOMATION_RUNS);
         assert_eq!(runs[0], (MAX_AUTOMATION_RUNS + 2).to_string());
         assert_eq!(db.automation_runs("B").unwrap(), ["b"]);
+    }
+
+    #[test]
+    fn keeps_the_latest_watch_runs_per_target() {
+        let db = LocalDb::open_in_memory().unwrap();
+        for i in 0..MAX_WATCH_RUNS + 3 {
+            db.watch_run_insert("request:a", i as f64, &format!("r{i}"))
+                .unwrap();
+        }
+        db.watch_run_insert("request:b", 0.0, "b").unwrap();
+        let runs = db.watch_runs("request:a", 1000).unwrap();
+        assert_eq!(runs.len(), MAX_WATCH_RUNS);
+        assert_eq!(runs[0], format!("r{}", MAX_WATCH_RUNS + 2));
+        assert_eq!(
+            db.watch_runs("request:a", 2).unwrap(),
+            [
+                format!("r{}", MAX_WATCH_RUNS + 2),
+                format!("r{}", MAX_WATCH_RUNS + 1)
+            ]
+        );
+        assert_eq!(db.watch_runs("request:b", 5).unwrap(), ["b"]);
     }
 
     #[test]

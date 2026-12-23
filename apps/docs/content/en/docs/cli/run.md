@@ -47,5 +47,8 @@ Runs a collection, a folder, a request, an automation or a Postman file.
 - `--from-step <from-step>`: Starts the automation at this step.
 - `--resume`: Continues the last interrupted run of the automation.
 - `-o`, `--output <output>`: File written by the automation, instead of the one it defines.
+- `--watch`: Re-runs the target whenever a watched file changes or at a fixed interval.
+- `--watch-path <watch-path>`: Extra external folder or file to watch besides the collection. Repeatable.
+- `--interval <interval>`: Watch mode rerun interval: 500ms, 10s, 2m…
 
 <!-- /options -->

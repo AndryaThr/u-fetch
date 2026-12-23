@@ -371,7 +371,7 @@ impl Tree {
 
 /// Chemin utile : hors des dossiers ignorés et des fichiers temporaires de
 /// l'écriture atomique (`.<nom>.<pid>.tmp`).
-fn relevant(root: &Path, path: &Path) -> bool {
+pub(crate) fn relevant(root: &Path, path: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(root) else {
         return true;
     };

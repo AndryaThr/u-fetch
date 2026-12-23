@@ -233,6 +233,13 @@ export const tauriTransport: Transport = {
   runCancel: commands.runCancel,
   runReport: (runId, format) => commands.runReport(runId, format),
   runPickData: commands.runPickData,
+  watchStart: (collectionId, run, onEvent) =>
+    commands.watchStart(collectionId, run, channelOf(onEvent)),
+  watchStop: async (watchId) => {
+    await commands.watchStop(watchId);
+  },
+  watchHistory: (collectionId, target, limit) =>
+    commands.watchHistory(collectionId, target, limit ?? null),
   automationRead: commands.automationRead,
   automationSave: commands.automationSave,
   automationCheck: commands.automationCheck,
