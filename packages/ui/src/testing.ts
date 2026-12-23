@@ -469,6 +469,13 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
         });
         return id;
       },
+      realtimeOpen: async () => 1,
+      realtimeSend: async () => 1,
+      realtimeClose: async () => {},
+      realtimeArchive: async () => [],
+      realtimeEvents: async () => [],
+      realtimeCompare: async () => [],
+      realtimeExport: async () => true,
       requestCancel: async (execId: number) => {
         calls.push(["cancel", execId]);
       },

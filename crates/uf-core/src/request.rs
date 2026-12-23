@@ -14,7 +14,7 @@ use uf_model::collection::{
 };
 pub use uf_model::expect::Expect;
 use uf_model::node::{Map, Node};
-use uf_model::record::ToNode;
+use uf_model::record::{FromNode, ToNode};
 use uf_model::settings::{CaCertificate, ClientCertificate, ProxyConfig, RequestDefaults};
 use uf_store::collection::read_file;
 use uf_store::file::{Item, Kind};
@@ -302,12 +302,15 @@ pub fn effective(
         .filter_map(|f| f.settings.as_ref().map(|s| (Layer::Folder, wrap(s))))
         .collect();
     let own = match item {
-        Item::Request(r) => r.settings.as_ref(),
-        Item::Soap(r) => r.settings.as_ref(),
-        Item::Graphql(r) => r.settings.as_ref(),
+        Item::Request(r) => r.settings.clone(),
+        Item::Soap(r) => r.settings.clone(),
+        Item::Graphql(r) => r.settings.clone(),
+        Item::Sse(r) => r.settings.clone(),
+        Item::Ws(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
+        Item::Sio(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
         _ => return Err(CoreError::new("item-unknown").arg("path", path)),
     };
-    layers.extend(own.map(|s| (Layer::Request, wrap(s))));
+    layers.extend(own.as_ref().map(|s| (Layer::Request, wrap(s))));
     let resolved = settings.resolve_for(root, layers);
     let defaults = resolved
         .settings
@@ -495,8 +498,77 @@ pub fn effective(
                 proxy,
             }
         }
+        Item::Ws(_) | Item::Sse(_) | Item::Sio(_) => {
+            let (own, auth, id) = match item {
+                Item::Ws(r) => (&r.headers, &r.auth, &r.id),
+                Item::Sio(r) => (&r.headers, &r.auth, &r.id),
+                Item::Sse(r) => (&r.headers, &r.auth, &r.id),
+                _ => unreachable!("vérifié plus haut"),
+            };
+            merge_headers(&mut headers, own);
+            let (auth, auth_source) = own_auth(auth, id);
+            let (method, url, params, path_params, body) = match item {
+                Item::Sse(r) => (
+                    r.method.trim(),
+                    r.url.trim(),
+                    r.params.clone(),
+                    r.path_params.clone(),
+                    r.body.clone().filter(|b| b.kind != BodyType::None),
+                ),
+                Item::Ws(r) => ("GET", r.url.trim(), r.params.clone(), Vec::new(), None),
+                Item::Sio(r) => ("GET", r.url.trim(), r.params.clone(), Vec::new(), None),
+                _ => unreachable!("vérifié plus haut"),
+            };
+            if matches!(item, Item::Sse(_)) && !has_header(&headers, "accept") {
+                headers.push(header("Accept", "text/event-stream".to_owned()));
+            }
+            EffectiveRequest {
+                method: method.to_owned(),
+                url: apply_path_params(url, &path_params),
+                headers,
+                body,
+                params,
+                path_params,
+                auth,
+                auth_source,
+                settings: defaults,
+                ca_certificates,
+                client_certificates,
+                proxy,
+            }
+        }
         _ => unreachable!("vérifié plus haut"),
     })
+}
+
+/// Réglages réseau d'une connexion temps réel, dans la forme commune.
+fn realtime_defaults(
+    settings: &uf_model::protocol::RealtimeSettings,
+) -> Result<RequestDefaults, CoreError> {
+    let mut map = Map::new();
+    if let Some(ms) = settings.connect_timeout_ms {
+        map.push("connectTimeoutMs", ms.to_node());
+    }
+    if let Some(verify) = settings.verify_tls {
+        map.push("verifyTls", verify.to_node());
+    }
+    if let Some(proxy) = &settings.proxy {
+        map.push("proxy", proxy.to_node());
+    }
+    RequestDefaults::from_node(Node::Map(map), "settings")
+}
+
+/// `ws://` et `wss://` s'ouvrent comme `http://` et `https://`.
+fn http_scheme(url: String) -> String {
+    for (scheme, http) in [("ws://", "http://"), ("wss://", "https://")] {
+        if url
+            .get(..scheme.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+        {
+            return format!("{http}{}", &url[scheme.len()..]);
+        }
+    }
+    url
 }
 
 /// Content-Type d'un body selon son type ; `None` pour form-data (boundary de libcurl).
@@ -678,7 +750,7 @@ fn check_missing_secrets(
     Ok(())
 }
 
-fn render_text(
+pub(crate) fn render_text(
     loaded: &crate::variables::LoadedVariables,
     template: &str,
 ) -> Result<String, CoreError> {
@@ -769,7 +841,7 @@ pub fn render_variables(
     loaded: &crate::variables::LoadedVariables,
 ) -> Result<EffectiveRequest, CoreError> {
     let mut out = request.clone();
-    out.url = render_text(loaded, &request.url)?;
+    out.url = http_scheme(render_text(loaded, &request.url)?);
     for header in &mut out.headers {
         header.name = render_text(loaded, &header.name)?;
         if let Some(value) = &header.value {

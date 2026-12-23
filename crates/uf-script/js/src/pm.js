@@ -1735,6 +1735,54 @@ function installGlobals() {
       state.outputs.push({ name: String(name), value: persisted(value) });
     },
     steps: (state.context && state.context.steps) || {},
+    rt: state.context && state.context.realtime ? realtime(state.context.realtime) : undefined,
+  };
+}
+
+// ---------------------------------------------------------------- uf.rt (session temps réel)
+
+function realtime(context) {
+  const call = (payload) => {
+    const answer = JSON.parse(host.realtime(JSON.stringify(payload)));
+    if (answer.error) throw new Error(answer.error);
+    return answer.value;
+  };
+  // L'hôte répond de façon bloquante ; l'API reste en promesses.
+  const later = (run) => {
+    try {
+      return Promise.resolve(run());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  };
+  const text = (data) => (typeof data === "string" ? data : JSON.stringify(data));
+  const view = (raw) => raw && { ...raw, json: () => JSON.parse(raw.data) };
+  const send = (data, options) =>
+    call({ op: "send", data: text(data), binary: Boolean(options && options.binary) });
+  const timeout = (options) => (options && options.timeoutMs) || 5000;
+  return {
+    message: view(context.message) || undefined,
+    send: (data, options) => later(() => send(data, options)),
+    emit: (event, ...args) =>
+      later(() => {
+        const seq = call({ op: "emit", event: String(event), args, ack: true });
+        const ack = call({ op: "reply", seq });
+        return ack.args && ack.args.length === 1 ? ack.args[0] : ack.args;
+      }),
+    close: (code, reason) =>
+      later(() => call({ op: "close", code, reason: reason && text(reason) })),
+    expect: (predicate, options) =>
+      later(() => {
+        const until = Date.now() + timeout(options);
+        for (let after; ;) {
+          const timeoutMs = Math.max(until - Date.now(), 0);
+          const found = view(call({ op: "next", after, timeoutMs }));
+          if (predicate(found)) return found;
+          after = found.seq;
+        }
+      }),
+    expectReply: (data, options) =>
+      later(() => view(call({ op: "reply", seq: send(data), timeoutMs: timeout(options) }))),
   };
 }
 

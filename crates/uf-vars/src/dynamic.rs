@@ -271,7 +271,7 @@ fn date_parts(secs: i64) -> (i64, u32, u32, u32, u32, u32, usize) {
     (y, m, d, rem / 3600, (rem % 3600) / 60, rem % 60, weekday)
 }
 
-fn iso_timestamp(secs: i64) -> String {
+pub fn iso_timestamp(secs: i64) -> String {
     let (y, m, d, hh, mm, ss, _) = date_parts(secs);
     format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
 }

@@ -668,6 +668,7 @@ impl ScriptRun {
             cookies: self.cookies.clone(),
             info: self.info.clone(),
             steps: self.steps.clone(),
+            realtime: serde_json::Value::Null,
         };
         let job = self.job(Phase::PreRequest, self.set.pre.clone(), context);
         let result = pool.run(job, self.host.clone());
@@ -697,6 +698,7 @@ impl ScriptRun {
             cookies: self.cookies.clone(),
             info: self.info.clone(),
             steps: self.steps.clone(),
+            realtime: serde_json::Value::Null,
         };
         let job = self.job(Phase::PostResponse, self.set.post.clone(), context);
         let result = pool.run(job, self.host.clone());

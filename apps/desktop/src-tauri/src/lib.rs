@@ -24,6 +24,7 @@ use uf_core::collections::{
 };
 use uf_core::db::{HistoryRow, LocalDb};
 use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
+use uf_core::exec::realtime::{Event as RealtimeEvent, RealtimeEngine};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
 use uf_core::git::{
     BranchRow, CommitRow, FileDiff, FilePatch, FileStat, FileStatus, FileVersion, GitOverview,
@@ -36,6 +37,7 @@ use uf_core::i18n::{Lang, Localizer};
 use uf_core::import::ImportSummary;
 use uf_core::lint::Diagnostic;
 use uf_core::oauth::{CallbackPage, Interaction, OAuthProgress, OAuthTokenInfo, Session};
+use uf_core::realtime::{ArchivedSession, Draft, Live, LiveUpdate, Realtime, SequenceRow};
 use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
 };
@@ -896,6 +898,161 @@ async fn request_send(
             Some(on_scripts),
             on_event,
         ))
+    })
+    .await
+}
+
+/// Sessions temps réel ouvertes par l'interface (plan 41).
+struct LiveSessions {
+    realtime: Realtime,
+    open: Mutex<HashMap<u32, Arc<Live>>>,
+}
+
+impl LiveSessions {
+    fn get(&self, session: u32) -> Result<Arc<Live>, CoreError> {
+        let open = self.open.lock().expect("verrou");
+        open.get(&session)
+            .cloned()
+            .ok_or_else(|| CoreError::new("realtime-not-open"))
+    }
+}
+
+/// Ouvre la session du brouillon `request` ; rend son identifiant aussitôt, les
+/// nouvelles arrivent par `on_update`.
+#[tauri::command]
+async fn realtime_open(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+    on_update: Channel<LiveUpdate>,
+) -> Result<u32, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let item = item_from_json(&path, &request.0)?;
+        let policy = {
+            let settings = app.state::<Settings>();
+            HistoryPolicy::from_resolved(&settings.store.resolve_for(tree.root(), Vec::new()))
+        };
+        let sessions = app.state::<LiveSessions>();
+        let live = uf_core::realtime::open(
+            &pipeline(&app, &tree, &collection_id),
+            &sessions.realtime,
+            &path,
+            &item,
+            &SendContext::default(),
+            policy,
+            Arc::new(move |update| {
+                let _ = on_update.send(update);
+            }),
+        )?;
+        let id = live.session().id();
+        let mut open = sessions.open.lock().expect("verrou");
+        open.retain(|_, live| !live.session().state().is_over());
+        open.insert(id, live);
+        Ok(id)
+    })
+    .await
+}
+
+/// Envoie un message (`{ kind, value }`) ; rend son numéro dans le journal.
+#[tauri::command]
+async fn realtime_send(
+    app: tauri::AppHandle,
+    session: u32,
+    message: JsonValue,
+) -> Result<u32, CoreError> {
+    blocking(move || {
+        let live = app.state::<LiveSessions>().get(session)?;
+        live.send(&Draft::from_json(&message.0)?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn realtime_close(
+    app: tauri::AppHandle,
+    session: u32,
+    code: u16,
+    reason: String,
+) -> Result<(), CoreError> {
+    if let Ok(live) = app.state::<LiveSessions>().get(session) {
+        live.session().close(code, &reason);
+    }
+    Ok(())
+}
+
+/// Sessions archivées d'une requête, de la plus récente à la plus ancienne.
+#[tauri::command]
+async fn realtime_archive(
+    app: tauri::AppHandle,
+    collection_id: String,
+    item_id: String,
+) -> Result<Vec<ArchivedSession>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::realtime::archive(tree.root(), &item_id)
+    })
+    .await
+}
+
+/// Messages d'une session archivée, après le numéro `after`.
+#[tauri::command]
+async fn realtime_events(
+    app: tauri::AppHandle,
+    collection_id: String,
+    id: f64,
+    after: u32,
+    limit: u32,
+) -> Result<Vec<RealtimeEvent>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::realtime::archived_events(tree.root(), id, after, limit)
+    })
+    .await
+}
+
+/// Aligne les messages de deux sessions archivées.
+#[tauri::command]
+async fn realtime_compare(
+    app: tauri::AppHandle,
+    collection_id: String,
+    left: f64,
+    right: f64,
+) -> Result<Vec<SequenceRow>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::realtime::compare(tree.root(), left, right)
+    })
+    .await
+}
+
+/// Enregistre une session archivée (`jsonl`, `csv`, `har`) dans un fichier choisi.
+#[tauri::command]
+async fn realtime_export(
+    app: tauri::AppHandle,
+    collection_id: String,
+    id: f64,
+    format: String,
+) -> Result<bool, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let text = uf_core::realtime::export(tree.root(), id, &format)?;
+        let Some(path) = app
+            .dialog()
+            .file()
+            .set_file_name(format!("session.{format}"))
+            .blocking_save_file()
+            .and_then(|p| p.into_path().ok())
+        else {
+            return Ok(false);
+        };
+        std::fs::write(&path, text).map_err(|e| {
+            CoreError::new("io")
+                .arg("path", path.display().to_string())
+                .arg("message", e.to_string())
+        })?;
+        Ok(true)
     })
     .await
 }
@@ -4245,6 +4402,13 @@ fn builder() -> Builder<tauri::Wry> {
                 assertion_generate,
                 snapshot_save,
                 request_cancel,
+                realtime_open,
+                realtime_send,
+                realtime_close,
+                realtime_archive,
+                realtime_events,
+                realtime_compare,
+                realtime_export,
                 request_auth,
                 codegen,
                 codegen_generators,
@@ -4446,6 +4610,9 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<ReplaceApplied>()
         .register::<ReplacePreview>()
         .register::<ExecEvent>()
+        .register::<LiveUpdate>()
+        .register::<ArchivedSession>()
+        .register::<SequenceRow>()
         .register::<OAuthTokenInfo>()
         .register::<OAuthProgress>()
         .register::<ImplicitHeader>()
@@ -4557,6 +4724,13 @@ pub fn run() {
         })
         .manage(AppSecrets {
             store: secrets.clone(),
+        })
+        .manage(LiveSessions {
+            realtime: Realtime {
+                engine: Arc::new(RealtimeEngine::start()),
+                http: engine.clone(),
+            },
+            open: Mutex::default(),
         })
         .manage(Http {
             streams: Streams::new(engine.clone(), secrets),

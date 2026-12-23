@@ -16,6 +16,20 @@ export type AppInfo = {
 	systemLanguage: string,
 };
 
+/**  Session de l'archive. */
+export type ArchivedSession = {
+	id: number | null,
+	itemId: string,
+	protocol: string,
+	url: string,
+	startedAt: number | null,
+	endedAt?: number | null,
+	state: string,
+	sent: number,
+	received: number,
+	handshake?: JsonValue | null,
+};
+
 /**  Provenance de l'authentification effective. */
 export type AuthProvenance = {
 	itemId: string,
@@ -282,6 +296,8 @@ export type DiffSummary = {
 	changes: number,
 };
 
+export type Direction = "sent" | "received" | "system";
+
 /**
  *  Segment d'une ligne du graphe. `from` et `to` sont des colonnes ; un segment
  *  `top` va du bord haut de la ligne au centre, un segment du bas du centre au bord bas.
@@ -341,6 +357,30 @@ export type EnvironmentsState = {
 
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
+
+/**  Ligne du journal. */
+export type Event = {
+	seq: number,
+	direction: Direction,
+	/**  Millisecondes depuis 1970. */
+	at: number | null,
+	/**  `text`, `binary`, `ping`, `pong`, `event`, `ack`, `open`, `close`, `error`… */
+	kind: string,
+	/**  Nom de l'événement (SSE, Socket.IO) ou topic (MQTT). */
+	name?: string | null,
+	/**  Taille du contenu, en octets. */
+	size: number,
+	/**  Octets sur le fil, si le contenu a été compressé. */
+	wireSize?: number | null,
+	text: string,
+	/**  `text` est du base64. */
+	binary: boolean,
+	/**  Numéro du message auquel celui-ci répond, et temps écoulé. */
+	replyTo?: number | null,
+	latencyMs?: number | null,
+	/**  Détails propres au protocole (QoS, statut gRPC…), en JSON. */
+	detail?: string | null,
+};
 
 /**  Événement d'un envoi, dans l'ordre où il survient. */
 export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
@@ -490,6 +530,22 @@ export type GraphqlParts = {
 	hasData: boolean,
 	errors: GraphqlError[],
 	partial: boolean,
+};
+
+/**  Ouverture d'une connexion, telle qu'elle s'est passée. */
+export type Handshake = {
+	url: string,
+	status: number,
+	reason: string,
+	requestHeaders: Header[],
+	headers: Header[],
+	/**  Body d'un refus. */
+	body: string,
+	/**  Sous-protocole ou transport retenu. */
+	protocol?: string | null,
+	compressed: boolean,
+	timings: Timings,
+	remoteIp?: string | null,
 };
 
 /**  Header HTTP envoyé ou reçu. */
@@ -676,6 +732,9 @@ export type LinesInfo = {
 	lines: number | null,
 	bytes: number | null,
 };
+
+/**  Nouvelles d'une session pour l'interface et la ligne de commande. */
+export type LiveUpdate = { event: "state"; state: SessionState; attempt: number; handshake?: Handshake | null; error?: CoreError | null } | { event: "events"; events: Event[] } | { event: "script"; report: ScriptReport };
 
 /**  Ligne de la console d'un script. */
 export type LogEntry = {
@@ -1024,6 +1083,15 @@ export type SentRequest = {
 	code?: number | null,
 	error?: string | null,
 };
+
+/**  Ligne de la comparaison de deux séquences de messages. */
+export type SequenceRow = {
+	/**  Numéros dans chaque session ; absent : message propre à l'autre. */
+	left?: number | null,
+	right?: number | null,
+};
+
+export type SessionState = "connecting" | "open" | "reconnecting" | "closed" | "failed";
 
 export type Side = "mine" | "theirs";
 

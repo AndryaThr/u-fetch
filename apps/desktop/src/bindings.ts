@@ -180,6 +180,22 @@ export const commands = {
 	snapshotSave: (collectionId: string, path: string, name: string, execId: number, meta: JsonValue, ignore: string[], options?: InvokeOptions) => __TAURI_INVOKE<string>("snapshot_save", { collectionId, path, name, execId, meta, ignore }, options),
 	/** Interrompt un envoi. */
 	requestCancel: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("request_cancel", { execId }, options),
+	/**
+	 * Ouvre la session du brouillon `request` ; rend son identifiant aussitôt, les
+	 * nouvelles arrivent par `on_update`.
+	 */
+	realtimeOpen: (collectionId: string, path: string, request: JsonValue, onUpdate: Channel<LiveUpdate_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<number>("realtime_open", { collectionId, path, request, onUpdate }, options),
+	/** Envoie un message (`{ kind, value }`) ; rend son numéro dans le journal. */
+	realtimeSend: (session: number, message: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<number>("realtime_send", { session, message }, options),
+	realtimeClose: (session: number, code: number, reason: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("realtime_close", { session, code, reason }, options),
+	/** Sessions archivées d'une requête, de la plus récente à la plus ancienne. */
+	realtimeArchive: (collectionId: string, itemId: string, options?: InvokeOptions) => __TAURI_INVOKE<ArchivedSession_Serialize[]>("realtime_archive", { collectionId, itemId }, options),
+	/** Messages d'une session archivée, après le numéro `after`. */
+	realtimeEvents: (collectionId: string, id: number | null, after: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Event_Serialize[]>("realtime_events", { collectionId, id, after, limit }, options),
+	/** Aligne les messages de deux sessions archivées. */
+	realtimeCompare: (collectionId: string, left: number | null, right: number | null, options?: InvokeOptions) => __TAURI_INVOKE<SequenceRow_Serialize[]>("realtime_compare", { collectionId, left, right }, options),
+	/** Enregistre une session archivée (`jsonl`, `csv`, `har`) dans un fichier choisi. */
+	realtimeExport: (collectionId: string, id: number | null, format: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("realtime_export", { collectionId, id, format }, options),
 	/** Auth effective (héritage résolu) et sa provenance pour l'onglet Auth. */
 	requestAuth: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveAuth_Serialize>("request_auth", { collectionId, path, request }, options),
 	/** Génère du code pour la requête résolue (ou avec ses variables laissées). */
@@ -525,6 +541,37 @@ export type AppInfo = {
 	version: string,
 	/**  Langue du système si elle est livrée (`en`, `fr`, `es`), sinon `en`. */
 	systemLanguage: string,
+};
+
+/**  Session de l'archive. */
+export type ArchivedSession = ArchivedSession_Serialize | ArchivedSession_Deserialize;
+
+/**  Session de l'archive. */
+export type ArchivedSession_Deserialize = {
+	id: number | null,
+	itemId: string,
+	protocol: string,
+	url: string,
+	startedAt: number | null,
+	endedAt?: number | null,
+	state: string,
+	sent: number,
+	received: number,
+	handshake?: JsonValue | null,
+};
+
+/**  Session de l'archive. */
+export type ArchivedSession_Serialize = {
+	id: number | null,
+	itemId: string,
+	protocol: string,
+	url: string,
+	startedAt: number | null,
+	endedAt: number | null,
+	state: string,
+	sent: number,
+	received: number,
+	handshake: JsonValue | null,
 };
 
 /**  Provenance de l'authentification effective. */
@@ -1015,6 +1062,8 @@ export type DiffSummary = {
 	changes: number,
 };
 
+export type Direction = "sent" | "received" | "system";
+
 /**
  *  Segment d'une ligne du graphe. `from` et `to` sont des colonnes ; un segment
  *  `top` va du bord haut de la ligne au centre, un segment du bas du centre au bord bas.
@@ -1112,6 +1161,57 @@ export type EnvironmentsState_Serialize = {
 
 /**  Valeur d'un argument d'erreur, passée telle quelle à Fluent. */
 export type ErrorArg = string | number | null;
+
+/**  Ligne du journal. */
+export type Event = Event_Serialize | Event_Deserialize;
+
+/**  Ligne du journal. */
+export type Event_Deserialize = {
+	seq: number,
+	direction: Direction,
+	/**  Millisecondes depuis 1970. */
+	at: number | null,
+	/**  `text`, `binary`, `ping`, `pong`, `event`, `ack`, `open`, `close`, `error`… */
+	kind: string,
+	/**  Nom de l'événement (SSE, Socket.IO) ou topic (MQTT). */
+	name?: string | null,
+	/**  Taille du contenu, en octets. */
+	size: number,
+	/**  Octets sur le fil, si le contenu a été compressé. */
+	wireSize?: number | null,
+	text: string,
+	/**  `text` est du base64. */
+	binary: boolean,
+	/**  Numéro du message auquel celui-ci répond, et temps écoulé. */
+	replyTo?: number | null,
+	latencyMs?: number | null,
+	/**  Détails propres au protocole (QoS, statut gRPC…), en JSON. */
+	detail?: string | null,
+};
+
+/**  Ligne du journal. */
+export type Event_Serialize = {
+	seq: number,
+	direction: Direction,
+	/**  Millisecondes depuis 1970. */
+	at: number | null,
+	/**  `text`, `binary`, `ping`, `pong`, `event`, `ack`, `open`, `close`, `error`… */
+	kind: string,
+	/**  Nom de l'événement (SSE, Socket.IO) ou topic (MQTT). */
+	name: string | null,
+	/**  Taille du contenu, en octets. */
+	size: number,
+	/**  Octets sur le fil, si le contenu a été compressé. */
+	wireSize: number | null,
+	text: string,
+	/**  `text` est du base64. */
+	binary: boolean,
+	/**  Numéro du message auquel celui-ci répond, et temps écoulé. */
+	replyTo: number | null,
+	latencyMs: number | null,
+	/**  Détails propres au protocole (QoS, statut gRPC…), en JSON. */
+	detail: string | null,
+};
 
 /**  Événement d'un envoi, dans l'ordre où il survient. */
 export type ExecEvent = ExecEvent_Serialize | ExecEvent_Deserialize;
@@ -1312,6 +1412,41 @@ export type GraphqlParts = {
 	hasData: boolean,
 	errors: GraphqlError[],
 	partial: boolean,
+};
+
+/**  Ouverture d'une connexion, telle qu'elle s'est passée. */
+export type Handshake = Handshake_Serialize | Handshake_Deserialize;
+
+/**  Ouverture d'une connexion, telle qu'elle s'est passée. */
+export type Handshake_Deserialize = {
+	url: string,
+	status: number,
+	reason: string,
+	requestHeaders: Header[],
+	headers: Header[],
+	/**  Body d'un refus. */
+	body: string,
+	/**  Sous-protocole ou transport retenu. */
+	protocol?: string | null,
+	compressed: boolean,
+	timings: Timings,
+	remoteIp?: string | null,
+};
+
+/**  Ouverture d'une connexion, telle qu'elle s'est passée. */
+export type Handshake_Serialize = {
+	url: string,
+	status: number,
+	reason: string,
+	requestHeaders: Header[],
+	headers: Header[],
+	/**  Body d'un refus. */
+	body: string,
+	/**  Sous-protocole ou transport retenu. */
+	protocol: string | null,
+	compressed: boolean,
+	timings: Timings,
+	remoteIp: string | null,
 };
 
 /**  Header HTTP envoyé ou reçu. */
@@ -1677,6 +1812,15 @@ export type LinesInfo = {
 	lines: number | null,
 	bytes: number | null,
 };
+
+/**  Nouvelles d'une session pour l'interface et la ligne de commande. */
+export type LiveUpdate = LiveUpdate_Serialize | LiveUpdate_Deserialize;
+
+/**  Nouvelles d'une session pour l'interface et la ligne de commande. */
+export type LiveUpdate_Deserialize = { event: "state"; state: SessionState; attempt: number; handshake?: Handshake_Deserialize | null; error?: CoreError | null } | { event: "events"; events: Event_Deserialize[] } | { event: "script"; report: ScriptReport_Deserialize };
+
+/**  Nouvelles d'une session pour l'interface et la ligne de commande. */
+export type LiveUpdate_Serialize = { event: "state"; state: SessionState; attempt: number; handshake: Handshake_Serialize | null; error: CoreError | null } | { event: "events"; events: Event_Serialize[] } | { event: "script"; report: ScriptReport_Serialize };
 
 /**  Ligne de la console d'un script. */
 export type LogEntry = {
@@ -2237,6 +2381,25 @@ export type SentRequest_Serialize = {
 	code?: number,
 	error?: string,
 };
+
+/**  Ligne de la comparaison de deux séquences de messages. */
+export type SequenceRow = SequenceRow_Serialize | SequenceRow_Deserialize;
+
+/**  Ligne de la comparaison de deux séquences de messages. */
+export type SequenceRow_Deserialize = {
+	/**  Numéros dans chaque session ; absent : message propre à l'autre. */
+	left?: number | null,
+	right?: number | null,
+};
+
+/**  Ligne de la comparaison de deux séquences de messages. */
+export type SequenceRow_Serialize = {
+	/**  Numéros dans chaque session ; absent : message propre à l'autre. */
+	left: number | null,
+	right: number | null,
+};
+
+export type SessionState = "connecting" | "open" | "reconnecting" | "closed" | "failed";
 
 export type Side = "mine" | "theirs";
 

@@ -146,6 +146,26 @@ const LOCAL_MIGRATIONS: &[&str] = &[
         record TEXT NOT NULL
     );
     CREATE INDEX watch_runs_order ON watch_runs(target, started_at);",
+    // 11 : sessions temps réel et leurs messages (plan 41), secrets déjà masqués.
+    "CREATE TABLE rt_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id TEXT NOT NULL,
+        protocol TEXT NOT NULL,
+        url TEXT NOT NULL,
+        started_at REAL NOT NULL,
+        ended_at REAL,
+        state TEXT NOT NULL DEFAULT 'connecting',
+        handshake TEXT,
+        sent INTEGER NOT NULL DEFAULT 0,
+        received INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX rt_sessions_order ON rt_sessions(item_id, started_at);
+    CREATE TABLE rt_messages (
+        session_id INTEGER NOT NULL REFERENCES rt_sessions(id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        event TEXT NOT NULL,
+        PRIMARY KEY (session_id, seq)
+    ) WITHOUT ROWID;",
 ];
 
 /// Rapports conservés par automatisation.
@@ -725,6 +745,21 @@ pub struct HistoryEntry {
     pub tests: Option<String>,
 }
 
+/// Session temps réel archivée.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RtSessionRow {
+    pub id: f64,
+    pub protocol: String,
+    pub url: String,
+    pub started_at: f64,
+    pub ended_at: Option<f64>,
+    pub state: String,
+    /// JSON.
+    pub handshake: Option<String>,
+    pub sent: u32,
+    pub received: u32,
+}
+
 fn history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryRow> {
     Ok(HistoryRow {
         id: row.get::<_, i64>(0)? as f64,
@@ -856,6 +891,138 @@ impl LocalDb {
             .query_map(params![target, limit], |row| row.get(0))
             .and_then(Iterator::collect)
             .map_err(db_error)
+    }
+
+    /// Commence l'archive d'une session temps réel ; rend son identifiant.
+    pub fn rt_session_insert(
+        &self,
+        item_id: &str,
+        protocol: &str,
+        url: &str,
+        started_at: f64,
+    ) -> Result<f64, CoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO rt_sessions (item_id, protocol, url, started_at) VALUES (?1, ?2, ?3, ?4)",
+                params![item_id, protocol, url, started_at],
+            )
+            .map_err(db_error)?;
+        Ok(self.conn.last_insert_rowid() as f64)
+    }
+
+    /// Met à jour l'état d'une session ; un `handshake` absent garde l'ancien.
+    pub fn rt_session_update(
+        &self,
+        id: f64,
+        state: &str,
+        handshake: Option<&str>,
+        ended_at: Option<f64>,
+        (sent, received): (u32, u32),
+    ) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "UPDATE rt_sessions SET state = ?2, handshake = COALESCE(?3, handshake),
+                     ended_at = ?4, sent = ?5, received = ?6 WHERE id = ?1",
+                params![id as i64, state, handshake, ended_at, sent, received],
+            )
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    /// Ajoute des messages (numéro, JSON) en une seule transaction.
+    pub fn rt_messages_insert(
+        &self,
+        id: f64,
+        events: impl IntoIterator<Item = (u32, String)>,
+    ) -> Result<(), CoreError> {
+        let tx = self.conn.unchecked_transaction().map_err(db_error)?;
+        {
+            let mut insert = tx
+                .prepare_cached(
+                    "INSERT INTO rt_messages (session_id, seq, event) VALUES (?1, ?2, ?3)",
+                )
+                .map_err(db_error)?;
+            for (seq, event) in events {
+                insert
+                    .execute(params![id as i64, seq, event])
+                    .map_err(db_error)?;
+            }
+        }
+        tx.commit().map_err(db_error)
+    }
+
+    /// Sessions d'une requête, de la plus récente à la plus ancienne.
+    pub fn rt_sessions(&self, item_id: &str) -> Result<Vec<RtSessionRow>, CoreError> {
+        self.rt_select("item_id = ?1 ORDER BY started_at DESC, id DESC", [item_id])
+    }
+
+    pub fn rt_session(&self, id: f64) -> Result<Option<RtSessionRow>, CoreError> {
+        Ok(self.rt_select("id = ?1", [id as i64])?.pop())
+    }
+
+    fn rt_select(
+        &self,
+        filter: &str,
+        params: impl rusqlite::Params,
+    ) -> Result<Vec<RtSessionRow>, CoreError> {
+        let mut statement = self
+            .conn
+            .prepare(&format!(
+                "SELECT id, protocol, url, started_at, ended_at, state, handshake, sent, received
+                 FROM rt_sessions WHERE {filter}"
+            ))
+            .map_err(db_error)?;
+        statement
+            .query_map(params, |row| {
+                Ok(RtSessionRow {
+                    id: row.get::<_, i64>(0)? as f64,
+                    protocol: row.get(1)?,
+                    url: row.get(2)?,
+                    started_at: row.get(3)?,
+                    ended_at: row.get(4)?,
+                    state: row.get(5)?,
+                    handshake: row.get(6)?,
+                    sent: row.get(7)?,
+                    received: row.get(8)?,
+                })
+            })
+            .and_then(Iterator::collect)
+            .map_err(db_error)
+    }
+
+    /// Messages (JSON) d'une session après le numéro `after`.
+    pub fn rt_messages(&self, id: f64, after: u32, limit: u32) -> Result<Vec<String>, CoreError> {
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT event FROM rt_messages WHERE session_id = ?1 AND seq > ?2
+                 ORDER BY seq LIMIT ?3",
+            )
+            .map_err(db_error)?;
+        statement
+            .query_map(params![id as i64, after, limit], |row| row.get(0))
+            .and_then(Iterator::collect)
+            .map_err(db_error)
+    }
+
+    pub fn rt_session_delete(&self, id: f64) -> Result<(), CoreError> {
+        self.conn
+            .execute("DELETE FROM rt_sessions WHERE id = ?1", [id as i64])
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    /// Oublie les sessions commencées avant `before`, puis les plus anciennes
+    /// au-delà de `max`.
+    pub fn rt_prune(&self, before: Option<f64>, max: usize) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "DELETE FROM rt_sessions WHERE started_at < ?1 OR id NOT IN (
+                     SELECT id FROM rt_sessions ORDER BY started_at DESC, id DESC LIMIT ?2)",
+                params![before.unwrap_or(f64::MIN), max as i64],
+            )
+            .map_err(db_error)?;
+        Ok(())
     }
 
     pub fn automation_state(&self, automation_id: &str) -> Result<Option<String>, CoreError> {

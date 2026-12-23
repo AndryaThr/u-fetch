@@ -378,6 +378,27 @@ fn install_host<'js>(
             answer.to_string()
         })?,
     )?;
+    let live = host.clone();
+    let left = deadline.clone();
+    object.set(
+        "realtime",
+        Function::new(ctx.clone(), move |payload: String| -> String {
+            let answer = serde_json::from_str::<serde_json::Value>(&payload)
+                .map_err(|e| e.to_string())
+                .and_then(|mut call| {
+                    // Une attente ne dépasse jamais le temps laissé au script.
+                    let asked = call["timeoutMs"].as_u64().unwrap_or(5000);
+                    let left = left.remaining().map_or(asked, |d| d.as_millis() as u64);
+                    call["timeoutMs"] = asked.min(left).into();
+                    live.realtime(&call)
+                });
+            match answer {
+                Ok(value) => serde_json::json!({ "value": value }),
+                Err(error) => serde_json::json!({ "error": error }),
+            }
+            .to_string()
+        })?,
+    )?;
     let sleep = deadline.clone();
     object.set(
         "sleep",

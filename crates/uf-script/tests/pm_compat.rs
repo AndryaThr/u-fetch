@@ -210,6 +210,7 @@ fn load_cases() -> Vec<Case> {
                     location: vec!["Shop".into(), "Get product".into()],
                 },
                 steps: Default::default(),
+                realtime: Default::default(),
             };
             let job = ScriptJob {
                 phase,

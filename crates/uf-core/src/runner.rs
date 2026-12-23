@@ -370,17 +370,12 @@ impl Pipeline<'_> {
         )
     }
 
-    /// Requête résolue du brouillon `item` (fichier `path`) : variables,
-    /// scripts pre-request, cookies et secrets à masquer. Les bilans de
-    /// scripts partent par `report`.
-    pub fn prepare(
+    /// Variables vues par le fichier `path` dans ce contexte d'envoi.
+    pub(crate) fn variables(
         &self,
         path: &str,
-        item: &Item,
         context: &SendContext<'_>,
-        report: &mut dyn FnMut(ScriptReport),
-    ) -> Result<Prepared, CoreError> {
-        let mut effective = self.tree.effective(path, item, self.settings)?;
+    ) -> Result<LoadedVariables, CoreError> {
         let mut extra: Vec<Scope> = Vec::new();
         if !context.data.is_empty() {
             let mut scope = Scope::new(ScopeKind::Data, "data");
@@ -403,6 +398,21 @@ impl Pipeline<'_> {
         if let Some(kept) = &context.kept {
             kept.apply(&mut loaded);
         }
+        Ok(loaded)
+    }
+
+    /// Requête résolue du brouillon `item` (fichier `path`) : variables,
+    /// scripts pre-request, cookies et secrets à masquer. Les bilans de
+    /// scripts partent par `report`.
+    pub fn prepare(
+        &self,
+        path: &str,
+        item: &Item,
+        context: &SendContext<'_>,
+        report: &mut dyn FnMut(ScriptReport),
+    ) -> Result<Prepared, CoreError> {
+        let mut effective = self.tree.effective(path, item, self.settings)?;
+        let mut loaded = self.variables(path, context)?;
         let jar = self.jar();
         let mut post = None;
         let mut skip = false;

@@ -1,0 +1,1231 @@
+//! Sessions temps réel d'une collection (plan 41) : requête composée comme un
+//! envoi HTTP, messages rendus à l'envoi, scripts par événement, corrélation et
+//! archive locale. Le réseau est dans [`uf_exec::realtime`].
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+use serde_json::{Value, json};
+use uf_db::LocalDb;
+use uf_exec::realtime::{
+    BINARY_KEY, Backoff, DEFAULT_LOG_SIZE, DEFAULT_MAX_MESSAGE, Direction, Event, Handshake,
+    Options, OutMessage, RealtimeEngine, Session, SessionState, SioConnection, SseConnection,
+    Transport, Update, WsConnection,
+};
+use uf_exec::{HttpEngine, ResponseMeta};
+use uf_model::CoreError;
+use uf_model::protocol::{
+    BinaryEncoding, Correlation, MessageType, OpenAction, RealtimeMessage, RealtimeScripts,
+    RealtimeSettings, SioEmit, SioTransport,
+};
+use uf_script::{Phase, ScriptHost, ScriptJob, ScriptSource, SendRequest, SendResponse};
+use uf_store::file::Item;
+
+use crate::history::HistoryPolicy;
+use crate::request::render_text;
+use crate::runner::{Pipeline, SendContext, identity};
+use crate::scripts::ScriptReport;
+use crate::secrets::mask;
+use crate::send::Exchange;
+use crate::settings::{JsonValue, to_json};
+use crate::variables::LoadedVariables;
+
+const DEFAULT_ACK: Duration = Duration::from_secs(5);
+const DEFAULT_REPLY: Duration = Duration::from_secs(30);
+
+/// Nouvelles d'une session pour l'interface et la ligne de commande.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum LiveUpdate {
+    State {
+        state: SessionState,
+        attempt: u32,
+        handshake: Option<Box<Handshake>>,
+        error: Option<CoreError>,
+    },
+    Events {
+        events: Vec<Event>,
+    },
+    Script {
+        report: ScriptReport,
+    },
+}
+
+pub type LiveSink = dyn Fn(LiveUpdate) + Send + Sync;
+
+/// Moteurs partagés par toutes les sessions.
+#[derive(Debug, Clone)]
+pub struct Realtime {
+    pub engine: Arc<RealtimeEngine>,
+    pub http: Arc<HttpEngine>,
+}
+
+/// Message libre composé dans l'interface ou par un script.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Draft {
+    Message(RealtimeMessage),
+    Emit(SioEmit),
+    Ping,
+}
+
+/// Session ouverte depuis un fichier de la collection.
+pub struct Live {
+    session: Arc<Session>,
+    root: PathBuf,
+    loaded: Mutex<LoadedVariables>,
+    secrets: Vec<String>,
+    messages: Vec<RealtimeMessage>,
+    emits: Vec<SioEmit>,
+    correlation: Option<Correlation>,
+    next_id: Mutex<u64>,
+    /// Session de l'archive, si elle est gardée.
+    archived: Option<f64>,
+}
+
+impl std::fmt::Debug for Live {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Live")
+            .field("session", &self.session)
+            .finish_non_exhaustive()
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn now_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |elapsed| elapsed.as_secs_f64() * 1000.0)
+}
+
+fn decode(encoding: Option<BinaryEncoding>, text: &str) -> Result<Vec<u8>, CoreError> {
+    use base64::Engine as _;
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let invalid = || CoreError::new("realtime-binary-invalid");
+    match encoding.unwrap_or(BinaryEncoding::Base64) {
+        BinaryEncoding::Base64 => base64::engine::general_purpose::STANDARD
+            .decode(compact)
+            .map_err(|_| invalid()),
+        BinaryEncoding::Hex => {
+            if !compact.len().is_multiple_of(2) || !compact.is_ascii() {
+                return Err(invalid());
+            }
+            (0..compact.len())
+                .step_by(2)
+                .map(|at| u8::from_str_radix(&compact[at..at + 2], 16).map_err(|_| invalid()))
+                .collect()
+        }
+    }
+}
+
+/// Rend les variables des textes d'une valeur JSON, clés comprises.
+fn render_json(loaded: &LoadedVariables, value: Value) -> Result<Value, CoreError> {
+    Ok(match value {
+        Value::String(text) => Value::String(render_text(loaded, &text)?),
+        Value::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .map(|item| render_json(loaded, item))
+                .collect::<Result<_, _>>()?,
+        ),
+        // Du binaire en base64 n'est pas un modèle.
+        Value::Object(map) if map.contains_key(BINARY_KEY) => Value::Object(map),
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(key, item)| Ok((render_text(loaded, &key)?, render_json(loaded, item)?)))
+                .collect::<Result<_, CoreError>>()?,
+        ),
+        other => other,
+    })
+}
+
+fn json_path(path: &str, text: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(text).ok()?;
+    match uf_runner::expr::jsonpath(path, &value).ok()?? {
+        Value::Null => None,
+        found => Some(found.to_string()),
+    }
+}
+
+impl Draft {
+    /// Brouillon de l'interface : `{ kind: "message" | "emit" | "ping", … }`.
+    pub fn from_json(value: &Value) -> Result<Self, CoreError> {
+        use uf_model::record::FromNode;
+        let node = crate::settings::from_json(&value["value"]);
+        match value["kind"].as_str().unwrap_or_default() {
+            "ping" => Ok(Draft::Ping),
+            "emit" => Ok(Draft::Emit(SioEmit::from_node(node, "emit")?)),
+            _ => Ok(Draft::Message(RealtimeMessage::from_node(node, "message")?)),
+        }
+    }
+}
+
+impl Live {
+    pub fn session(&self) -> &Arc<Session> {
+        &self.session
+    }
+
+    /// Identifiant dans l'archive locale.
+    pub fn archived(&self) -> Option<f64> {
+        self.archived
+    }
+
+    /// Envoie un message enregistré, par son nom.
+    pub fn send_named(&self, name: &str) -> Result<u32, CoreError> {
+        let missing = || CoreError::new("realtime-message-unknown").arg("name", name);
+        if let Some(message) = self
+            .messages
+            .iter()
+            .find(|m| m.name.as_deref() == Some(name))
+        {
+            return self.send(&Draft::Message(message.clone()));
+        }
+        let emit = self
+            .emits
+            .iter()
+            .find(|emit| emit.name.as_deref() == Some(name));
+        self.send(&Draft::Emit(emit.ok_or_else(missing)?.clone()))
+    }
+
+    /// Rend les variables puis envoie ; rend le numéro du message.
+    pub fn send(&self, draft: &Draft) -> Result<u32, CoreError> {
+        let message = self.compose(draft)?;
+        self.session.send(message)
+    }
+
+    fn compose(&self, draft: &Draft) -> Result<OutMessage, CoreError> {
+        let loaded = lock(&self.loaded).clone();
+        Ok(match draft {
+            Draft::Ping => OutMessage::Ping,
+            Draft::Emit(emit) => {
+                let args = emit
+                    .args
+                    .iter()
+                    .map(|arg| render_json(&loaded, to_json(&arg.0)))
+                    .collect::<Result<_, _>>()?;
+                let ack = emit.ack.then(|| {
+                    emit.ack_timeout_ms
+                        .map_or(DEFAULT_ACK, Duration::from_millis)
+                });
+                OutMessage::Emit {
+                    event: render_text(&loaded, &emit.event)?,
+                    args,
+                    ack,
+                }
+            }
+            Draft::Message(message) => {
+                let binary = message.kind == MessageType::Binary;
+                if let Some(src) = &message.src {
+                    let src = render_text(&loaded, src)?;
+                    let path = crate::request::collection_file(&self.root, &src)?;
+                    let bytes = std::fs::read(&path).map_err(|e| {
+                        CoreError::new("http-body-file")
+                            .arg("path", src.as_str())
+                            .arg("message", e.to_string())
+                    })?;
+                    return match String::from_utf8(bytes) {
+                        Ok(text) if !binary => Ok(OutMessage::Text(text)),
+                        Ok(text) => Ok(OutMessage::Binary(text.into_bytes())),
+                        Err(error) => Ok(OutMessage::Binary(error.into_bytes())),
+                    };
+                }
+                let text = render_text(&loaded, message.content.as_deref().unwrap_or_default())?;
+                if binary {
+                    OutMessage::Binary(decode(message.encoding, &text)?)
+                } else {
+                    OutMessage::Text(self.numbered(text))
+                }
+            }
+        })
+    }
+
+    /// JSON-RPC : numérote un appel qui n'a pas d'`id`.
+    fn numbered(&self, text: String) -> String {
+        if !self.correlation.as_ref().is_some_and(|c| c.json_rpc) {
+            return text;
+        }
+        match serde_json::from_str::<Value>(&text) {
+            Ok(Value::Object(mut call))
+                if call.contains_key("method") && !call.contains_key("id") =>
+            {
+                let mut next = lock(&self.next_id);
+                *next += 1;
+                call.entry("jsonrpc").or_insert_with(|| json!("2.0"));
+                call.insert("id".into(), json!(*next));
+                Value::Object(call).to_string()
+            }
+            _ => text,
+        }
+    }
+
+    /// Attend la réponse au message `seq` : acquittement, ou identifiant commun.
+    pub fn wait_reply(
+        &self,
+        seq: u32,
+        limit: Duration,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Event, CoreError> {
+        let asked = self.correlation.as_ref().and_then(|correlation| {
+            let sent = self.session.events_after(seq.saturating_sub(1));
+            let sent = sent.first().filter(|event| event.seq == seq)?;
+            Some((
+                correlation.response.clone(),
+                json_path(&correlation.request, &sent.text)?,
+            ))
+        });
+        self.session.wait_for(seq, limit, cancelled, |event| {
+            if event.direction != Direction::Received {
+                return false;
+            }
+            event.reply_to == Some(seq)
+                || asked.as_ref().is_some_and(|(path, id)| {
+                    !event.binary && json_path(path, &event.text).as_ref() == Some(id)
+                })
+        })
+    }
+
+    fn hide(&self, event: &mut Event) {
+        if !event.binary {
+            event.text = mask(&event.text, &self.secrets);
+        }
+    }
+}
+
+/// Appariement des messages envoyés et reçus.
+struct Pairing {
+    rule: Correlation,
+    waiting: HashMap<String, (u32, f64, Instant)>,
+    limit: Duration,
+}
+
+impl Pairing {
+    fn new(rule: Correlation) -> Self {
+        let limit = rule.timeout_ms.map_or(DEFAULT_REPLY, Duration::from_millis);
+        Self {
+            rule,
+            waiting: HashMap::new(),
+            limit,
+        }
+    }
+
+    fn see(&mut self, event: &mut Event) {
+        if event.binary || event.kind != "text" {
+            return;
+        }
+        match event.direction {
+            Direction::Sent => {
+                if let Some(id) = json_path(&self.rule.request, &event.text) {
+                    self.waiting
+                        .insert(id, (event.seq, event.at, Instant::now()));
+                }
+            }
+            Direction::Received => {
+                if let Some(id) = json_path(&self.rule.response, &event.text) {
+                    match self.waiting.remove(&id) {
+                        Some((seq, at, _)) => {
+                            event.reply_to = Some(seq);
+                            event.latency_ms = Some((event.at - at).max(0.0));
+                        }
+                        // Réponse orpheline : personne ne l'a demandée.
+                        None => event.detail = Some(json!({ "orphan": true }).to_string()),
+                    }
+                }
+            }
+            Direction::System => {}
+        }
+    }
+
+    /// Messages restés sans réponse.
+    fn late(&mut self) -> Vec<u32> {
+        let limit = self.limit;
+        let mut late: Vec<u32> = Vec::new();
+        self.waiting.retain(|_, (seq, _, sent)| {
+            let keep = sent.elapsed() < limit;
+            if !keep {
+                late.push(*seq);
+            }
+            keep
+        });
+        late.sort_unstable();
+        late
+    }
+}
+
+/// Ce qui réveille le fil des scripts.
+enum Trigger {
+    Open,
+    Message(Box<Event>),
+    Close,
+}
+
+fn options(settings: Option<&RealtimeSettings>) -> Options {
+    let fallback = Options::default();
+    let Some(settings) = settings else {
+        return fallback;
+    };
+    let reconnect = settings
+        .reconnect
+        .as_ref()
+        .map_or(fallback.reconnect.clone(), |r| Backoff {
+            enabled: r.enabled,
+            max_attempts: r.max_attempts.unwrap_or(fallback.reconnect.max_attempts),
+            first: r
+                .backoff_ms
+                .map_or(fallback.reconnect.first, Duration::from_millis),
+            factor: r.factor.unwrap_or(fallback.reconnect.factor),
+        });
+    Options {
+        reconnect,
+        log_size: settings.log_size.map_or(DEFAULT_LOG_SIZE, |n| n as usize),
+    }
+}
+
+/// Partie d'un fichier temps réel commune à tous les protocoles.
+struct Parts {
+    protocol: &'static str,
+    options: Options,
+    messages: Vec<RealtimeMessage>,
+    emits: Vec<SioEmit>,
+    on_open: Vec<OpenAction>,
+    correlation: Option<Correlation>,
+    scripts: Option<RealtimeScripts>,
+}
+
+fn parts(item: &Item) -> Option<Parts> {
+    Some(match item {
+        Item::Ws(r) => Parts {
+            protocol: "ws",
+            options: options(r.settings.as_ref()),
+            messages: r.messages.clone(),
+            emits: Vec::new(),
+            on_open: r.on_open.clone(),
+            correlation: r.correlation.clone(),
+            scripts: r.scripts.clone(),
+        },
+        Item::Sse(r) => {
+            let mut options = Options::default();
+            options.reconnect.enabled = r.sse.as_ref().is_none_or(|sse| sse.reconnect);
+            Parts {
+                protocol: "sse",
+                options,
+                messages: Vec::new(),
+                emits: Vec::new(),
+                on_open: Vec::new(),
+                correlation: None,
+                scripts: r.scripts.clone(),
+            }
+        }
+        Item::Sio(r) => Parts {
+            protocol: "sio",
+            options: options(r.settings.as_ref()),
+            messages: Vec::new(),
+            emits: r.emits.clone(),
+            on_open: r.on_open.clone(),
+            correlation: None,
+            scripts: r.scripts.clone(),
+        },
+        _ => return None,
+    })
+}
+
+/// Vrai si `item` s'ouvre comme une session.
+pub fn is_session(item: &Item) -> bool {
+    matches!(item, Item::Ws(_) | Item::Sse(_) | Item::Sio(_))
+}
+
+/// Ouvre la session du brouillon `item` et rend la main aussitôt.
+pub fn open(
+    pipeline: &Pipeline<'_>,
+    realtime: &Realtime,
+    path: &str,
+    item: &Item,
+    context: &SendContext<'_>,
+    policy: HistoryPolicy,
+    sink: Arc<LiveSink>,
+) -> Result<Arc<Live>, CoreError> {
+    let mut parts = parts(item).ok_or_else(|| CoreError::new("item-unknown").arg("path", path))?;
+    let mut blocked = None;
+    let prepared = pipeline.prepare(path, item, context, &mut |report| {
+        blocked = blocked.take().or(report.failure());
+        sink(LiveUpdate::Script { report });
+    })?;
+    if prepared.skip {
+        return Err(CoreError::new("request-cancelled"));
+    }
+    if let Some(error) = blocked.filter(|error| error.code != "automation-scripts-blocked") {
+        return Err(error);
+    }
+    let loaded = match prepared.tail.post {
+        Some(post) => post.loaded,
+        None => pipeline.variables(path, context)?,
+    };
+    let request = prepared.resolved;
+    let url = mask(&request.url, &prepared.tail.secret_values);
+    let trusted = pipeline.trusted();
+    let mut scripts = parts.scripts.take().filter(|_| context.scripts);
+    if scripts.is_some() && !trusted {
+        sink(LiveUpdate::Script {
+            report: ScriptReport::blocked(Phase::PostResponse),
+        });
+        scripts = None;
+    }
+    let root = pipeline.tree.root().to_path_buf();
+    let (item_id, name) = identity(item);
+    let mut db = LocalDb::open(&root.join(".ufetch").join("local.db")).ok();
+    let archived = db.as_ref().and_then(|db| {
+        let before = policy
+            .retention_days
+            .map(|days| now_ms() - f64::from(days) * 86_400_000.0);
+        db.rt_prune(before, policy.max_entries as usize).ok()?;
+        db.rt_session_insert(&item_id, parts.protocol, &url, now_ms())
+            .ok()
+    });
+    if archived.is_none() {
+        db = None;
+    }
+    // Le puits de la session a besoin de `Live`, qui a besoin de la session.
+    let slot: Arc<std::sync::OnceLock<Weak<Live>>> = Arc::default();
+    let (live_tx, live_rx) = mpsc::channel::<Arc<Live>>();
+    let (trigger, triggers) = mpsc::channel::<Trigger>();
+    let feed = Feed {
+        sink: sink.clone(),
+        slot: slot.clone(),
+        ready: live_rx,
+        live: None,
+        pairing: parts.correlation.clone().map(Pairing::new),
+        db: db.zip(archived),
+        bodies: policy.save_bodies,
+        trigger: Some(trigger),
+        watched: scripts
+            .as_ref()
+            .is_some_and(|s| s.on_message.is_some() || !s.on_event.0.is_empty()),
+        counts: (0, 0),
+    };
+    let session = connect(
+        realtime,
+        item,
+        request,
+        &loaded,
+        std::mem::take(&mut parts.options),
+        feed,
+    )?;
+    let live = Arc::new(Live {
+        session,
+        root: root.clone(),
+        loaded: Mutex::new(loaded),
+        secrets: if policy.save_secrets {
+            Vec::new()
+        } else {
+            prepared.tail.secret_values
+        },
+        messages: parts.messages,
+        emits: parts.emits,
+        correlation: parts.correlation,
+        next_id: Mutex::new(0),
+        archived,
+    });
+    let _ = slot.set(Arc::downgrade(&live));
+    let _ = live_tx.send(live.clone());
+    let runner = Scripts {
+        live: Arc::downgrade(&live),
+        sink,
+        on_open: parts.on_open,
+        // À part : un script qui attend un message n'occupe pas les envois.
+        pool: scripts
+            .is_some()
+            .then(|| uf_script::ScriptPool::new(Some(1))),
+        scripts,
+        limits: crate::scripts::limits(&pipeline.settings.resolve_for(&root, Vec::new())),
+        location: crate::scripts::location(path, &name),
+        item: (item_id, name),
+        host: Arc::new(crate::scripts::Host::new(
+            &root,
+            pipeline
+                .tree
+                .effective(path, item, pipeline.settings)?
+                .settings,
+            crate::request::Network::default(),
+            pipeline.send.clone(),
+        )),
+    };
+    std::thread::Builder::new()
+        .name("uf-realtime-scripts".into())
+        .spawn(move || runner.run(&triggers))
+        .map_err(|e| CoreError::new("realtime-protocol").arg("message", e.to_string()))?;
+    Ok(live)
+}
+
+fn connect(
+    realtime: &Realtime,
+    item: &Item,
+    request: uf_exec::ResolvedRequest,
+    loaded: &LoadedVariables,
+    options: Options,
+    mut feed: Feed,
+) -> Result<Arc<Session>, CoreError> {
+    let sink = move |session: &Arc<Session>, updates: Vec<Update>| feed.take(session, updates);
+    let engine = &realtime.engine;
+    let limit = |settings: Option<&RealtimeSettings>| {
+        settings
+            .and_then(|s| s.max_message_bytes)
+            .map_or(DEFAULT_MAX_MESSAGE, |n| n as usize)
+    };
+    let render = |list: &[String]| -> Result<Vec<String>, CoreError> {
+        list.iter().map(|text| render_text(loaded, text)).collect()
+    };
+    Ok(match item {
+        Item::Ws(r) => {
+            let settings = r.settings.as_ref();
+            engine.open_ws(
+                WsConnection {
+                    request,
+                    subprotocols: render(&r.subprotocols)?,
+                    compression: settings.and_then(|s| s.compression).unwrap_or(true),
+                    ping: settings
+                        .and_then(|s| s.ping_interval_ms)
+                        .filter(|ms| *ms > 0)
+                        .map(Duration::from_millis),
+                    max_message: limit(settings),
+                },
+                options,
+                sink,
+            )
+        }
+        Item::Sse(r) => {
+            let sse = r.sse.as_ref();
+            engine.open_sse(
+                SseConnection {
+                    http: realtime.http.clone(),
+                    request,
+                    events: sse.map_or(Ok(Vec::new()), |sse| render(&sse.events))?,
+                    last_event_id: render_text(
+                        loaded,
+                        sse.and_then(|s| s.last_event_id.as_deref())
+                            .unwrap_or_default(),
+                    )?,
+                    comments: sse.is_some_and(|sse| sse.show_comments),
+                    max_message: DEFAULT_MAX_MESSAGE,
+                },
+                options,
+                sink,
+            )
+        }
+        Item::Sio(r) => {
+            let sio = r.socketio.as_ref();
+            let settings = r.settings.as_ref();
+            let version = sio.map_or(4, |sio| sio.version);
+            if !(2..=4).contains(&version) {
+                return Err(CoreError::new("sio-version").arg("version", version));
+            }
+            let mut transports: Vec<Transport> = sio
+                .map(|sio| sio.transports.as_slice())
+                .unwrap_or_default()
+                .iter()
+                .map(|transport| match transport {
+                    SioTransport::Websocket => Transport::WebSocket,
+                    SioTransport::Polling => Transport::Polling,
+                })
+                .collect();
+            if transports.is_empty() {
+                transports = vec![Transport::WebSocket, Transport::Polling];
+            }
+            let text = |value: Option<&String>, fallback: &str| {
+                value.map_or(Ok(fallback.to_owned()), |text| render_text(loaded, text))
+            };
+            let mut namespace = text(sio.and_then(|sio| sio.namespace.as_ref()), "/")?;
+            if !namespace.starts_with('/') {
+                namespace.insert(0, '/');
+            }
+            engine.open_sio(
+                SioConnection {
+                    http: realtime.http.clone(),
+                    request,
+                    version,
+                    path: text(sio.and_then(|sio| sio.path.as_ref()), "/socket.io")?,
+                    namespace,
+                    transports,
+                    auth: sio
+                        .and_then(|sio| sio.auth.as_ref())
+                        .map(|auth| render_json(loaded, to_json(&auth.0)))
+                        .transpose()?,
+                    listen: sio.map_or(Ok(Vec::new()), |sio| render(&sio.listen))?,
+                    compression: settings.and_then(|s| s.compression).unwrap_or(true),
+                    max_message: limit(settings),
+                },
+                options,
+                sink,
+            )
+        }
+        _ => return Err(CoreError::new("item-unknown").arg("path", "")),
+    })
+}
+
+/// Reçoit les lots du moteur, sur le fil de la session : corrélation, archive,
+/// puis interface et scripts.
+struct Feed {
+    sink: Arc<LiveSink>,
+    slot: Arc<std::sync::OnceLock<Weak<Live>>>,
+    ready: mpsc::Receiver<Arc<Live>>,
+    /// Gardée jusqu'à la fin : la session vit même si l'appelant l'oublie.
+    live: Option<Arc<Live>>,
+    pairing: Option<Pairing>,
+    db: Option<(LocalDb, f64)>,
+    bodies: bool,
+    trigger: Option<mpsc::Sender<Trigger>>,
+    /// Un script attend les messages.
+    watched: bool,
+    /// Messages envoyés et reçus.
+    counts: (u32, u32),
+}
+
+impl Feed {
+    fn take(&mut self, session: &Arc<Session>, updates: Vec<Update>) {
+        if self.live.is_none() {
+            // `open` a échoué après la connexion si personne ne répond.
+            self.live = self.ready.recv_timeout(Duration::from_secs(10)).ok();
+            debug_assert!(self.slot.get().is_some() || self.live.is_none());
+        }
+        let Some(live) = self.live.clone() else {
+            return;
+        };
+        for update in updates {
+            match update {
+                Update::State {
+                    state,
+                    attempt,
+                    mut handshake,
+                    error,
+                } => {
+                    if let Some(handshake) = &mut handshake {
+                        handshake.url = mask(&handshake.url, &live.secrets);
+                        for header in &mut handshake.request_headers {
+                            header.value = mask(&header.value, &live.secrets);
+                        }
+                    }
+                    if let Some((db, id)) = &self.db {
+                        let shown = handshake
+                            .as_ref()
+                            .and_then(|h| serde_json::to_string(h).ok());
+                        let ended = state.is_over().then(now_ms);
+                        let _ = db.rt_session_update(
+                            *id,
+                            json!(state).as_str().unwrap_or_default(),
+                            shown.as_deref(),
+                            ended,
+                            self.counts,
+                        );
+                    }
+                    let trigger = match state {
+                        SessionState::Open => Some(Trigger::Open),
+                        state if state.is_over() => Some(Trigger::Close),
+                        _ => None,
+                    };
+                    (self.sink)(LiveUpdate::State {
+                        state,
+                        attempt,
+                        handshake,
+                        error,
+                    });
+                    if let (Some(trigger), Some(tx)) = (trigger, &self.trigger) {
+                        let _ = tx.send(trigger);
+                    }
+                    if state.is_over() {
+                        self.trigger = None;
+                        self.live = None;
+                    }
+                }
+                Update::Events { mut events } => {
+                    for event in &mut events {
+                        if let Some(pairing) = &mut self.pairing {
+                            pairing.see(event);
+                        }
+                        match event.direction {
+                            Direction::Sent => self.counts.0 += 1,
+                            Direction::Received => self.counts.1 += 1,
+                            Direction::System => {}
+                        }
+                        let message = event.direction == Direction::Received
+                            && matches!(&*event.kind, "text" | "binary" | "event");
+                        if self.watched
+                            && message
+                            && let Some(tx) = &self.trigger
+                        {
+                            let _ = tx.send(Trigger::Message(Box::new(event.clone())));
+                        }
+                        live.hide(event);
+                    }
+                    if let Some((db, id)) = &self.db {
+                        let rows = events.iter().map(|event| {
+                            let mut event = event.clone();
+                            if !self.bodies {
+                                event.text.clear();
+                            }
+                            (event.seq, serde_json::to_string(&event).unwrap_or_default())
+                        });
+                        if let Err(error) = db.rt_messages_insert(*id, rows) {
+                            // Archive incomplète : dite tout de suite, puis arrêtée.
+                            self.db = None;
+                            (self.sink)(LiveUpdate::State {
+                                state: session.state(),
+                                attempt: 0,
+                                handshake: None,
+                                error: Some(error),
+                            });
+                        }
+                    }
+                    (self.sink)(LiveUpdate::Events { events });
+                }
+            }
+        }
+        for seq in self.pairing.as_mut().map(Pairing::late).unwrap_or_default() {
+            session.note("timeout", seq);
+        }
+    }
+}
+
+/// Fil des scripts d'une session : messages `onOpen`, puis scripts.
+struct Scripts {
+    live: Weak<Live>,
+    sink: Arc<LiveSink>,
+    on_open: Vec<OpenAction>,
+    scripts: Option<RealtimeScripts>,
+    pool: Option<uf_script::ScriptPool>,
+    limits: uf_script::Limits,
+    location: Vec<String>,
+    item: (String, String),
+    host: Arc<crate::scripts::Host>,
+}
+
+impl Scripts {
+    fn run(&self, triggers: &mpsc::Receiver<Trigger>) {
+        for trigger in triggers {
+            let Some(live) = self.live.upgrade() else {
+                return;
+            };
+            match trigger {
+                Trigger::Open => {
+                    for action in &self.on_open {
+                        if let Some(name) = action.message.as_ref().or(action.emit.as_ref())
+                            && let Err(error) = live.send_named(name)
+                        {
+                            live.session.system_error(&error);
+                        }
+                    }
+                    self.script(&live, "onOpen", |s| s.on_open.as_ref(), None);
+                }
+                Trigger::Message(event) => {
+                    self.script(&live, "onMessage", |s| s.on_message.as_ref(), Some(&event));
+                    if let Some(name) = &event.name {
+                        let find = |s: &RealtimeScripts| {
+                            let list = &s.on_event.0;
+                            list.iter().position(|(key, _)| key == name)
+                        };
+                        if let Some(at) = self.scripts.as_ref().and_then(find) {
+                            self.script(
+                                &live,
+                                &format!("onEvent:{name}"),
+                                |s| Some(&s.on_event.0[at].1),
+                                Some(&event),
+                            );
+                        }
+                    }
+                }
+                Trigger::Close => {
+                    self.script(&live, "onClose", |s| s.on_close.as_ref(), None);
+                }
+            }
+        }
+    }
+
+    fn script(
+        &self,
+        live: &Arc<Live>,
+        origin: &str,
+        pick: impl Fn(&RealtimeScripts) -> Option<&String>,
+        event: Option<&Event>,
+    ) {
+        let code = self
+            .scripts
+            .as_ref()
+            .and_then(pick)
+            .filter(|code| !code.trim().is_empty());
+        let (Some(code), Some(pool)) = (code, &self.pool) else {
+            return;
+        };
+        let loaded = lock(&live.loaded).clone();
+        let job = ScriptJob {
+            phase: Phase::PostResponse,
+            dialect: Default::default(),
+            sources: vec![ScriptSource {
+                origin: origin.to_owned(),
+                code: code.clone(),
+            }],
+            context: uf_script::ScriptContext {
+                variables: crate::scripts::scopes(&loaded),
+                environment_name: loaded.active_environment.clone(),
+                info: uf_script::ScriptInfo {
+                    iteration: 0,
+                    iteration_count: 1,
+                    location: self.location.clone(),
+                    request_name: Some(self.item.1.clone()),
+                    request_id: Some(self.item.0.clone()),
+                },
+                realtime: json!({ "message": event.map(message_view) }),
+                ..Default::default()
+            },
+            limits: self.limits,
+        };
+        let host = LiveHost {
+            live: live.clone(),
+            inner: self.host.clone(),
+            after: event.map_or_else(|| live.session.last_seq(), |event| event.seq),
+        };
+        let result = pool.run(job, Arc::new(host));
+        // Les variables restent celles de la session : un script par message ne
+        // doit pas réécrire les fichiers.
+        crate::scripts::apply_to(&mut lock(&live.loaded), &result.changes, &result.locals);
+        (self.sink)(LiveUpdate::Script {
+            report: ScriptReport::from_result(Phase::PostResponse, &result),
+        });
+    }
+}
+
+/// Message tel que le voit `uf.rt`.
+fn message_view(event: &Event) -> Value {
+    let args: Option<Value> = (event.kind == "event" || event.kind == "ack")
+        .then(|| serde_json::from_str(&event.text).ok())
+        .flatten()
+        .filter(Value::is_array);
+    json!({
+        "seq": event.seq,
+        "kind": event.kind,
+        "event": event.name,
+        "data": event.text,
+        "binary": event.binary,
+        "args": args,
+        "latencyMs": event.latency_ms,
+    })
+}
+
+/// `uf.rt` : le script agit sur la session qui l'a déclenché.
+struct LiveHost {
+    live: Arc<Live>,
+    inner: Arc<crate::scripts::Host>,
+    /// Dernier message connu du script : `expect` attend les suivants.
+    after: u32,
+}
+
+impl ScriptHost for LiveHost {
+    fn send(&self, request: &SendRequest) -> Result<SendResponse, String> {
+        self.inner.send(request)
+    }
+
+    fn local_library(&self, path: &str) -> Option<String> {
+        self.inner.local_library(path)
+    }
+
+    fn realtime(&self, call: &Value) -> Result<Value, String> {
+        let code = |error: CoreError| error.code;
+        let text = |name: &str| call[name].as_str().unwrap_or_default().to_owned();
+        let limit = Duration::from_millis(call["timeoutMs"].as_u64().unwrap_or(5000));
+        let session = &self.live.session;
+        match call["op"].as_str().unwrap_or_default() {
+            "send" => {
+                let message = if call["binary"].as_bool() == Some(true) {
+                    OutMessage::Binary(decode(None, &text("data")).map_err(code)?)
+                } else {
+                    OutMessage::Text(self.live.numbered(text("data")))
+                };
+                session.send(message).map(Value::from).map_err(code)
+            }
+            "emit" => {
+                let ack = call["ack"].as_bool().unwrap_or(false);
+                let seq = session
+                    .send(OutMessage::Emit {
+                        event: text("event"),
+                        args: call["args"].as_array().cloned().unwrap_or_default(),
+                        ack: ack.then_some(limit),
+                    })
+                    .map_err(code)?;
+                Ok(Value::from(seq))
+            }
+            "reply" => {
+                let seq = call["seq"].as_u64().unwrap_or_default() as u32;
+                self.live
+                    .wait_reply(seq, limit, &|| false)
+                    .map(|event| message_view(&event))
+                    .map_err(code)
+            }
+            "next" => {
+                let after = call["after"].as_u64().map_or(self.after, |seq| seq as u32);
+                session
+                    .wait_for(after, limit, &|| false, is_message)
+                    .map(|event| message_view(&event))
+                    .map_err(code)
+            }
+            "close" => {
+                let close = call["code"].as_u64().unwrap_or(1000);
+                session.close(u16::try_from(close).unwrap_or(1000), &text("reason"));
+                Ok(Value::Null)
+            }
+            _ => Err("uf.rt".into()),
+        }
+    }
+}
+
+/// Message d'application reçu.
+pub fn is_message(event: &Event) -> bool {
+    event.direction == Direction::Received
+        && matches!(&*event.kind, "text" | "binary" | "event" | "message")
+}
+
+/// Messages reçus en une valeur : ce que valident `expect:`, snapshots et scripts
+/// d'une exécution sans interface.
+pub fn transcript(events: &[Event]) -> Value {
+    events
+        .iter()
+        .filter(|event| is_message(event))
+        .map(|event| {
+            let data = if event.binary {
+                json!({ BINARY_KEY: event.text })
+            } else {
+                serde_json::from_str(&event.text).unwrap_or_else(|_| json!(event.text))
+            };
+            match &event.name {
+                Some(name) => json!({ "event": name, "data": data }),
+                None => data,
+            }
+        })
+        .collect()
+}
+
+/// Réponse équivalente à une session, pour la suite commune des envois.
+pub fn exchange(session: &Session, body: Vec<u8>) -> Exchange {
+    let handshake = session.handshake().unwrap_or_default();
+    Exchange {
+        meta: ResponseMeta {
+            status: handshake.status,
+            reason: handshake.reason,
+            version: "HTTP/1.1".into(),
+            headers: handshake.headers,
+            size: body.len() as f64,
+            timings: handshake.timings,
+            remote_ip: handshake.remote_ip,
+            url: handshake.url,
+            redirects: 0,
+            on_disk: false,
+            compressed_size: None,
+            set_cookies: Vec::new(),
+            tls_unverified: false,
+        },
+        body,
+    }
+}
+
+/// Session de l'archive.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ArchivedSession {
+    pub id: f64,
+    pub item_id: String,
+    pub protocol: String,
+    pub url: String,
+    pub started_at: f64,
+    pub ended_at: Option<f64>,
+    pub state: String,
+    pub sent: u32,
+    pub received: u32,
+    pub handshake: Option<JsonValue>,
+}
+
+fn local_db(root: &std::path::Path) -> Result<LocalDb, CoreError> {
+    LocalDb::open(&root.join(".ufetch").join("local.db"))
+}
+
+/// Sessions archivées de `item_id`, de la plus récente à la plus ancienne.
+pub fn archive(root: &std::path::Path, item_id: &str) -> Result<Vec<ArchivedSession>, CoreError> {
+    let rows = local_db(root)?.rt_sessions(item_id)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ArchivedSession {
+            id: row.id,
+            item_id: item_id.to_owned(),
+            protocol: row.protocol,
+            url: row.url,
+            started_at: row.started_at,
+            ended_at: row.ended_at,
+            state: row.state,
+            sent: row.sent,
+            received: row.received,
+            handshake: row
+                .handshake
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .map(JsonValue),
+        })
+        .collect())
+}
+
+/// Messages archivés d'une session, après `after`, au plus `limit`.
+pub fn archived_events(
+    root: &std::path::Path,
+    id: f64,
+    after: u32,
+    limit: u32,
+) -> Result<Vec<Event>, CoreError> {
+    Ok(local_db(root)?
+        .rt_messages(id, after, limit)?
+        .iter()
+        .filter_map(|text| serde_json::from_str(text).ok())
+        .collect())
+}
+
+/// Ligne de la comparaison de deux séquences de messages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct SequenceRow {
+    /// Numéros dans chaque session ; absent : message propre à l'autre.
+    pub left: Option<u32>,
+    pub right: Option<u32>,
+}
+
+/// Aligne les messages de deux sessions archivées (sens, nom et contenu).
+pub fn compare(
+    root: &std::path::Path,
+    left: f64,
+    right: f64,
+) -> Result<Vec<SequenceRow>, CoreError> {
+    const MAX: u32 = 5000;
+    let read = |id| -> Result<Vec<Event>, CoreError> {
+        let mut events = archived_events(root, id, 0, MAX)?;
+        events.retain(|e| {
+            e.direction != Direction::System && !matches!(&*e.kind, "ping" | "pong" | "close")
+        });
+        Ok(events)
+    };
+    let (left, right) = (read(left)?, read(right)?);
+    let line = |e: &Event| format!("{:?} {} {:?} {}", e.direction, e.kind, e.name, e.text);
+    let (a, b): (Vec<_>, Vec<_>) = (
+        left.iter().map(line).collect(),
+        right.iter().map(line).collect(),
+    );
+    let mut out = Vec::new();
+    for op in similar::capture_diff_slices(similar::Algorithm::Myers, &a, &b) {
+        let (old, new) = (op.old_range(), op.new_range());
+        if op.tag() == similar::DiffTag::Equal {
+            out.extend(old.zip(new).map(|(i, j)| SequenceRow {
+                left: Some(left[i].seq),
+                right: Some(right[j].seq),
+            }));
+        } else {
+            out.extend(old.map(|i| SequenceRow {
+                left: Some(left[i].seq),
+                right: None,
+            }));
+            out.extend(new.map(|j| SequenceRow {
+                left: None,
+                right: Some(right[j].seq),
+            }));
+        }
+    }
+    Ok(out)
+}
+
+/// Journal d'une session archivée en `jsonl`, `csv` ou `har`.
+pub fn export(root: &std::path::Path, id: f64, format: &str) -> Result<String, CoreError> {
+    let events = archived_events(root, id, 0, u32::MAX)?;
+    let lines = |events: &[Event]| -> String {
+        events
+            .iter()
+            .filter_map(|event| serde_json::to_string(event).ok())
+            .map(|line| line + "\n")
+            .collect()
+    };
+    match format {
+        "jsonl" => Ok(lines(&events)),
+        "csv" => {
+            let quote = |text: &str| format!("\"{}\"", text.replace('"', "\"\""));
+            let mut out = String::from("seq,direction,at,kind,name,size,latencyMs,content\n");
+            for event in &events {
+                out.push_str(&format!(
+                    "{},{},{},{},{},{},{},{}\n",
+                    event.seq,
+                    json!(event.direction).as_str().unwrap_or_default(),
+                    event.at,
+                    event.kind,
+                    quote(event.name.as_deref().unwrap_or_default()),
+                    event.size,
+                    event.latency_ms.map_or(String::new(), |ms| ms.to_string()),
+                    quote(&event.text),
+                ));
+            }
+            Ok(out)
+        }
+        "har" => {
+            let row = local_db(root)?
+                .rt_session(id)?
+                .ok_or_else(|| CoreError::new("realtime-session-unknown"))?;
+            let handshake: Handshake = row
+                .handshake
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or_default();
+            let headers = |list: &[uf_exec::Header]| -> Value {
+                list.iter()
+                    .map(|h| json!({ "name": h.name, "value": h.value }))
+                    .collect()
+            };
+            let messages: Vec<Value> = events
+                .iter()
+                .filter(|e| {
+                    e.direction != Direction::System && matches!(&*e.kind, "text" | "binary")
+                })
+                .map(|e| {
+                    json!({
+                        "type": if e.direction == Direction::Sent { "send" } else { "receive" },
+                        "time": e.at / 1000.0,
+                        "opcode": if e.binary { 2 } else { 1 },
+                        "data": e.text,
+                    })
+                })
+                .collect();
+            let started = uf_vars::dynamic::iso_timestamp((row.started_at / 1000.0) as i64);
+            let har = json!({ "log": {
+                "version": "1.2",
+                "creator": { "name": "u-fetch", "version": env!("CARGO_PKG_VERSION") },
+                "entries": [{
+                    "startedDateTime": started,
+                    "time": handshake.timings.total,
+                    "request": {
+                        "method": "GET", "url": handshake.url, "httpVersion": "HTTP/1.1",
+                        "headers": headers(&handshake.request_headers), "queryString": [],
+                        "cookies": [], "headersSize": -1, "bodySize": 0,
+                    },
+                    "response": {
+                        "status": handshake.status, "statusText": handshake.reason,
+                        "httpVersion": "HTTP/1.1", "headers": headers(&handshake.headers),
+                        "cookies": [], "content": { "size": 0, "mimeType": "" },
+                        "redirectURL": "", "headersSize": -1, "bodySize": 0,
+                    },
+                    "cache": {},
+                    "timings": { "send": 0, "wait": handshake.timings.total, "receive": 0 },
+                    "_resourceType": "websocket",
+                    "_webSocketMessages": messages,
+                }],
+            }});
+            serde_json::to_string_pretty(&har)
+                .map_err(|e| CoreError::new("realtime-protocol").arg("message", e.to_string()))
+        }
+        other => Err(CoreError::new("export-format-unknown").arg("format", other)),
+    }
+}

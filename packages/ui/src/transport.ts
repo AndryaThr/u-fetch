@@ -1,5 +1,9 @@
 import type {
   Added,
+  ArchivedSession,
+  Event as RealtimeEvent,
+  LiveUpdate,
+  SequenceRow,
   AutoEvent,
   AutomationAction,
   AutomationReport,
@@ -252,6 +256,31 @@ export interface Transport {
     onEvent: (event: ExecEvent) => void,
     onScripts?: (report: ScriptReport) => void,
   ): Promise<number>;
+  /**
+   * Ouvre une session temps réel (WebSocket, SSE, Socket.IO) et rend son identifiant ;
+   * états, messages et bilans de scripts arrivent par `onUpdate` (plan 41).
+   */
+  realtimeOpen(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+    onUpdate: (update: LiveUpdate) => void,
+  ): Promise<number>;
+  /** Envoie `{ kind: "message" | "emit" | "ping", value }` ; rend son numéro. */
+  realtimeSend(session: number, message: JsonValue): Promise<number>;
+  realtimeClose(session: number, code: number, reason: string): Promise<void>;
+  /** Sessions archivées d'une requête, de la plus récente à la plus ancienne. */
+  realtimeArchive(collectionId: string, itemId: string): Promise<ArchivedSession[]>;
+  realtimeEvents(
+    collectionId: string,
+    id: number,
+    after: number,
+    limit: number,
+  ): Promise<RealtimeEvent[]>;
+  /** Aligne les messages de deux sessions archivées. */
+  realtimeCompare(collectionId: string, left: number, right: number): Promise<SequenceRow[]>;
+  /** Enregistre une session archivée dans un fichier choisi ; faux si annulé. */
+  realtimeExport(collectionId: string, id: number, format: string): Promise<boolean>;
   /** Interrompt un envoi. */
   requestCancel(execId: number): Promise<void>;
   /** Vérifie la syntaxe d'un script sans l'exécuter (plan 26). */

@@ -354,3 +354,7 @@ error-sio-refused = El servidor rechazó el namespace { $namespace }: { $message
 error-url-invalid = URL no válida: { $url }
 error-proxy-unsupported = Este proxy no es compatible con este protocolo: { $url }
 error-proxy-refused = El proxy rechazó la conexión (estado { $status }).
+error-realtime-message-unknown = Esta petición no tiene ningún mensaje llamado «{ $name }».
+error-sio-version = La versión { $version } de Socket.IO no es compatible.
+error-realtime-session-unknown = Esta sesión archivada ya no existe.
+error-export-format-unknown = Formato de exportación desconocido: { $format }.

@@ -259,6 +259,9 @@ pub struct ScriptContext {
     /// Sorties des étapes précédentes (`uf.steps`, automatisations) ; `null` ailleurs.
     #[serde(default)]
     pub steps: serde_json::Value,
+    /// Message d'une session temps réel (`uf.rt`) ; `null` ailleurs.
+    #[serde(default)]
+    pub realtime: serde_json::Value,
 }
 
 /// Une exécution : les scripts d'une phase, collection → dossiers → requête.

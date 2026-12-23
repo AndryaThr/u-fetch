@@ -17,7 +17,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, mpsc, oneshot};
 use uf_model::CoreError;
 
@@ -44,7 +44,7 @@ const MAX_LOG_BYTES: usize = 64 * 1024 * 1024;
 pub const DEFAULT_LOG_SIZE: usize = 10_000;
 pub const DEFAULT_MAX_MESSAGE: usize = 16 * 1024 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "lowercase")]
 pub enum Direction {
@@ -53,7 +53,7 @@ pub enum Direction {
     System,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "lowercase")]
 pub enum SessionState {
@@ -71,7 +71,7 @@ impl SessionState {
 }
 
 /// Ligne du journal.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Event {
@@ -110,7 +110,7 @@ impl Event {
 }
 
 /// Ouverture d'une connexion, telle qu'elle s'est passée.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Handshake {
@@ -436,6 +436,18 @@ impl Session {
         Ok(inner)
     }
 
+    /// Ajoute au journal une remarque sur le message `seq` (délai dépassé…).
+    pub fn note(&self, kind: &str, seq: u32) {
+        let mut event = system(kind, String::new());
+        event.reply_to = Some(seq);
+        self.push(event);
+    }
+
+    /// Ajoute une erreur au journal sans fermer la session.
+    pub fn system_error(&self, error: &CoreError) {
+        self.push(system("error", error.to_string()));
+    }
+
     fn set_state(&self, state: SessionState, attempt: u32, error: Option<CoreError>) {
         let mut inner = self.lock();
         inner.state = state;
@@ -514,6 +526,23 @@ pub(crate) struct Link {
     opened: bool,
 }
 
+fn system(kind: &str, text: String) -> Event {
+    Event {
+        seq: 0,
+        direction: Direction::System,
+        at: now_ms(),
+        kind: kind.to_owned(),
+        name: None,
+        size: u32::try_from(text.len()).unwrap_or(u32::MAX),
+        wire_size: None,
+        text,
+        binary: false,
+        reply_to: None,
+        latency_ms: None,
+        detail: None,
+    }
+}
+
 /// Contenu d'un événement.
 pub(crate) enum Data<'a> {
     Text(String),
@@ -561,7 +590,7 @@ impl Link {
     }
 
     pub fn system(&self, kind: &str, text: String) -> u32 {
-        self.push(self.event(Direction::System, kind, Data::Text(text)))
+        self.push(system(kind, text))
     }
 
     /// Patiente tant que l'appelant n'a pas absorbé les messages déjà reçus :

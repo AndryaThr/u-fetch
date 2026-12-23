@@ -105,7 +105,7 @@ pub struct ClientCert {
 }
 
 /// Temps écoulés depuis le début de l'envoi, en millisecondes.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Timings {
