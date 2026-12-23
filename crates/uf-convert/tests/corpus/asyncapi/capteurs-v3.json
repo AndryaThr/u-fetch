@@ -1,0 +1,23 @@
+{
+  "asyncapi": "3.0.0",
+  "info": { "title": "Capteurs", "version": "1.0.0" },
+  "servers": {
+    "broker": { "host": "localhost:1883", "protocol": "mqtt" },
+    "flux": { "host": "localhost:4010", "pathname": "/v1", "protocol": "http" }
+  },
+  "channels": {
+    "mesure": {
+      "address": "capteurs/{id}/mesure",
+      "parameters": { "id": { "default": "c1" } },
+      "messages": { "Mesure": { "payload": { "type": "object", "properties": { "valeur": { "type": "number" } } } } }
+    },
+    "ordre": {
+      "address": "capteurs/{id}/ordre",
+      "messages": { "Ordre": { "payload": { "type": "string" }, "examples": [{ "payload": "stop" }] } }
+    }
+  },
+  "operations": {
+    "lireMesure": { "action": "send", "channel": { "$ref": "#/channels/mesure" } },
+    "recevoirOrdre": { "action": "receive", "channel": { "$ref": "#/channels/ordre" } }
+  }
+}

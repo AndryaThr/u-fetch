@@ -1,0 +1,42 @@
+asyncapi: 2.6.0
+info:
+  title: Chat
+  version: 1.0.0
+  description: Salon de discussion
+servers:
+  production:
+    url: localhost:4010/ws
+    protocol: ws
+  bus:
+    url: kafka.test:9092
+    protocol: kafka
+channels:
+  rooms/{room}:
+    description: Messages d'un salon
+    parameters:
+      room:
+        schema: { type: string, default: general }
+    bindings:
+      ws:
+        query:
+          type: object
+          properties:
+            lang: { type: string, default: fr }
+    publish:
+      message:
+        oneOf:
+          - $ref: "#/components/messages/Say"
+          - name: leave
+            payload: { type: object, properties: { type: { const: leave } } }
+    subscribe:
+      message:
+        $ref: "#/components/messages/Say"
+components:
+  messages:
+    Say:
+      name: say
+      payload:
+        type: object
+        properties:
+          type: { type: string, enum: [say] }
+          text: { type: string, example: bonjour }

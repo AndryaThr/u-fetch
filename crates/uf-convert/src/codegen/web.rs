@@ -6,7 +6,7 @@ use super::{
 };
 
 /// Chaîne littérale JavaScript (JSON est un sous-ensemble de JS pour les chaînes).
-fn js(value: &str) -> String {
+pub(super) fn js(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
 }
 

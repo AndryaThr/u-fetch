@@ -31,9 +31,9 @@ ufetch (CLI, binaire unique) : run, import, export, mock, docs, scan, mcp, load,
 | Async | Tokio | |
 | HTTP | libcurl via `curl` 0.4 (`static-curl static-ssl http2 ntlm`), Schannel sous Windows | HTTP/1.1, HTTP/2, auth, proxys, timings |
 | HTTP/3 | `quinn` + `h3` | plan 49 |
-| WebSocket | `tokio-tungstenite` | plan 42 (spike compression) |
+| WebSocket | RFC 6455 et 7692 maison, Tokio + rustls | plan 42, ADR 10 |
 | SSE | parser maison sur libcurl en streaming | plan 43 |
-| Socket.IO | `rust_socketio` ou protocole maison | spike plan 44 |
+| Socket.IO | Engine.IO 3/4 et Socket.IO maison | plan 44, ADR 10 |
 | gRPC | `tonic` + `prost-reflect` (+ `protox`) | plan 47 |
 | GraphQL | `apollo-compiler` + `apollo-parser` ; `cm6-graphql` (UI, à la demande) | plans 20, 45 |
 | XML / SOAP | `quick-xml` sans DTD + WSDL/XSD maison + `sxd-xpath` | spike plan 46 |
@@ -117,6 +117,7 @@ Annulation : `cancel(exec_id)` retire le handle du multi, sans attendre le timeo
 | 07 | SQLite uniquement pour l'état local (`.ufetch/local.db` par collection + base globale utilisateur), jamais de donnée de collection | retenu | |
 | 08 | Gros bodies : index creux + `uf://` par fenêtres + visualiseur virtuel | validé pour fluidité et mémoire du cœur (+1,9 Mo) ; webview +110–150 Mo > budget | à reprendre au plan 17 ; `apps/desktop/src-tauri/src/spike.rs`, `apps/desktop/src/spike.ts` |
 | 09 | React 19 + shadcn/ui + Radix + Tailwind 4 + TanStack, à la place de SolidJS | retenu | écosystème requis par les plans 58 (Flows) et 59 (Visualizer) ; système de design au lieu de 1 805 lignes de CSS écrites à la main. Coût : ≈ 8 500 lignes de rendu et 23 suites de tests réécrites. Contrepartie : perte de la réactivité fine, absorbée par les barèmes détendus du plan 00 et compensée par une mémoïsation et une virtualisation écrites d'emblée. Exécution : [plan 77](77-refonte-interface.md) |
+| 10 | Trames WebSocket et Socket.IO maison | validé sous Windows (compression, v2 à v4, deux transports, 30 000 messages sans perte) | `tungstenite` n'a pas `permessage-deflate` ; `rust_socketio` ne couvre pas Engine.IO 3. WebSocket sur HTTP/2 non couvert. `crates/uf-exec/src/realtime/` |
 
 Ajouter une ligne (ou compléter le statut) à chaque spike des plans 42, 44, 46, 49, 66.
 

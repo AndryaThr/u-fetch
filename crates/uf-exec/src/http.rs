@@ -22,6 +22,8 @@ use uf_model::settings::{HttpVersion, IpPreference, RequestDefaults, TlsVersion}
 
 use crate::body::{BodySink, BodyStore};
 use crate::proxy::SystemProxy;
+use crate::realtime::sse::{self, SseEvent, SseParser};
+use crate::realtime::{DEFAULT_MAX_MESSAGE, Event};
 
 /// Identifiant d'un envoi, unique pour la durée du moteur.
 pub type ExecId = u32;
@@ -166,6 +168,11 @@ pub enum ExecEvent {
         status: u16,
         version: String,
         headers: Vec<Header>,
+    },
+    /// Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
+    /// est aussi gardé.
+    Stream {
+        events: Vec<crate::realtime::Event>,
     },
     Progress {
         down: f64,
@@ -359,10 +366,40 @@ impl Drop for HttpEngine {
     }
 }
 
+/// Événements d'un flux, numérotés.
+#[derive(Default)]
+struct SseReader {
+    parser: SseParser,
+    seq: u32,
+    /// Un événement démesuré : le flux n'est plus lu, son body reste gardé.
+    stopped: bool,
+}
+
+impl SseReader {
+    fn read(&mut self, data: &[u8]) -> Vec<Event> {
+        if self.stopped {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for event in self.parser.push(data) {
+            if let SseEvent::Message { event, data, id } = event {
+                self.seq += 1;
+                let mut line = sse::message(event, data, &id);
+                line.seq = self.seq;
+                out.push(line);
+            }
+        }
+        self.stopped = self.parser.held() > DEFAULT_MAX_MESSAGE;
+        out
+    }
+}
+
 /// État d'un transfert, possédé par sa poignée curl.
 struct Transfer {
     sink: Sink,
     live: Option<Live>,
+    /// Lecture d'un flux d'événements reçu par un envoi ordinaire.
+    events: Option<SseReader>,
     body: Option<BodySink>,
     upload: Option<File>,
     status: u16,
@@ -392,6 +429,12 @@ impl Handler for Transfer {
             }
             if !live.keep {
                 return Ok(data.len());
+            }
+        }
+        if let Some(reader) = self.events.as_mut() {
+            let events = reader.read(data);
+            if !events.is_empty() {
+                (self.sink)(ExecEvent::Stream { events });
             }
         }
         let Some(body) = self.body.as_mut() else {
@@ -429,8 +472,10 @@ impl Handler for Transfer {
             self.headers.clear();
         } else if line.is_empty() {
             if self.status >= 200 {
-                if let Some(live) = self.live.as_mut() {
-                    live.active = is_event_stream(self.status, &self.headers);
+                let stream = is_event_stream(self.status, &self.headers);
+                match self.live.as_mut() {
+                    Some(live) => live.active = stream,
+                    None => self.events = stream.then(SseReader::default),
                 }
                 (self.sink)(ExecEvent::Headers {
                     status: self.status,
@@ -603,6 +648,7 @@ fn configure(
     let transfer = Transfer {
         sink,
         live,
+        events: None,
         body: Some(BodySink::new(id, limit)),
         upload: None,
         status: 0,

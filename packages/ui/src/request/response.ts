@@ -1,4 +1,4 @@
-import type { CoreError, ExecEvent, ResponseMeta } from "../bindings";
+import type { CoreError, Event as RealtimeEvent, ExecEvent, ResponseMeta } from "../bindings";
 import type { Language } from "../i18n";
 
 /** Exemple affiché dans le champ JSONPath (hors JSX : le contrôle i18n ignore les .ts). */
@@ -20,11 +20,16 @@ export function hexDump(bytes: Uint8Array): string {
   return lines.join("\n");
 }
 
+/** Événements d'un flux gardés à l'écran. */
+export const MAX_EVENTS = 10_000;
+
 /** État affiché du dernier envoi d'un onglet de requête. */
 export interface ResponseViewState {
   phase: "idle" | "sending" | "done" | "failed" | "cancelled";
   meta?: ResponseMeta;
   error?: CoreError;
+  /** Réponse `text/event-stream` : ses événements, au fil de l'eau. */
+  events?: readonly RealtimeEvent[];
   progress?: { down: number; up: number };
   stages: {
     dns?: number;
@@ -53,6 +58,8 @@ export function reduceResponse(state: ResponseViewState, event: ExecEvent): Resp
         ...state,
         stages: { ...state.stages, status: event.status, version: event.version },
       };
+    case "stream":
+      return { ...state, events: [...(state.events ?? []), ...event.events].slice(-MAX_EVENTS) };
     case "progress":
       return { ...state, progress: { down: event.down ?? 0, up: event.up ?? 0 } };
     case "done":

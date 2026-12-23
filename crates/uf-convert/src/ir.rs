@@ -82,6 +82,8 @@ pub enum ImportItem {
     },
     Graphql(GraphqlRequest),
     Soap(SoapRequest),
+    /// Protocoles autres que HTTP.
+    Live(Box<crate::live::Live>),
 }
 
 impl ImportItem {
@@ -91,6 +93,7 @@ impl ImportItem {
             ImportItem::Request { request, .. } => &request.name,
             ImportItem::Graphql(request) => &request.name,
             ImportItem::Soap(request) => &request.name,
+            ImportItem::Live(request) => request.name(),
         }
     }
 
@@ -189,6 +192,8 @@ pub enum Format {
     Har,
     Curl,
     GraphqlSchema,
+    Asyncapi,
+    Yaak,
 }
 
 impl Format {
@@ -208,6 +213,8 @@ impl Format {
             Format::Har => "har",
             Format::Curl => "curl",
             Format::GraphqlSchema => "graphql-schema",
+            Format::Asyncapi => "asyncapi",
+            Format::Yaak => "yaak",
         }
     }
 }

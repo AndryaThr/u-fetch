@@ -217,7 +217,7 @@ fn request_json(request: &Request, auth: &str, location: &str, report: &mut Repo
 /// `auth` : ce que veut dire une auth absente (`inherited`, `none` en brouillon).
 fn node(item: &ImportItem, auth: &str, location: &str, report: &mut Report) -> Value {
     match item {
-        ImportItem::Folder { .. } => Value::Null,
+        ImportItem::Folder { .. } | ImportItem::Live(_) => Value::Null,
         ImportItem::Request { request, examples } => {
             note_request_losses(request, examples.len(), location, report);
             if request.scripts.is_some() {
@@ -399,6 +399,7 @@ fn export_request(item: &ImportItem, auth: &str, path: &str, report: &mut Report
     let location = format!("{path}/{}", item.name());
     let mut out = node(item, auth, &location, report);
     let extra = match item {
+        ImportItem::Live(_) => return out,
         ImportItem::Request { request, .. } => &request.extra,
         ImportItem::Graphql(gql) => &gql.extra,
         ImportItem::Soap(soap) => &soap.extra,

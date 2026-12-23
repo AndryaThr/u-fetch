@@ -6,6 +6,7 @@ mod common;
 use common::{corpus, reimport};
 use serde_json::Value;
 use uf_convert::ir::Import;
+use uf_convert::live::Live;
 use uf_convert::{EXPORTS, Format, ImportItem, Input};
 use uf_model::collection::AuthConfig;
 
@@ -36,6 +37,8 @@ fn every_corpus_file_imports_with_its_format() {
             "har" => Format::Har,
             "curl" => Format::Curl,
             "graphql" => Format::GraphqlSchema,
+            "asyncapi" => Format::Asyncapi,
+            "yaak" => Format::Yaak,
             other => panic!("dossier inconnu {other}"),
         };
         assert_eq!(uf_convert::detect(&input), Some(expected), "{name}");
@@ -48,6 +51,21 @@ fn every_corpus_file_imports_with_its_format() {
             );
         }
     }
+}
+
+/// Les requêtes temps réel et gRPC n'ont pas d'export : le rapport le dit.
+fn kept(items: &[ImportItem]) -> Vec<ImportItem> {
+    items
+        .iter()
+        .filter(|item| !matches!(item, ImportItem::Live(_)))
+        .map(|item| match item {
+            ImportItem::Folder { folder, children } => ImportItem::Folder {
+                folder: folder.clone(),
+                children: kept(children),
+            },
+            other => other.clone(),
+        })
+        .collect()
 }
 
 /// Exporte puis relit au même format.
@@ -88,7 +106,7 @@ fn exportable_formats_round_trip_without_loss() {
     for (name, _, first) in exportable() {
         seen.push(first.format);
         let (files, second) = round_trip(&name, &first, first.format);
-        assert_eq!(first.items, second.items, "{name}");
+        assert_eq!(kept(&first.items), second.items, "{name}");
         assert_eq!(first.root, second.root, "{name}");
         if first.requests() > 0 {
             assert_eq!(first.name, second.name, "{name}");
@@ -166,7 +184,8 @@ fn every_collection_exports_to_every_format() {
                 .unwrap();
             }
             let again = reimport(&export).unwrap_or_else(|e| panic!("{name} → {to:?}: {e:?}"));
-            assert_eq!(first.requests(), again.requests(), "{name} → {to:?}");
+            let kept: usize = kept(&first.items).iter().map(ImportItem::requests).sum();
+            assert_eq!(kept, again.requests(), "{name} → {to:?}");
         }
     }
 }
@@ -194,7 +213,8 @@ fn exports_give_back_every_value_of_the_source() {
             continue;
         }
         if name.starts_with("insomnia-v5") {
-            assert!(!import.report.ignored.is_empty(), "{name}");
+            let export = uf_convert::export(&import, import.format).unwrap();
+            assert!(!export.report.ignored.is_empty(), "{name}");
         }
         let (files, _) = round_trip(&name, &import, import.format);
         let mut before = Vec::new();
@@ -213,7 +233,7 @@ fn exports_give_back_every_value_of_the_source() {
                     || leaf.0 == ".environments.name"
                     || leaf.0.starts_with(".cookieJar"))
             })
-            // Temps réel : plan 41. Laissé de côté, et dit au rapport.
+            // Temps réel : pas d'export, et le rapport le dit.
             .filter(|leaf| !leaf.0.contains("[Socket]"))
             .filter(|leaf| leaf.0 != ".entry.environments[Defaults].color")
             // Cette URL cite un paramètre que sa propre liste désactive : il en sort,
@@ -281,6 +301,7 @@ fn requests(items: &[ImportItem], path: &str, auth: &str, out: &mut Vec<String>)
                 gql.graphql.variables,
                 effective(gql.auth.as_ref(), auth)
             )),
+            ImportItem::Live(live) => out.push(format!("{path} {live:?}")),
             ImportItem::Soap(soap) => {
                 out.push(format!(
                     "{path} {} {:?} {}",
@@ -340,4 +361,175 @@ fn postman_to_bruno_keeps_requests_auth_variables_and_examples() {
             assert_eq!(codes, ["pm.visualizer.set"]);
         }
     }
+}
+
+fn live(name: &str) -> (Import, Vec<Live>) {
+    let bytes = corpus().remove(name).unwrap();
+    let out = uf_convert::import(&Input::new(name, bytes), &mut counter()).unwrap();
+    let found = out
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ImportItem::Live(live) => Some(live.as_ref().clone()),
+            _ => None,
+        })
+        .collect();
+    (out, found)
+}
+
+/// (nom, contenu) des messages d'une requête WebSocket.
+fn messages(live: &Live) -> Vec<(&str, &str)> {
+    let Live::Ws(ws) = live else {
+        panic!("{live:?}")
+    };
+    ws.messages
+        .iter()
+        .map(|m| {
+            (
+                m.name.as_deref().unwrap_or(""),
+                m.content.as_deref().unwrap_or(""),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_captured_websocket_session_keeps_what_was_sent() {
+    let (_, found) = live("har/websocket.har");
+    let [Live::Ws(ws)] = found.as_slice() else {
+        panic!("{found:?}")
+    };
+    assert_eq!(ws.url, "ws://localhost:4010/ws/echo");
+    let names: Vec<&str> = ws.headers.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(names, ["Origin"]);
+    assert_eq!(
+        messages(&found[0]),
+        [("message-1", "{\"hello\":1}"), ("message-2", "AAEC")]
+    );
+    assert_eq!(ws.on_open.len(), 2);
+}
+
+#[test]
+fn jetbrains_bruno_and_insomnia_live_requests_are_imported() {
+    let (_, http) = live("http-file/temps-reel.http");
+    assert_eq!(
+        messages(&http[0]),
+        [("message-1", "{\"a\": 1}"), ("message-2", "suite")]
+    );
+    let Live::Grpc(grpc) = &http[1] else {
+        panic!("{http:?}")
+    };
+    assert_eq!(
+        (&*grpc.url, &*grpc.service, &*grpc.method),
+        ("grpc://localhost:50051", "test.Greeter", "SayHello")
+    );
+
+    let (_, bruno) = live("opencollection/temps-reel.yml");
+    assert_eq!(
+        messages(&bruno[0]),
+        [("bonjour", "{\"a\":1}"), ("texte", "suite")]
+    );
+    let Live::Grpc(grpc) = &bruno[1] else {
+        panic!("{bruno:?}")
+    };
+    assert_eq!(grpc.messages, ["{\"name\":\"a\"}", "{\"name\":\"b\"}"]);
+    assert_eq!(grpc.proto.as_deref(), Some("protos/greeter.proto"));
+
+    let (import, insomnia) = live("insomnia/temps-reel.json");
+    assert_eq!(messages(&insomnia[0]), [("bonjour", "{\"a\":1}")]);
+    let Live::Sio(sio) = &insomnia[1] else {
+        panic!("{insomnia:?}")
+    };
+    assert_eq!(sio.emits[0].args.len(), 2);
+    assert!(sio.emits[0].ack);
+    let options = sio.socketio.as_ref().unwrap();
+    assert_eq!(options.path.as_deref(), Some("/sio4"));
+    assert_eq!(options.listen, ["state"]);
+    let Live::Grpc(grpc) = &insomnia[2] else {
+        panic!("{insomnia:?}")
+    };
+    assert_eq!(grpc.proto.as_deref(), Some("protos/greeter.proto"));
+    assert_eq!(import.files[0].0, "protos/greeter.proto");
+    assert!(
+        import.report.ignored.is_empty(),
+        "{:?}",
+        import.report.ignored
+    );
+}
+
+#[test]
+fn asyncapi_channels_become_requests() {
+    let (import, v2) = live("asyncapi/chat-v2.yaml");
+    let Live::Ws(ws) = &v2[0] else {
+        panic!("{v2:?}")
+    };
+    assert_eq!(ws.url, "{{wsUrl}}/rooms/{{room}}");
+    assert_eq!(ws.params[0].name, "lang");
+    let sent: Vec<&str> = messages(&v2[0]).iter().map(|m| m.0).collect();
+    assert_eq!(sent, ["say", "leave"]);
+    assert!(messages(&v2[0])[0].1.contains("bonjour"));
+    let variables: Vec<_> = import
+        .root
+        .variables
+        .iter()
+        .map(|v| (v.name.as_str(), v.value.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        variables,
+        [("room", "general"), ("wsUrl", "ws://localhost:4010/ws")]
+    );
+    // Le serveur Kafka est dit, pas oublié.
+    assert_eq!(import.report.ignored[0].args["type"], "kafka");
+    assert_eq!(import.files[0].0, "specs/chat.yaml");
+
+    let (_, v3) = live("asyncapi/capteurs-v3.json");
+    let mqtt = v3
+        .iter()
+        .find_map(|l| match l {
+            Live::Mqtt(m) => Some(m),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(mqtt.subscriptions.len(), 1);
+    assert_eq!(mqtt.subscriptions[0].topic, "capteurs/+/mesure");
+    assert_eq!(mqtt.publishes[0].topic, "capteurs/{{id}}/ordre");
+    assert_eq!(mqtt.publishes[0].payload.as_deref(), Some("stop"));
+    let sse = v3
+        .iter()
+        .find_map(|l| match l {
+            Live::Sse(s) => Some(s),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(sse.url, "{{baseUrl}}/capteurs/{{id}}/mesure");
+}
+
+#[test]
+fn yaak_workspaces_are_imported() {
+    let (import, found) = live("yaak/espace.json");
+    assert_eq!(import.name, "Boutique");
+    assert_eq!(import.requests(), 4);
+    assert_eq!(messages(&found[0]), [("message-1", "{\"a\":1}")]);
+    let Live::Grpc(grpc) = &found[1] else {
+        panic!("{found:?}")
+    };
+    assert_eq!(grpc.service, "test.Greeter");
+    let ImportItem::Folder { children, .. } = &import.items[0] else {
+        panic!("{:?}", import.items[0])
+    };
+    let ImportItem::Request { request, .. } = &children[0] else {
+        panic!("{children:?}")
+    };
+    assert_eq!(request.url, "{{base}}/products/:id?dry=1");
+    assert_eq!(request.path_params[0].name, "id");
+    assert_eq!(request.headers[0].value.as_deref(), Some("{{$guid}}"));
+    assert_eq!(
+        request.auth,
+        Some(AuthConfig::Bearer {
+            token: "{{token}}".into(),
+            prefix: None
+        })
+    );
+    // `token` a un nom de secret : sa valeur part au trousseau.
+    assert_eq!(import.secrets.len(), 1);
 }

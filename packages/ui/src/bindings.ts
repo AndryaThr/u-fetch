@@ -383,7 +383,12 @@ export type Event = {
 };
 
 /**  Événement d'un envoi, dans l'ordre où il survient. */
-export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | 
+/**
+ *  Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
+ *  est aussi gardé.
+ */
+{ event: "stream"; events: Event[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
 /**  Export écrit : ce que le format de destination ne garde pas. */
 export type ExportWritten = {

@@ -1,0 +1,24 @@
+opencollection: "1.0.0"
+info: { name: Temps réel }
+items:
+  - info: { name: Santé, type: http, seq: 1 }
+    http: { method: GET, url: "http://localhost:4010/health", auth: inherit }
+  - info: { name: Écho, type: websocket, seq: 2 }
+    websocket:
+      url: ws://localhost:4010/ws/echo
+      headers: [{ name: X-Trace, value: "1" }]
+      message:
+        - { title: bonjour, selected: true, message: { type: json, data: '{"a":1}' } }
+        - { title: texte, message: { type: text, data: suite } }
+      auth: inherit
+  - info: { name: Discuter, type: grpc, seq: 3 }
+    grpc:
+      url: localhost:50051
+      method: /test.Greeter/Chat
+      methodType: bidi-streaming
+      protoFilePath: protos/greeter.proto
+      metadata: [{ name: x-a, value: b }]
+      message:
+        - { title: un, message: '{"name":"a"}' }
+        - { title: deux, message: '{"name":"b"}' }
+      auth: inherit

@@ -762,3 +762,172 @@ fn exec_rust_reqwest() {
         panic!("rust-reqwest : requête attendue, journal {value}");
     }
 }
+
+// ---------------------------------------------------------------- temps réel
+
+use uf_convert::codegen::live::{self, CodegenEmit, CodegenLive, LiveKind};
+
+/// Session que le serveur ferme après deux messages : le programme généré finit.
+fn ws(server: &TestServer) -> CodegenLive {
+    CodegenLive {
+        request: CodegenRequest {
+            method: "GET".into(),
+            url: format!(
+                "{}/ws/flaky?after=2&clean=1",
+                server.url().replace("http", "ws")
+            ),
+            headers: vec![CodegenHeader {
+                name: "X-Test".into(),
+                value: "bon \"jour\"".into(),
+            }],
+            body: CodegenBody::None,
+        },
+        kind: LiveKind::Ws {
+            subprotocols: Vec::new(),
+            messages: vec!["{\"a\":\"é\"}".into(), "deux".into()],
+        },
+    }
+}
+
+fn sse(server: &TestServer) -> CodegenLive {
+    let mut request = request(server);
+    request.url = format!("{}/sse/post", server.url());
+    CodegenLive {
+        request,
+        kind: LiveKind::Sse,
+    }
+}
+
+fn live_source(id: &str, session: &CodegenLive) -> String {
+    live::generate(id, session, &CodegenOptions::default()).unwrap()
+}
+
+fn printed(label: &str, output: &Output, expected: &str) {
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.contains(expected),
+        "{label} : {text}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn exec_live_js() {
+    if !available(
+        "node",
+        &["-e", "process.exit(globalThis.WebSocket ? 0 : 1)"],
+    ) {
+        skip("ws-js", "node sans WebSocket");
+        return;
+    }
+    let server = TestServer::start().unwrap();
+    let dir = TempDir::new("live-js");
+    dir.write("ws.mjs", &live_source("ws-js", &ws(&server)));
+    printed("ws-js", &run(dir.path(), "node", &["ws.mjs"]), "deux");
+    dir.write("sse.mjs", &live_source("sse-js", &sse(&server)));
+    printed("sse-js", &run(dir.path(), "node", &["sse.mjs"]), "é");
+}
+
+#[test]
+fn exec_live_curl() {
+    if !available("sh", &["-c", "curl --version"]) {
+        skip("sse-curl", "sh ou curl introuvable");
+        return;
+    }
+    let server = TestServer::start().unwrap();
+    let dir = TempDir::new("live-curl");
+    let source = live_source("sse-curl", &sse(&server));
+    assert!(source.starts_with("curl -N "), "{source}");
+    dir.write("sse.sh", &source);
+    printed("sse-curl", &run(dir.path(), "sh", &["sse.sh"]), "data:");
+}
+
+#[test]
+fn exec_live_java() {
+    if !available("java", &["--version"]) {
+        skip("ws-java", "java introuvable");
+        return;
+    }
+    let server = TestServer::start().unwrap();
+    for (id, session) in [("ws-java", ws(&server)), ("sse-java", sse(&server))] {
+        let dir = TempDir::new(id);
+        dir.write("Main.java", &live_source(id, &session));
+        let args = ["-Dstdout.encoding=UTF-8", "Main.java"];
+        printed(id, &run(dir.path(), "java", &args), "é");
+    }
+}
+
+#[test]
+fn exec_live_csharp() {
+    let Some(framework) = dotnet_framework() else {
+        skip("ws-csharp", "SDK dotnet introuvable");
+        return;
+    };
+    let server = TestServer::start().unwrap();
+    for (id, session, expected) in [
+        ("ws-csharp", ws(&server), "deux"),
+        ("sse-csharp", sse(&server), "a"),
+    ] {
+        let dir = TempDir::new(id);
+        dir.write("probe.csproj", &csproj(&framework, None));
+        dir.write("Program.cs", &live_source(id, &session));
+        let args = ["run", "--project", "probe.csproj"];
+        printed(id, &run(dir.path(), "dotnet", &args), expected);
+    }
+}
+
+/// Python et Socket.IO : bibliothèques rarement installées, la syntaxe est vérifiée.
+#[test]
+fn live_python_and_socketio_sources_parse() {
+    let server = TestServer::start().unwrap();
+    let sio = CodegenLive {
+        request: CodegenRequest {
+            method: "GET".into(),
+            url: format!("{}?room=a%20b", server.url()),
+            ..ws(&server).request
+        },
+        kind: LiveKind::Sio {
+            path: "/sio4".into(),
+            namespace: "/game".into(),
+            auth: Some(serde_json::json!({ "token": "x", "beta": true, "n": null })),
+            emits: vec![CodegenEmit {
+                event: "join".into(),
+                args: vec![serde_json::json!({ "room": 1 }), serde_json::json!("Ada")],
+                ack: true,
+            }],
+        },
+    };
+    let dir = TempDir::new("live-parse");
+    if available("python", &["--version"]) {
+        for (id, session) in [
+            ("ws-python", ws(&server)),
+            ("sse-python", sse(&server)),
+            ("sio-python", sio.clone()),
+        ] {
+            dir.write("source.py", &live_source(id, &session));
+            run(dir.path(), "python", &["-m", "py_compile", "source.py"]);
+        }
+    } else {
+        skip("python", "python introuvable");
+    }
+    if available("node", &["--version"]) {
+        dir.write("sio.mjs", &live_source("sio-js", &sio));
+        run(dir.path(), "node", &["--check", "sio.mjs"]);
+    } else {
+        skip("sio-js", "node introuvable");
+    }
+}
+
+#[test]
+fn live_generators_hide_secrets() {
+    let server = TestServer::start().unwrap();
+    let options = CodegenOptions {
+        secrets: vec![("token".into(), "bon \"jour\"".into())],
+        ..CodegenOptions::default()
+    };
+    for id in live::ids("ws") {
+        let source = live::generate(id, &ws(&server), &options).unwrap();
+        assert!(source.contains("<SECRET:token>"), "{id} : {source}");
+        assert!(!source.contains("jour"), "{id} : {source}");
+    }
+}

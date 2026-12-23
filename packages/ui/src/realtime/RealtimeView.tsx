@@ -7,6 +7,7 @@ import { useSignal } from "../reactive";
 import { AuthTab } from "../request/AuthTab";
 import { BodyTab } from "../request/BodyTab";
 import { CodeEditor } from "../request/CodeEditor";
+import { CodegenDialog } from "../request/CodegenDialog";
 import { KeyValueTable } from "../request/KeyValueTable";
 import {
   COMMON_HEADERS,
@@ -115,6 +116,7 @@ export default function RealtimeView({
   const state = useSignal(live.state);
   const environment = useSignal(all.get(collectionId).state)?.environments.find((e) => e.active);
   const [confirming, setConfirming] = useState(false);
+  const [showsCode, setShowsCode] = useState(false);
   const [error, setError] = useState<CoreError>();
 
   const active = isOpen(state.phase);
@@ -168,6 +170,15 @@ export default function RealtimeView({
             )}
           </span>
           <EnvironmentSelect collectionId={collectionId} onError={setError} />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("codegen-title")}
+            title={t("codegen-title")}
+            onClick={() => setShowsCode(true)}
+          >
+            <Icon name="action.code" />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -378,6 +389,14 @@ export default function RealtimeView({
           </Pane>
         </Panel>
       </PanelGroup>
+      {showsCode && (
+        <CodegenDialog
+          collectionId={collectionId}
+          path={path}
+          draft={anyDraft}
+          onClose={() => setShowsCode(false)}
+        />
+      )}
       {confirming && environment && (
         <ProtectedConfirm
           environment={environment.name}

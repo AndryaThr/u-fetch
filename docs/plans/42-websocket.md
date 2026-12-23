@@ -1,6 +1,6 @@
 # 42 : WebSocket
 
-**Phase** P3 + lot P4 (STOMP) · **Statut** à faire · **Dépend de** 41
+**Phase** P3 + lot P4 (STOMP) · **Statut** P3 fait (Windows ; Linux à vérifier), lot P4 à faire · **Dépend de** 41
 
 ## But
 Adaptateur WebSocket du moteur temps réel : handshake visible (upgrade refusé compris), messages enregistrés, ping/pong + RTT, reconnexion, compression, sessions multiples. Lot P4 : STOMP.
@@ -53,9 +53,14 @@ Mode assisté : trames CONNECT, SUBSCRIBE, SEND, ACK ; abonnements listés (Spri
 `/ws/echo`, `/ws/ticker`, sous-protocoles, `/ws/auth` (refus 401 avec body), `/ws/jsonrpc`, `/ws/close?code=`, `/ws/flaky` (coupe après N messages), `/ws/binary`, `/ws/large` (messages fragmentés), `/ws/flood?rate=`, compression. Lot P4 : broker STOMP sur WebSocket. Tests `node:test`.
 
 ## Critères d'acceptation
-- [ ] Un upgrade refusé affiche le statut et le body d'erreur HTTP.
-- [ ] La reconnexion sur `/ws/flaky` rejoue les messages `onOpen`.
-- [ ] `/ws/large` (messages fragmentés) et `/ws/binary` sont reçus intacts.
+- [x] Un upgrade refusé affiche le statut et le body d'erreur HTTP.
+- [x] La reconnexion sur `/ws/flaky` rejoue les messages `onOpen`.
+- [x] `/ws/large` (messages fragmentés) et `/ws/binary` sont reçus intacts.
 
 ### Lot P4 : STOMP
 - [ ] Lot P4 : abonnement et envoi STOMP contre le broker de test.
+
+## Décisions et écarts
+- Spike : `tungstenite` n'a pas `permessage-deflate`. Les trames (RFC 6455) et la compression (RFC 7692) sont écrites dans `uf-exec/src/realtime/frame.rs`, sur `flate2` ; noté au plan 74.
+- WebSocket sur HTTP/2 (RFC 8441) n'est pas couvert : la connexion se fait toujours en HTTP/1.1.
+- TLS par rustls, y compris sous Windows : les autorités viennent du système, un certificat client du magasin Windows ne s'applique pas.

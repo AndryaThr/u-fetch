@@ -538,6 +538,7 @@ fn node(item: &ImportItem, location: &str, report: &mut Report) -> Value {
                 report,
             );
         }
+        ImportItem::Live(_) => Value::Null,
         ImportItem::Graphql(gql) => json!({
             "v": 10,
             "name": gql.name,
@@ -553,7 +554,7 @@ fn node(item: &ImportItem, location: &str, report: &mut Report) -> Value {
         ImportItem::Folder { folder, .. } => folder.scripts.as_ref(),
         ImportItem::Request { request, .. } => request.scripts.as_ref(),
         ImportItem::Graphql(gql) => gql.scripts.as_ref(),
-        ImportItem::Soap(_) => None,
+        ImportItem::Soap(_) | ImportItem::Live(_) => None,
     };
     put_scripts(&mut out, scripts, location, report);
     out
@@ -749,6 +750,7 @@ fn export_item(item: &ImportItem, path: &str, report: &mut Report) -> Value {
         ImportItem::Request { request, .. } => restore_raw(&mut out, &request.extra),
         ImportItem::Graphql(gql) => restore_raw(&mut out, &gql.extra),
         ImportItem::Soap(soap) => restore_raw(&mut out, &soap.extra),
+        ImportItem::Live(_) => {}
     }
     // Champs exigés par le schéma, même vides.
     for key in ["preRequestScript", "testScript"] {

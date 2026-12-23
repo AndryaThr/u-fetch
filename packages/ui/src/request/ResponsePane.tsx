@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import type { CoreError, LinesInfo, ResponseMeta, ScriptReport } from "../bindings";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import type {
+  CoreError,
+  Event as RealtimeEvent,
+  LinesInfo,
+  ResponseMeta,
+  ScriptReport,
+} from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
@@ -21,6 +27,8 @@ import {
 import { JsonPathTools, SnapshotDialog } from "./responseTools";
 import { ScriptConsole } from "./ScriptConsole";
 import { VirtualViewer } from "./VirtualViewer";
+
+const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
 
 /** Octets lus d'un body affiché en entier ; au-delà du seuil, visualiseur virtuel. */
 const MAX_PREVIEW = 1_000_000;
@@ -64,19 +72,38 @@ export function ResponsePane({
       {state.phase === "idle" && (
         <Empty illustration="no-response" text={t("request-response-empty")} />
       )}
-      {state.phase === "sending" && <Pending state={state} />}
-      {state.phase === "cancelled" && (
-        <Empty illustration="no-response" text={t("request-response-cancelled")} />
-      )}
-      {state.phase === "failed" && (
-        <div role="alert" className="flex min-h-0 flex-1 flex-col">
-          <Empty illustration="offline" text={state.error ? error(state.error) : ""} />
-        </div>
+      {state.events && state.phase !== "done" ? (
+        <>
+          <p
+            role={state.phase === "failed" ? "alert" : "status"}
+            className={cn("px-3 pt-2 text-fg-muted", state.phase === "failed" && "text-danger")}
+          >
+            {state.phase === "failed" && state.error && error(state.error)}
+            {state.phase === "sending" && t("request-response-streaming")}
+            {state.phase === "cancelled" && t("request-response-cancelled")}
+          </p>
+          <div className="min-h-0 flex-1">
+            <EventsView events={state.events} />
+          </div>
+        </>
+      ) : (
+        <>
+          {state.phase === "sending" && <Pending state={state} />}
+          {state.phase === "cancelled" && (
+            <Empty illustration="no-response" text={t("request-response-cancelled")} />
+          )}
+          {state.phase === "failed" && (
+            <div role="alert" className="flex min-h-0 flex-1 flex-col">
+              <Empty illustration="offline" text={state.error ? error(state.error) : ""} />
+            </div>
+          )}
+        </>
       )}
       {state.phase === "done" && state.meta && (
         <Done
           key={execId}
           meta={state.meta}
+          events={state.events}
           execId={execId}
           reports={reports}
           onAssertion={onAssertion}
@@ -84,6 +111,14 @@ export function ResponsePane({
         />
       )}
     </Pane>
+  );
+}
+
+function EventsView({ events }: { events: readonly RealtimeEvent[] }) {
+  return (
+    <Suspense fallback={null}>
+      <ResponseEvents events={events} />
+    </Suspense>
   );
 }
 
@@ -112,12 +147,14 @@ function Pending({ state }: { state: ResponseViewState }) {
 
 function Done({
   meta,
+  events,
   execId,
   reports,
   onAssertion,
   onSnapshot,
 }: ResponseActions & {
   meta: ResponseMeta;
+  events?: readonly RealtimeEvent[];
   execId?: number;
   reports: readonly ScriptReport[];
 }) {
@@ -156,9 +193,15 @@ function Done({
   };
 
   return (
-    <Tabs defaultValue="pretty">
+    <Tabs defaultValue={events ? "events" : "pretty"}>
       <PaneHeader className="flex-wrap gap-y-0 pl-1">
         <TabsList aria-label={t("request-response")}>
+          {events && (
+            <TabsTrigger value="events">
+              {t("viewer-tab-events")}
+              <span className="text-[0.85em] text-accent">{events.length}</span>
+            </TabsTrigger>
+          )}
           <TabsTrigger value="pretty">{t("viewer-tab-pretty")}</TabsTrigger>
           <TabsTrigger value="raw">{t("viewer-tab-raw")}</TabsTrigger>
           <TabsTrigger value="hex">{t("viewer-tab-hex")}</TabsTrigger>
@@ -253,6 +296,11 @@ function Done({
           onSave={(name, ignore) => onSnapshot(execId, meta, name, ignore)}
           onClose={() => setSnapshotOpen(false)}
         />
+      )}
+      {events && (
+        <TabsContent value="events">
+          <EventsView events={events} />
+        </TabsContent>
       )}
       {MODES.map((mode) => (
         <TabsContent key={mode} value={mode}>

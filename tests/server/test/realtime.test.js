@@ -59,6 +59,11 @@ test("flaky coupe sans trame de fermeture, jsonrpc répond", async () => {
   flaky.send("b");
   const { messages, code } = await done;
   assert.deepEqual([messages, code], [["a", "b"], 1006]);
+  const clean = connect("/ws/flaky?after=1&clean=1");
+  await once(clean, "open");
+  const closed = collect(clean);
+  clean.send("a");
+  assert.equal((await closed).code, 1000);
   const rpc = connect("/ws/jsonrpc");
   await once(rpc, "open");
   rpc.send('{"jsonrpc":"2.0","id":7,"method":"add","params":[2,3]}');

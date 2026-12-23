@@ -1,0 +1,16 @@
+### Santé
+GET http://localhost:4010/health
+
+### Écho
+WEBSOCKET ws://localhost:4010/ws/echo
+Content-Type: application/json
+X-Trace: 1
+
+{"a": 1}
+=== wait-for-server
+suite
+
+### Saluer
+GRPC localhost:50051/test.Greeter/SayHello
+
+{"name": "a"}

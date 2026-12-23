@@ -6,7 +6,7 @@ use super::{
 };
 
 /// Guillemets simples POSIX : rien n'est interprété entre '…'.
-fn quote(value: &str) -> String {
+pub(super) fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
@@ -44,7 +44,7 @@ pub fn curl_args(request: &CodegenRequest) -> Vec<String> {
     args
 }
 
-fn render_curl(request: &CodegenRequest, _options: &CodegenOptions) -> String {
+pub(super) fn render_curl(request: &CodegenRequest, _options: &CodegenOptions) -> String {
     let mut out = String::from("curl");
     for arg in curl_args(request) {
         out.push(' ');

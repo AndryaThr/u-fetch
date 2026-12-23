@@ -9,6 +9,7 @@ use uf_model::node::Map;
 use crate::ir::{
     Format, Ids, Import, ImportItem, Input, body_type_for, invalid, kv, request, text_body,
 };
+use crate::live;
 
 const FORMAT: &str = "har";
 
@@ -45,6 +46,65 @@ fn name_of(method: &str, url: &str) -> String {
     format!("{method} {path}")
 }
 
+/// En-têtes que le handshake recalcule.
+const HANDSHAKE: &[&str] = &[
+    "upgrade",
+    "sec-websocket-key",
+    "sec-websocket-version",
+    "sec-websocket-extensions",
+    "sec-websocket-protocol",
+];
+
+/// Session capturée par un navigateur : les messages envoyés sont enregistrés, et
+/// repartent à l'ouverture pour rejouer la session.
+fn websocket(url: &str, request: &Value, frames: &[Value], ids: Ids<'_>, out: &mut Import) {
+    let all = headers(request.get("headers"));
+    let protocols = crate::common::header(&all, "sec-websocket-protocol").unwrap_or_default();
+    let protocols: Vec<&str> = protocols
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    let kept: Vec<KeyValue> = all
+        .iter()
+        .filter(|h| !HANDSHAKE.contains(&h.name.to_ascii_lowercase().as_str()))
+        .cloned()
+        .collect();
+    let messages: Vec<Value> = frames
+        .iter()
+        .filter(|f| str_of(f, "type").as_deref() == Some("send"))
+        .enumerate()
+        .map(|(at, frame)| {
+            let name = format!("message-{}", at + 1);
+            let data = str_of(frame, "data").unwrap_or_default();
+            if frame.get("opcode").and_then(Value::as_u64) == Some(2) {
+                json!({ "name": name, "type": "binary", "encoding": "base64", "content": data })
+            } else {
+                live::message(&name, &data)
+            }
+        })
+        .collect();
+    let open: Vec<Value> = messages
+        .iter()
+        .map(|m| json!({ "message": m["name"] }))
+        .collect();
+    // Chrome écrit l'adresse en `ws(s)://`, d'autres outils en `http(s)://`.
+    let url = match url.strip_prefix("http") {
+        Some(rest) => format!("ws{rest}"),
+        None => url.to_owned(),
+    };
+    let name = name_of("WS", &url);
+    let fields = json!({
+        "url": url,
+        "headers": live::rows(&kept),
+        "subprotocols": protocols,
+        "messages": messages,
+        "onOpen": open,
+    });
+    let item = live::item(live::Protocol::Ws, &name, &name, fields, ids, out);
+    out.items.extend(item);
+}
+
 /// Importe les entrées d'un HAR, dans l'ordre.
 pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
     let value: Value =
@@ -69,6 +129,10 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
         let req = entry.get("request").cloned().unwrap_or_default();
         let method = str_of(&req, "method").unwrap_or_else(|| "GET".to_owned());
         let url = str_of(&req, "url").unwrap_or_default();
+        if let Some(frames) = entry.get("_webSocketMessages").and_then(Value::as_array) {
+            websocket(&url, &req, frames, ids, &mut out);
+            continue;
+        }
         let mut request = request(ids(), name_of(&method, &url), &method, url);
         request.headers = headers(req.get("headers"));
         if let Some(post) = req.get("postData") {

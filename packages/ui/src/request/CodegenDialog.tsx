@@ -34,7 +34,7 @@ export function CodegenDialog({
   useEffect(() => {
     let live = true;
     transport
-      .codegenGenerators()
+      .codegenGenerators(path)
       .then((ids) => {
         if (!live) return;
         setGenerators(ids);
@@ -46,7 +46,7 @@ export function CodegenDialog({
     return () => {
       live = false;
     };
-  }, [transport]);
+  }, [transport, path]);
 
   useEffect(() => {
     if (!generator) return;

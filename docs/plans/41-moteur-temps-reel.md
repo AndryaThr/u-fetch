@@ -1,6 +1,6 @@
 # 41 : Moteur de session temps réel
 
-**Phase** P3 · **Statut** à faire · **Dépend de** 13, 26, 31 · **Utilisé par** 42, 43, 44, 45 (subscriptions), 48 (MQTT sur WS)
+**Phase** P3 · **Statut** fait (Windows ; Linux à vérifier ; débit de l'interface : plan 65) · **Dépend de** 13, 26, 31 · **Utilisé par** 42, 43, 44, 45 (subscriptions), 48 (MQTT sur WS)
 
 ## But
 Socle commun WebSocket/SSE/Socket.IO : session (connexion → ouverte → fermée/reconnexion), journal de messages, corrélation, scripts par événement, étapes d'automatisation, import/export communs. Chaque protocole n'est qu'un adaptateur ; un seul composant UI (journal).
@@ -38,8 +38,24 @@ Journal virtualisé : sens, horodatages absolu/relatif/écart, taille, type ; d�
 `realtime/flood_100k` : 100 000 messages de `/ws/flood` ; mesurer fps de l'UI (E2E), RSS constante, nombre de messages archivés = envoyés.
 
 ## Critères d'acceptation
-- [ ] 100 000 messages reçus à haut débit : UI à 30 fps, mémoire bornée, aucune perte dans l'archive (banc).
-- [ ] Une automatisation ouvre une connexion nommée, exécute deux requêtes HTTP pendant l'écoute, puis vérifie qu'un message attendu arrive avant son timeout.
-- [ ] Corrélation JSON-RPC : paires affichées avec latence ; requête sans réponse signalée après timeout.
-- [ ] Une session capturée dans Chrome (HAR) s'importe et se rejoue.
-- [ ] Le code temps réel de l'UI n'est chargé qu'à la première utilisation.
+- [ ] 100 000 messages reçus à haut débit : UI à 30 fps, mémoire bornée, aucune perte dans l'archive (banc). *Archive sans perte et tampon borné vérifiés (20 000 messages, `a_flood_is_archived_without_loss`) ; fps et RSS à mesurer au plan 65.*
+- [x] Une automatisation ouvre une connexion nommée, exécute deux requêtes HTTP pendant l'écoute, puis vérifie qu'un message attendu arrive avant son timeout.
+- [x] Corrélation JSON-RPC : paires affichées avec latence ; requête sans réponse signalée après timeout.
+- [x] Une session capturée dans Chrome (HAR) s'importe et se rejoue.
+- [x] Le code temps réel de l'UI n'est chargé qu'à la première utilisation.
+
+## Réalisé
+- `uf-exec/src/realtime/` : moteur sur un fil Tokio, `Adapter` par protocole, `Session` (tampon circulaire, lots de 16 ms, reconnexion plafonnée), `net.rs` (TCP, TLS rustls, mTLS, proxies HTTP et SOCKS) partagé par les protocoles suivants.
+- `uf-core/src/realtime.rs` : session ouverte depuis un fichier (mêmes variables, auth, cookies et héritage qu'un envoi HTTP), corrélation, scripts `uf.rt`, archive `rt_sessions` / `rt_messages` (migration 11), comparaison, rejeu, export JSONL, CSV et HAR.
+- Automatisations : étapes `ws`, `sse`, `sio` avec `actions`, connexions nommées ; `ufetch send` et `ufetch run` avec `--duration` et `--messages`.
+- UI `packages/ui/src/realtime/`, chargée à la première utilisation (contrôlé par `cargo xtask check`).
+- Imports : HAR `_webSocketMessages` (les messages envoyés repartent à l'ouverture), AsyncAPI 2.x et 3.x (canaux WebSocket, HTTP et MQTT, contrat gardé dans `specs/`), Yaak, WebSocket / Socket.IO / gRPC d'Insomnia v4 et v5, WebSocket et gRPC de Bruno, `WEBSOCKET` et `GRPC` des fichiers `.http`.
+- Code généré (`uf-convert/src/codegen/live.rs`) : 7 cibles WebSocket, 6 SSE, 2 Socket.IO.
+
+## Décisions et écarts
+- `expect` des automatisations est déclaratif (`event`, `path`, `equals`, `contains`, `pattern`) au lieu d'un prédicat JavaScript ; les scripts gardent `uf.rt.expect(prédicat)`.
+- Pas de filtre JSONPath dans le journal de l'UI (texte et expression régulière) ; `uf.output` n'est pas collecté dans les scripts d'une session.
+- Les sessions sont dans leurs propres tables, pas dans l'historique HTTP.
+- Les schémas AsyncAPI servent aux exemples de messages ; ils ne valident pas les messages reçus (plan 54).
+- Les exports vers d'autres outils laissent de côté les requêtes temps réel et le disent au rapport. Les collections Postman v2.1 n'en contiennent pas.
+- Code généré exécuté contre le backend : JavaScript (WebSocket, fetch), Java, C#, curl. Python et socket.io-client : syntaxe seulement. Go, websocat et wscat : non exécutés (outils absents du poste). Les messages binaires n'y figurent pas.

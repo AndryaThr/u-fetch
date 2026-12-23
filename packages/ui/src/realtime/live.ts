@@ -9,10 +9,9 @@ import type {
 } from "../bindings";
 import { createSignal, type Accessor } from "../reactive";
 import type { Transport } from "../transport";
+import { MAX_EVENTS } from "../request/response";
 import type { RealtimeDraft } from "./model";
 
-/** Messages gardés à l'écran ; l'archive locale les garde tous. */
-export const MAX_EVENTS = 10_000;
 const ARCHIVE_PAGE = 5_000;
 
 export interface Totals {

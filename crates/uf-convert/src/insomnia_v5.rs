@@ -436,6 +436,7 @@ pub(crate) fn node(
     report: &mut Report,
 ) -> Value {
     match item {
+        ImportItem::Live(_) => Value::Null,
         ImportItem::Folder { folder, .. } => folder_json(folder, position, location, report),
         ImportItem::Request { request, examples } => {
             request_json(request, examples, position, location, report)
@@ -474,6 +475,7 @@ fn export_item(item: &ImportItem, position: usize, path: &str, report: &mut Repo
     let location = format!("{path}/{}", item.name());
     let mut out = node(item, position, &location, report);
     let (extra, id) = match item {
+        ImportItem::Live(_) => return out,
         ImportItem::Folder { folder, .. } => (&folder.extra, format!("fld_{}", folder.id)),
         ImportItem::Request { request, .. } => (&request.extra, format!("req_{}", request.id)),
         ImportItem::Soap(soap) => (&soap.extra, format!("req_{}", soap.id)),

@@ -1,11 +1,12 @@
 import { screen, within } from "@testing-library/react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { Event as RealtimeEvent, LiveUpdate } from "../bindings";
-import { setup, stubLayout } from "../testApp";
+import type { Event as RealtimeEvent, ExecEvent, LiveUpdate } from "../bindings";
+import { openRequest, setup, stubLayout } from "../testApp";
 import { entry, fakeRequests, fakeTrees } from "../testing";
 import { closeCode, contentOf } from "./Journal";
-import { assemble, filterEvents, MAX_EVENTS, rates, reduceLive, type LiveState } from "./live";
+import { MAX_EVENTS } from "../request/response";
+import { assemble, filterEvents, rates, reduceLive, type LiveState } from "./live";
 import { writePath } from "./model";
 
 const event = (seq: number, extra: Partial<RealtimeEvent> = {}): RealtimeEvent => ({
@@ -118,5 +119,32 @@ describe("vue WebSocket", () => {
     expect(detail.textContent).toContain('"pong": true');
     await user.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(realtimeClose).toHaveBeenCalledWith(7, 1000, "");
+  }, 20_000);
+});
+
+describe("réponse en flux", () => {
+  stubLayout();
+
+  it("bascule une requête ordinaire vers le journal, puis montre aussi le body", async () => {
+    let emit: (event: ExecEvent) => void = () => {};
+    const context = setup({
+      requestSend: async (_collection, _path, _request, onEvent) => {
+        emit = onEvent;
+        return 3;
+      },
+    });
+    await openRequest(context);
+    await context.user.click(screen.getByRole("button", { name: "Send" }));
+    act(() => emit({ event: "stream", events: [event(1), event(2)] }));
+    const journal = await screen.findByRole(
+      "listbox",
+      { name: "Message log" },
+      { timeout: 10_000 },
+    );
+    expect(within(journal).getAllByRole("option")).toHaveLength(2);
+    expect(screen.getByText("Receiving events…")).toBeTruthy();
+    act(() => emit({ event: "cancelled" }));
+    // Interrompre garde ce qui est arrivé.
+    expect(screen.getAllByRole("option", { name: /"n":2/ })).toHaveLength(1);
   }, 20_000);
 });

@@ -23,6 +23,7 @@ use crate::ir::{
     Format, Ids, Import, ImportItem, Input, Note, Report, body_type_for, folder, invalid, request,
     text_body,
 };
+use crate::live;
 use crate::openapi::parse_document;
 use crate::scripts::{Dialect, convert_scripts};
 
@@ -669,6 +670,7 @@ fn item_json(item: &ImportItem, seq: usize, path: &str, report: &mut Report) -> 
             give_back(&request.extra, FORMAT, &mut out);
             out
         }
+        ImportItem::Live(_) => Value::Null,
         ImportItem::Soap(soap) => {
             let mut out = request_json(&soap_to_request(soap), &[], seq, &location, report);
             give_back(&soap.extra, FORMAT, &mut out);
@@ -702,6 +704,85 @@ fn item_json(item: &ImportItem, seq: usize, path: &str, report: &mut Report) -> 
     }
 }
 
+/// Messages d'une requête WebSocket ou gRPC : un texte, un objet `{type, data}`, ou
+/// la liste des variantes `{title, message}`.
+fn live_messages(details: &Value) -> Vec<(String, String)> {
+    fn text(value: &Value) -> Option<String> {
+        match value {
+            Value::String(text) => Some(text.clone()),
+            Value::Object(_) => str_of(value, "data").or_else(|| text(value.get("message")?)),
+            _ => None,
+        }
+    }
+    let found = details.get("message").or_else(|| details.get("messages"));
+    let list: Vec<&Value> = match found {
+        Some(Value::Array(items)) => items.iter().collect(),
+        Some(value) => vec![value],
+        None => Vec::new(),
+    };
+    list.into_iter()
+        .enumerate()
+        .filter_map(|(at, value)| {
+            let name = text_of(value, "title").or_else(|| text_of(value, "name"));
+            Some((
+                name.unwrap_or_else(|| format!("message-{}", at + 1)),
+                text(value).filter(|t| !t.is_empty())?,
+            ))
+        })
+        .collect()
+}
+
+fn read_live(
+    value: &Value,
+    kind: &str,
+    name: &str,
+    location: &str,
+    ids: Ids<'_>,
+    import: &mut Import,
+) -> Option<ImportItem> {
+    let empty = json!({});
+    let details = value.get(kind).unwrap_or(&empty);
+    let auth = match details.get("auth") {
+        None => Some(AuthConfig::None),
+        auth => read_auth_value(auth, location, import),
+    };
+    let runtime = value.get("runtime").unwrap_or(&empty);
+    if list(runtime, "scripts").next().is_some() {
+        crate::common::lost(&mut import.report, location, "scripts");
+    }
+    let messages = live_messages(details);
+    let mut fields = json!({
+        "url": str_of(details, "url").unwrap_or_default(),
+        "auth": live::auth(auth.as_ref()),
+        "docs": docs(value),
+    });
+    let protocol = if kind == "grpc" {
+        let (service, method) = live::grpc_method(&str_of(details, "method").unwrap_or_default());
+        let metadata: Vec<KeyValue> = list(details, "metadata").map(pair).collect();
+        let streams = str_of(details, "methodType")
+            .is_some_and(|t| t.starts_with("client") || t.starts_with("bidi"));
+        fields["service"] = json!(service);
+        fields["method"] = json!(method);
+        fields["proto"] = json!(text_of(details, "protoFilePath"));
+        fields["metadata"] = live::rows(&metadata);
+        if streams {
+            fields["messages"] = messages.into_iter().map(|(_, text)| text).collect();
+        } else {
+            fields["message"] = json!(messages.into_iter().next().map(|(_, text)| text));
+        }
+        live::Protocol::Grpc
+    } else {
+        let headers: Vec<KeyValue> = list(details, "headers").map(pair).collect();
+        fields["headers"] = live::rows(&headers);
+        fields["messages"] = messages
+            .iter()
+            .map(|(name, text)| live::message(name, text))
+            .collect();
+        live::Protocol::Ws
+    };
+    live::item(protocol, name, location, fields, ids, import)
+}
+
 /// Élément du document (ou du dossier relu en document), enfants compris.
 fn read_item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> Option<ImportItem> {
     let empty = json!({});
@@ -732,6 +813,9 @@ fn read_item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> Op
             folder: f,
             children,
         });
+    }
+    if matches!(kind.as_str(), "websocket" | "grpc") {
+        return read_live(value, &kind, &name, &location, ids, import);
     }
     if !matches!(kind.as_str(), "http" | "graphql") {
         import
@@ -1030,7 +1114,7 @@ fn spread_no_auth(items: &mut [ImportItem], none: bool) {
             }
             ImportItem::Request { request, .. } => own(&mut request.auth),
             ImportItem::Graphql(gql) => own(&mut gql.auth),
-            ImportItem::Soap(_) => {}
+            ImportItem::Soap(_) | ImportItem::Live(_) => {}
         }
     }
 }

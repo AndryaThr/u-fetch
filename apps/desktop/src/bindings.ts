@@ -200,8 +200,8 @@ export const commands = {
 	requestAuth: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveAuth_Serialize>("request_auth", { collectionId, path, request }, options),
 	/** Génère du code pour la requête résolue (ou avec ses variables laissées). */
 	codegen: (collectionId: string, path: string, request: JsonValue, generator: string, codegenOptions: CodegenOptions_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("codegen", { collectionId, path, request, generator, codegenOptions }, options),
-	/** Générateurs de code disponibles, dans l'ordre du registre. */
-	codegenGenerators: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("codegen_generators", undefined, options),
+	/** Générateurs de code disponibles pour ce fichier, dans l'ordre du registre. */
+	codegenGenerators: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("codegen_generators", { path }, options),
 	/** Jeton OAuth 2 enregistré pour cette requête. */
 	oauthTokenStatus: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<OAuthTokenInfo_Serialize | null>("oauth_token_status", { collectionId, path, request }, options),
 	/**
@@ -1217,10 +1217,20 @@ export type Event_Serialize = {
 export type ExecEvent = ExecEvent_Serialize | ExecEvent_Deserialize;
 
 /**  Événement d'un envoi, dans l'ordre où il survient. */
-export type ExecEvent_Deserialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Deserialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+export type ExecEvent_Deserialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | 
+/**
+ *  Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
+ *  est aussi gardé.
+ */
+{ event: "stream"; events: Event_Deserialize[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Deserialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
 /**  Événement d'un envoi, dans l'ordre où il survient. */
-export type ExecEvent_Serialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Serialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+export type ExecEvent_Serialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | 
+/**
+ *  Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
+ *  est aussi gardé.
+ */
+{ event: "stream"; events: Event_Serialize[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Serialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
 /**  Export écrit : ce que le format de destination ne garde pas. */
 export type ExportWritten = {

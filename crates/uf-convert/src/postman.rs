@@ -1225,6 +1225,7 @@ fn export_item(item: &ImportItem, path: &str, report: &mut Report) -> Value {
             out.insert("response".into(), json!([]));
             out.extend(ext);
         }
+        ImportItem::Live(_) => {}
         ImportItem::Soap(soap) => {
             let mut ext = ext_object(&soap.extra);
             let headers = soap_to_request(soap).headers;

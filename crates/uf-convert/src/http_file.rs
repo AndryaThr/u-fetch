@@ -23,6 +23,7 @@ use crate::ir::{
     Format, Ids, Import, ImportItem, Input, Note, Report, body_type_for, get_ext, invalid, kv,
     put_ext, request, text_body,
 };
+use crate::live;
 use crate::scripts::{Dialect, convert_scripts};
 
 const FORMAT: &str = "http-file";
@@ -444,6 +445,69 @@ fn default_name(method: &str, url: &str) -> String {
     format!("{method} {last}").trim_end().to_owned()
 }
 
+/// WebSocket et gRPC de JetBrains. Les messages d'un WebSocket sont séparés par
+/// `===` ; `=== wait-for-server` attend une réponse avant d'envoyer la suite.
+fn live_fields(
+    method: &str,
+    url: &str,
+    content: &str,
+    headers: &[KeyValue],
+    input: &Input,
+) -> Value {
+    let headers: Vec<KeyValue> = headers
+        .iter()
+        .filter(|h| !h.name.eq_ignore_ascii_case("content-type"))
+        .cloned()
+        .collect();
+    if method == "GRPC" {
+        let (scheme, rest) = url.split_once("://").unwrap_or(("grpc", url));
+        let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let (service, method) = live::grpc_method(path);
+        return json!({
+            "url": format!("{scheme}://{host}"),
+            "service": service,
+            "method": method,
+            "metadata": live::rows(&headers),
+            "message": Some(content.trim()).filter(|c| !c.is_empty()),
+        });
+    }
+    let mut parts = vec![String::new()];
+    for line in content.lines() {
+        if line.trim_end().starts_with("===") {
+            parts.push(String::new());
+        } else if let Some(last) = parts.last_mut() {
+            last.push_str(line);
+            last.push('\n');
+        }
+    }
+    let messages: Vec<Value> = parts
+        .iter()
+        .map(|part| part.trim())
+        .filter(|part| !part.is_empty())
+        .enumerate()
+        .map(|(at, part)| {
+            let name = format!("message-{}", at + 1);
+            match part.strip_prefix("< ") {
+                Some(path) if !part.contains('\n') => match input.files.get(path.trim()) {
+                    Some(bytes) => live::message(&name, &String::from_utf8_lossy(bytes)),
+                    None => json!({ "name": name, "type": "binary", "src": path.trim() }),
+                },
+                _ => live::message(&name, part),
+            }
+        })
+        .collect();
+    let open: Vec<Value> = messages
+        .iter()
+        .map(|m| json!({ "message": m["name"] }))
+        .collect();
+    json!({
+        "url": url,
+        "headers": live::rows(&headers),
+        "messages": messages,
+        "onOpen": open,
+    })
+}
+
 /// Lit un bloc entre deux `###` ; `None` s'il n'a pas de requête.
 fn block(
     title: &str,
@@ -509,7 +573,7 @@ fn block(
         }
         break line;
     };
-    Some(read_request(draft, line, lines, input, ids, import))
+    read_request(draft, line, lines, input, ids, import)
 }
 
 fn script_text(input: &Input, path: &str) -> Option<String> {
@@ -525,7 +589,7 @@ fn read_request(
     input: &Input,
     ids: Ids<'_>,
     import: &mut Import,
-) -> ImportItem {
+) -> Option<ImportItem> {
     let mut line = line.to_owned();
     while let Some(next) = lines.peek()
         && next.starts_with([' ', '\t'])
@@ -617,7 +681,6 @@ fn read_request(
         "GRAPHQL".clone_into(&mut method);
     }
 
-    import.report.imported += 1;
     let graphql = method == "GRAPHQL";
     let name = if draft.title.is_empty() {
         draft
@@ -630,7 +693,25 @@ fn read_request(
         }
         draft.title.clone()
     };
-    if matches!(method.as_str(), "GRPC" | "WEBSOCKET" | "RSOCKET") {
+    if method == "WEBSOCKET" || method == "GRPC" {
+        let location = name.clone();
+        let auth = take_auth(&mut headers);
+        let docs = Some(draft.docs.join("\n")).filter(|d| !d.trim().is_empty());
+        if !(draft.pre.is_empty() && draft.post.is_empty()) {
+            crate::common::lost(&mut import.report, &location, "scripts");
+        }
+        let mut fields = live_fields(&method, &url, &content, &headers, input);
+        fields["auth"] = live::auth(auth.as_ref());
+        fields["docs"] = json!(docs);
+        let protocol = if method == "GRPC" {
+            live::Protocol::Grpc
+        } else {
+            live::Protocol::Ws
+        };
+        return live::item(protocol, &name, &location, fields, ids, import);
+    }
+    import.report.imported += 1;
+    if method == "RSOCKET" {
         import
             .report
             .approximations
@@ -667,7 +748,7 @@ fn read_request(
         out.settings = settings;
         out.docs = docs;
         out.extra = extra;
-        return ImportItem::Graphql(out);
+        return Some(ImportItem::Graphql(out));
     }
     let mut out = request(ids(), name, &method, url);
     out.params = query_params(&out.url);
@@ -684,10 +765,10 @@ fn read_request(
     out.settings = settings;
     out.docs = docs;
     out.extra = extra;
-    ImportItem::Request {
+    Some(ImportItem::Request {
         request: out,
         examples: Vec::new(),
-    }
+    })
 }
 
 fn implied(kind: BodyType, header: &KeyValue) -> bool {
@@ -998,6 +1079,7 @@ impl Writer {
                     }
                     self.request(request, request.scripts.as_ref(), None, context);
                 }
+                ImportItem::Live(_) => {}
                 ImportItem::Soap(soap) => {
                     // Une requête SOAP n'a ni auth ni scripts à elle.
                     self.request(&soap_to_request(soap), None, None, context);

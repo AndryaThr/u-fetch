@@ -1,6 +1,6 @@
 # 43 : SSE (Server-Sent Events)
 
-**Phase** P3 · **Statut** à faire · **Dépend de** 41
+**Phase** P3 · **Statut** fait (Windows ; Linux à vérifier) · **Dépend de** 41
 
 ## But
 Flux SSE en GET ou POST avec body, reprise par `Last-Event-ID`, bascule automatique d'une requête HTTP qui reçoit `text/event-stream`, assemblage des fragments (streaming LLM).
@@ -35,6 +35,11 @@ sse:
 `/sse` (honore `Last-Event-ID`, envoie `retry`), `/sse/post` (POST avec body), `/sse/typed` (plusieurs `event`), `/sse/llm` (fragments façon OpenAI `choices[0].delta.content` puis `[DONE]`), coupure simulée après N événements (`?dropAfter=`). Tests `node:test`.
 
 ## Critères d'acceptation
-- [ ] Une reprise après coupure utilise `Last-Event-ID` et ne perd aucun événement.
-- [ ] Une requête HTTP ordinaire vers `/sse` bascule automatiquement en vue flux.
-- [ ] L'assemblage de `/sse/llm` reconstitue le texte complet.
+- [x] Une reprise après coupure utilise `Last-Event-ID` et ne perd aucun événement.
+- [x] Une requête HTTP ordinaire vers `/sse` bascule automatiquement en vue flux.
+- [x] L'assemblage de `/sse/llm` reconstitue le texte complet.
+
+## Décisions et écarts
+- Bascule : le moteur émet `ExecEvent::Stream { events }` ; la réponse passe en vue « Événements » dès le premier. Le body est aussi gardé, pour que scripts, tests, exemples et historique marchent comme pour toute réponse. Le timeout de la requête s'applique ; un `.sse.yaml` n'en a pas.
+- Une réponse compressée n'est pas lue au fil de l'eau : elle s'affiche une fois finie.
+- L'assemblage est fait par l'interface, sur les événements affichés.

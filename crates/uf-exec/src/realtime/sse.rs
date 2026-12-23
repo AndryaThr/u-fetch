@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use uf_model::CoreError;
 
 use super::{
-    Abort, Adapter, Command, Data, Direction, Ended, Failure, Handshake, Link, Options,
+    Abort, Adapter, Command, Data, Direction, Ended, Event, Failure, Handshake, Link, Options,
     RealtimeEngine, Running, Session, Update, handshake_of,
 };
 use crate::http::{ExecEvent, Header, HttpEngine, ResolvedRequest, is_event_stream};
@@ -71,7 +71,7 @@ impl SseParser {
     }
 
     /// Octets gardés en attendant la fin d'une ligne ou d'un événement.
-    fn held(&self) -> usize {
+    pub(crate) fn held(&self) -> usize {
         self.line.len() + self.data.as_ref().map_or(0, String::len)
     }
 
@@ -108,6 +108,14 @@ impl SseParser {
             _ => {}
         }
     }
+}
+
+/// Ligne de journal d'un message.
+pub(crate) fn message(event: String, data: String, id: &str) -> Event {
+    let mut line = Event::new(Direction::Received, "event", Data::Text(data));
+    line.name = Some(event);
+    line.detail = (!id.is_empty()).then(|| serde_json::json!({ "id": id }).to_string());
+    line
 }
 
 /// Flux à ouvrir.
@@ -234,12 +242,7 @@ impl SseConnection {
                             SseEvent::Message { event, data, id }
                                 if self.events.is_empty() || self.events.contains(&event) =>
                             {
-                                let mut line =
-                                    link.event(Direction::Received, "event", Data::Text(data));
-                                line.name = Some(event);
-                                line.detail = (!id.is_empty())
-                                    .then(|| serde_json::json!({ "id": id }).to_string());
-                                link.push(line);
+                                link.push(message(event, data, &id));
                             }
                             _ => {}
                         }

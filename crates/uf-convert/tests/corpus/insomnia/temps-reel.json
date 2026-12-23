@@ -1,0 +1,9 @@
+{ "_type": "export", "__export_format": 4, "resources": [
+  { "_id": "wrk_1", "_type": "workspace", "name": "Temps réel" },
+  { "_id": "ws-req_1", "_type": "websocket_request", "parentId": "wrk_1", "name": "Écho", "url": "{{ _.ws }}/ws/echo", "metaSortKey": 1, "headers": [{ "name": "X-Trace", "value": "1" }], "parameters": [{ "name": "lang", "value": "fr" }], "authentication": { "type": "bearer", "token": "{{ _.token }}" } },
+  { "_id": "ws-payload_1", "_type": "websocket_payload", "parentId": "ws-req_1", "name": "bonjour", "value": "{\"a\":1}", "mode": "application/json" },
+  { "_id": "socketio-req_1", "_type": "socketio_request", "parentId": "wrk_1", "name": "Jeu", "url": "http://localhost:4010", "metaSortKey": 2, "settingPath": "/sio4", "eventListeners": [{ "id": "e1", "eventName": "state" }] },
+  { "_id": "socketio-payload_1", "_type": "socketio_payload", "parentId": "socketio-req_1", "name": "rejoindre", "eventName": "join", "ack": true, "args": [{ "id": "a1", "value": "{\"room\":1}", "mode": "application/json" }, { "id": "a2", "value": "Ada", "mode": "text/plain" }] },
+  { "_id": "pf_1", "_type": "proto_file", "parentId": "wrk_1", "name": "greeter.proto", "protoText": "syntax = \"proto3\";" },
+  { "_id": "greq_1", "_type": "grpc_request", "parentId": "wrk_1", "name": "Saluer", "url": "grpc://localhost:50051", "metaSortKey": 3, "protoFileId": "pf_1", "protoMethodName": "/test.Greeter/SayHello", "body": { "text": "{\"name\":\"a\"}" }, "metadata": [{ "name": "x-a", "value": "b" }] }
+] }

@@ -1855,10 +1855,16 @@ struct CodegenOptions {
     variables: Option<String>,
 }
 
-/// Générateurs de code disponibles, dans l'ordre du registre.
+/// Générateurs de code disponibles pour ce fichier, dans l'ordre du registre.
 #[tauri::command]
-fn codegen_generators() -> Vec<String> {
-    uf_core::convert::codegen::ids()
+fn codegen_generators(path: String) -> Vec<String> {
+    use uf_core::convert::codegen;
+    let kind = path.trim_end_matches(".yaml").rsplit('.').next();
+    let live = codegen::live::ids(kind.unwrap_or_default());
+    if !live.is_empty() {
+        return live.iter().map(|id| (*id).to_owned()).collect();
+    }
+    codegen::ids()
         .into_iter()
         .map(|(id, _)| id.to_owned())
         .collect()
@@ -1897,7 +1903,11 @@ async fn codegen(
             let resolved = uf_core::request::resolve(&rendered, tree.root())?;
             uf_core::request::codegen_request(&resolved)
         };
-        uf_core::convert::codegen::generate(&generator, &request, &options)
+        let rendering = (!keep_variables).then_some(&loaded);
+        match uf_core::realtime::codegen(&item, request.clone(), rendering)? {
+            Some(live) => uf_core::convert::codegen::live::generate(&generator, &live, &options),
+            None => uf_core::convert::codegen::generate(&generator, &request, &options),
+        }
     })
     .await
 }

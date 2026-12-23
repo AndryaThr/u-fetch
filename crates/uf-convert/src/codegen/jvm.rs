@@ -6,7 +6,7 @@ use super::{
     indent,
 };
 
-fn java_string(value: &str) -> String {
+pub(super) fn java_string(value: &str) -> String {
     let mut out = String::from("\"");
     for ch in value.chars() {
         match ch {
@@ -281,7 +281,7 @@ impl CodeGen for JavaHttpClient {
     }
 }
 
-fn cs_string(value: &str) -> String {
+pub(super) fn cs_string(value: &str) -> String {
     java_string(value)
 }
 

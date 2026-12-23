@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::{Value, json};
+use uf_convert::codegen::live::{CodegenEmit, CodegenLive, LiveKind};
 use uf_db::LocalDb;
 use uf_exec::realtime::{
     BINARY_KEY, Backoff, DEFAULT_LOG_SIZE, DEFAULT_MAX_MESSAGE, Direction, Event, Handshake,
@@ -483,6 +484,94 @@ fn parts(item: &Item) -> Option<Parts> {
 /// Vrai si `item` s'ouvre comme une session.
 pub fn is_session(item: &Item) -> bool {
     matches!(item, Item::Ws(_) | Item::Sse(_) | Item::Sio(_))
+}
+
+/// Session à traduire en code (plan 41) : `request` est la connexion déjà
+/// convertie. Sont envoyés les messages de `onOpen`, sinon tous ceux du fichier ;
+/// `loaded` absent : les variables restent visibles. Un message binaire n'a pas
+/// d'écriture commune aux langages : il est laissé de côté.
+pub fn codegen(
+    item: &Item,
+    request: uf_convert::codegen::CodegenRequest,
+    loaded: Option<&LoadedVariables>,
+) -> Result<Option<CodegenLive>, CoreError> {
+    let text = |text: &str| match loaded {
+        Some(loaded) => render_text(loaded, text),
+        None => Ok(text.to_owned()),
+    };
+    let json = |value: &uf_model::node::Node| match loaded {
+        Some(loaded) => render_json(loaded, to_json(value)),
+        None => Ok(to_json(value)),
+    };
+    let kind = match item {
+        Item::Ws(r) => {
+            let opened: Vec<&RealtimeMessage> = r
+                .on_open
+                .iter()
+                .filter_map(|action| r.messages.iter().find(|m| m.name == action.message))
+                .collect();
+            let chosen = if opened.is_empty() {
+                r.messages.iter().collect()
+            } else {
+                opened
+            };
+            LiveKind::Ws {
+                subprotocols: r
+                    .subprotocols
+                    .iter()
+                    .map(|p| text(p))
+                    .collect::<Result<_, _>>()?,
+                messages: chosen
+                    .into_iter()
+                    .filter(|m| m.kind != MessageType::Binary)
+                    .filter_map(|m| m.content.as_deref())
+                    .map(|content| text(content.trim_end()))
+                    .collect::<Result<_, _>>()?,
+            }
+        }
+        Item::Sse(_) => LiveKind::Sse,
+        Item::Sio(r) => {
+            let options = r.socketio.as_ref();
+            let opened: Vec<&SioEmit> = r
+                .on_open
+                .iter()
+                .filter_map(|action| r.emits.iter().find(|e| e.name == action.emit))
+                .collect();
+            let chosen = if opened.is_empty() {
+                r.emits.iter().collect()
+            } else {
+                opened
+            };
+            LiveKind::Sio {
+                path: text(
+                    options
+                        .and_then(|o| o.path.as_deref())
+                        .unwrap_or("/socket.io"),
+                )?,
+                namespace: text(options.and_then(|o| o.namespace.as_deref()).unwrap_or("/"))?,
+                auth: options
+                    .and_then(|o| o.auth.as_ref())
+                    .map(|auth| json(&auth.0))
+                    .transpose()?,
+                emits: chosen
+                    .into_iter()
+                    .map(|emit| {
+                        Ok(CodegenEmit {
+                            event: text(&emit.event)?,
+                            args: emit
+                                .args
+                                .iter()
+                                .map(|arg| json(&arg.0))
+                                .collect::<Result<_, CoreError>>()?,
+                            ack: emit.ack,
+                        })
+                    })
+                    .collect::<Result<_, CoreError>>()?,
+            }
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(CodegenLive { request, kind }))
 }
 
 /// Ouvre la session du brouillon `item` et rend la main aussitôt.

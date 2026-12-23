@@ -9,7 +9,8 @@ const DESCRIPTIONS = {
   "/ws/auth": "401 avec body JSON sans `Authorization: Bearer token`",
   "/ws/jsonrpc": "JSON-RPC 2.0 : echo, add, slow ; `mute` ne répond jamais",
   "/ws/close": "Ferme aussitôt avec ?code= et ?reason=",
-  "/ws/flaky": "Coupe la connexion sans trame de fermeture après ?after= messages reçus (1)",
+  "/ws/flaky":
+    "Coupe la connexion sans trame de fermeture après ?after= messages reçus (1) ; ?clean=1 : ferme avec le code 1000",
   "/ws/binary": "Envoie les 256 octets possibles, puis renvoie les trames binaires",
   "/ws/large": "Envoie ?size= caractères (1 Mio) en ?fragments= fragments (8)",
   "/ws/flood": "Envoie ?count= messages (100000), à ?rate= par seconde (0 : au plus vite)",
@@ -57,11 +58,13 @@ const HANDLERS = {
   },
   "/ws/close": (socket, { number, url }) =>
     socket.close(number("code", 1000), url.searchParams.get("reason") ?? ""),
-  "/ws/flaky": (socket, { number }) => {
+  "/ws/flaky": (socket, { number, url }) => {
     let left = number("after", 1);
     socket.on("message", (data, binary) => {
       socket.send(data, { binary }, () => {
-        if (--left === 0) socket.terminate();
+        if (--left !== 0) return;
+        if (url.searchParams.has("clean")) socket.close(1000);
+        else socket.terminate();
       });
     });
   },

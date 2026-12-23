@@ -723,7 +723,7 @@ fn classify_items(items: &mut [ImportItem], above: bool) {
                     *item = soap_item(request.clone(), version, action);
                 }
             }
-            ImportItem::Graphql(_) | ImportItem::Soap(_) => {}
+            ImportItem::Graphql(_) | ImportItem::Soap(_) | ImportItem::Live(_) => {}
         }
     }
 }

@@ -417,3 +417,44 @@ fn an_archived_session_is_exported_and_replayed() {
     assert_eq!(received(&again), received(&seen));
     live.session().close(1000, "");
 }
+
+/// Critère du plan 41 : une session capturée dans Chrome s'importe et se rejoue.
+#[test]
+fn a_session_captured_as_har_is_imported_and_replayed() {
+    let f = fixture("har", &[]);
+    let har = include_str!("../../uf-convert/tests/corpus/har/websocket.har")
+        .replace("ws://localhost:4010", &f.server.url().replace("http", "ws"));
+    let mut n = 0;
+    let import = uf_convert::import(
+        &uf_convert::Input::new("session.har", har.into_bytes()),
+        &mut || {
+            n += 1;
+            format!("HAR{n}")
+        },
+    )
+    .unwrap();
+    let dir = f.root.join("importe");
+    uf_core::import::materialize(&import, &dir).unwrap();
+    let file = std::fs::read_dir(dir.join("collection"))
+        .unwrap()
+        .filter_map(|e| Some(e.ok()?.file_name().to_string_lossy().into_owned()))
+        .find(|name| name.ends_with(".ws.yaml"))
+        .unwrap();
+    std::fs::copy(
+        dir.join("collection").join(&file),
+        f.root.join("collection").join(&file),
+    )
+    .unwrap();
+    f.tree.reconcile().unwrap();
+    let (live, seen) = f.open(&format!("collection/{file}")).unwrap();
+    let back = until("messages rejoués", || {
+        let back: Vec<Event> = events(&seen)
+            .into_iter()
+            .filter(|e| e.direction == Direction::Received && matches!(&*e.kind, "text" | "binary"))
+            .collect();
+        (back.len() >= 2).then_some(back)
+    });
+    assert_eq!(back[0].text, "{\"hello\":1}");
+    assert_eq!(back[1].bytes(), [0, 1, 2]);
+    live.session().close(1000, "");
+}

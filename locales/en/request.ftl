@@ -82,6 +82,7 @@ request-soap-envelope = SOAP envelope
 request-response = Response
 request-response-empty = Send the request to see the response.
 request-response-sending = Sending…
+request-response-streaming = Receiving events…
 request-response-cancelled = Request cancelled.
 request-response-stage-dns = DNS: { $ms }
 request-response-stage-connect = TCP: { $ms }

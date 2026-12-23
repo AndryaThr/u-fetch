@@ -6,6 +6,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use uf_convert::ir::{Format, Import, ImportItem, Input, Orders};
+use uf_convert::live::Live;
 use uf_convert::{EXPORTS, Export};
 use uf_model::CoreError;
 use uf_model::collection::{BodyType, Folder, Manifest, Scripts};
@@ -110,6 +111,30 @@ fn write(storage: &dyn Storage, path: &str, item: Item) -> Result<(), CoreError>
     )
 }
 
+/// Requête d'un autre protocole que HTTP.
+fn write_live(
+    storage: &dyn Storage,
+    dir: &str,
+    live: &Live,
+    order: Option<String>,
+) -> Result<(), CoreError> {
+    macro_rules! ordered {
+        ($request:expr, $kind:ident) => {{
+            let mut request = $request.clone();
+            request.order = order;
+            Item::$kind(request)
+        }};
+    }
+    let (item, suffix) = match live {
+        Live::Ws(r) => (ordered!(r, Ws), ".ws.yaml"),
+        Live::Sse(r) => (ordered!(r, Sse), ".sse.yaml"),
+        Live::Sio(r) => (ordered!(r, Sio), ".sio.yaml"),
+        Live::Grpc(r) => (ordered!(r, Grpc), ".grpc.yaml"),
+        Live::Mqtt(r) => (ordered!(r, Mqtt), ".mqtt.yaml"),
+    };
+    write(storage, &free(storage, dir, live.name(), suffix), item)
+}
+
 fn write_items(storage: &dyn Storage, dir: &str, items: &[ImportItem]) -> Result<(), CoreError> {
     let mut orders = Orders::default();
     for item in items {
@@ -142,6 +167,7 @@ fn write_items(storage: &dyn Storage, dir: &str, items: &[ImportItem]) -> Result
                 request.order = order;
                 write(storage, &path, Item::Graphql(request))?;
             }
+            ImportItem::Live(live) => write_live(storage, dir, live, order)?,
             ImportItem::Soap(request) => {
                 let path = free(storage, dir, &request.name, ".soap.yaml");
                 let mut request = request.clone();
@@ -243,7 +269,7 @@ pub fn copy_body_files(import: &Import, from: &Path, to: &Path) -> Result<(), Co
                     out.extend(body.src.as_deref());
                     out.extend(body.fields.iter().filter_map(|f| f.src.as_deref()));
                 }
-                ImportItem::Graphql(_) | ImportItem::Soap(_) => {}
+                ImportItem::Graphql(_) | ImportItem::Soap(_) | ImportItem::Live(_) => {}
             }
         }
     }
@@ -430,6 +456,11 @@ fn collect(
             }
             Item::Graphql(request) => ImportItem::Graphql(request),
             Item::Soap(request) => ImportItem::Soap(request),
+            Item::Ws(request) => ImportItem::Live(Box::new(Live::Ws(request))),
+            Item::Sse(request) => ImportItem::Live(Box::new(Live::Sse(request))),
+            Item::Sio(request) => ImportItem::Live(Box::new(Live::Sio(request))),
+            Item::Grpc(request) => ImportItem::Live(Box::new(Live::Grpc(request))),
+            Item::Mqtt(request) => ImportItem::Live(Box::new(Live::Mqtt(request))),
             _ => continue,
         });
     }
@@ -451,7 +482,7 @@ fn spread_dialect(items: &mut [ImportItem], above: &Option<String>) {
             ImportItem::Folder { folder, .. } => &mut folder.scripts,
             ImportItem::Request { request, .. } => &mut request.scripts,
             ImportItem::Graphql(request) => &mut request.scripts,
-            ImportItem::Soap(_) => continue,
+            ImportItem::Soap(_) | ImportItem::Live(_) => continue,
         };
         *slot = slot.take().map(|s| with_dialect(s, above));
         if let ImportItem::Folder { folder, children } = item {
@@ -594,6 +625,16 @@ fn nodes(items: &[ImportItem], depth: u32, out: &mut Vec<ImportNode>) {
             }
             ImportItem::Graphql(_) => (EntryKind::Graphql, None),
             ImportItem::Soap(_) => (EntryKind::Soap, None),
+            ImportItem::Live(live) => {
+                let kind = match live.as_ref() {
+                    Live::Ws(_) => EntryKind::Ws,
+                    Live::Sse(_) => EntryKind::Sse,
+                    Live::Sio(_) => EntryKind::Sio,
+                    Live::Grpc(_) => EntryKind::Grpc,
+                    Live::Mqtt(_) => EntryKind::Mqtt,
+                };
+                (kind, None)
+            }
         };
         out.push(ImportNode {
             depth,

@@ -183,10 +183,10 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus ; `ufetch` < 30 Mo ; cas de référence des automatisations (login, pagination, délai, timeout, export CSV) ; merge sans conflit de deux champs différents.
 
 ### P3 : protocoles et MCP
-- [ ] [41 Moteur temps réel](41-moteur-temps-reel.md)
-- [ ] [42 WebSocket](42-websocket.md)
-- [ ] [43 SSE](43-sse.md)
-- [ ] [44 Socket.IO](44-socketio.md)
+- [x] [41 Moteur temps réel](41-moteur-temps-reel.md) (Windows ; débit de l'UI : plan 65)
+- [x] [42 WebSocket](42-websocket.md) (Windows)
+- [x] [43 SSE](43-sse.md) (Windows)
+- [x] [44 Socket.IO](44-socketio.md) (Windows)
 - [ ] [45 GraphQL avancé](45-graphql-avance.md)
 - [ ] [46 SOAP complet](46-soap-complet.md)
 - [ ] [47 gRPC](47-grpc.md)

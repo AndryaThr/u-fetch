@@ -2,6 +2,7 @@ viewer-tab-pretty = Bonito
 viewer-tab-raw = Bruto
 viewer-tab-hex = Hex
 viewer-tab-preview = Vista previa
+viewer-tab-events = Eventos
 viewer-tab-headers = Cabeceras
 viewer-tab-cookies = Cookies
 viewer-tab-timings = Tiempos

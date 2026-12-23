@@ -11,12 +11,15 @@ use uf_model::collection::{
 };
 use uf_model::node::Map;
 
-use crate::common::{AuthRule, leftover, list, other_auth, read_auth, rule, settings, str_of};
+use crate::common::{
+    AuthRule, compact, leftover, list, other_auth, read_auth, rule, settings, str_of,
+};
 use crate::insomnia_v5;
 use crate::ir::{
     Format, Ids, Import, ImportItem, Input, Note, Report, body_type_for, folder, kv, put_ext,
     request, text_body,
 };
+use crate::live::{self, Protocol};
 
 const FORMAT: &str = "insomnia";
 
@@ -289,12 +292,120 @@ fn finish(out: &mut Vec<ImportItem>, resource: &Value) {
         ImportItem::Request { request, .. } => &mut request.extra,
         ImportItem::Graphql(gql) => &mut gql.extra,
         ImportItem::Soap(soap) => &mut soap.extra,
+        ImportItem::Live(_) => {
+            out.push(item);
+            return;
+        }
     };
     put_ext(extra, FORMAT, rest);
     out.push(item);
 }
 
+/// Fichier `.proto` d'un `proto_file`, dans la collection.
+fn proto_path(name: &str) -> String {
+    let stem = name.trim_end_matches(".proto");
+    format!("protos/{}.proto", uf_model::slug::slugify(stem))
+}
+
+/// WebSocket, Socket.IO et gRPC ; les messages enregistrés sont des ressources
+/// enfants dans la v4, et absents de la v5.
+#[allow(clippy::too_many_arguments)]
+fn live_request(
+    kind: &str,
+    resource: &Value,
+    name: &str,
+    location: &str,
+    tree: &Tree<'_>,
+    ids: Ids<'_>,
+    import: &mut Import,
+    out: &mut Vec<ImportItem>,
+) {
+    let id = str_of(resource, "_id").unwrap_or_default();
+    let url = str_of(resource, "url").unwrap_or_default();
+    let url = template(&url, location, import);
+    let headers = pairs(resource.get("headers"), location, import);
+    let params = pairs(resource.get("parameters"), location, import);
+    let auth = resource
+        .get("authentication")
+        .and_then(|a| auth(a, location, import));
+    let payloads: Vec<&Value> = tree.children.get(&id).cloned().unwrap_or_default();
+    let mut fields = json!({
+        "url": url,
+        "params": live::rows(&params),
+        "headers": live::rows(&headers),
+        "auth": live::auth(auth.as_ref()),
+        "docs": str_of(resource, "description").filter(|d| !d.is_empty()),
+    });
+    let protocol = match kind {
+        "websocket_request" => {
+            fields["messages"] = payloads
+                .iter()
+                .map(|p| {
+                    let text = str_of(p, "value").unwrap_or_default();
+                    live::message(
+                        &str_of(p, "name").unwrap_or_default(),
+                        &template(&text, location, import),
+                    )
+                })
+                .collect();
+            Protocol::Ws
+        }
+        "socketio_request" => {
+            let listen: Vec<String> = list(resource, "eventListeners")
+                .filter_map(|e| str_of(e, "eventName"))
+                .collect();
+            fields["socketio"] = compact(json!({
+                "path": resource.pointer("/settings/path").and_then(Value::as_str)
+                    .or_else(|| resource.get("settingPath").and_then(Value::as_str))
+                    .filter(|p| !p.is_empty()),
+                "listen": listen,
+            }));
+            fields["emits"] = payloads
+                .iter()
+                .map(|p| {
+                    let args: Vec<Value> = list(p, "args")
+                        .map(|a| {
+                            let text = str_of(a, "value").unwrap_or_default();
+                            let text = template(&text, location, import);
+                            serde_json::from_str(&text).unwrap_or(Value::String(text))
+                        })
+                        .collect();
+                    json!({
+                        "name": str_of(p, "name").unwrap_or_default(),
+                        "event": str_of(p, "eventName").unwrap_or_else(|| "message".to_owned()),
+                        "args": args,
+                        "ack": p.get("ack").and_then(Value::as_bool).unwrap_or(false),
+                    })
+                })
+                .collect();
+            Protocol::Sio
+        }
+        _ => {
+            let (service, method) =
+                live::grpc_method(&str_of(resource, "protoMethodName").unwrap_or_default());
+            let metadata = pairs(resource.get("metadata"), location, import);
+            let body = resource.pointer("/body/text").and_then(Value::as_str);
+            let proto = str_of(resource, "protoFileId").filter(|p| !p.is_empty());
+            let proto = proto.and_then(|p| tree.protos.get(&p));
+            fields = json!({
+                "url": fields["url"],
+                "auth": fields["auth"],
+                "docs": fields["docs"],
+                "service": service,
+                "method": method,
+                "metadata": live::rows(&metadata),
+                "proto": proto,
+                "message": body.map(|b| template(b, location, import)),
+            });
+            Protocol::Grpc
+        }
+    };
+    out.extend(live::item(protocol, name, location, fields, ids, import));
+}
+
 struct Tree<'a> {
+    /// Chemin dans la collection de chaque `proto_file`, par identifiant.
+    protos: BTreeMap<String, String>,
     children: BTreeMap<String, Vec<&'a Value>>,
 }
 
@@ -403,6 +514,17 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                 });
                 finish(&mut out, resource);
             }
+            Some(kind @ ("websocket_request" | "socketio_request" | "grpc_request")) => {
+                live_request(
+                    kind, resource, &name, &location, tree, ids, import, &mut out,
+                );
+            }
+            // Le fichier `.proto` est rangé avec la collection.
+            Some("proto_file") => {
+                let text = str_of(resource, "protoText").unwrap_or_default();
+                let path = proto_path(&name);
+                import.files.push((path, text.into_bytes()));
+            }
             Some(other) => import
                 .report
                 .ignored
@@ -467,6 +589,11 @@ pub(crate) fn import_resources(value: &Value, format: Format, ids: Ids<'_>) -> I
         }
     }
     let mut tree = Tree {
+        protos: resources
+            .iter()
+            .filter(|r| r.get("_type").and_then(Value::as_str) == Some("proto_file"))
+            .filter_map(|r| Some((str_of(r, "_id")?, proto_path(&str_of(r, "name")?))))
+            .collect(),
         children: BTreeMap::new(),
     };
     for resource in &resources {

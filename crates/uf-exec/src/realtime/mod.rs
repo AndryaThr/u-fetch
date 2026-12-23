@@ -6,7 +6,7 @@
 
 mod frame;
 mod socketio;
-mod sse;
+pub(crate) mod sse;
 mod ws;
 
 use std::collections::{HashMap, VecDeque};
@@ -98,6 +98,35 @@ pub struct Event {
 }
 
 impl Event {
+    /// Événement daté de maintenant ; son numéro vient avec le journal.
+    pub(crate) fn new(direction: Direction, kind: &str, data: Data<'_>) -> Self {
+        let (text, size, binary) = match data {
+            Data::Text(text) => {
+                let size = text.len();
+                (text, size, false)
+            }
+            Data::Binary(bytes) => (
+                base64::engine::general_purpose::STANDARD.encode(bytes),
+                bytes.len(),
+                true,
+            ),
+        };
+        Event {
+            seq: 0,
+            direction,
+            at: now_ms(),
+            kind: kind.to_owned(),
+            name: None,
+            size: u32::try_from(size).unwrap_or(u32::MAX),
+            wire_size: None,
+            text,
+            binary,
+            reply_to: None,
+            latency_ms: None,
+            detail: None,
+        }
+    }
+
     pub fn bytes(&self) -> Vec<u8> {
         if self.binary {
             base64::engine::general_purpose::STANDARD
@@ -558,31 +587,7 @@ impl Link {
     }
 
     pub fn event(&self, direction: Direction, kind: &str, data: Data<'_>) -> Event {
-        let (text, size, binary) = match data {
-            Data::Text(text) => {
-                let size = text.len();
-                (text, size, false)
-            }
-            Data::Binary(bytes) => (
-                base64::engine::general_purpose::STANDARD.encode(bytes),
-                bytes.len(),
-                true,
-            ),
-        };
-        Event {
-            seq: 0,
-            direction,
-            at: now_ms(),
-            kind: kind.to_owned(),
-            name: None,
-            size: u32::try_from(size).unwrap_or(u32::MAX),
-            wire_size: None,
-            text,
-            binary,
-            reply_to: None,
-            latency_ms: None,
-            detail: None,
-        }
+        Event::new(direction, kind, data)
     }
 
     pub fn push(&self, event: Event) -> u32 {

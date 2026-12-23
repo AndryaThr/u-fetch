@@ -6,6 +6,7 @@
 
 mod dynamic;
 mod jvm;
+pub mod live;
 mod native;
 mod python;
 mod shell;

@@ -3,6 +3,7 @@
 //! Crate **portable** : aucun accès disque ni réseau (l'appelant fournit les
 //! octets, les fichiers voisins et les identifiants).
 
+mod asyncapi;
 pub mod codegen;
 mod common;
 pub mod curl;
@@ -14,12 +15,14 @@ pub mod httpie;
 pub mod insomnia;
 pub mod insomnia_v5;
 pub mod ir;
+pub mod live;
 pub mod openapi;
 pub mod opencollection;
 pub mod postman;
 mod postman_v1;
 pub mod scripts;
 mod thunder;
+mod yaak;
 
 use serde_json::Value;
 use uf_model::CoreError;
@@ -61,6 +64,8 @@ pub fn detect(input: &Input) -> Option<Format> {
             (httpie::detect, Format::Httpie),
             (hoppscotch::detect, Format::Hoppscotch),
             (openapi::detect, Format::Openapi),
+            (asyncapi::detect, Format::Asyncapi),
+            (yaak::detect, Format::Yaak),
             (har::detect, Format::Har),
             (graphql_schema::detect_introspection, Format::GraphqlSchema),
         ];
@@ -115,6 +120,8 @@ fn import_format(input: &Input, format: Option<Format>, ids: Ids<'_>) -> Result<
         Some(Format::Httpie) => httpie::import(input, ids),
         Some(Format::HttpFile) => http_file::import(input, ids),
         Some(Format::Openapi) => openapi::import(input, ids),
+        Some(Format::Asyncapi) => asyncapi::import(input, ids),
+        Some(Format::Yaak) => yaak::import(input, ids),
         Some(Format::Har) => har::import(input, ids),
         Some(Format::GraphqlSchema) => graphql_schema::import(input, ids),
         Some(Format::PostmanDump) | None => Err(ir::unknown_format(input)),
@@ -133,7 +140,12 @@ pub const EXPORTS: &[Format] = &[
 
 /// Écrit la collection au format `to` ; `None` s'il ne s'exporte pas.
 pub fn export(import: &Import, to: Format) -> Option<Export> {
-    Some(match to {
+    let mut lost = Vec::new();
+    let import = &Import {
+        items: live::without(&import.items, "", &mut lost),
+        ..import.clone()
+    };
+    let mut out = match to {
         Format::Postman => postman::export(import),
         Format::Opencollection => opencollection::export(import),
         Format::InsomniaV5 => insomnia_v5::export(import),
@@ -141,7 +153,9 @@ pub fn export(import: &Import, to: Format) -> Option<Export> {
         Format::Httpie => httpie::export(import),
         Format::HttpFile => http_file::export(import),
         _ => return None,
-    })
+    };
+    out.report.ignored.extend(lost);
+    Some(out)
 }
 
 #[cfg(test)]

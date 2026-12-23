@@ -44,10 +44,10 @@ pub fn parse_document(text: &str) -> Result<Value, CoreError> {
     Ok(crate::ir::node_to_json(&doc.root))
 }
 
-struct Spec<'a> {
-    root: Value,
-    files: &'a BTreeMap<String, Vec<u8>>,
-    external: BTreeMap<String, Value>,
+pub(crate) struct Spec<'a> {
+    pub root: Value,
+    pub files: &'a BTreeMap<String, Vec<u8>>,
+    pub external: BTreeMap<String, Value>,
 }
 
 impl Spec<'_> {
@@ -73,7 +73,7 @@ impl Spec<'_> {
     }
 
     /// Valeur avec ses `$ref` remplacées (profondeur bornée).
-    fn resolve(&mut self, value: &Value, depth: usize) -> Value {
+    pub(crate) fn resolve(&mut self, value: &Value, depth: usize) -> Value {
         if depth > MAX_DEPTH {
             return Value::Null;
         }
@@ -110,7 +110,7 @@ fn scalar_text(value: &Value) -> String {
 }
 
 /// Exemple d'après un schéma (déjà résolu).
-fn sample(schema: &Value, depth: usize) -> Value {
+pub(crate) fn sample(schema: &Value, depth: usize) -> Value {
     if depth > MAX_DEPTH {
         return Value::Null;
     }
@@ -221,7 +221,7 @@ fn path_template(path: &str) -> String {
 }
 
 /// `{var}` d'une URL de serveur → `{{var}}`.
-fn server_template(url: &str) -> String {
+pub(crate) fn server_template(url: &str) -> String {
     url.replace('{', "{{").replace('}', "}}")
 }
 

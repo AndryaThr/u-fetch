@@ -513,3 +513,29 @@ fn libcurl_build_has_ntlm_and_spnego() {
     assert!(version.feature_ntlm(), "NTLM absent de libcurl");
     assert!(version.feature_spnego(), "Negotiate absent de libcurl");
 }
+
+/// Une requête ordinaire qui reçoit un flux le rend aussi au fil de l'eau (plan 43).
+#[test]
+fn an_ordinary_request_reports_the_events_of_a_stream() {
+    let s = server();
+    let engine = HttpEngine::start();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let id = engine.send(request(&s, "GET", "/sse/llm"), move |event| {
+        let _ = tx.send(event);
+    });
+    let mut lines = Vec::new();
+    loop {
+        match rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap() {
+            ExecEvent::Stream { events } => lines.extend(events),
+            ExecEvent::Done { .. } => break,
+            ExecEvent::Failed { error } => panic!("{error}"),
+            _ => {}
+        }
+    }
+    assert_eq!(lines.last().unwrap().text, "[DONE]");
+    let numbers: Vec<u32> = lines.iter().map(|line| line.seq).collect();
+    assert_eq!(numbers, (1..=lines.len() as u32).collect::<Vec<_>>());
+    // Le body reste entier pour les scripts, les exemples et l'historique.
+    let body = engine.store().read(id, 0, 1 << 20).unwrap().unwrap();
+    assert!(String::from_utf8_lossy(&body).ends_with("data: [DONE]\n\n"));
+}

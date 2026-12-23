@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use super::{CodeGen, CodegenBody, CodegenOptions, CodegenRequest, file_name, finish, indent};
 
-fn go_string(value: &str) -> String {
+pub(super) fn go_string(value: &str) -> String {
     let mut out = String::from("\"");
     for ch in value.chars() {
         match ch {

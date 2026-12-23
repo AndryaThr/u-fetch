@@ -6,7 +6,7 @@ use super::{
 };
 
 /// Chaîne littérale Python à guillemets doubles.
-fn py_string(value: &str) -> String {
+pub(super) fn py_string(value: &str) -> String {
     let mut out = String::from("\"");
     for ch in value.chars() {
         match ch {
