@@ -86,6 +86,12 @@ impl Position {
                 };
                 next.cursor = Some(cursor);
             }
+            PaginateKind::Relay => {
+                let Some(cursor) = end_cursor(paginate, response)? else {
+                    return Ok(None);
+                };
+                next.cursor = Some(cursor);
+            }
             PaginateKind::LinkHeader => {
                 let links = response
                     .headers
@@ -111,6 +117,21 @@ impl Position {
         }
         Ok(Some(next))
     }
+}
+
+/// `pageInfo.endCursor` d'une connexion, tant que `hasNextPage` est vrai.
+fn end_cursor(paginate: &Paginate, response: &Response) -> Result<Option<String>, CoreError> {
+    let connection = paginate.connection.as_deref().unwrap_or_default();
+    let read = |field: &str| {
+        let extractor = NextFrom::Path(format!("{connection}.pageInfo.{field}"));
+        extract::extract(&extractor.extractor(), response)
+    };
+    if read("hasNextPage")? != Some(Value::Bool(true)) {
+        return Ok(None);
+    }
+    Ok(read("endCursor")?
+        .filter(|cursor| !cursor.is_null())
+        .map(|cursor| text_of(&cursor)))
 }
 
 /// Curseur ou lien lu par `nextFrom` ; vide ou absent, il n'y a plus de page.
@@ -222,6 +243,16 @@ pub(crate) fn check(step: &Step, paginate: &Paginate) -> Result<(), CoreError> {
     }
     if kind == PaginateKind::Page && paginate.step == Some(0) {
         return missing("step");
+    }
+    if kind == PaginateKind::Relay {
+        let Some(connection) = paginate.connection.as_deref().map(str::trim) else {
+            return missing("connection");
+        };
+        if connection.is_empty() {
+            return missing("connection");
+        }
+        extract::check(&NextFrom::Path(connection.to_owned()).extractor())
+            .map_err(|error| error.arg("step", id))?;
     }
     if matches!(kind, PaginateKind::Cursor | PaginateKind::NextUrl) {
         match &paginate.next_from {

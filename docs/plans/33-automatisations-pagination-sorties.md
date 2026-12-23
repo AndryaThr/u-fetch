@@ -74,5 +74,5 @@ Le troisième critère est vérifié sur le moteur et dans l'app (arrêt en page
 ## Reste
 - `--resume`, `--output` et les bancs `automation/export_1m_*_rss` : faits au plan 34.
 - Export Postman avec `setNextRequest`, exécuté sous Newman : fait au plan 35, sans `reauth` ni `retry`.
-- `relay` : plan 45. Pagination SOAP : plan 46.
+- `relay` : fait au plan 45. Pagination SOAP : plan 46.
 - Pas de reprise pour une pagination dans une boucle, ni si une étape relit `collected`.

@@ -32,6 +32,7 @@ use uf_core::git::{
 };
 use uf_core::git_semantic::{ConflictFile, ItemComparison, ItemDiff, Resolution};
 use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
+use uf_core::graphql_builder::{GraphqlEdit, GraphqlSelection};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery};
 use uf_core::i18n::{Lang, Localizer};
 use uf_core::import::ImportSummary;
@@ -1677,6 +1678,35 @@ async fn graphql_validate(
             gql.operation_name.as_deref(),
             &variables,
         ))
+    })
+    .await
+}
+
+/// Champs cochés du constructeur visuel ; `null` si le texte est invalide ou vide.
+#[tauri::command]
+async fn graphql_selection(
+    query: String,
+    operation: Option<String>,
+) -> Result<Option<GraphqlSelection>, CoreError> {
+    blocking(move || {
+        Ok(uf_core::graphql_builder::selection(
+            &query,
+            operation.as_deref(),
+        ))
+    })
+    .await
+}
+
+/// Texte de la requête après une case cochée dans le constructeur visuel.
+#[tauri::command]
+async fn graphql_edit(
+    schema: String,
+    query: String,
+    operation: Option<String>,
+    edit: GraphqlEdit,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        uf_core::graphql_builder::Builder::new(&schema)?.edit(&query, operation.as_deref(), &edit)
     })
     .await
 }
@@ -4438,6 +4468,8 @@ fn builder() -> Builder<tauri::Wry> {
             response_graphql,
             graphql_schema,
             graphql_validate,
+            graphql_selection,
+            graphql_edit,
             graphql_save_schema,
             response_save,
                 history_query,
@@ -4665,6 +4697,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<LinesInfo>()
         .register::<GraphqlDiagnostic>()
         .register::<GraphqlParts>()
+        .register::<GraphqlEdit>()
+        .register::<GraphqlSelection>()
         .register::<GlobalVariable>()
         .register::<EnvironmentsState>()
         .register::<TemplatePreview>()

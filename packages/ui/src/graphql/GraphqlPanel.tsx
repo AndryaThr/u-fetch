@@ -3,16 +3,21 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { CoreError, GraphqlDiagnostic, GraphqlParts } from "../bindings";
 import { useApp } from "../context";
 import { createSignal, useSignal } from "../reactive";
-import type { GraphqlDraft } from "../request/model";
+import { GRAPHQL_TRANSPORTS, type GraphqlDraft, type GraphqlTransport } from "../request/model";
 import { TemplateEditor } from "../request/TemplateEditor";
 import { Button } from "../ui/button";
 import { Input, Select } from "../ui/field";
 import { ErrorText } from "../ui/notice";
+import { Builder } from "./Builder";
+import { Explorer } from "./Explorer";
+import { GraphqlOptions } from "./GraphqlOptions";
 import { GraphqlEditor, type QueryMark } from "./GraphqlEditor";
 
 /** Schémas (SDL) déjà chargés : ils passent une fois à l'UI et survivent au changement d'onglet. */
 const [schemas, setSchemas] = createSignal<Readonly<Record<string, string>>>({});
 const remember = (key: string, sdl: string) => setSchemas((known) => ({ ...known, [key]: sdl }));
+const TOOLS = ["builder", "explorer", "options"] as const;
+type Tool = (typeof TOOLS)[number];
 const ignore = () => {};
 const link =
   "cursor-pointer text-accent hover:underline disabled:cursor-default disabled:no-underline";
@@ -47,6 +52,7 @@ export default function GraphqlPanel({
   const [saved, setSaved] = useState<string>();
   const [diagnostics, setDiagnostics] = useState<readonly GraphqlDiagnostic[]>([]);
   const [answer, setAnswer] = useState<{ id: number; parts: GraphqlParts | null }>();
+  const [tool, setTool] = useState<Tool>();
   const [focus, setFocus] = useState<{ line: number; column: number }>();
 
   const { schema, invalid } = useMemo(() => {
@@ -143,10 +149,13 @@ export default function GraphqlPanel({
           aria-label={t("graphql-transport")}
           title={t("graphql-transport")}
           value={draft.transport ?? "post"}
-          onChange={(e) => onChange({ transport: e.target.value as "post" | "get" })}
+          onChange={(e) => onChange({ transport: e.target.value as GraphqlTransport })}
         >
-          <option value="post">{"POST"}</option>
-          <option value="get">{"GET"}</option>
+          {GRAPHQL_TRANSPORTS.map((name) => (
+            <option key={name} value={name}>
+              {t(`graphql-transport-${name}`)}
+            </option>
+          ))}
         </Select>
         <Input
           className="min-w-32 flex-1"
@@ -177,6 +186,16 @@ export default function GraphqlPanel({
           {t(file ? "graphql-schema-reload" : "graphql-introspect")}
         </Button>
         {sdl && !file && <Button onClick={saveSchema}>{t("graphql-schema-save")}</Button>}
+        {TOOLS.map((name) => (
+          <Button
+            key={name}
+            aria-pressed={tool === name}
+            disabled={name !== "options" && !schema}
+            onClick={() => setTool(tool === name ? undefined : name)}
+          >
+            {t(`graphql-tool-${name}`)}
+          </Button>
+        ))}
         <p role="status" className="w-full text-fg-muted">
           {status()}
           {saved && saved === file && ` ${t("graphql-schema-saved", { path: saved })}`}
@@ -188,6 +207,24 @@ export default function GraphqlPanel({
           </p>
         )}
       </div>
+      {tool && (tool === "options" || schema) && (
+        <section
+          aria-label={t(`graphql-tool-${tool}`)}
+          className="min-h-32 flex-2 overflow-auto border-b border-border"
+        >
+          {tool === "options" && <GraphqlOptions draft={draft} onChange={onChange} />}
+          {tool === "explorer" && schema && <Explorer schema={schema} />}
+          {tool === "builder" && schema && sdl && (
+            <Builder
+              sdl={sdl}
+              schema={schema}
+              query={draft.graphql.query}
+              operation={draft.operationName}
+              onChange={(query) => editBody({ query })}
+            />
+          )}
+        </section>
+      )}
       <div className="min-h-24 flex-2">
         <GraphqlEditor
           label={t("graphql-query")}

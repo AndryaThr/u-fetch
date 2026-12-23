@@ -96,6 +96,7 @@ impl StoredRequest {
             digest: self.digest,
             client_cert: None,
             proxy: None,
+            graphql: None,
         })
     }
 }

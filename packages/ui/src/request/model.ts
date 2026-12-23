@@ -99,6 +99,16 @@ export interface SoapDraft {
   [key: string]: unknown;
 }
 
+export const GRAPHQL_TRANSPORTS = ["post", "get", "multipart", "ws", "sse"] as const;
+export type GraphqlTransport = (typeof GRAPHQL_TRANSPORTS)[number];
+
+/** Fichier donné à une variable `Upload`. */
+export interface GraphqlFileDraft {
+  variable: string;
+  src: string;
+  contentType?: string;
+}
+
 /** Requête `.gql.yaml` (plan 20) : requête HTTP enrichie, sans body classique. */
 export interface GraphqlDraft {
   format: number;
@@ -107,9 +117,14 @@ export interface GraphqlDraft {
   order?: string;
   url: string;
   schema?: string;
-  transport?: "post" | "get";
+  transport?: GraphqlTransport;
   operationName?: string;
-  graphql: { query: string; variables?: string; [key: string]: unknown };
+  graphql: {
+    query: string;
+    variables?: string;
+    files?: GraphqlFileDraft[];
+    [key: string]: unknown;
+  };
   headers?: KeyValueDraft[];
   auth?: { type: string; [key: string]: unknown };
   scripts?: ScriptsDraft;
@@ -124,6 +139,10 @@ export function isGraphql(draft: AnyRequestDraft): draft is GraphqlDraft {
   const graphql = (draft as GraphqlDraft).graphql;
   return typeof graphql === "object" && graphql !== null;
 }
+
+/** Subscriptions : la requête s'ouvre comme une session (plan 45). */
+export const isSubscription = (draft: AnyRequestDraft): boolean =>
+  isGraphql(draft) && (draft.transport === "ws" || draft.transport === "sse");
 
 export function isSoap(draft: AnyRequestDraft): draft is SoapDraft {
   return (

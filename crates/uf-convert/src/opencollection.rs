@@ -679,7 +679,7 @@ fn item_json(item: &ImportItem, seq: usize, path: &str, report: &mut Report) -> 
         ImportItem::Graphql(gql) => {
             let method = match gql.transport {
                 uf_model::collection::GraphqlTransport::Get => "GET",
-                uf_model::collection::GraphqlTransport::Post => "POST",
+                _ => "POST",
             };
             let scripts = scripts_json(gql.scripts.as_ref(), &location, report);
             let mut out = compact(json!({

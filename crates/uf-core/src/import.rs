@@ -747,6 +747,7 @@ pub fn download(engine: &uf_exec::HttpEngine, url: &str) -> Result<Vec<u8>, Core
         digest: None,
         client_cert: None,
         proxy: None,
+        graphql: None,
     };
     let exchange = crate::send::wait(engine, request)?;
     if exchange.meta.status >= 400 {

@@ -386,7 +386,8 @@ export type Event = {
 export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | 
 /**
  *  Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
- *  est aussi gardé.
+ *  est aussi gardé. Ou parties d'une réponse GraphQL incrémentale (plan 45),
+ *  réunies dans le body.
  */
 { event: "stream"; events: Event[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
@@ -522,6 +523,17 @@ export type GraphqlDiagnostic = {
 	message: string,
 };
 
+/**  Case cochée, décochée, ou valeur d'argument modifiée. */
+export type GraphqlEdit = {
+	kind: string,
+	path: string[],
+	/**  Argument du champ `path` ; absent : le champ lui-même. */
+	argument?: string | null,
+	/**  Texte de la valeur de l'argument ; absent : une valeur du bon type. */
+	value?: string | null,
+	on: boolean,
+};
+
 /**  Erreur d'une réponse GraphQL, avec ses positions dans la requête et son chemin. */
 export type GraphqlError = {
 	message: string,
@@ -535,6 +547,24 @@ export type GraphqlParts = {
 	hasData: boolean,
 	errors: GraphqlError[],
 	partial: boolean,
+};
+
+/**
+ *  Champ présent dans le texte. `path` : noms de champs depuis la racine ; un
+ *  fragment en ligne s'écrit `... on Type`.
+ */
+export type GraphqlSelected = {
+	path: string[],
+	/**  Nom et texte de la valeur (`$first`, `10`, `{ name: "x" }`). */
+	arguments: ([string, string])[],
+};
+
+/**  Opération lue dans le texte. */
+export type GraphqlSelection = {
+	/**  `query`, `mutation` ou `subscription`. */
+	kind: string,
+	name?: string | null,
+	fields: GraphqlSelected[],
 };
 
 /**  Ouverture d'une connexion, telle qu'elle s'est passée. */

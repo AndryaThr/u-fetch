@@ -13,12 +13,13 @@ use serde_json::{Value, json};
 use uf_convert::codegen::live::{CodegenEmit, CodegenLive, LiveKind};
 use uf_db::LocalDb;
 use uf_exec::realtime::{
-    BINARY_KEY, Backoff, DEFAULT_LOG_SIZE, DEFAULT_MAX_MESSAGE, Direction, Event, Handshake,
-    Options, OutMessage, RealtimeEngine, Session, SessionState, SioConnection, SseConnection,
-    Transport, Update, WsConnection,
+    BINARY_KEY, Backoff, DEFAULT_LOG_SIZE, DEFAULT_MAX_MESSAGE, Direction, Event,
+    GraphqlConnection, Handshake, Options, OutMessage, RealtimeEngine, Session, SessionState,
+    SioConnection, SseConnection, Transport, Update, WsConnection,
 };
 use uf_exec::{HttpEngine, ResponseMeta};
 use uf_model::CoreError;
+use uf_model::collection::GraphqlTransport;
 use uf_model::protocol::{
     BinaryEncoding, Correlation, MessageType, OpenAction, RealtimeMessage, RealtimeScripts,
     RealtimeSettings, SioEmit, SioTransport,
@@ -477,13 +478,27 @@ fn parts(item: &Item) -> Option<Parts> {
             correlation: None,
             scripts: r.scripts.clone(),
         },
+        Item::Graphql(_) if is_session(item) => Parts {
+            protocol: "graphql",
+            options: Options::default(),
+            messages: Vec::new(),
+            emits: Vec::new(),
+            on_open: Vec::new(),
+            correlation: None,
+            scripts: None,
+        },
         _ => return None,
     })
 }
 
 /// Vrai si `item` s'ouvre comme une session.
 pub fn is_session(item: &Item) -> bool {
-    matches!(item, Item::Ws(_) | Item::Sse(_) | Item::Sio(_))
+    match item {
+        Item::Ws(_) | Item::Sse(_) | Item::Sio(_) => true,
+        // Transport des subscriptions (plan 45).
+        Item::Graphql(r) => matches!(r.transport, GraphqlTransport::Ws | GraphqlTransport::Sse),
+        _ => false,
+    }
 }
 
 /// Session à traduire en code (plan 41) : `request` est la connexion déjà
@@ -568,6 +583,10 @@ pub fn codegen(
                     })
                     .collect::<Result<_, CoreError>>()?,
             }
+        }
+        // L'échange (`connection_ack` avant `subscribe`) n'a pas de modèle de code.
+        Item::Graphql(r) if r.transport == GraphqlTransport::Ws => {
+            return Err(CoreError::new("codegen-graphql-ws"));
         }
         _ => return Ok(None),
     };
@@ -800,6 +819,43 @@ fn connect(
                     listen: sio.map_or(Ok(Vec::new()), |sio| render(&sio.listen))?,
                     compression: settings.and_then(|s| s.compression).unwrap_or(true),
                     max_message: limit(settings),
+                },
+                options,
+                sink,
+            )
+        }
+        Item::Graphql(r) if r.transport == GraphqlTransport::Sse => engine.open_sse(
+            SseConnection {
+                http: realtime.http.clone(),
+                request,
+                events: Vec::new(),
+                last_event_id: String::new(),
+                comments: false,
+                max_message: DEFAULT_MAX_MESSAGE,
+            },
+            options,
+            sink,
+        ),
+        Item::Graphql(r) => {
+            let operations = crate::request::graphql_operations(r)
+                .iter()
+                .map(|text| {
+                    serde_json::from_str(&render_text(loaded, text)?).map_err(|e| {
+                        CoreError::new("graphql-invalid").arg("message", e.to_string())
+                    })
+                })
+                .collect::<Result<_, CoreError>>()?;
+            engine.open_graphql(
+                GraphqlConnection {
+                    request,
+                    operations,
+                    init: r
+                        .graphql
+                        .connection_init
+                        .as_ref()
+                        .map(|init| render_json(loaded, to_json(&init.0)))
+                        .transpose()?,
+                    max_message: DEFAULT_MAX_MESSAGE,
                 },
                 options,
                 sink,

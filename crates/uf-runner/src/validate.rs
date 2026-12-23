@@ -136,6 +136,7 @@ impl<'a> Checker<'a> {
         let forms = [
             step.request.is_some(),
             step.http.is_some(),
+            step.graphql.is_some(),
             step.ws.is_some(),
             step.sse.is_some(),
             step.sio.is_some(),
@@ -234,6 +235,7 @@ impl<'a> Checker<'a> {
             step.ws.as_ref().map(ToNode::to_node),
             step.sse.as_ref().map(ToNode::to_node),
             step.sio.as_ref().map(ToNode::to_node),
+            step.graphql.as_ref().map(ToNode::to_node),
         ];
         for node in connections.iter().flatten() {
             node_references(node, &mut used);

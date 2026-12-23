@@ -124,6 +124,8 @@ pub struct Tail {
     pub snapshot_path: Option<String>,
     /// Remplacer les snapshots par la réponse reçue au lieu de les comparer.
     pub update_snapshots: bool,
+    /// Schéma auquel comparer la réponse (`graphql.validateResponse`).
+    pub graphql: Option<crate::graphql::ResponseCheck>,
 }
 
 impl Default for Tail {
@@ -135,6 +137,7 @@ impl Default for Tail {
             expect: None,
             snapshot_path: None,
             update_snapshots: false,
+            graphql: None,
         }
     }
 }
@@ -516,6 +519,7 @@ impl Pipeline<'_> {
                 expect: crate::request::expectation(item).cloned(),
                 snapshot_path: Some(path.to_owned()),
                 update_snapshots: self.overrides.update_snapshots,
+                graphql: crate::graphql::ResponseCheck::of(item, self.tree.storage(), &loaded)?,
             },
             skip,
             next_request,
@@ -573,6 +577,9 @@ pub(crate) fn validations(
     let mut found = Vec::new();
     if let Some(expect) = &tail.expect {
         found.extend(crate::assertion::validate_expect(expect, meta, body));
+    }
+    if let Some(check) = &tail.graphql {
+        found.extend(check.run(body));
     }
     if let Some(path) = &tail.snapshot_path {
         let actual = crate::snapshot::response(meta, body);

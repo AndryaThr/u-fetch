@@ -470,14 +470,13 @@ fn build(parent: &str, tree: &Tree<'_>, ids: Ids<'_>, import: &mut Import) -> Ve
                             GraphqlTransport::Post
                         },
                         operation_name: str_of(&parsed, "operationName"),
-                        graphql: GraphqlBody {
-                            query: str_of(&parsed, "query").unwrap_or_default(),
-                            variables: parsed
+                        graphql: GraphqlBody::new(
+                            str_of(&parsed, "query").unwrap_or_default(),
+                            parsed
                                 .get("variables")
                                 .filter(|v| !v.is_null())
                                 .and_then(|v| serde_json::to_string_pretty(v).ok()),
-                            extra: Map::new(),
-                        },
+                        ),
                         headers: headers
                             .into_iter()
                             .filter(|h| !h.name.eq_ignore_ascii_case("content-type"))

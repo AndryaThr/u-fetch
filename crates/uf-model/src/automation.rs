@@ -6,7 +6,7 @@ use std::borrow::Cow;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 
-use crate::collection::{FORMAT, Request};
+use crate::collection::{FORMAT, GraphqlRequest, Request};
 use crate::error::CoreError;
 use crate::expect::Expect;
 use crate::node::{Map, Node};
@@ -241,7 +241,7 @@ impl RealtimeAction {
 
 record! {
     /// Étape : une requête de la collection (`request`), une requête intégrée
-    /// (`http`) ou un groupe d'étapes (`group`).
+    /// (`http`, `graphql`) ou un groupe d'étapes (`group`).
     pub struct Step {
         req id: String = "id",
         /// Condition `{{ … }}` : fausse, l'étape est ignorée.
@@ -255,6 +255,7 @@ record! {
         /// fusionnées par `name`.
         opt overrides: Option<Patch> = "override",
         opt http: Option<InlineRequest> = "http",
+        opt graphql: Option<Inline<GraphqlRequest>> = "graphql",
         /// Connexions intégrées (plan 41).
         opt ws: Option<Inline<WsRequest>> = "ws",
         opt sse: Option<Inline<SseRequest>> = "sse",
@@ -304,6 +305,9 @@ string_enum! {
         LinkHeader = "link-header",
         /// URL lue dans la réponse par `nextFrom`.
         NextUrl = "next-url",
+        /// Connexion GraphQL (`pageInfo { hasNextPage endCursor }`) : `variable`
+        /// reçoit le curseur.
+        Relay = "relay",
     }
 }
 
@@ -317,12 +321,16 @@ record! {
         opt start: Option<u64> = "start",
         /// Pas de `page` (1 par défaut).
         opt step: Option<u64> = "step",
-        /// Paramètre de requête qui porte `limit`.
+        /// Paramètre de requête (ou variable GraphQL, pour `relay`) qui porte `limit`.
         opt limit_param: Option<String> = "limitParam",
         /// Éléments par page. Avec `collect`, une page plus courte est la dernière.
         opt limit: Option<u64> = "limit",
         /// Curseur ou URL de la page suivante ; absent de la réponse, c'est la fin.
         opt next_from: Option<NextFrom> = "nextFrom",
+        /// `relay` : JSONPath de la connexion, `$.data.products`.
+        opt connection: Option<String> = "connection",
+        /// `relay` : variable GraphQL du curseur (`after` par défaut).
+        opt variable: Option<String> = "variable",
         /// Condition lue après chaque page : vraie, c'était la dernière.
         opt stop_when: Option<String> = "stopWhen",
         /// Nombre maximal de pages, obligatoire si rien d'autre ne borne l'étape.

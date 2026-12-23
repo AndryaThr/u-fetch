@@ -4,7 +4,7 @@ import { useApp } from "../context";
 import { Icon } from "../icons";
 import { CodeEditor } from "../request/CodeEditor";
 import { RequestBar, RequestTabs } from "../request/RequestEditor";
-import { isRequest, type AnyRequestDraft, type RequestDraft } from "../request/model";
+import { isGraphql, isSoap, type AnyRequestDraft, type RequestDraft } from "../request/model";
 import { UrlVariables } from "../request/UrlVariables";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
@@ -31,6 +31,7 @@ import {
   flatten,
   formatDelay,
   inlineOf,
+  ownForm,
   requestOf,
   withFields,
   type AutomationDraft,
@@ -42,7 +43,7 @@ import {
 
 /** Fichier de l'étape : sa requête, sinon un fichier fictif à la racine (comme le cœur). */
 const pathOf = (step: StepDraft, entry: IndexEntry | undefined) =>
-  entry?.path ?? `collection/${step.id}.req.yaml`;
+  entry?.path ?? `collection/${step.id}${step.graphql ? ".gql" : ".req"}.yaml`;
 
 interface StepEditorProps {
   collectionId: string;
@@ -64,7 +65,7 @@ export function StepEditor(props: StepEditorProps) {
 }
 
 const SESSIONS: readonly EntryKind[] = ["ws", "sse", "sio"];
-const hasForm = (step: StepDraft) => step.request !== undefined || step.http !== undefined;
+const hasForm = (step: StepDraft) => step.request !== undefined || ownForm(step) !== undefined;
 
 /** Étape sur une connexion temps réel : son nom, puis ses actions en JSON (plan 41). */
 function SessionStep({
@@ -226,7 +227,8 @@ function RequestStep({
   const { i18n, transport } = useApp();
   const [base, setBase] = useState<AnyRequestDraft>();
   const [loadError, setLoadError] = useState<CoreError>();
-  const path = step.http ? undefined : entry?.path;
+  const own = ownForm(step);
+  const path = own ? undefined : entry?.path;
 
   useEffect(() => {
     if (!path) return;
@@ -241,7 +243,7 @@ function RequestStep({
   }, [transport, collectionId, path]);
 
   if (loadError) return <Empty illustration="load-error" text={i18n.error(loadError)} />;
-  if (!step.http && !entry) {
+  if (!own && !entry) {
     return (
       <Empty
         illustration="load-error"
@@ -249,7 +251,7 @@ function RequestStep({
       />
     );
   }
-  if (!step.http && !base) {
+  if (!own && !base) {
     return (
       <p role="status" className="p-4 text-fg-muted">
         {i18n.t("request-loading")}
@@ -259,12 +261,12 @@ function RequestStep({
   return (
     <LoadedStep
       // Détacher ou rattacher l'étape change la base de l'édition.
-      key={step.http ? "http" : "request"}
+      key={own ?? "request"}
       collectionId={collectionId}
       automation={automation}
       step={step}
-      path={pathOf(step, step.http ? undefined : entry)}
-      base={step.http ? undefined : base}
+      path={pathOf(step, own ? undefined : entry)}
+      base={own ? undefined : base}
       onChange={onChange}
       onRename={onRename}
     />
@@ -291,18 +293,19 @@ function LoadedStep({
   const { i18n, transport, trees } = useApp();
   const { t } = i18n;
   const [error, setError] = useState<CoreError>();
+  const own = ownForm(step);
   // La saisie garde ce qu'un `override` ne sait pas dire (ligne retirée ou renommée).
   const toStep = (draft: AnyRequestDraft): StepDraft =>
     withFields(
       step,
-      step.http
-        ? { http: inlineOf(draft, draft.name !== step.id) }
+      own
+        ? { [own]: inlineOf(draft, draft.name !== step.id) }
         : { override: base && diffRequest(base, draft) },
     );
   const [draft, setDraft] = useLocal(
-    step.http ?? step.override,
+    own ? step[own] : step.override,
     () => requestOf(automation, step, base)!,
-    (local) => (step.http ? toStep(local).http : toStep(local).override),
+    (local) => (own ? toStep(local)[own] : toStep(local).override),
   );
   const edit = (change: (draft: AnyRequestDraft) => AnyRequestDraft) => {
     const next = change(draft);
@@ -314,7 +317,7 @@ function LoadedStep({
   const detach = () => {
     setError(undefined);
     // L'auth héritée du dossier de la requête n'atteint pas une requête intégrée : la copier.
-    const inherits = !isRequest(draft) || !draft.auth || draft.auth.type === "inherit";
+    const inherits = isSoap(draft) || !draft.auth || draft.auth.type === "inherit";
     const ready = inherits
       ? transport
           .requestAuth(collectionId, path, draft as never)
@@ -327,7 +330,7 @@ function LoadedStep({
         patch({
           request: undefined,
           override: undefined,
-          http: inlineOf(request as AnyRequestDraft, true),
+          [isGraphql(draft) ? "graphql" : "http"]: inlineOf(request as AnyRequestDraft, true),
         }),
       )
       .catch((reason: CoreError) => setError(reason));
@@ -336,7 +339,12 @@ function LoadedStep({
     setError(undefined);
     try {
       const name = draft.name || step.id;
-      const created = await transport.itemCreate(collectionId, "request", null, name);
+      const created = await transport.itemCreate(
+        collectionId,
+        own === "graphql" ? "graphql" : "request",
+        null,
+        name,
+      );
       const file = (await transport.requestRead(collectionId, created)) as unknown as RequestDraft;
       const { format, id, order } = file;
       await transport.requestSave(
@@ -344,12 +352,12 @@ function LoadedStep({
         created,
         withFields({ ...draft, name: file.name } as RequestDraft, { format, id, order }) as never,
       );
-      patch({ http: undefined, request: id });
+      patch({ http: undefined, graphql: undefined, request: id });
     } catch (reason) {
       setError(reason as CoreError);
     }
   };
-  const shared = !step.http;
+  const shared = !own;
   const entry = trees
     .get(collectionId)
     .entries()
@@ -373,11 +381,7 @@ function LoadedStep({
             </Button>
           )}
           {shared ? (
-            <Button
-              disabled={!isRequest(draft)}
-              title={t("automation-detach-hint")}
-              onClick={detach}
-            >
+            <Button disabled={isSoap(draft)} title={t("automation-detach-hint")} onClick={detach}>
               {t("automation-detach")}
             </Button>
           ) : (

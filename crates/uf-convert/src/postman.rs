@@ -904,11 +904,10 @@ fn item(value: &Value, path: &str, ids: Ids<'_>, import: &mut Import) -> ImportI
                 GraphqlTransport::Post
             },
             operation_name: None,
-            graphql: GraphqlBody {
-                query: str_of(&gql, "query").unwrap_or_default(),
-                variables: str_of(&gql, "variables").filter(|v| !v.trim().is_empty()),
-                extra: Map::new(),
-            },
+            graphql: GraphqlBody::new(
+                str_of(&gql, "query").unwrap_or_default(),
+                str_of(&gql, "variables").filter(|v| !v.trim().is_empty()),
+            ),
             headers,
             auth: auth_config,
             scripts,
@@ -1208,7 +1207,7 @@ fn export_item(item: &ImportItem, path: &str, report: &mut Report) -> Value {
                 .and_then(|a| auth_to_json(a, ext.remove("$auth"), location, report));
             let method = match gql.transport {
                 GraphqlTransport::Get => "GET",
-                GraphqlTransport::Post => "POST",
+                _ => "POST",
             };
             out.insert(
                 "request".into(),

@@ -590,6 +590,10 @@ impl Writer<'_> {
                 "(/<([^>]+)>\\s*;[^,]*rel=\"?next\"?/i.exec(pm.response.headers.get(\"Link\") || \"\") || [])[1]"
                     .to_owned()
             }
+            PaginateKind::Relay => {
+                self.lost(&step.id, "paginate");
+                "undefined".to_owned()
+            }
             PaginateKind::Cursor | PaginateKind::NextUrl => {
                 let next = paginate.next_from.as_ref().map(|n| n.extractor().into_owned());
                 match next.as_ref().and_then(extract_js) {
@@ -661,7 +665,7 @@ fn page_variable(step: &Step, kind: PaginateKind) -> String {
     let field = match kind {
         PaginateKind::Page => "number",
         PaginateKind::Offset => "offset",
-        PaginateKind::Cursor => "cursor",
+        PaginateKind::Cursor | PaginateKind::Relay => "cursor",
         PaginateKind::LinkHeader | PaginateKind::NextUrl => "url",
     };
     variable(&[
@@ -705,6 +709,8 @@ fn page_request(
                 ));
             }
         }
+        // Une requête HTTP n'a pas de variables GraphQL.
+        PaginateKind::Relay => {}
         PaginateKind::LinkHeader | PaginateKind::NextUrl => pre.push(format!(
             "if (pm.collectionVariables.has({quoted})) pm.request.url.update(pm.collectionVariables.get({quoted}));"
         )),

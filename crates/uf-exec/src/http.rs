@@ -21,9 +21,10 @@ use uf_model::CoreError;
 use uf_model::settings::{HttpVersion, IpPreference, RequestDefaults, TlsVersion};
 
 use crate::body::{BodySink, BodyStore};
+use crate::incremental::{self, Parts};
 use crate::proxy::SystemProxy;
 use crate::realtime::sse::{self, SseEvent, SseParser};
-use crate::realtime::{DEFAULT_MAX_MESSAGE, Event};
+use crate::realtime::{DEFAULT_MAX_MESSAGE, Data, Direction, Event};
 
 /// Identifiant d'un envoi, unique pour la durée du moteur.
 pub type ExecId = u32;
@@ -95,6 +96,16 @@ pub struct ResolvedRequest {
     pub client_cert: Option<ClientCert>,
     /// Proxy structuré (prioritaire sur `settings.proxy`).
     pub proxy: Option<uf_model::settings::ProxyConfig>,
+    /// Particularités d'une réponse GraphQL (plan 45).
+    pub graphql: Option<Box<GraphqlSend>>,
+}
+
+/// Envoi GraphQL : une réponse incrémentale est lue en flux et réunie.
+#[derive(Debug, Clone, Default)]
+pub struct GraphqlSend {
+    /// Requête complète, envoyée à la place si le serveur ne connaît pas
+    /// l'empreinte de la requête persistée.
+    pub fallback: Option<ResolvedRequest>,
 }
 
 /// Certificat client résolu (PEM ou PKCS#12).
@@ -170,7 +181,8 @@ pub enum ExecEvent {
         headers: Vec<Header>,
     },
     /// Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
-    /// est aussi gardé.
+    /// est aussi gardé. Ou parties d'une réponse GraphQL incrémentale (plan 45),
+    /// réunies dans le body.
     Stream {
         events: Vec<crate::realtime::Event>,
     },
@@ -394,12 +406,90 @@ impl SseReader {
     }
 }
 
+/// Parties d'une réponse GraphQL incrémentale.
+struct PartsReader {
+    parts: Parts,
+    seq: u32,
+    stopped: bool,
+}
+
+impl PartsReader {
+    fn read(&mut self, data: &[u8]) -> Vec<Event> {
+        if self.stopped {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for part in self.parts.push(data) {
+            self.seq += 1;
+            let text = String::from_utf8_lossy(&part).trim().to_owned();
+            let mut line = Event::new(Direction::Received, "event", Data::Text(text));
+            line.seq = self.seq;
+            out.push(line);
+        }
+        self.stopped = self.parts.held() > DEFAULT_MAX_MESSAGE;
+        out
+    }
+}
+
+/// Flux lu au fil de l'eau, selon le type de la réponse.
+enum StreamReader {
+    Sse(SseReader),
+    Parts(PartsReader),
+}
+
+impl StreamReader {
+    fn of(status: u16, headers: &[Header], graphql: bool) -> Option<Self> {
+        if is_event_stream(status, headers) {
+            return Some(StreamReader::Sse(SseReader::default()));
+        }
+        if !graphql || content_encoding(headers).is_some() {
+            return None;
+        }
+        Some(StreamReader::Parts(PartsReader {
+            parts: Parts::new(&incremental_boundary(headers)?),
+            seq: 0,
+            stopped: false,
+        }))
+    }
+
+    fn read(&mut self, data: &[u8]) -> Vec<Event> {
+        match self {
+            StreamReader::Sse(reader) => reader.read(data),
+            StreamReader::Parts(reader) => reader.read(data),
+        }
+    }
+}
+
+fn incremental_boundary(headers: &[Header]) -> Option<String> {
+    let header = headers
+        .iter()
+        .rev()
+        .find(|header| header.name.eq_ignore_ascii_case("content-type"))?;
+    incremental::boundary(&header.value)
+}
+
+/// Requête complète d'une requête persistée, et le proxy du premier envoi.
+#[derive(Default)]
+struct GraphqlTransfer {
+    fallback: Option<(ResolvedRequest, Option<SystemProxy>)>,
+}
+
+/// Envoi à refaire sous le même identifiant.
+struct Again {
+    request: ResolvedRequest,
+    proxy: Option<SystemProxy>,
+    sink: Sink,
+    live: Option<Live>,
+    set_cookies: Vec<Header>,
+}
+
 /// État d'un transfert, possédé par sa poignée curl.
 struct Transfer {
     sink: Sink,
     live: Option<Live>,
     /// Lecture d'un flux d'événements reçu par un envoi ordinaire.
-    events: Option<SseReader>,
+    events: Option<StreamReader>,
+    graphql: Option<GraphqlTransfer>,
     body: Option<BodySink>,
     upload: Option<File>,
     status: u16,
@@ -475,7 +565,10 @@ impl Handler for Transfer {
                 let stream = is_event_stream(self.status, &self.headers);
                 match self.live.as_mut() {
                     Some(live) => live.active = stream,
-                    None => self.events = stream.then(SseReader::default),
+                    None => {
+                        self.events =
+                            StreamReader::of(self.status, &self.headers, self.graphql.is_some());
+                    }
                 }
                 (self.sink)(ExecEvent::Headers {
                     status: self.status,
@@ -616,6 +709,8 @@ fn recycle(mut easy: Easy2<Transfer>, pool: &mut Vec<Easy2<Transfer>>) {
     let transfer = easy.get_mut();
     transfer.sink = Box::new(|_| {});
     transfer.live = None;
+    transfer.events = None;
+    transfer.graphql = None;
     transfer.body = None;
     transfer.upload = None;
     transfer.headers.clear();
@@ -633,12 +728,15 @@ fn recycle(mut easy: Easy2<Transfer>, pool: &mut Vec<Easy2<Transfer>>) {
 /// Prépare la poignée curl d'un envoi (prise dans le pool si possible).
 fn configure(
     id: ExecId,
-    req: ResolvedRequest,
+    mut req: ResolvedRequest,
     proxy: Option<SystemProxy>,
     sink: Sink,
     live: Option<Live>,
     pool: &mut Vec<Easy2<Transfer>>,
 ) -> Result<Easy2<Transfer>, (CoreError, Sink)> {
+    let graphql = req.graphql.take().map(|graphql| GraphqlTransfer {
+        fallback: graphql.fallback.map(|full| (full, proxy.clone())),
+    });
     let limit = u64::from(
         req.settings
             .max_response_in_memory_mb
@@ -649,6 +747,7 @@ fn configure(
         sink,
         live,
         events: None,
+        graphql,
         body: Some(BodySink::new(id, limit)),
         upload: None,
         status: 0,
@@ -995,7 +1094,26 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, store: BodyStore) {
             if let Some(handle) = active.remove(&id)
                 && let Ok(easy) = multi.remove2(handle)
             {
-                finish(id, easy, result, &store, &mut pool);
+                let Some(again) = finish(id, easy, result, &store, &mut pool) else {
+                    continue;
+                };
+                match configure(
+                    id,
+                    again.request,
+                    again.proxy,
+                    again.sink,
+                    again.live,
+                    &mut pool,
+                ) {
+                    Ok(mut easy) => {
+                        easy.get_mut().set_cookies = again.set_cookies;
+                        if let Ok(mut handle) = multi.add2(easy) {
+                            let _ = handle.set_token(id as usize);
+                            active.insert(id, handle);
+                        }
+                    }
+                    Err((error, sink)) => sink(ExecEvent::Failed { error }),
+                }
             }
         }
         for handle in active.values_mut() {
@@ -1005,6 +1123,20 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, store: BodyStore) {
             let _ = multi.poll(&mut [], Duration::from_millis(100));
         }
     }
+}
+
+/// Vrai si le serveur ne connaît pas encore la requête persistée.
+fn persisted_unknown(store: &BodyStore, id: ExecId) -> bool {
+    const LIMIT: u64 = 64 * 1024;
+    store.len(id).is_some_and(|len| len <= LIMIT)
+        && store
+            .read(id, 0, LIMIT)
+            .and_then(Result::ok)
+            .is_some_and(|body| {
+                let text = String::from_utf8_lossy(&body);
+                text.contains("PersistedQueryNotFound")
+                    || text.contains("PERSISTED_QUERY_NOT_FOUND")
+            })
 }
 
 /// Signale DNS, connexion et TLS dès que libcurl les a mesurés.
@@ -1042,7 +1174,7 @@ fn finish(
     result: Result<(), curl::Error>,
     store: &BodyStore,
     pool: &mut Vec<Easy2<Transfer>>,
-) {
+) -> Option<Again> {
     // Dernières phases d'un transfert trop rapide pour la boucle.
     let steps = [
         easy.namelookup_time().ok(),
@@ -1092,14 +1224,16 @@ fn finish(
                     let decoded = decode_body(&encoded, &encoding.unwrap_or_default())?;
                     compressed_size = Some(raw_size as f64);
                     size = decoded.len() as u64;
-                    store.remove(id);
-                    let mut sink = BodySink::new(id, transfer.limit);
-                    sink.write(&decoded).map_err(|e| {
-                        CoreError::new("http-body-write").arg("message", e.to_string())
-                    })?;
-                    on_disk = sink.finish(store).map_err(|e| {
-                        CoreError::new("http-body-write").arg("message", e.to_string())
-                    })?;
+                    on_disk = replace_body(store, id, &decoded, transfer.limit)?;
+                }
+                // Une réponse incrémentale devient la réponse complète.
+                if transfer.graphql.is_some()
+                    && let Some(boundary) = incremental_boundary(&transfer.headers)
+                    && let Some(Ok(parts)) = store.read(id, 0, size)
+                    && let Some(merged) = incremental::merged(&boundary, &parts)
+                {
+                    size = merged.len() as u64;
+                    on_disk = replace_body(store, id, &merged, transfer.limit)?;
                 }
                 Ok(ResponseMeta {
                     status: transfer.status,
@@ -1123,8 +1257,40 @@ fn finish(
             }
         }
     };
+    let fallback = transfer.graphql.take().and_then(|graphql| graphql.fallback);
+    if let ExecEvent::Done { meta } = &event
+        && let Some((request, proxy)) = fallback
+        && persisted_unknown(store, id)
+    {
+        store.remove(id);
+        let again = Again {
+            request,
+            proxy,
+            sink: std::mem::replace(&mut transfer.sink, Box::new(|_| {})),
+            live: transfer.live.take(),
+            set_cookies: meta.set_cookies.clone(),
+        };
+        recycle(easy, pool);
+        return Some(again);
+    }
     (transfer.sink)(event);
     recycle(easy, pool);
+    None
+}
+
+/// Remplace le body reçu par `bytes` ; vrai s'il est sur disque.
+fn replace_body(
+    store: &BodyStore,
+    id: ExecId,
+    bytes: &[u8],
+    limit: u64,
+) -> Result<bool, CoreError> {
+    let failed =
+        |e: std::io::Error| CoreError::new("http-body-write").arg("message", e.to_string());
+    store.remove(id);
+    let mut sink = BodySink::new(id, limit);
+    sink.write(bytes).map_err(failed)?;
+    sink.finish(store).map_err(failed)
 }
 /// Content-Encoding final, s'il faut décompresser (vide/identity ignorés).
 fn content_encoding(headers: &[Header]) -> Option<String> {

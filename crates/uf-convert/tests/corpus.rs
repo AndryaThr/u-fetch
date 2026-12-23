@@ -39,6 +39,7 @@ fn every_corpus_file_imports_with_its_format() {
             "graphql" => Format::GraphqlSchema,
             "asyncapi" => Format::Asyncapi,
             "yaak" => Format::Yaak,
+            "altair" => Format::Altair,
             other => panic!("dossier inconnu {other}"),
         };
         assert_eq!(uf_convert::detect(&input), Some(expected), "{name}");
@@ -532,4 +533,32 @@ fn yaak_workspaces_are_imported() {
     );
     // `token` a un nom de secret : sa valeur part au trousseau.
     assert_eq!(import.secrets.len(), 1);
+}
+
+#[test]
+fn altair_collections_are_imported() {
+    let bytes = corpus().remove("altair/boutique.agx").unwrap();
+    let import = uf_convert::import(&Input::new("boutique.agx", bytes), &mut counter()).unwrap();
+    assert_eq!((import.name.as_str(), import.requests()), ("Boutique", 3));
+    let ImportItem::Graphql(first) = &import.items[0] else {
+        panic!("{:?}", import.items[0])
+    };
+    assert_eq!(first.operation_name.as_deref(), Some("Produits"));
+    let headers: Vec<_> = first
+        .headers
+        .iter()
+        .map(|h| (h.name.as_str(), h.enabled))
+        .collect();
+    assert_eq!(headers, [("X-Team", true), ("X-Off", false)]);
+    assert!(matches!(&first.auth, Some(AuthConfig::Bearer { token, .. }) if token == "{{token}}"));
+    assert_eq!(import.report.ignored[0].code, "altair-scripts");
+    let ImportItem::Folder { children, .. } = &import.items[2] else {
+        panic!("{:?}", import.items[2])
+    };
+    let ImportItem::Graphql(ticks) = &children[0] else {
+        panic!("{children:?}")
+    };
+    assert_eq!(ticks.transport, uf_model::collection::GraphqlTransport::Ws);
+    assert_eq!(ticks.url, "{{wsUrl}}/graphql");
+    assert!(ticks.graphql.connection_init.is_some());
 }

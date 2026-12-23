@@ -2,6 +2,7 @@
 // l'upgrade, qui n'a pas d'objet `res`.
 import { WebSocketServer } from "ws";
 import { sleep } from "../http.js";
+import { graphqlSocket } from "./graphql.js";
 
 const DESCRIPTIONS = {
   "/ws/echo": "Renvoie chaque message ; ?room=, sous-protocoles chat.v2 et chat.v1",
@@ -13,10 +14,13 @@ const DESCRIPTIONS = {
     "Coupe la connexion sans trame de fermeture après ?after= messages reçus (1) ; ?clean=1 : ferme avec le code 1000",
   "/ws/binary": "Envoie les 256 octets possibles, puis renvoie les trames binaires",
   "/ws/large": "Envoie ?size= caractères (1 Mio) en ?fragments= fragments (8)",
+  "/graphql":
+    "Subscriptions GraphQL (graphql-transport-ws, graphql-ws) ; ?token= exigé, ?silent=1, ?legacy=1",
   "/ws/flood": "Envoie ?count= messages (100000), à ?rate= par seconde (0 : au plus vite)",
 };
 
 const HANDLERS = {
+  "/graphql": graphqlSocket,
   "/ws/echo": (socket, { url, req }) => {
     socket.on("message", (data, binary) => {
       const text = data.toString();
@@ -100,8 +104,11 @@ export function wsRoutes() {
     noServer: true,
     maxPayload: 64 * 1024 * 1024,
     perMessageDeflate: { threshold: 0 },
-    handleProtocols: (asked) =>
-      ["chat.v2", "chat.v1", "mqtt"].find((name) => asked.has(name)) ?? false,
+    handleProtocols: (asked, req) => {
+      const known = ["chat.v2", "chat.v1", "mqtt", "graphql-transport-ws", "graphql-ws"];
+      if (/[?&]legacy=1/.test(req.url)) known.reverse();
+      return known.find((name) => asked.has(name)) ?? false;
+    },
   });
   return {
     describe: () =>

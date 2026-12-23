@@ -66,11 +66,14 @@
   ],
   "$defs": {
     "GraphqlTransport": {
-      "description": "Transport HTTP d'une requête GraphQL (ws/sse/multipart : plan 45).",
+      "description": "Transport d'une requête GraphQL. `ws` et `sse` ouvrent une session, pour\nles subscriptions ; `multipart` envoie des fichiers.",
       "type": "string",
       "enum": [
         "post",
-        "get"
+        "get",
+        "multipart",
+        "ws",
+        "sse"
       ]
     },
     "GraphqlBody": {
@@ -82,11 +85,76 @@
         },
         "variables": {
           "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphqlFile"
+          }
+        },
+        "batch": {
+          "description": "Lot : la réponse est alors un tableau.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphqlOperation"
+          }
+        },
+        "persistedQuery": {
+          "description": "N'envoie que l'empreinte de la requête, puis son texte si le serveur\nne la connaît pas.",
+          "type": "boolean",
+          "default": false
+        },
+        "validateResponse": {
+          "description": "Compare chaque réponse au schéma (types et nullabilité).",
+          "type": "boolean",
+          "default": false
+        },
+        "connectionInit": {
+          "description": "Contenu de `connection_init` (transport `ws`)."
         }
       },
       "required": [
-        "query"
+        "query",
+        "persistedQuery",
+        "validateResponse"
       ]
+    },
+    "GraphqlFile": {
+      "description": "Fichier envoyé pour une variable `Upload` (transport `multipart`).",
+      "type": "object",
+      "properties": {
+        "variable": {
+          "description": "Chemin dans les variables : `input.photo`, `files.0`.",
+          "type": "string"
+        },
+        "src": {
+          "description": "Fichier, relatif à la collection.",
+          "type": "string"
+        },
+        "contentType": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "variable",
+        "src"
+      ]
+    },
+    "GraphqlOperation": {
+      "description": "Opération envoyée avec celle du fichier, dans le même lot.",
+      "type": "object",
+      "properties": {
+        "operationName": {
+          "type": "string"
+        },
+        "query": {
+          "description": "Absent : la requête du fichier.",
+          "type": "string"
+        },
+        "variables": {
+          "type": "string"
+        }
+      }
     },
     "KeyValue": {
       "description": "Paire nom/valeur (paramètre, header, variable de dossier).",

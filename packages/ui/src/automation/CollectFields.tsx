@@ -25,6 +25,8 @@ const EXAMPLE = {
   items: "$.items[*]",
   cursor: "$.meta.next_cursor",
   url: "$.links.next",
+  connection: "$.data.products",
+  variable: "after",
   file: "exports/list.csv",
   columns: "id, category.name",
 };
@@ -39,6 +41,7 @@ const START: Record<PaginateType, PaginateDraft> = {
   cursor: { type: "cursor", param: "cursor", nextFrom: "" },
   "link-header": { type: "link-header" },
   "next-url": { type: "next-url", nextFrom: "" },
+  relay: { type: "relay", connection: "" },
 };
 
 /** Éléments à cumuler, pages à parcourir et fichiers à écrire d'une étape. */
@@ -158,6 +161,28 @@ function PaginateFields({
             />
           </Field>
         ))}
+      {type === "relay" && (
+        <>
+          <Field label={t("automation-paginate-connection")}>
+            <Input
+              className="font-editor"
+              spellCheck={false}
+              placeholder={EXAMPLE.connection}
+              value={paginate?.connection ?? ""}
+              onChange={(e) => set({ connection: e.target.value })}
+            />
+          </Field>
+          <Field label={t("automation-paginate-variable")}>
+            <Input
+              className="font-editor"
+              spellCheck={false}
+              placeholder={EXAMPLE.variable}
+              value={paginate?.variable ?? ""}
+              onChange={(e) => set({ variable: e.target.value || undefined })}
+            />
+          </Field>
+        </>
+      )}
       {type && (
         <>
           <Field label={t("automation-paginate-stopWhen")}>

@@ -458,3 +458,87 @@ fn a_session_captured_as_har_is_imported_and_replayed() {
     assert_eq!(back[1].bytes(), [0, 1, 2]);
     live.session().close(1000, "");
 }
+
+const TICKS: &str = "format: 1\nid: G1\nname: Ticks\nurl: '{{wsUrl}}/graphql{{query}}'\ntransport: ws\ngraphql:\n  query: 'subscription T($n: Int) { ticks(count: $n, interval: 0) { n } }'\n  variables: '{\"n\": {{count}}}'\n  connectionInit: { token: '{{room}}' }\nauth: { type: none }\n";
+
+fn ticks(query: &str, count: &str) -> String {
+    TICKS
+        .replace("{{query}}", query)
+        .replace("{{count}}", count)
+}
+
+fn received(live: &Live, name: &str) -> Vec<Event> {
+    live.session()
+        .events_after(0)
+        .into_iter()
+        .filter(|e| e.direction == Direction::Received && e.name.as_deref() == Some(name))
+        .collect()
+}
+
+#[test]
+fn graphql_subscriptions_over_both_websocket_protocols_and_sse() {
+    let sse = "format: 1\nid: G4\nname: Flux\nurl: '{{baseUrl}}/graphql'\ntransport: sse\ngraphql:\n  query: 'subscription { ticks(count: 3, interval: 0) { n } }'\n";
+    let boom = ticks("?token=salon", "1").replace("ticks(", "boom(");
+    let f = fixture(
+        "gql",
+        &[
+            ("collection/modern.gql.yaml", &ticks("?token=salon", "3")),
+            (
+                "collection/legacy.gql.yaml",
+                &ticks("?token=salon&legacy=1", "3"),
+            ),
+            ("collection/refused.gql.yaml", &ticks("?token=autre", "3")),
+            ("collection/boom.gql.yaml", &boom),
+            ("collection/sse.gql.yaml", sse),
+            ("collection/many.gql.yaml", &ticks("", "10000")),
+        ],
+    );
+    let over = |live: &Live| {
+        until("la fin", || live.session().state().is_over().then_some(()));
+        live.session().state()
+    };
+    for (path, protocol, kind) in [
+        ("modern", "graphql-transport-ws", "next"),
+        ("legacy", "graphql-ws", "data"),
+    ] {
+        let (live, _) = f.open(&format!("collection/{path}.gql.yaml")).unwrap();
+        assert_eq!(over(&live), SessionState::Closed);
+        let handshake = live.session().handshake().unwrap();
+        assert_eq!(handshake.protocol.as_deref(), Some(protocol));
+        let values = received(&live, kind);
+        assert_eq!(values.len(), 3, "{path}");
+        assert!(values[2].text.contains("\"n\":3"), "{}", values[2].text);
+        // Chaque résultat renvoie à l'opération qui l'a demandé.
+        assert!(values.iter().all(|e| e.reply_to.is_some()));
+        assert_eq!(received(&live, "complete").len(), 1);
+    }
+
+    let (live, _) = f.open("collection/refused.gql.yaml").unwrap();
+    assert_eq!(over(&live), SessionState::Failed);
+    assert_eq!(live.session().error().unwrap().code, "graphql-ws-refused");
+
+    let (live, _) = f.open("collection/boom.gql.yaml").unwrap();
+    assert_eq!(over(&live), SessionState::Closed);
+    assert!(received(&live, "error")[0].text.contains("champ inconnu"));
+
+    let (live, _) = f.open("collection/sse.gql.yaml").unwrap();
+    assert_eq!(over(&live), SessionState::Closed);
+    assert_eq!(received(&live, "next").len(), 3);
+
+    let (live, seen) = f.open("collection/many.gql.yaml").unwrap();
+    assert_eq!(over(&live), SessionState::Closed);
+    let count = || -> usize {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .map(|update| match update {
+                LiveUpdate::Events { events } => events
+                    .iter()
+                    .filter(|e| e.name.as_deref() == Some("next"))
+                    .count(),
+                _ => 0,
+            })
+            .sum()
+    };
+    until("les 10 000 messages", || (count() == 10_000).then_some(()));
+}

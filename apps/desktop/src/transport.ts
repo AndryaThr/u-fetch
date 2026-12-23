@@ -134,6 +134,8 @@ export const tauriTransport: Transport = {
   responseGraphql: commands.responseGraphql,
   graphqlSchema: commands.graphqlSchema,
   graphqlValidate: commands.graphqlValidate,
+  graphqlSelection: commands.graphqlSelection,
+  graphqlEdit: commands.graphqlEdit,
   graphqlSaveSchema: commands.graphqlSaveSchema,
   responseSave: commands.responseSave,
   historyQuery: commands.historyQuery,

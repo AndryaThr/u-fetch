@@ -350,6 +350,7 @@ fn login_token_then_products_with_a_secret_variable() {
         digest: None,
         client_cert: None,
         proxy: None,
+        graphql: None,
     };
     let engine = HttpEngine::start();
     let (status, body) = send_resolved(&engine, login);

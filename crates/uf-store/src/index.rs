@@ -139,8 +139,10 @@ pub fn entry_of(path: &str, file: &ItemFile) -> Option<IndexEntry> {
         Item::Graphql(r) => Some(IndexEntry {
             method: Some(
                 match r.transport {
-                    GraphqlTransport::Get => "GET",
-                    GraphqlTransport::Post => "POST",
+                    GraphqlTransport::Get | GraphqlTransport::Ws => "GET",
+                    GraphqlTransport::Post
+                    | GraphqlTransport::Multipart
+                    | GraphqlTransport::Sse => "POST",
                 }
                 .to_owned(),
             ),

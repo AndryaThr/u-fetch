@@ -528,7 +528,14 @@ function SmallBody({ meta, execId, mode }: { meta: ResponseMeta; execId: number;
           <CodeEditor
             readOnly
             label={t("request-response")}
-            language={mode === "pretty" ? languageOf(contentType(meta)) : undefined}
+            language={
+              mode !== "pretty"
+                ? undefined
+                : // Réponse GraphQL incrémentale, réunie en un seul JSON (plan 45).
+                  contentType(meta).startsWith("multipart/mixed")
+                  ? "json"
+                  : languageOf(contentType(meta))
+            }
             value={text}
           />
         )}

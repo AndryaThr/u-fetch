@@ -4,6 +4,8 @@
 //! Les autres types de fichiers (`.gql.yaml`, `.ws.yaml`…) arrivent avec leur plan.
 
 use crate::expect::Expect;
+use crate::node::Map;
+use crate::protocol::Any;
 use crate::settings::{CollectionSettings, RequestDefaults};
 use crate::{record, string_enum};
 
@@ -187,10 +189,35 @@ record! {
 }
 
 string_enum! {
-    /// Transport HTTP d'une requête GraphQL (ws/sse/multipart : plan 45).
+    /// Transport d'une requête GraphQL. `ws` et `sse` ouvrent une session, pour
+    /// les subscriptions ; `multipart` envoie des fichiers.
     pub enum GraphqlTransport {
         Post = "post",
         Get = "get",
+        Multipart = "multipart",
+        Ws = "ws",
+        Sse = "sse",
+    }
+}
+
+record! {
+    /// Fichier envoyé pour une variable `Upload` (transport `multipart`).
+    pub struct GraphqlFile {
+        /// Chemin dans les variables : `input.photo`, `files.0`.
+        req variable: String = "variable",
+        /// Fichier, relatif à la collection.
+        req src: String = "src",
+        opt content_type: Option<String> = "contentType",
+    }
+}
+
+record! {
+    /// Opération envoyée avec celle du fichier, dans le même lot.
+    pub struct GraphqlOperation {
+        opt operation_name: Option<String> = "operationName",
+        /// Absent : la requête du fichier.
+        opt query: Option<String> = "query",
+        opt variables: Option<String> = "variables",
     }
 }
 
@@ -199,6 +226,35 @@ record! {
     pub struct GraphqlBody {
         req query: String = "query",
         opt variables: Option<String> = "variables",
+        #[schemars(default)]
+        list files: Vec<GraphqlFile> = "files",
+        /// Lot : la réponse est alors un tableau.
+        #[schemars(default)]
+        list batch: Vec<GraphqlOperation> = "batch",
+        /// N'envoie que l'empreinte de la requête, puis son texte si le serveur
+        /// ne la connaît pas.
+        #[schemars(extend("default" = false))]
+        def(false) persisted_query: bool = "persistedQuery",
+        /// Compare chaque réponse au schéma (types et nullabilité).
+        #[schemars(extend("default" = false))]
+        def(false) validate_response: bool = "validateResponse",
+        /// Contenu de `connection_init` (transport `ws`).
+        opt connection_init: Option<Any> = "connectionInit",
+    }
+}
+
+impl GraphqlBody {
+    pub fn new(query: String, variables: Option<String>) -> Self {
+        Self {
+            query,
+            variables,
+            files: Vec::new(),
+            batch: Vec::new(),
+            persisted_query: false,
+            validate_response: false,
+            connection_init: None,
+            extra: Map::new(),
+        }
     }
 }
 

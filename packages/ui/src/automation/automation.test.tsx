@@ -402,4 +402,23 @@ describe("éditeur d'automatisation", () => {
     );
     expect(screen.getByRole("textbox", { name: "Actions" }).textContent).toContain('"ws"');
   });
+
+  it("édite une étape GraphQL et sa pagination relay", async () => {
+    const graphql = { url: "https://shop.test", graphql: { query: "{ products }" } };
+    const { user, saved } = await openAutomation(draft([{ id: "list", graphql }]));
+    await user.click(choose("list"));
+    await user.click(await screen.findByRole("tab", { name: "Query" }));
+    await screen.findByRole("textbox", { name: "GraphQL query" }, { timeout: 10_000 });
+    await user.click(screen.getByRole("tab", { name: "Pages and files" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Pagination" }), "relay");
+    await user.type(
+      screen.getByRole("textbox", { name: "Connection (JSONPath)" }),
+      "$.data.products",
+    );
+    await waitFor(() =>
+      expect(saved().steps).toEqual([
+        { id: "list", graphql, paginate: { type: "relay", connection: "$.data.products" } },
+      ]),
+    );
+  });
 });

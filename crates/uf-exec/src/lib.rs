@@ -8,6 +8,7 @@ pub mod cookies;
 pub mod http;
 #[cfg(windows)]
 mod identity;
+mod incremental;
 mod keys;
 pub(crate) mod net;
 mod proxy;
@@ -16,6 +17,6 @@ mod trust;
 
 pub use body::BodyStore;
 pub use http::{
-    ClientCert, ExecEvent, ExecId, FormPart, Header, HttpEngine, PartValue, RequestBody,
-    ResolvedRequest, ResponseMeta, Timings,
+    ClientCert, ExecEvent, ExecId, FormPart, GraphqlSend, Header, HttpEngine, PartValue,
+    RequestBody, ResolvedRequest, ResponseMeta, Timings,
 };

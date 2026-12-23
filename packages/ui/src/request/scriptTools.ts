@@ -52,6 +52,8 @@ const COMPLETIONS: readonly Completion[] = [
   { label: "pm.require", type: "function", apply: 'pm.require("lib/name")' },
   { label: "uf.output", type: "function", apply: 'uf.output("name", value)' },
   { label: "uf.steps", type: "variable" },
+  { label: "uf.graphql.data", type: "function", apply: 'uf.graphql.data("path")' },
+  { label: "uf.graphql.errors", type: "function", apply: "uf.graphql.errors()" },
 ];
 
 /** Complète `pm.…` et `uf.…` d'un bloc, points compris ; rien dans une chaîne ou un commentaire. */

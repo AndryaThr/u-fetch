@@ -166,6 +166,10 @@ pub fn step_request(
                 own(&mut r.id, &mut r.name, automation, step);
                 "req"
             }
+            Item::Graphql(r) => {
+                own(&mut r.id, &mut r.name, automation, step);
+                "gql"
+            }
             Item::Ws(r) => {
                 own(&mut r.id, &mut r.name, automation, step);
                 "ws"
@@ -192,6 +196,8 @@ pub fn step_request(
         (path, item)
     } else if let Some(http) = &step.http {
         inline(Item::Request(http.0.clone()))
+    } else if let Some(graphql) = &step.graphql {
+        inline(Item::Graphql(graphql.0.clone()))
     } else if let Some(ws) = &step.ws {
         inline(Item::Ws(ws.0.clone()))
     } else if let Some(sse) = &step.sse {
@@ -236,6 +242,21 @@ fn apply_page(
     };
     let page = |name: &str| format!("steps.{}.page.{name}", step.id);
     let known = |name: &str| context.render(&page(name)).is_ok();
+    if paginate.kind == PaginateKind::Relay {
+        let Item::Graphql(mut request) = item else {
+            return Err(CoreError::new("automation-pagination-relay").arg("step", &*step.id));
+        };
+        let text = request.graphql.variables.get_or_insert_default();
+        if known("cursor") {
+            let variable = paginate.variable.as_deref().unwrap_or("after");
+            let cursor = format!("\"{{{{{}}}}}\"", page("cursor"));
+            set_variable(text, variable, &cursor);
+        }
+        if let (Some(name), Some(limit)) = (&paginate.limit_param, paginate.limit) {
+            set_variable(text, name, &limit.to_string());
+        }
+        return Ok(Item::Graphql(request));
+    }
     let mut params: Vec<(&str, String)> = Vec::new();
     let mut node = item.to_node();
     let Node::Map(map) = &mut node else {
@@ -244,7 +265,7 @@ fn apply_page(
     let value = match paginate.kind {
         PaginateKind::Page => "number",
         PaginateKind::Offset => "offset",
-        PaginateKind::Cursor => "cursor",
+        PaginateKind::Cursor | PaginateKind::Relay => "cursor",
         PaginateKind::LinkHeader | PaginateKind::NextUrl => "url",
     };
     if value == "url" {
@@ -287,6 +308,18 @@ fn apply_page(
     }
     let kind = Kind::of(path).ok_or_else(|| CoreError::new("item-unknown").arg("path", path))?;
     Item::from_node(kind, node)
+}
+
+/// Ajoute une variable au texte JSON des variables GraphQL. Il peut contenir des
+/// `{{…}}` et n'est donc pas analysé : écrite en dernier, elle l'emporte.
+fn set_variable(text: &mut String, name: &str, value: &str) {
+    let entry = format!("{}: {value}", serde_json::Value::String(name.to_owned()));
+    let Some(end) = text.rfind('}') else {
+        *text = format!("{{{entry}}}");
+        return;
+    };
+    let empty = text[..end].trim_end().ends_with('{');
+    text.insert_str(end, &if empty { entry } else { format!(", {entry}") });
 }
 
 /// Portées d'une étape : ses références résolues, puis ses variables `with`.
@@ -390,6 +423,7 @@ fn response_of(meta: uf_exec::ResponseMeta, body: Vec<u8>) -> Response {
 fn step_form(step: &Step) -> Option<()> {
     let own = step.request.is_some()
         || step.http.is_some()
+        || step.graphql.is_some()
         || step.ws.is_some()
         || step.sse.is_some()
         || step.sio.is_some();
@@ -605,6 +639,7 @@ impl StepExecutor for Host<'_> {
             step.http
                 .as_ref()
                 .and_then(|http| own(&http.0.name))
+                .or_else(|| step.graphql.as_ref().and_then(|gql| own(&gql.0.name)))
                 .or_else(|| step.ws.as_ref().and_then(|ws| own(&ws.0.name)))
                 .or_else(|| step.sse.as_ref().and_then(|sse| own(&sse.0.name)))
                 .or_else(|| step.sio.as_ref().and_then(|sio| own(&sio.0.name)))

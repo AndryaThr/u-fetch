@@ -23,6 +23,7 @@ uf-auth.workspace = true
 uf-runner.workspace = true
 aes-gcm = "0.10"
 base64 = "0.22"
+sha2 = "0.10"
 url = "2"
 keyring = "4.2"
 age = "0.13"
@@ -51,7 +52,6 @@ unic-langid.workspace = true
 
 [dev-dependencies]
 uf-testkit.workspace = true
-sha2 = "0.10"
 url = "2"
 
 [lints]

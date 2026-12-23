@@ -3,6 +3,7 @@
 //! clés du fichier ; les formats exportables n'ont rien d'équivalent.
 
 use serde_json::{Value, json};
+use uf_model::collection::GraphqlTransport;
 use uf_model::collection::{AuthConfig, KeyValue};
 use uf_model::protocol::{GrpcRequest, MqttRequest, SioRequest, SseRequest, WsRequest};
 use uf_model::record::{FromNode, ToNode};
@@ -122,6 +123,14 @@ pub(crate) fn without(items: &[ImportItem], path: &str, lost: &mut Vec<Note>) ->
                         Live::Mqtt(_) => "MQTT",
                     };
                     lost.push(Note::new(location, "item-unsupported").arg("type", kind));
+                    None
+                }
+                ImportItem::Graphql(gql)
+                    if matches!(gql.transport, GraphqlTransport::Ws | GraphqlTransport::Sse) =>
+                {
+                    lost.push(
+                        Note::new(location, "item-unsupported").arg("type", "GraphQL subscription"),
+                    );
                     None
                 }
                 ImportItem::Folder { folder, children } => Some(ImportItem::Folder {

@@ -9,12 +9,7 @@ import { BodyTab } from "../request/BodyTab";
 import { CodeEditor } from "../request/CodeEditor";
 import { CodegenDialog } from "../request/CodegenDialog";
 import { KeyValueTable } from "../request/KeyValueTable";
-import {
-  COMMON_HEADERS,
-  COMMON_METHODS,
-  type AnyRequestDraft,
-  type RequestDraft,
-} from "../request/model";
+import { COMMON_HEADERS, COMMON_METHODS, type AnyRequestDraft } from "../request/model";
 import { formatMs } from "../request/response";
 import type { Run } from "../request/runs";
 import { ScriptConsole } from "../request/ScriptConsole";
@@ -40,6 +35,7 @@ const TABS: Record<Protocol, readonly string[]> = {
   ws: ["message", "params", "headers", "auth", "scripts", "options", "docs"],
   sse: ["params", "headers", "auth", "body", "scripts", "options", "docs"],
   sio: ["message", "params", "headers", "auth", "scripts", "options", "docs"],
+  graphql: ["body", "headers", "auth", "options", "docs"],
 };
 
 /** Poignée de main : demande, réponse et temps. */
@@ -78,7 +74,7 @@ function HandshakeDetails({ state }: { state: LiveState }) {
   );
 }
 
-/** Éditeur et session d'un fichier WebSocket, SSE ou Socket.IO. */
+/** Éditeur et session d'un fichier WebSocket, SSE ou Socket.IO, ou d'une subscription GraphQL. */
 export default function RealtimeView({
   protocol,
   collectionId,
@@ -217,7 +213,7 @@ export default function RealtimeView({
                 edit((d) => ({
                   ...d,
                   url,
-                  params: paramsFromUrl(url, d.params),
+                  ...(protocol === "graphql" ? {} : { params: paramsFromUrl(url, d.params) }),
                   ...(protocol === "sse" ? { pathParams: syncPathParams(url, d.pathParams) } : {}),
                 }))
               }
@@ -258,7 +254,9 @@ export default function RealtimeView({
                     {t(
                       name === "message" || name === "options"
                         ? `realtime-tab-${name}`
-                        : `request-tab-${name}`,
+                        : name === "body" && protocol === "graphql"
+                          ? "graphql-tab-query"
+                          : `request-tab-${name}`,
                     )}
                   </TabsTrigger>
                 ))}
@@ -300,12 +298,12 @@ export default function RealtimeView({
                   onChange={(auth) => edit((d) => ({ ...d, auth }))}
                 />
               </TabsContent>
-              {protocol === "sse" && (
+              {(protocol === "sse" || protocol === "graphql") && (
                 <TabsContent value="body" className="flex flex-col">
                   <BodyTab
                     collectionId={collectionId}
                     path={path}
-                    draft={anyDraft as RequestDraft}
+                    draft={anyDraft}
                     edit={editAny}
                   />
                 </TabsContent>
@@ -379,7 +377,7 @@ export default function RealtimeView({
                   revision={state.phase}
                   onShow={live.show}
                   onReplay={
-                    protocol === "sse" || active
+                    protocol === "sse" || protocol === "graphql" || active
                       ? undefined
                       : (session) => live.open(path, draft, session.id ?? undefined)
                   }

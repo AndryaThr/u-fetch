@@ -455,7 +455,7 @@ pub(crate) fn node(
             }
             let method = match gql.transport {
                 GraphqlTransport::Get => "GET",
-                GraphqlTransport::Post => "POST",
+                _ => "POST",
             };
             templated(compact(json!({
                 "url": gql.url,

@@ -1,7 +1,7 @@
 import type { KeyValueDraft } from "../request/model";
 
 /** Protocoles qui s'ouvrent comme une session (plans 42 à 44). */
-export type Protocol = "ws" | "sse" | "sio";
+export type Protocol = "ws" | "sse" | "sio" | "graphql";
 
 /** Message enregistré (`messages:`). */
 export interface MessageDraft {
@@ -73,7 +73,7 @@ const session: FieldSpec[] = [
   ...network("settings"),
 ];
 
-/** Options propres à chaque protocole. */
+/** Options propres à chaque protocole ; celles de GraphQL sont avec sa requête. */
 export const OPTIONS: Record<Protocol, readonly FieldSpec[]> = {
   ws: [
     { path: "subprotocols", kind: "list" },
@@ -92,6 +92,7 @@ export const OPTIONS: Record<Protocol, readonly FieldSpec[]> = {
     { path: "sse.assemble", kind: "text" },
     ...network("settings"),
   ],
+  graphql: network("settings"),
   sio: [
     { path: "socketio.version", kind: ["2", "3", "4"] },
     { path: "socketio.path", kind: "text" },

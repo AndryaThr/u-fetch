@@ -78,7 +78,14 @@ export interface LoopDraft {
 export const loopMode = (loop: LoopDraft | undefined): LoopMode | undefined =>
   LOOP_MODES.find((mode) => loop?.[mode] !== undefined);
 
-export const PAGINATE_TYPES = ["page", "offset", "cursor", "link-header", "next-url"] as const;
+export const PAGINATE_TYPES = [
+  "page",
+  "offset",
+  "cursor",
+  "link-header",
+  "next-url",
+  "relay",
+] as const;
 export type PaginateType = (typeof PAGINATE_TYPES)[number];
 
 export interface PaginateDraft {
@@ -90,6 +97,9 @@ export interface PaginateDraft {
   limit?: number;
   /** JSONPath, ou extracteur complet écrit dans le fichier. */
   nextFrom?: string | ExtractorDraft;
+  /** `relay` : chemin de la connexion dans `data`, et variable du curseur. */
+  connection?: string;
+  variable?: string;
   stopWhen?: string;
   maxPages?: number;
   [key: string]: unknown;
@@ -129,6 +139,7 @@ export interface StepDraft extends TimingDraft {
   override?: PatchDraft;
   /** …requête propre à l'étape… */
   http?: PatchDraft;
+  graphql?: PatchDraft;
   /** …connexion temps réel propre à l'étape… */
   ws?: PatchDraft;
   sse?: PatchDraft;
@@ -266,19 +277,24 @@ function diffRows(base: NamedRow[], next: NamedRow[]): PatchDraft[] {
   return out;
 }
 
+/** Forme d'une requête propre à l'étape ; `undefined` : requête de la collection. */
+export const ownForm = (step: StepDraft): "http" | "graphql" | undefined =>
+  step.http ? "http" : step.graphql ? "graphql" : undefined;
+
 /** Requête d'une étape telle qu'elle sera envoyée. */
 export function requestOf(
   automation: AutomationDraft,
   step: StepDraft,
   base: AnyRequestDraft | undefined,
 ): AnyRequestDraft | undefined {
-  if (step.http) {
-    const own = step.http as Partial<AnyRequestDraft>;
+  const form = ownForm(step);
+  if (form) {
+    const own = step[form] as Partial<AnyRequestDraft>;
     // Même identifiant que le cœur, pour les jetons OAuth 2 de l'étape.
     return {
       format: 1,
       name: step.id,
-      method: "GET",
+      ...(form === "http" ? { method: "GET" } : { graphql: { query: "" } }),
       url: "",
       ...own,
       id: `${automation.id}/${step.id}`,

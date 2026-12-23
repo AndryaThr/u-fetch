@@ -310,6 +310,274 @@ pub fn response_parts(body: &[u8]) -> Option<GraphqlParts> {
     })
 }
 
+/// Comparaison des réponses au schéma (`graphql.validateResponse`, plan 45).
+#[derive(Debug, Clone)]
+pub struct ResponseCheck {
+    /// SDL, ou pourquoi il manque.
+    schema: Result<String, CoreError>,
+    /// Requête et opération choisie, dans l'ordre du lot.
+    operations: Vec<(String, Option<String>)>,
+}
+
+impl ResponseCheck {
+    /// `None` si la requête ne le demande pas. Le schéma vient du fichier
+    /// `schema:` : l'introspection serait un envoi de plus que rien n'annonce.
+    pub(crate) fn of(
+        item: &uf_store::file::Item,
+        storage: &dyn uf_store::storage::Storage,
+        loaded: &crate::variables::LoadedVariables,
+    ) -> Result<Option<Self>, CoreError> {
+        let uf_store::file::Item::Graphql(request) = item else {
+            return Ok(None);
+        };
+        if !request.graphql.validate_response {
+            return Ok(None);
+        }
+        let render = |text: &str| crate::request::render_text(loaded, text);
+        let main = &request.graphql.query;
+        let mut operations = vec![(render(main)?, request.operation_name.clone())];
+        for extra in &request.graphql.batch {
+            let query = extra.query.as_ref().filter(|q| !q.trim().is_empty());
+            operations.push((render(query.unwrap_or(main))?, extra.operation_name.clone()));
+        }
+        Ok(Some(Self {
+            schema: match &request.schema {
+                Some(path) => read_schema(storage, path),
+                None => Err(CoreError::new("graphql-schema-missing")),
+            },
+            operations,
+        }))
+    }
+
+    pub(crate) fn run(&self, body: &[u8]) -> Vec<uf_script::TestResult> {
+        let test = |name: String, problems: Vec<String>| uf_script::TestResult {
+            name,
+            passed: problems.is_empty(),
+            skipped: false,
+            error: (!problems.is_empty()).then(|| problems.join("\n")),
+            line: None,
+        };
+        let sdl = match &self.schema {
+            Ok(sdl) => sdl,
+            Err(error) => return vec![test("graphql.schema".into(), vec![error.to_string()])],
+        };
+        let schema = match apollo_compiler::Schema::parse_and_validate(sdl, "schema.graphql") {
+            Ok(schema) => schema,
+            Err(error) => {
+                return vec![test(
+                    "graphql.schema".into(),
+                    vec![error.errors.to_string()],
+                )];
+            }
+        };
+        let answers = match serde_json::from_slice::<Value>(body) {
+            Ok(Value::Array(items)) => items,
+            Ok(value) => vec![value],
+            Err(error) => return vec![test("graphql.schema".into(), vec![error.to_string()])],
+        };
+        let several = self.operations.len() > 1;
+        self.operations
+            .iter()
+            .enumerate()
+            .map(|(at, (query, name))| {
+                let problems = match answers.get(at) {
+                    Some(answer) => check_response(&schema, query, name.as_deref(), answer),
+                    None => vec!["missing response".to_owned()],
+                };
+                test(
+                    if several {
+                        format!("graphql.schema[{at}]")
+                    } else {
+                        "graphql.schema".to_owned()
+                    },
+                    problems,
+                )
+            })
+            .collect()
+    }
+}
+
+/// Écarts entre `data` et le schéma : types, nullabilité, champs absents.
+fn check_response(
+    schema: &apollo_compiler::validation::Valid<apollo_compiler::Schema>,
+    query: &str,
+    operation: Option<&str>,
+    answer: &Value,
+) -> Vec<String> {
+    const LIMIT: usize = 20;
+    use apollo_compiler::ExecutableDocument;
+    let document = match ExecutableDocument::parse_and_validate(schema, query, QUERY_FILE) {
+        Ok(document) => document,
+        Err(error) => return vec![error.errors.to_string()],
+    };
+    let operation = operation.map(str::trim).filter(|name| !name.is_empty());
+    let Ok(operation) = document.operations.get(operation) else {
+        return vec!["unknown operation".to_owned()];
+    };
+    let mut check = Check {
+        schema,
+        document: &document,
+        problems: Vec::new(),
+    };
+    match answer.get("data") {
+        // Une erreur du serveur rend `data` absent ou nul : c'est permis.
+        None | Some(Value::Null) if answer.get("errors").is_some() => {}
+        None | Some(Value::Null) => check.problems.push("data: missing".to_owned()),
+        Some(data) => check.object(&[&operation.selection_set], data, "data"),
+    }
+    check.problems.truncate(LIMIT);
+    check.problems
+}
+
+struct Check<'a> {
+    schema: &'a apollo_compiler::Schema,
+    document: &'a apollo_compiler::ExecutableDocument,
+    problems: Vec<String>,
+}
+
+impl<'a> Check<'a> {
+    fn object(
+        &mut self,
+        sets: &[&'a apollo_compiler::executable::SelectionSet],
+        value: &Value,
+        path: &str,
+    ) {
+        let Some(object) = value.as_object() else {
+            return self.expected("an object", value, path);
+        };
+        let name = object.get("__typename").and_then(Value::as_str);
+        // Champs demandés, sous le nom de la réponse : les doublons se complètent.
+        let mut fields: Vec<(&str, Vec<&'a apollo_compiler::executable::Field>, bool)> = Vec::new();
+        for set in sets {
+            self.collect(set, name, false, &mut fields);
+        }
+        for (key, list, optional) in fields {
+            let path = format!("{path}.{key}");
+            match object.get(key) {
+                None if optional => {}
+                None => self.problems.push(format!("{path}: missing")),
+                Some(value) => {
+                    let children: Vec<_> = list.iter().map(|field| &field.selection_set).collect();
+                    self.value(&list[0].definition.ty, &children, value, &path);
+                }
+            }
+        }
+    }
+
+    fn collect(
+        &self,
+        set: &'a apollo_compiler::executable::SelectionSet,
+        name: Option<&str>,
+        optional: bool,
+        out: &mut Vec<(&'a str, Vec<&'a apollo_compiler::executable::Field>, bool)>,
+    ) {
+        use apollo_compiler::executable::Selection;
+        let conditional = |directives: &apollo_compiler::executable::DirectiveList| {
+            ["skip", "include", "defer"]
+                .iter()
+                .any(|name| directives.has(name))
+        };
+        for selection in &set.selections {
+            let (inner, directives, condition) = match selection {
+                Selection::Field(field) => {
+                    let optional = optional || conditional(&field.directives);
+                    let key = field.response_key().as_str();
+                    match out.iter_mut().find(|(known, ..)| *known == key) {
+                        Some((_, list, was)) => {
+                            list.push(field);
+                            *was &= optional;
+                        }
+                        None => out.push((key, vec![field], optional)),
+                    }
+                    continue;
+                }
+                Selection::InlineFragment(fragment) => (
+                    &fragment.selection_set,
+                    &fragment.directives,
+                    fragment.type_condition.as_ref(),
+                ),
+                Selection::FragmentSpread(spread) => {
+                    let Some(fragment) = self.document.fragments.get(&spread.fragment_name) else {
+                        continue;
+                    };
+                    (
+                        &fragment.selection_set,
+                        &spread.directives,
+                        Some(&fragment.selection_set.ty),
+                    )
+                }
+            };
+            // Le type réel n'est connu que si `__typename` est demandé.
+            let fits = match (condition, name) {
+                (Some(wanted), Some(name)) => {
+                    if wanted != name && !self.schema.is_subtype(wanted, name) {
+                        continue;
+                    }
+                    true
+                }
+                (Some(wanted), None) => *wanted == set.ty,
+                (None, _) => true,
+            };
+            self.collect(
+                inner,
+                name,
+                optional || !fits || conditional(directives),
+                out,
+            );
+        }
+    }
+
+    fn value(
+        &mut self,
+        ty: &apollo_compiler::ast::Type,
+        sets: &[&'a apollo_compiler::executable::SelectionSet],
+        value: &Value,
+        path: &str,
+    ) {
+        use apollo_compiler::schema::ExtendedType;
+        if value.is_null() {
+            if ty.is_non_null() {
+                self.problems.push(format!("{path}: null, expected {ty}"));
+            }
+            return;
+        }
+        if ty.is_list() {
+            let Some(items) = value.as_array() else {
+                return self.expected(&ty.to_string(), value, path);
+            };
+            for (at, item) in items.iter().enumerate() {
+                self.value(ty.item_type(), sets, item, &format!("{path}[{at}]"));
+            }
+            return;
+        }
+        let name = ty.inner_named_type();
+        let fits = match self.schema.types.get(name) {
+            Some(ExtendedType::Enum(ty)) => value
+                .as_str()
+                .is_some_and(|text| ty.values.contains_key(text)),
+            Some(ExtendedType::Scalar(_)) => match name.as_str() {
+                "Int" => value.as_i64().is_some_and(|n| i32::try_from(n).is_ok()),
+                "Float" => value.is_number(),
+                "String" => value.is_string(),
+                "Boolean" => value.is_boolean(),
+                "ID" => value.is_string() || value.is_i64() || value.is_u64(),
+                // Un scalaire du serveur : sa forme n'est décrite nulle part.
+                _ => true,
+            },
+            _ => return self.object(sets, value, path),
+        };
+        if !fits {
+            self.expected(name, value, path);
+        }
+    }
+
+    fn expected(&mut self, wanted: &str, value: &Value, path: &str) {
+        let text: String = value.to_string().chars().take(60).collect();
+        self.problems
+            .push(format!("{path}: {text}, expected {wanted}"));
+    }
+}
+
 /// Copie d'une requête GraphQL qui envoie la requête d'introspection standard
 /// (même URL, headers, auth et réglages ; toujours en POST).
 pub fn introspection_item(item: &uf_store::file::Item) -> Result<uf_store::file::Item, CoreError> {
@@ -321,6 +589,10 @@ pub fn introspection_item(item: &uf_store::file::Item) -> Result<uf_store::file:
     request.operation_name = Some("IntrospectionQuery".to_owned());
     request.graphql.query = uf_convert::graphql_schema::INTROSPECTION_QUERY.to_owned();
     request.graphql.variables = None;
+    request.graphql.files.clear();
+    request.graphql.batch.clear();
+    request.graphql.persisted_query = false;
+    request.graphql.validate_response = false;
     Ok(uf_store::file::Item::Graphql(request))
 }
 
@@ -466,6 +738,50 @@ mod tests {
         assert_eq!(parts.errors[0].path, ["products", "0", "price"]);
         assert!(response_parts(b"[1]").is_none());
         assert!(!response_parts(br#"{"errors":[]}"#).unwrap().has_data);
+    }
+
+    #[test]
+    fn responses_are_compared_to_the_schema() {
+        let schema = apollo_compiler::Schema::parse_and_validate(
+            "type Query { me: User hits: [Hit!]! at: Date }\n\
+             type User { id: ID! name: String! age: Int role: Role }\n\
+             type Post { title: String! }\n\
+             union Hit = User | Post\n enum Role { ADMIN GUEST }\n scalar Date",
+            "schema.graphql",
+        )
+        .unwrap();
+        let query = "query ($x: Boolean!) { me { ...U age @include(if: $x) } at \
+             hits { __typename ... on Post { title } ... on User { alias: name } } }\n\
+             fragment U on User { id role name }";
+        let check = |data: Value| {
+            check_response(&schema, query, None, &serde_json::json!({ "data": data }))
+        };
+        let good = serde_json::json!({
+            "me": {"id": 1, "role": "ADMIN", "name": "A"},
+            "at": {"libre": true},
+            "hits": [{"__typename": "Post", "title": "t"}, {"__typename": "User", "alias": "a"}],
+        });
+        assert_eq!(check(good), Vec::<String>::new());
+        let bad = serde_json::json!({
+            "me": {"id": null, "role": "AUTRE", "age": 1.5},
+            "at": null,
+            "hits": [{"__typename": "Post"}, null, 3],
+        });
+        assert_eq!(
+            check(bad),
+            [
+                "data.me.id: null, expected ID!",
+                "data.me.role: \"AUTRE\", expected Role",
+                "data.me.name: missing",
+                "data.me.age: 1.5, expected Int",
+                "data.hits[0].title: missing",
+                "data.hits[1]: null, expected Hit!",
+                "data.hits[2]: 3, expected an object",
+            ]
+        );
+        // Une erreur du serveur explique l'absence de données.
+        let failed = serde_json::json!({ "errors": [{"message": "x"}], "data": null });
+        assert!(check_response(&schema, query, None, &failed).is_empty());
     }
 
     #[test]

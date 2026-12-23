@@ -194,6 +194,7 @@ pub enum Format {
     GraphqlSchema,
     Asyncapi,
     Yaak,
+    Altair,
 }
 
 impl Format {
@@ -215,6 +216,7 @@ impl Format {
             Format::GraphqlSchema => "graphql-schema",
             Format::Asyncapi => "asyncapi",
             Format::Yaak => "yaak",
+            Format::Altair => "altair",
         }
     }
 }

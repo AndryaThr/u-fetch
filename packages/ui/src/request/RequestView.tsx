@@ -9,13 +9,14 @@ import { Pane } from "../ui/pane";
 import { cn } from "../ui/cn";
 import { Empty } from "../ui/empty";
 import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
+import type { Protocol } from "../realtime/model";
 import type { RequestSplit } from "../uiState";
 import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
 import { SecretPromptDialog } from "../variables/SecretPromptDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
 import { CodegenDialog } from "./CodegenDialog";
 import { MatrixDialog } from "./MatrixDialog";
-import { isSoap, type AnyRequestDraft } from "./model";
+import { isSoap, isSubscription, type AnyRequestDraft } from "./model";
 import { ResponseDiffDialog } from "./ResponseDiffDialog";
 import { RequestBar, RequestTabs } from "./RequestEditor";
 import { ResponsePane } from "./ResponsePane";
@@ -77,7 +78,7 @@ export function RequestView({
     );
   }
 
-  const protocol = SESSION.exec(path)?.[1];
+  const protocol = isSubscription(draft) ? "graphql" : SESSION.exec(path)?.[1];
   if (protocol) {
     return (
       <Suspense
@@ -88,7 +89,7 @@ export function RequestView({
         }
       >
         <RealtimeView
-          protocol={protocol as "ws" | "sse" | "sio"}
+          protocol={protocol as Protocol}
           collectionId={collectionId}
           path={path}
           run={run}

@@ -1,4 +1,6 @@
-import { sendJson } from "../http.js";
+import { createHash } from "node:crypto";
+import { describeContent } from "../content.js";
+import { sendJson, sleep } from "../http.js";
 
 const CATEGORIES = ["BOOKS", "TOOLS", "CLOTHING"];
 const PRODUCTS = Array.from({ length: 30 }, (_, index) => ({
@@ -37,7 +39,11 @@ type ProductConnection { edges: [ProductEdge!]! pageInfo: PageInfo! }
 type Item { id: ID! }
 input ProductInput { name: String! price: Float! category: Category! }
 type Query { products(first: Int = 3, after: String): ProductConnection! categories: [Category!]! flaky: [Item] }
-type Mutation { createProduct(input: ProductInput!): Product! }
+type Mutation { createProduct(input: ProductInput!): Product! uploadPhoto(file: Upload!, note: String): Photo! }
+type Photo { name: String! size: Int! type: String! note: String }
+type Tick { n: Int! at: Float! }
+type Subscription { ticks(count: Int = 3, interval: Int = 10): Tick! }
+scalar Upload
 `;
 
 // Référence de type `[Product!]!` → forme d'introspection.
@@ -51,6 +57,7 @@ function typeRef(text) {
     Int: "SCALAR",
     Float: "SCALAR",
     Boolean: "SCALAR",
+    Upload: "SCALAR",
   };
   const kind =
     kinds[text] ??
@@ -122,21 +129,52 @@ function introspection() {
       types.push({ ...base, fields: fields(body), interfaces: [] });
     }
   }
-  for (const name of ["ID", "String", "Int", "Float", "Boolean"]) {
+  for (const name of ["ID", "String", "Int", "Float", "Boolean", "Upload"]) {
     types.push({ kind: "SCALAR", name, description: null });
   }
   return {
     __schema: {
       queryType: { name: "Query" },
       mutationType: { name: "Mutation" },
-      subscriptionType: null,
+      subscriptionType: { name: "Subscription" },
       types,
       directives: [],
     },
   };
 }
 
+/** Argument écrit dans la requête (`count: 3`, `count: $n`) ou valeur par défaut. */
+function argument(query, variables, name, fallback) {
+  const [, raw] = new RegExp(`\\b${name}:\\s*(\\$?\\w+)`).exec(query) ?? [];
+  const value = raw?.startsWith("$") ? variables[raw.slice(1)] : raw;
+  return value === undefined ? fallback : Number(value);
+}
+
+/** Résultats de `subscription { ticks(count, interval) { n at } }`, ou une erreur. */
+export async function* subscribe({ query = "", variables }) {
+  const args = variables ?? {};
+  if (!/\bticks\b/.test(query)) {
+    // Une requête simple passe aussi par une subscription.
+    yield execute(query, args);
+    return;
+  }
+  const count = argument(query, args, "count", 3);
+  const interval = argument(query, args, "interval", 10);
+  for (let n = 1; n <= count; n++) {
+    yield { data: { ticks: { n, at: Date.now() } } };
+    if (interval > 0) await sleep(interval);
+    else if (n % 500 === 0) await sleep(0);
+  }
+}
+
+function uploadPhoto(variables) {
+  const { file, note = null } = variables;
+  if (!file?.name) return { errors: [graphqlError("Fichier manquant", 1, 1, ["uploadPhoto"])] };
+  return { data: { uploadPhoto: { ...file, note } } };
+}
+
 function execute(query, variables) {
+  if (/uploadPhoto/.test(query)) return uploadPhoto(variables);
   if (/__schema|__type/.test(query)) return { data: introspection() };
   if (/flaky/.test(query)) {
     return {
@@ -175,48 +213,208 @@ function execute(query, variables) {
   return { errors: [graphqlError("Validation error: champ inconnu")] };
 }
 
-/** Faux exécuteur GraphQL du backend de test (plan 20), sans dépendance. */
-export function graphqlRoutes(router) {
-  const handle = (ctx) => {
-    let query = "";
-    let variables = {};
-    let operationName;
-    if (ctx.req.method === "GET") {
-      query = ctx.url.searchParams.get("query") ?? "";
-      const raw = ctx.url.searchParams.get("variables");
-      if (raw) variables = JSON.parse(raw);
-      operationName = ctx.url.searchParams.get("operationName") ?? undefined;
-      if (operationName) query = query.replace(/^\s*(query|mutation)\s+\w+/, "$1");
-    } else {
-      let payload;
-      try {
-        payload = JSON.parse(ctx.body.toString("utf8"));
-      } catch {
-        return sendJson(ctx.res, 400, { errors: [graphqlError("JSON invalide")] });
-      }
-      query = payload.query ?? "";
-      variables = payload.variables ?? {};
+/** Requêtes persistées connues : empreinte → texte. */
+const PERSISTED = new Map();
+
+/** Une opération : requête persistée, introspection protégée, exécution. */
+function run(ctx, payload) {
+  let query = payload.query ?? "";
+  const hash = payload.extensions?.persistedQuery?.sha256Hash;
+  if (hash && !query) {
+    query = PERSISTED.get(hash) ?? "";
+    if (!query) {
+      const error = {
+        message: "PersistedQueryNotFound",
+        extensions: { code: "PERSISTED_QUERY_NOT_FOUND" },
+      };
+      return { status: 200, body: { errors: [error] } };
     }
-    if (!query) return sendJson(ctx.res, 400, { errors: [graphqlError("query manquante")] });
-    if (
-      /__schema|__type/.test(query) &&
-      ctx.req.headers.authorization !== "Bearer test-graphql-admin"
-    ) {
+  } else if (hash) {
+    if (createHash("sha256").update(query).digest("hex") !== hash) {
+      return { status: 400, body: { errors: [graphqlError("provided sha does not match query")] } };
+    }
+    PERSISTED.set(hash, query);
+  }
+  if (!query) return { status: 400, body: { errors: [graphqlError("query manquante")] } };
+  if (
+    /__schema|__type\b/.test(query) &&
+    ctx.req.headers.authorization !== "Bearer test-graphql-admin"
+  ) {
+    return { status: 401, body: { errors: [graphqlError("Introspection protégée par Bearer")] } };
+  }
+  return { status: 200, body: execute(query, payload.variables ?? {}) };
+}
+
+/** Multipart request spec : `operations`, `map` et fichiers, remis dans les variables. */
+function multipart(ctx) {
+  const { fields } = describeContent(ctx.req.headers["content-type"], ctx.body);
+  const part = (name) => fields.find((field) => field.name === name);
+  const operations = JSON.parse(part("operations").value);
+  const map = JSON.parse(part("map").value);
+  for (const [name, paths] of Object.entries(map)) {
+    const { filename, contentType, size } = part(name);
+    for (const path of paths) {
+      const steps = path.split(".");
+      const last = steps.pop();
+      const target = steps.reduce((at, step) => at[step], operations);
+      if (target[last] !== null) throw new Error(`${path} doit valoir null`);
+      target[last] = { name: filename, type: contentType, size };
+    }
+  }
+  return operations;
+}
+
+/** `@defer` / `@stream` : trois parties `multipart/mixed` ; ?spec=2023 : forme `pending`/`id`. */
+async function incremental(ctx) {
+  const modern = ctx.url.searchParams.get("spec") === "2023";
+  const [p1, p2, p3] = PRODUCTS;
+  const parts = modern
+    ? [
+        {
+          data: { product: { id: p1.id }, products: [p1.name] },
+          pending: [
+            { id: "0", path: ["product"], label: "détails" },
+            { id: "1", path: ["products"] },
+          ],
+          hasNext: true,
+        },
+        {
+          incremental: [
+            { id: "0", data: { name: p1.name, price: p1.price } },
+            { id: "1", items: [p2.name] },
+          ],
+          completed: [{ id: "0" }],
+          hasNext: true,
+        },
+        { incremental: [{ id: "1", items: [p3.name] }], completed: [{ id: "1" }], hasNext: false },
+      ]
+    : [
+        { data: { product: { id: p1.id }, products: [p1.name] }, hasNext: true },
+        {
+          incremental: [
+            { path: ["product"], label: "détails", data: { name: p1.name, price: p1.price } },
+            { path: ["products", 1], items: [p2.name] },
+          ],
+          hasNext: true,
+        },
+        { incremental: [{ path: ["products", 2], items: [p3.name] }], hasNext: false },
+      ];
+  ctx.res.writeHead(200, { "content-type": 'multipart/mixed; boundary="-"; deferSpec=20220824' });
+  ctx.res.write("---");
+  for (const [at, part] of parts.entries()) {
+    const end = at === parts.length - 1 ? "--\r\n" : "";
+    ctx.res.write(
+      `\r\nContent-Type: application/json; charset=utf-8\r\n\r\n${JSON.stringify(part)}\r\n---${end}`,
+    );
+    if (!end) await sleep(40, ctx.signal);
+  }
+  ctx.res.end();
+}
+
+/** graphql-sse, connexions distinctes : `next` par résultat, puis `complete`. */
+async function overSse(ctx, payload) {
+  ctx.res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+  for await (const result of subscribe(payload)) {
+    if (ctx.res.destroyed) return;
+    ctx.res.write(`event: next\ndata: ${JSON.stringify(result)}\n\n`);
+  }
+  ctx.res.end("event: complete\ndata:\n\n");
+}
+
+/**
+ * Subscriptions sur WebSocket : `graphql-transport-ws` et l'ancien `graphql-ws`.
+ * ?token= : exigé dans `connection_init` ; ?silent=1 : ne répond jamais `connection_ack`.
+ */
+export function graphqlSocket(socket, { url }) {
+  const legacy = socket.protocol === "graphql-ws";
+  const say = (message) =>
+    socket.readyState === socket.OPEN && socket.send(JSON.stringify(message));
+  const running = new Map();
+  let ready = false;
+  socket.on("message", async (data) => {
+    const { type, id, payload } = JSON.parse(data.toString());
+    if (type === "connection_init") {
+      const token = url.searchParams.get("token");
+      if (token && payload?.token !== token) {
+        if (legacy) say({ type: "connection_error", payload: { message: "Forbidden" } });
+        return socket.close(4403, "Forbidden");
+      }
+      if (url.searchParams.has("silent")) return;
+      ready = true;
+      say({ type: "connection_ack", payload: { session: "g-1" } });
+      if (legacy) say({ type: "ka" });
+    } else if (type === "connection_terminate") {
+      socket.close(1000);
+    } else if (type === "complete" || type === "stop") {
+      running.delete(id);
+    } else if (type === "subscribe" || type === "start") {
+      if (!ready) return socket.close(4401, "Unauthorized");
+      if (running.has(id)) return socket.close(4409, `Subscriber for ${id} already exists`);
+      running.set(id, true);
+      if (/\bboom\b/.test(payload.query)) {
+        const errors = [graphqlError("Validation error: champ inconnu")];
+        running.delete(id);
+        return say({ id, type: "error", payload: legacy ? errors[0] : errors });
+      }
+      for await (const result of subscribe(payload)) {
+        if (!running.has(id) || socket.readyState !== socket.OPEN) return;
+        say({ id, type: legacy ? "data" : "next", payload: result });
+      }
+      if (running.delete(id)) say({ id, type: "complete" });
+    }
+  });
+}
+
+/** Faux exécuteur GraphQL du backend de test (plans 20 et 45), sans dépendance. */
+export function graphqlRoutes(router) {
+  const get = (ctx) => {
+    const param = (name) => ctx.url.searchParams.get(name);
+    let query = param("query") ?? undefined;
+    if (query && param("operationName")) {
+      query = query.replace(/^\s*(query|mutation)\s+\w+/, "$1");
+    }
+    const { status, body } = run(ctx, {
+      query,
+      variables: JSON.parse(param("variables") ?? "{}"),
+      extensions: JSON.parse(param("extensions") ?? "{}"),
+    });
+    return sendJson(ctx.res, status, body);
+  };
+  const handle = (ctx) => {
+    let payload;
+    try {
+      payload = ctx.req.headers["content-type"]?.startsWith("multipart/form-data")
+        ? multipart(ctx)
+        : JSON.parse(ctx.body.toString("utf8"));
+    } catch (error) {
+      return sendJson(ctx.res, 400, { errors: [graphqlError(`Body invalide : ${error.message}`)] });
+    }
+    if (Array.isArray(payload)) {
       return sendJson(
         ctx.res,
-        401,
-        { errors: [graphqlError("Introspection protégée par Bearer")] },
-        { "www-authenticate": "Bearer" },
+        200,
+        payload.map((operation) => run(ctx, operation).body),
       );
     }
-    return sendJson(ctx.res, 200, execute(query, variables));
+    const accept = ctx.req.headers.accept ?? "";
+    if (accept.includes("text/event-stream")) return overSse(ctx, payload);
+    if (/@defer|@stream/.test(payload.query ?? "") && accept.includes("multipart/mixed")) {
+      return incremental(ctx);
+    }
+    const { status, body } = run(ctx, payload);
+    return sendJson(
+      ctx.res,
+      status,
+      body,
+      status === 401 ? { "www-authenticate": "Bearer" } : undefined,
+    );
   };
   router
     .add(
       "POST",
       "/graphql",
-      "API GraphQL (produits, catégories, createProduct, introspection protégée)",
+      "API GraphQL (produits, catégories, createProduct, uploadPhoto multipart, lots, requêtes persistées, @defer, subscription ticks en SSE ; introspection protégée)",
       handle,
     )
-    .add("GET", "/graphql", "API GraphQL via query string", handle);
+    .add("GET", "/graphql", "API GraphQL via query string", get);
 }

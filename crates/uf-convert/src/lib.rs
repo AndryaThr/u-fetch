@@ -3,6 +3,7 @@
 //! Crate **portable** : aucun accès disque ni réseau (l'appelant fournit les
 //! octets, les fichiers voisins et les identifiants).
 
+mod altair;
 mod asyncapi;
 pub mod codegen;
 mod common;
@@ -66,6 +67,7 @@ pub fn detect(input: &Input) -> Option<Format> {
             (openapi::detect, Format::Openapi),
             (asyncapi::detect, Format::Asyncapi),
             (yaak::detect, Format::Yaak),
+            (altair::detect, Format::Altair),
             (har::detect, Format::Har),
             (graphql_schema::detect_introspection, Format::GraphqlSchema),
         ];
@@ -122,6 +124,7 @@ fn import_format(input: &Input, format: Option<Format>, ids: Ids<'_>) -> Result<
         Some(Format::Openapi) => openapi::import(input, ids),
         Some(Format::Asyncapi) => asyncapi::import(input, ids),
         Some(Format::Yaak) => yaak::import(input, ids),
+        Some(Format::Altair) => altair::import(input, ids),
         Some(Format::Har) => har::import(input, ids),
         Some(Format::GraphqlSchema) => graphql_schema::import(input, ids),
         Some(Format::PostmanDump) | None => Err(ir::unknown_format(input)),

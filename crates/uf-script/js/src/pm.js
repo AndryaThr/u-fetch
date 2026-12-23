@@ -1736,7 +1736,24 @@ function installGlobals() {
     },
     steps: (state.context && state.context.steps) || {},
     rt: state.context && state.context.realtime ? realtime(state.context.realtime) : undefined,
+    // Réponse GraphQL ; `operation` : position dans un lot.
+    graphql: {
+      data(path, operation = 0) {
+        const data = graphqlAnswer(operation).data;
+        const steps = path === undefined ? [] : String(path).split(/[.[\]]+/);
+        return steps
+          .filter(Boolean)
+          .reduce((value, step) => (value == null ? undefined : value[step]), data);
+      },
+      errors: (operation = 0) => graphqlAnswer(operation).errors || [],
+    },
   };
+}
+
+function graphqlAnswer(operation) {
+  if (!globalThis.pm.response) throw new Error("uf.graphql needs a response");
+  const body = globalThis.pm.response.json();
+  return (Array.isArray(body) ? body[operation] : body) || {};
 }
 
 // ---------------------------------------------------------------- uf.rt (session temps réel)

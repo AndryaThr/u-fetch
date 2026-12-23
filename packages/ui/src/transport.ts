@@ -41,7 +41,9 @@ import type {
   GitOverview,
   GraphPage,
   GraphqlDiagnostic,
+  GraphqlEdit,
   GraphqlParts,
+  GraphqlSelection,
   ExecEvent,
   EnvironmentsState,
   GlobalVariable,
@@ -325,6 +327,15 @@ export interface Transport {
     request: JsonValue,
     schema: string | null,
   ): Promise<GraphqlDiagnostic[]>;
+  /** Champs sélectionnés par le texte ; `null` s'il est invalide ou vide. */
+  graphqlSelection(query: string, operation: string | null): Promise<GraphqlSelection | null>;
+  /** Texte de la requête après une case cochée dans le constructeur visuel. */
+  graphqlEdit(
+    schema: string,
+    query: string,
+    operation: string | null,
+    edit: GraphqlEdit,
+  ): Promise<string>;
   /** Enregistre un SDL dans `specs/` ; renvoie son chemin. */
   graphqlSaveSchema(collectionId: string, name: string, sdl: string): Promise<string>;
   /** `data`/`errors` d'une réponse GraphQL, ou `null`. */

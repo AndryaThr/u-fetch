@@ -49,6 +49,7 @@ fn request(s: &TestServer, method: &str, path: &str) -> ResolvedRequest {
         digest: None,
         client_cert: None,
         proxy: None,
+        graphql: None,
     }
 }
 

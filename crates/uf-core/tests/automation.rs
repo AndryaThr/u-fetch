@@ -1157,3 +1157,71 @@ defaults: {{ onError: continue }}
     );
     assert!(begun.elapsed() < std::time::Duration::from_secs(20));
 }
+
+/// GraphQL de bout en bout (plan 45) : étape intégrée et fichier référencé,
+/// pagination relay, valeur injectée dans les variables, réponse comparée au
+/// schéma, `uf.graphql` dans un script.
+#[test]
+fn relay_connections_are_paged_to_the_end() {
+    let fixture = fixture("relay");
+    let storage = FsStorage::new(&fixture.root);
+    storage
+        .write(
+            "specs/shop.graphql",
+            b"type Query { products(first: Int, after: String): Products! categories: [String!]! }\ntype Products { edges: [Edge!]! pageInfo: PageInfo! }\ntype Edge { node: Product! }\ntype Product { id: ID! name: String! price: Float! }\ntype PageInfo { hasNextPage: Boolean! endCursor: String }\n",
+        )
+        .unwrap();
+    storage
+        .write(
+            "collection/page.gql.yaml",
+            b"format: 1\nid: PAGE\nname: Page\nurl: \"{{baseUrl}}/graphql\"\nschema: specs/shop.graphql\ngraphql:\n  query: \"query P($first: Int, $after: String) { products(first: $first, after: $after) { edges { node { id name price } } pageInfo { hasNextPage endCursor } } }\"\n  variables: '{ \"first\": 7 }'\n  validateResponse: true\nscripts:\n  postResponse: |\n    pm.test(\"aucune erreur\", () => pm.expect(uf.graphql.errors()).to.eql([]));\n    uf.output(\"premier\", uf.graphql.data(\"products.edges[0].node.id\"));\n",
+        )
+        .unwrap();
+    fixture.tree.reconcile().unwrap();
+    let played = fixture.play(
+        "steps:
+  - id: all
+    request: PAGE
+    paginate: { type: relay, connection: $.data.products }
+    collect: $.data.products.edges[*].node.id
+  - id: once
+    graphql:
+      url: \"{{baseUrl}}/graphql\"
+      graphql:
+        query: \"query P($first: Int, $after: String) { products(first: $first, after: $after) { edges { node { id } } } }\"
+        variables: '{ \"after\": \"cursor:{{ len(steps.all.collected) }}\", \"first\": 1 }'
+    extract: { rows: { from: body, path: $.data.products.edges } }
+  - id: small
+    request: PAGE
+    paginate: { type: relay, connection: $.data.products, variable: after, limitParam: first, limit: 20, maxPages: 5 }
+    collect: $.data.products.edges[*].node.id
+",
+        "RUN",
+    );
+    let report = &played.report;
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    let sent = |step: &str| {
+        report
+            .steps
+            .iter()
+            .filter(|s| s.step == step)
+            .map(|s| s.tests.len())
+            .collect::<Vec<_>>()
+    };
+    let collected = |step: &str| {
+        report
+            .steps
+            .iter()
+            .rfind(|s| s.step == step)
+            .and_then(|s| s.summary.as_ref()?.collected)
+    };
+    assert_eq!((collected("all"), collected("small")), (Some(30), Some(30)));
+    // Trente produits : cinq pages de sept, puis deux de vingt.
+    let requests = fixture
+        .log()
+        .iter()
+        .filter(|e| e["path"] == "/graphql")
+        .count();
+    assert_eq!(requests, 5 + 1 + 2, "{:?}", sent("all"));
+    assert!(sent("all").iter().sum::<usize>() >= 2, "{:?}", sent("all"));
+}

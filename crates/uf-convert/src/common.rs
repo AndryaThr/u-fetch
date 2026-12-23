@@ -613,11 +613,7 @@ pub fn graphql_request(
             GraphqlTransport::Post
         },
         operation_name: None,
-        graphql: GraphqlBody {
-            query,
-            variables: variables.filter(|v| !v.trim().is_empty()),
-            extra: Map::new(),
-        },
+        graphql: GraphqlBody::new(query, variables.filter(|v| !v.trim().is_empty())),
         headers: Vec::new(),
         auth: None,
         scripts: None,

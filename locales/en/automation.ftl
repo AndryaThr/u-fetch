@@ -171,6 +171,7 @@ automation-paginate-offset = Offset
 automation-paginate-cursor = Cursor
 automation-paginate-link-header = Link header
 automation-paginate-next-url = Next page address in the response
+automation-paginate-relay = Relay connection (GraphQL)
 automation-paginate-param = Parameter
 automation-paginate-start = First value
 automation-paginate-step = Step size
@@ -186,6 +187,9 @@ automation-paginate-end-offset = Stops at the first page shorter than the number
 automation-paginate-end-cursor = Stops when the response has no more cursor.
 automation-paginate-end-link-header = Stops when the response has no link to a next page.
 automation-paginate-end-next-url = Stops when the response has no next address.
+automation-paginate-end-relay = Stops when hasNextPage is false.
+automation-paginate-connection = Connection (JSONPath)
+automation-paginate-variable = Cursor variable
 automation-page = Page { $index }
 automation-pages = { $count ->
     [one] { $count } page

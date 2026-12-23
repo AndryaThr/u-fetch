@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "type": "collection",
+  "id": "c1",
+  "title": "Boutique",
+  "queries": [
+    {
+      "version": 1,
+      "type": "window",
+      "id": "q1",
+      "windowName": "Produits",
+      "apiUrl": "{{baseUrl}}/graphql",
+      "query": "query Produits($first: Int) {\n  products(first: $first) { edges { node { id } } }\n}\n\nquery Autres { categories }",
+      "variables": "{\n  \"first\": 2\n}",
+      "selectedOperation": "Produits",
+      "httpVerb": "POST",
+      "headers": [
+        { "key": "X-Team", "value": "web", "enabled": true },
+        { "key": "X-Off", "value": "1", "enabled": false },
+        { "key": "", "value": "", "enabled": true }
+      ],
+      "authorizationType": "bearer",
+      "authorizationData": { "token": "{{token}}" },
+      "preRequestScript": "altair.helpers.setEnvironment('a', 1);",
+      "preRequestScriptEnabled": true
+    },
+    {
+      "version": 1,
+      "type": "window",
+      "windowName": "Lecture",
+      "apiUrl": "{{baseUrl}}/graphql",
+      "query": "{ categories }",
+      "variables": "{}",
+      "httpVerb": "GET",
+      "headers": []
+    }
+  ],
+  "collections": [
+    {
+      "id": "c2",
+      "title": "Temps réel",
+      "queries": [
+        {
+          "type": "window",
+          "windowName": "Ticks",
+          "apiUrl": "{{baseUrl}}/graphql",
+          "subscriptionUrl": "{{wsUrl}}/graphql",
+          "subscriptionConnectionParams": "{ \"token\": \"{{token}}\" }",
+          "query": "subscription { ticks { n } }",
+          "variables": "{}",
+          "headers": []
+        }
+      ]
+    }
+  ]
+}

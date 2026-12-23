@@ -132,3 +132,76 @@ fn gql_files_send_by_post_and_get_and_introspect() {
     assert_eq!(error.code, "graphql-introspection-failed");
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn persisted_queries_batches_uploads_and_deferred_parts() {
+    let server = TestServer::start().unwrap();
+    let root = std::env::temp_dir().join(format!("uf-core-gql45-{}", std::process::id()));
+    let storage = FsStorage::new(&root);
+    let url = server.url();
+    let engine = HttpEngine::start();
+    let play = |name: &str, tail: &str| {
+        let path = format!("collection/{name}.gql.yaml");
+        let text = format!("format: 1\nid: {name}\nname: {name}\nurl: {url}/graphql\n{tail}");
+        storage.write(&path, text.as_bytes()).unwrap();
+        let (status, body) = send(&engine, &root, &path, None);
+        assert_eq!(status, 200, "{body}");
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()
+    };
+
+    // Inconnue du serveur au premier envoi : la requête complète suit d'elle-même.
+    for transport in ["post", "get"] {
+        let tail = format!(
+            "transport: {transport}\ngraphql:\n  query: 'query A_{transport} {{ categories }}'\n  persistedQuery: true\n"
+        );
+        for _ in 0..2 {
+            let answer = play("persisted", &tail);
+            assert_eq!(answer["data"]["categories"][0], "BOOKS", "{answer}");
+            assert!(answer.get("errors").is_none());
+        }
+    }
+
+    let batch = play(
+        "batch",
+        "graphql:\n  query: 'query P($first: Int) { products(first: $first) { edges { node { id } } } }'\n  variables: '{\"first\": 1}'\n  batch:\n    - variables: '{\"first\": 2}'\n    - query: '{ categories }'\n",
+    );
+    let edges = |at: usize| {
+        batch[at]["data"]["products"]["edges"]
+            .as_array()
+            .map_or(0, Vec::len)
+    };
+    assert_eq!((edges(0), edges(1)), (1, 2), "{batch}");
+    assert_eq!(batch[2]["data"]["categories"][0], "BOOKS");
+
+    storage
+        .write("fixtures/photo.png", &[137, 80, 78, 71, 0, 255])
+        .unwrap();
+    let upload = play(
+        "upload",
+        "transport: multipart\ngraphql:\n  query: 'mutation ($file: Upload!, $note: String) { uploadPhoto(file: $file, note: $note) { name size } }'\n  variables: '{\"note\": \"été\"}'\n  files:\n    - variable: file\n      src: fixtures/photo.png\n      contentType: image/png\n",
+    );
+    assert_eq!(
+        upload["data"]["uploadPhoto"],
+        serde_json::json!({"name": "photo.png", "type": "image/png", "size": 6, "note": "été"})
+    );
+
+    for spec in ["", "?spec=2023"] {
+        let text = format!(
+            "format: 1\nid: D\nname: D\nurl: {url}/graphql{spec}\ngraphql:\n  query: '{{ product {{ id ... @defer {{ name price }} }} products @stream(initialCount: 1) }}'\n"
+        );
+        storage
+            .write("collection/defer.gql.yaml", text.as_bytes())
+            .unwrap();
+        let (_, body) = send(&engine, &root, "collection/defer.gql.yaml", None);
+        let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            answer,
+            serde_json::json!({"data": {
+                "product": {"id": "p1", "name": "Produit 1", "price": 10},
+                "products": ["Produit 1", "Produit 2", "Produit 3"],
+            }}),
+            "{spec}"
+        );
+    }
+    std::fs::remove_dir_all(&root).unwrap();
+}

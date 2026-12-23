@@ -5,6 +5,7 @@
 //! lots de 16 ms, reconnexion, attente d'un message) est commun.
 
 mod frame;
+mod graphql;
 mod socketio;
 pub(crate) mod sse;
 mod ws;
@@ -23,6 +24,7 @@ use uf_model::CoreError;
 
 use crate::http::{ExecEvent, Header, HttpEngine, ResolvedRequest, ResponseMeta, Timings};
 
+pub use graphql::GraphqlConnection;
 pub use socketio::{BINARY_KEY, SioConnection, Transport};
 pub use sse::{SseConnection, SseEvent, SseParser};
 pub use ws::WsConnection;

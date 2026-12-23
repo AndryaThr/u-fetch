@@ -157,7 +157,7 @@
       ]
     },
     "Step": {
-      "description": "Étape : une requête de la collection (`request`), une requête intégrée\n(`http`) ou un groupe d'étapes (`group`).",
+      "description": "Étape : une requête de la collection (`request`), une requête intégrée\n(`http`, `graphql`) ou un groupe d'étapes (`group`).",
       "type": "object",
       "properties": {
         "id": {
@@ -184,6 +184,9 @@
         },
         "http": {
           "$ref": "#/$defs/InlineRequest"
+        },
+        "graphql": {
+          "$ref": "#/$defs/InlineGraphqlRequest"
         },
         "ws": {
           "description": "Connexions intégrées (plan 41).",
@@ -982,6 +985,159 @@
         "url"
       ]
     },
+    "InlineGraphqlRequest": {
+      "description": "Requête GraphQL `*.gql.yaml` : une requête HTTP enrichie, sans body classique.",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "schema": {
+          "description": "Fichier SDL de la collection (`specs/x.graphql`) ; sinon introspection.",
+          "type": "string"
+        },
+        "transport": {
+          "$ref": "#/$defs/GraphqlTransport"
+        },
+        "operationName": {
+          "type": "string"
+        },
+        "graphql": {
+          "$ref": "#/$defs/GraphqlBody"
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "scripts": {
+          "$ref": "#/$defs/Scripts"
+        },
+        "settings": {
+          "$ref": "#/$defs/RequestDefaults"
+        },
+        "expect": {
+          "$ref": "#/$defs/Expect"
+        },
+        "docs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "transport",
+        "graphql"
+      ]
+    },
+    "GraphqlTransport": {
+      "description": "Transport d'une requête GraphQL. `ws` et `sse` ouvrent une session, pour\nles subscriptions ; `multipart` envoie des fichiers.",
+      "type": "string",
+      "enum": [
+        "post",
+        "get",
+        "multipart",
+        "ws",
+        "sse"
+      ]
+    },
+    "GraphqlBody": {
+      "description": "Requête et variables GraphQL d'un fichier `*.gql.yaml`.",
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "variables": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphqlFile"
+          }
+        },
+        "batch": {
+          "description": "Lot : la réponse est alors un tableau.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphqlOperation"
+          }
+        },
+        "persistedQuery": {
+          "description": "N'envoie que l'empreinte de la requête, puis son texte si le serveur\nne la connaît pas.",
+          "type": "boolean",
+          "default": false
+        },
+        "validateResponse": {
+          "description": "Compare chaque réponse au schéma (types et nullabilité).",
+          "type": "boolean",
+          "default": false
+        },
+        "connectionInit": {
+          "description": "Contenu de `connection_init` (transport `ws`)."
+        }
+      },
+      "required": [
+        "query",
+        "persistedQuery",
+        "validateResponse"
+      ]
+    },
+    "GraphqlFile": {
+      "description": "Fichier envoyé pour une variable `Upload` (transport `multipart`).",
+      "type": "object",
+      "properties": {
+        "variable": {
+          "description": "Chemin dans les variables : `input.photo`, `files.0`.",
+          "type": "string"
+        },
+        "src": {
+          "description": "Fichier, relatif à la collection.",
+          "type": "string"
+        },
+        "contentType": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "variable",
+        "src"
+      ]
+    },
+    "GraphqlOperation": {
+      "description": "Opération envoyée avec celle du fichier, dans le même lot.",
+      "type": "object",
+      "properties": {
+        "operationName": {
+          "type": "string"
+        },
+        "query": {
+          "description": "Absent : la requête du fichier.",
+          "type": "string"
+        },
+        "variables": {
+          "type": "string"
+        }
+      }
+    },
     "InlineWsRequest": {
       "description": "WebSocket `*.ws.yaml` (plan 42).",
       "type": "object",
@@ -1725,7 +1881,7 @@
           "minimum": 0
         },
         "limitParam": {
-          "description": "Paramètre de requête qui porte `limit`.",
+          "description": "Paramètre de requête (ou variable GraphQL, pour `relay`) qui porte `limit`.",
           "type": "string"
         },
         "limit": {
@@ -1737,6 +1893,14 @@
         "nextFrom": {
           "description": "Curseur ou URL de la page suivante ; absent de la réponse, c'est la fin.",
           "$ref": "#/$defs/NextFrom"
+        },
+        "connection": {
+          "description": "`relay` : JSONPath de la connexion, `$.data.products`.",
+          "type": "string"
+        },
+        "variable": {
+          "description": "`relay` : variable GraphQL du curseur (`after` par défaut).",
+          "type": "string"
         },
         "stopWhen": {
           "description": "Condition lue après chaque page : vraie, c'était la dernière.",
@@ -1780,6 +1944,11 @@
           "description": "URL lue dans la réponse par `nextFrom`.",
           "type": "string",
           "const": "next-url"
+        },
+        {
+          "description": "Connexion GraphQL (`pageInfo { hasNextPage endCursor }`) : `variable`\nreçoit le curseur.",
+          "type": "string",
+          "const": "relay"
         }
       ]
     },

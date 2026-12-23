@@ -10,7 +10,7 @@ use serde::Serialize;
 use uf_exec::{ClientCert, FormPart, Header, PartValue, RequestBody, ResolvedRequest};
 use uf_model::CoreError;
 use uf_model::collection::{
-    Auth, AuthConfig, Body, BodyType, FieldType, GraphqlTransport, KeyValue, SoapVersion,
+    Auth, AuthConfig, Body, BodyType, FieldType, FormField, GraphqlTransport, KeyValue, SoapVersion,
 };
 pub use uf_model::expect::Expect;
 use uf_model::node::{Map, Node};
@@ -45,6 +45,15 @@ pub struct EffectiveRequest {
     pub ca_certificates: Vec<CaCertificate>,
     pub client_certificates: Vec<ClientCertificate>,
     pub proxy: Option<ProxyConfig>,
+    /// Présent pour une requête GraphQL hors session (plan 45).
+    pub graphql: Option<GraphqlWire>,
+}
+
+/// Forme d'envoi d'une requête GraphQL, appliquée une fois les variables rendues.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GraphqlWire {
+    /// N'envoyer que l'empreinte de la requête.
+    pub persisted: bool,
 }
 
 /// CA, certificats client et proxy d'une requête, valables aussi pour les envois
@@ -376,6 +385,7 @@ pub fn effective(
                 ca_certificates: ca_certificates.clone(),
                 client_certificates: client_certificates.clone(),
                 proxy: proxy.clone(),
+                graphql: None,
             }
         }
         Item::Soap(r) => {
@@ -414,73 +424,79 @@ pub fn effective(
                 ca_certificates: ca_certificates.clone(),
                 client_certificates: client_certificates.clone(),
                 proxy: proxy.clone(),
+                graphql: None,
             }
         }
         Item::Graphql(r) => {
             merge_headers(&mut headers, &r.headers);
             let (auth, auth_source) = own_auth(&r.auth, &r.id);
-            let query = &r.graphql.query;
-            // Variables insérées telles quelles : leurs `{{…}}` sont rendues ensuite,
-            // le JSON n'est valide qu'après rendu (vérifié par `graphql_validate`).
-            let variables = r
-                .graphql
-                .variables
-                .as_deref()
-                .map(str::trim)
-                .filter(|text| !text.is_empty());
-            let operation = r
-                .operation_name
-                .as_deref()
-                .map(str::trim)
-                .filter(|name| !name.is_empty());
-            let param = |name: &str, value: &str| KeyValue {
+            let entry = |name: &str, value: String| KeyValue {
                 name: name.to_owned(),
-                value: Some(value.to_owned()),
+                value: Some(value),
                 enabled: true,
                 description: None,
                 extra: Map::new(),
             };
-            let (method, body, params) = match r.transport {
-                GraphqlTransport::Post => {
-                    if !has_header(&headers, "content-type") {
-                        headers.push(header("Content-Type", "application/json".to_owned()));
-                    }
-                    let mut content = format!(
-                        "{{\"query\":{},\"variables\":{}",
-                        serde_json::Value::String(query.clone()),
-                        variables.unwrap_or("{}")
-                    );
-                    if let Some(name) = operation {
-                        content.push_str(&format!(
-                            ",\"operationName\":{}",
-                            serde_json::Value::String(name.to_owned())
-                        ));
-                    }
-                    content.push('}');
-                    let body = Body {
-                        kind: BodyType::Json,
-                        content: Some(content),
-                        src: None,
-                        fields: Vec::new(),
-                        extra: Map::new(),
-                    };
-                    ("POST", Some(body), Vec::new())
-                }
+            let payload = || Body {
+                kind: BodyType::Json,
+                content: Some(graphql_payload(r)),
+                src: None,
+                fields: Vec::new(),
+                extra: Map::new(),
+            };
+            let (method, body, params, accept) = match r.transport {
+                GraphqlTransport::Post => (
+                    "POST",
+                    Some(payload()),
+                    Vec::new(),
+                    Some("application/graphql-response+json, application/json"),
+                ),
+                GraphqlTransport::Sse => (
+                    "POST",
+                    Some(payload()),
+                    Vec::new(),
+                    Some("text/event-stream"),
+                ),
+                GraphqlTransport::Multipart => (
+                    "POST",
+                    Some(graphql_upload(r)),
+                    Vec::new(),
+                    Some("application/graphql-response+json, application/json"),
+                ),
+                // Les opérations passent par la connexion, une fois ouverte.
+                GraphqlTransport::Ws => ("GET", None, Vec::new(), None),
                 GraphqlTransport::Get => {
-                    let mut params = vec![param("query", query)];
-                    if let Some(variables) = variables {
-                        params.push(param("variables", variables));
+                    let mut params = vec![entry("query", r.graphql.query.clone())];
+                    if let Some(variables) = filled(r.graphql.variables.as_deref()) {
+                        params.push(entry("variables", variables.to_owned()));
                     }
-                    if let Some(name) = operation {
-                        params.push(param("operationName", name));
+                    if let Some(name) = filled(r.operation_name.as_deref()) {
+                        params.push(entry("operationName", name.to_owned()));
                     }
-                    ("GET", None, params)
+                    (
+                        "GET",
+                        None,
+                        params,
+                        Some("application/graphql-response+json, application/json"),
+                    )
                 }
             };
-            if !has_header(&headers, "accept") {
+            if body.as_ref().is_some_and(|b| b.kind == BodyType::Json)
+                && !has_header(&headers, "content-type")
+            {
+                headers.push(header("Content-Type", "application/json".to_owned()));
+            }
+            if let Some(accept) = accept.filter(|_| !has_header(&headers, "accept")) {
+                // `@defer` et `@stream` : la réponse arrive en plusieurs parties.
+                let deferred =
+                    r.graphql.query.contains("@defer") || r.graphql.query.contains("@stream");
                 headers.push(header(
                     "Accept",
-                    "application/graphql-response+json, application/json".to_owned(),
+                    if deferred && r.transport != GraphqlTransport::Sse {
+                        format!("multipart/mixed; deferSpec=20220824, {accept}")
+                    } else {
+                        accept.to_owned()
+                    },
                 ));
             }
             EffectiveRequest {
@@ -496,6 +512,11 @@ pub fn effective(
                 ca_certificates,
                 client_certificates,
                 proxy,
+                graphql: (!matches!(r.transport, GraphqlTransport::Ws | GraphqlTransport::Sse))
+                    .then_some(GraphqlWire {
+                        persisted: r.graphql.persisted_query
+                            && r.transport != GraphqlTransport::Multipart,
+                    }),
             }
         }
         Item::Ws(_) | Item::Sse(_) | Item::Sio(_) => {
@@ -535,10 +556,215 @@ pub fn effective(
                 ca_certificates,
                 client_certificates,
                 proxy,
+                graphql: None,
             }
         }
         _ => unreachable!("vérifié plus haut"),
     })
+}
+
+fn filled(text: Option<&str>) -> Option<&str> {
+    text.map(str::trim).filter(|text| !text.is_empty())
+}
+
+/// Opérations du fichier : la principale, puis celles du lot. Les variables sont
+/// insérées telles quelles : leurs `{{…}}` sont rendues ensuite, le JSON n'est
+/// valide qu'après rendu (vérifié par `graphql_validate`).
+pub(crate) fn graphql_operations(r: &uf_model::collection::GraphqlRequest) -> Vec<String> {
+    let operation = |query: &str, variables: Option<&str>, name: Option<&str>| {
+        let mut content = format!(
+            "{{\"query\":{},\"variables\":{}",
+            serde_json::Value::String(query.to_owned()),
+            filled(variables).unwrap_or("{}")
+        );
+        if let Some(name) = filled(name) {
+            content.push_str(&format!(
+                ",\"operationName\":{}",
+                serde_json::Value::String(name.to_owned())
+            ));
+        }
+        content.push('}');
+        content
+    };
+    let body = &r.graphql;
+    std::iter::once(operation(
+        &body.query,
+        body.variables.as_deref(),
+        r.operation_name.as_deref(),
+    ))
+    .chain(body.batch.iter().map(|extra| {
+        operation(
+            filled(extra.query.as_deref()).unwrap_or(&body.query),
+            extra.variables.as_deref(),
+            extra.operation_name.as_deref(),
+        )
+    }))
+    .collect()
+}
+
+fn graphql_payload(r: &uf_model::collection::GraphqlRequest) -> String {
+    let operations = graphql_operations(r);
+    if r.graphql.batch.is_empty() {
+        operations.concat()
+    } else {
+        format!("[{}]", operations.join(","))
+    }
+}
+
+/// Body de la « GraphQL multipart request » : `operations`, `map`, fichiers.
+fn graphql_upload(r: &uf_model::collection::GraphqlRequest) -> Body {
+    let prefix = if r.graphql.batch.is_empty() {
+        "variables."
+    } else {
+        "0.variables."
+    };
+    let map: serde_json::Map<String, serde_json::Value> = r
+        .graphql
+        .files
+        .iter()
+        .enumerate()
+        .map(|(at, file)| {
+            let path = file.variable.trim().trim_start_matches("variables.");
+            (
+                at.to_string(),
+                serde_json::json!([format!("{prefix}{path}")]),
+            )
+        })
+        .collect();
+    let field = |name: String| FormField {
+        name,
+        value: None,
+        kind: None,
+        src: None,
+        content_type: None,
+        enabled: true,
+        extra: Map::new(),
+    };
+    let mut fields = vec![
+        FormField {
+            value: Some(graphql_payload(r)),
+            ..field("operations".to_owned())
+        },
+        FormField {
+            value: Some(serde_json::Value::Object(map).to_string()),
+            ..field("map".to_owned())
+        },
+    ];
+    fields.extend(
+        r.graphql
+            .files
+            .iter()
+            .enumerate()
+            .map(|(at, file)| FormField {
+                kind: Some(FieldType::File),
+                src: Some(file.src.clone()),
+                content_type: file.content_type.clone(),
+                ..field(at.to_string())
+            }),
+    );
+    Body {
+        kind: BodyType::Form,
+        content: None,
+        src: None,
+        fields,
+        extra: Map::new(),
+    }
+}
+
+/// Met `null` au bout du chemin, en créant ce qui manque : une liste de `limit`
+/// fichiers au plus peut être laissée vide dans l'éditeur.
+fn blank(at: &mut serde_json::Value, steps: &[&str], limit: usize) {
+    use serde_json::Value;
+    let Some((step, rest)) = steps.split_first() else {
+        *at = Value::Null;
+        return;
+    };
+    let index = step.parse::<usize>().ok().filter(|index| *index < limit);
+    if at.is_null() {
+        *at = match index {
+            Some(_) => Value::Array(Vec::new()),
+            None => Value::Object(serde_json::Map::new()),
+        };
+    }
+    match (at, index) {
+        (Value::Array(items), Some(index)) => {
+            if index >= items.len() {
+                items.resize(index + 1, Value::Null);
+            }
+            blank(&mut items[index], rest, limit);
+        }
+        (Value::Object(object), _) => {
+            blank(object.entry(*step).or_insert(Value::Null), rest, limit);
+        }
+        _ => {}
+    }
+}
+
+/// La spécification veut `null` à la place de chaque fichier dans les variables.
+fn blank_uploads(body: &mut Body) {
+    use serde_json::Value;
+    let read = |name: &str| {
+        let field = body.fields.iter().find(|f| f.name == name)?;
+        serde_json::from_str::<Value>(field.value.as_deref()?).ok()
+    };
+    let (Some(mut operations), Some(Value::Object(map))) = (read("operations"), read("map")) else {
+        return;
+    };
+    for path in map.values().filter_map(|paths| paths[0].as_str()) {
+        let steps: Vec<&str> = path.split('.').collect();
+        blank(&mut operations, &steps, map.len());
+    }
+    if let Some(field) = body.fields.iter_mut().find(|f| f.name == "operations") {
+        field.value = Some(operations.to_string());
+    }
+}
+
+/// Requête persistée automatique : ajoute l'empreinte, et retire le texte sauf
+/// si `text` (renvoi à un serveur qui ne la connaît pas).
+fn persist(request: &mut EffectiveRequest, text: bool) -> Result<(), CoreError> {
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    let extension = |query: &str| {
+        let hash: String = Sha256::digest(query.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        json!({ "persistedQuery": { "version": 1, "sha256Hash": hash } })
+    };
+    if let Some(content) = request.body.as_mut().and_then(|body| body.content.as_mut()) {
+        let mut payload: Value = serde_json::from_str(content)
+            .map_err(|e| CoreError::new("graphql-invalid").arg("message", e.to_string()))?;
+        let operations = match &mut payload {
+            Value::Array(items) => items.iter_mut().collect(),
+            single => vec![single],
+        };
+        for operation in operations {
+            operation["extensions"] = extension(operation["query"].as_str().unwrap_or_default());
+            if let Some(operation) = operation.as_object_mut().filter(|_| !text) {
+                operation.remove("query");
+            }
+        }
+        *content = payload.to_string();
+        return Ok(());
+    }
+    let mut url = url::Url::parse(&request.url)
+        .map_err(|_| CoreError::new("url-invalid").arg("url", request.url.as_str()))?;
+    let pairs: Vec<(String, String)> = url
+        .query_pairs()
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect();
+    let query = pairs
+        .iter()
+        .rev()
+        .find(|(name, _)| name == "query")
+        .map(|(_, value)| extension(value).to_string())
+        .unwrap_or_default();
+    url.query_pairs_mut()
+        .clear()
+        .extend_pairs(pairs.iter().filter(|(name, _)| text || name != "query"))
+        .append_pair("extensions", &query);
+    request.url = url.into();
+    Ok(())
 }
 
 /// Réglages réseau d'une connexion temps réel, dans la forme commune.
@@ -1002,6 +1228,26 @@ pub(crate) fn collection_file(root: &Path, src: &str) -> Result<std::path::PathB
 /// Requête prête pour le moteur HTTP : URL encodée, headers implicites utiles
 /// (User-Agent, Content-Type), body lu ou référencé.
 pub fn resolve(request: &EffectiveRequest, root: &Path) -> Result<ResolvedRequest, CoreError> {
+    let Some(wire) = request.graphql else {
+        return build(request, root);
+    };
+    let mut request = request.clone();
+    if let Some(body) = request.body.as_mut().filter(|b| b.kind == BodyType::Form) {
+        blank_uploads(body);
+    }
+    let mut fallback = None;
+    if wire.persisted {
+        let mut full = request.clone();
+        persist(&mut full, true)?;
+        fallback = Some(build(&full, root)?);
+        persist(&mut request, false)?;
+    }
+    let mut resolved = build(&request, root)?;
+    resolved.graphql = Some(Box::new(uf_exec::GraphqlSend { fallback }));
+    Ok(resolved)
+}
+
+fn build(request: &EffectiveRequest, root: &Path) -> Result<ResolvedRequest, CoreError> {
     if request.url.is_empty() {
         return Err(CoreError::new("http-url-missing"));
     }
@@ -1064,6 +1310,7 @@ pub fn resolve(request: &EffectiveRequest, root: &Path) -> Result<ResolvedReques
         digest: None,
         client_cert: None,
         proxy: None,
+        graphql: None,
     };
     request.network().apply(&mut resolved, root)?;
     if let Some(auth) = &request.auth {
