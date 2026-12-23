@@ -77,6 +77,30 @@ export type BranchRow = {
 	behind: number,
 };
 
+/**  Un champ qui change. */
+export type Change = {
+	/**  `headers[X-Trace].value` */
+	path: string,
+	/**  `headers` */
+	field: string,
+	/**  `X-Trace` : élément nommé d'une liste. */
+	name?: string | null,
+	/**  `value` : la suite du chemin. */
+	rest: string,
+	kind: ChangeKind,
+	before?: string | null,
+	after?: string | null,
+	/**  Texte de plusieurs lignes : patch unifié, lignes ajoutées et retirées. */
+	patch?: string | null,
+	additions: number,
+	deletions: number,
+};
+
+export type ChangeKind = "added" | "removed" | "modified";
+
+/**  Valeur retenue pour un champ. */
+export type Choice = { use: "mine" } | { use: "theirs" } | { use: "edit"; text: string };
+
 /**  Progression d'un clone, pour l'UI. */
 export type CloneProgress = {
 	/**  Collection en cours (utile pendant un import). */
@@ -122,6 +146,30 @@ export type CommitRow = {
 	date: number | null,
 	message: string,
 	refs: string[],
+};
+
+/**  Champ modifié des deux côtés. `None` : absent de cette version. */
+export type ConflictField = {
+	/**  Clé du champ dans [`Resolution::Fields`]. */
+	path: string,
+	field: string,
+	name?: string | null,
+	rest: string,
+	base?: string | null,
+	mine?: string | null,
+	theirs?: string | null,
+	/**  Texte proposé à l'édition. */
+	draft: string,
+};
+
+export type ConflictFile = {
+	path: string,
+	/**  Côté qui a supprimé le fichier. */
+	deletedBy?: Side | null,
+	/**  `None` : pas de merge champ par champ possible. */
+	fields?: ConflictField[] | null,
+	/**  Contenu actuel, marqueurs compris ; `None` : supprimé ou binaire. */
+	text?: string | null,
 };
 
 /**  Brouillon d'ajout depuis le gestionnaire. */
@@ -273,6 +321,13 @@ export type FileStatus = {
 	/**  Lettre de l'arbre de travail. */
 	worktree: string,
 	conflict: boolean,
+};
+
+/**  Version d'un fichier : un commit qui l'a changé, et son chemin à ce moment. */
+export type FileVersion = {
+	commit: CommitRow,
+	/**  Relatif à la racine du dépôt. */
+	path: string,
 };
 
 export type GitOverview = {
@@ -442,6 +497,25 @@ export type IndexEntry = {
 	url?: string | null,
 };
 
+/**  Un élément dans deux versions. */
+export type ItemComparison = {
+	/**  `None` : l'élément n'existe pas dans cette version. */
+	before?: string | null,
+	after?: string | null,
+	/**  `None` : absent ou illisible d'un côté. */
+	changes?: Change[] | null,
+};
+
+/**  Fichier modifié, avec ses changements par champ. */
+export type ItemDiff = {
+	file: FileDiff,
+	/**
+	 *  `None` : ajouté, supprimé, illisible, ou pas un fichier de collection. Vide :
+	 *  seuls l'ordre ou la mise en forme changent.
+	 */
+	changes?: Change[] | null,
+};
+
 /**  Type d'élément favori ou récent. */
 export type ItemKind = "collection" | "request" | "automation";
 
@@ -564,6 +638,18 @@ export type RecipientView = {
 	name: string,
 	publicKey: string,
 };
+
+/**  Résolution d'un fichier en conflit. */
+export type Resolution = 
+/**
+ *  Une valeur par champ en conflit ; le reste est fusionné. Sans aucun champ :
+ *  merge sémantique relancé depuis les trois versions.
+ */
+{ kind: "fields"; choices: { [key in string]: Choice } } | 
+/**  Tout le fichier d'un côté, suppression comprise. */
+{ kind: "file"; side: Side } | 
+/**  Contenu complet, saisi à la main. */
+{ kind: "text"; text: string };
 
 /**  Variable résolue, prête pour l'UI (valeurs secrètes masquées). */
 export type ResolvedVarView = {
@@ -726,6 +812,8 @@ export type SentRequest = {
 	code?: number | null,
 	error?: string | null,
 };
+
+export type Side = "mine" | "theirs";
 
 /**  Dernière réponse d'une étape, secrets masqués, pour choisir un extracteur. */
 export type StepResponse = {

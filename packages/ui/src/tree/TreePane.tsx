@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 import type { CollectionInfo, CoreError, EntryKind, IndexEntry } from "../bindings";
 import { useApp } from "../context";
+import { ItemHistoryDialog } from "../git/ItemHistoryDialog";
 import { Icon, type IconName } from "../icons";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
@@ -132,6 +133,7 @@ function Tree({
   const [renaming, setRenaming] = useState<string>();
   const [menu, setMenu] = useState<string>();
   const [confirm, setConfirm] = useState<IndexEntry>();
+  const [versions, setVersions] = useState<IndexEntry>();
   const [error, setError] = useState<CoreError>();
   const container = useRef<HTMLDivElement>(null);
   // Action du menu qui prend le focus : attend que le menu l'ait rendu à l'arbre.
@@ -498,6 +500,10 @@ function Tree({
                         <Icon name="action.duplicate" />
                         {t("tree-duplicate")}
                       </MenuItem>
+                      <MenuItem onSelect={() => (afterMenu.current = () => setVersions(entry))}>
+                        <Icon name="app.history" />
+                        {t("git-item-history")}
+                      </MenuItem>
                       <MenuItem
                         className="text-danger"
                         onSelect={() => (afterMenu.current = () => remove(entry))}
@@ -512,6 +518,13 @@ function Tree({
             })}
           </div>
         </div>
+      )}
+      {versions && (
+        <ItemHistoryDialog
+          collectionId={collection.id}
+          entry={versions}
+          onClose={() => setVersions(undefined)}
+        />
       )}
       {confirm && (
         <Dialog

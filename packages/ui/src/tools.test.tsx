@@ -135,13 +135,29 @@ describe("outils de la collection", () => {
     });
     const gitCommitDiff = vi.fn<Transport["gitCommitDiff"]>().mockResolvedValue([
       {
-        path: "collection/a.req.yaml",
-        oldPath: null,
-        status: "M",
-        additions: 1,
-        deletions: 1,
-        binary: false,
-        patch: "@@ -1 +1 @@\n-url: a\n+url: b\n",
+        file: {
+          path: "collection/a.req.yaml",
+          oldPath: null,
+          status: "M",
+          additions: 1,
+          deletions: 1,
+          binary: false,
+          patch: "@@ -1 +1 @@\n-url: a\n+url: b\n",
+        },
+        changes: [
+          {
+            path: "headers[X-Trace].value",
+            field: "headers",
+            name: "X-Trace",
+            rest: "value",
+            kind: "modified",
+            before: "1",
+            after: "2",
+            patch: null,
+            additions: 0,
+            deletions: 0,
+          },
+        ],
       },
     ]);
     const context = setup({
@@ -169,9 +185,150 @@ describe("outils de la collection", () => {
     expect(await within(dialog).findByText(/Merge feature/)).toBeTruthy();
     expect(within(dialog).getByText("HEAD -> main")).toBeTruthy();
     await context.user.click(within(dialog).getByRole("button", { name: "Show commit m000000" }));
-    expect(await within(dialog).findByText(/\+url: b/)).toBeTruthy();
+    expect(await within(dialog).findByText("Header “X-Trace” · value")).toBeTruthy();
+    expect(within(dialog).getByText("1 → 2")).toBeTruthy();
+    expect(within(dialog).getByText(/\+url: b/)).toBeTruthy();
     expect(gitCommitDiff).toHaveBeenCalledWith("C1", "m000000aa");
     expect(await axeViolations(dialog)).toEqual([]);
+  });
+
+  it("Git : résout un conflit champ par champ, puis continue ou abandonne", async () => {
+    let resolved = false;
+    const gitResolve = vi.fn<Transport["gitResolve"]>(async () => {
+      resolved = true;
+      return null;
+    });
+    const gitContinue = vi.fn<Transport["gitContinue"]>().mockResolvedValue(null);
+    const gitAbort = vi.fn<Transport["gitAbort"]>().mockResolvedValue(null);
+    const value = (path: string) => ({ path, field: path, name: null, rest: "", base: "a" });
+    const context = setup({
+      gitOverview: async () => ({
+        branch: "main",
+        upstream: null,
+        ahead: 0,
+        behind: 0,
+        dirtyCount: 1,
+        lastCommit: null,
+        operation: "merge",
+      }),
+      gitConflicts: async () =>
+        resolved
+          ? []
+          : [
+              {
+                path: "collection/a.req.yaml",
+                deletedBy: null,
+                text: "",
+                fields: [
+                  { ...value("url"), mine: "/mine", theirs: "/theirs", draft: "/mine" },
+                  { ...value("docs"), mine: "old", theirs: null, draft: "old" },
+                ],
+              },
+            ],
+      gitResolve,
+      gitContinue,
+      gitAbort,
+    });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    const url = await within(dialog).findByRole("group", { name: "URL" });
+    const docs = within(dialog).getByRole("group", { name: "Documentation" });
+    const proceed = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Continue" });
+    const resolve = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Resolve" });
+    expect(proceed.disabled).toBe(true);
+    expect(await axeViolations(dialog)).toEqual([]);
+    await user.click(within(url).getByRole("button", { name: "Edit" }));
+    await user.type(within(url).getByLabelText("Value to keep"), "/both");
+    expect(resolve.disabled).toBe(true);
+    await user.click(within(docs).getByRole("button", { name: "Theirs" }));
+    await user.click(resolve);
+    expect(gitResolve).toHaveBeenCalledWith("C1", "collection/a.req.yaml", {
+      kind: "fields",
+      choices: { url: { use: "edit", text: "/mine/both" }, docs: { use: "theirs" } },
+    });
+    expect(await within(dialog).findByText("All conflicts are resolved.")).toBeTruthy();
+    await waitFor(() => expect(proceed.disabled).toBe(false));
+    await user.click(proceed);
+    expect(gitContinue).toHaveBeenCalledWith("C1");
+    await waitFor(() => expect(proceed.disabled).toBe(false));
+    await user.click(within(dialog).getByRole("button", { name: "Abort" }));
+    expect(gitAbort).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Abort the operation" }));
+    await waitFor(() => expect(gitAbort).toHaveBeenCalledWith("C1"));
+  });
+
+  it("Historique d'un élément : compare deux versions et restaure après confirmation", async () => {
+    const version = (id: string, message: string) => ({
+      path: "collection/old.req.yaml",
+      commit: {
+        id,
+        short: id.slice(0, 7),
+        parents: [],
+        author: "Zoé",
+        date: 1_700_000_000,
+        message,
+        refs: [],
+      },
+    });
+    const itemCompare = vi
+      .fn<Transport["itemCompare"]>()
+      .mockResolvedValue({ before: "a", after: "a", changes: [] });
+    const itemRestore = vi.fn<Transport["itemRestore"]>().mockResolvedValue(null);
+    const context = setup({
+      itemHistory: async () => [version("b000000aa", "last"), version("a000000aa", "first")],
+      itemCompare,
+      itemRestore,
+    });
+    const { user } = context;
+    const [collection] = await screen.findAllByRole("button", { name: /Shop/ });
+    await user.click(collection!);
+    await user.click(await screen.findByRole("button", { name: health.name }));
+    await user.click(await screen.findByRole("menuitem", { name: "Version history" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/^Same content/)).toBeTruthy();
+    expect(itemCompare).toHaveBeenLastCalledWith("C1", health.path, "b000000aa", null);
+    await user.selectOptions(within(dialog).getByLabelText("Version"), "a000000aa");
+    await user.selectOptions(within(dialog).getByLabelText("Compared with"), "b000000aa");
+    await waitFor(() =>
+      expect(itemCompare).toHaveBeenLastCalledWith("C1", health.path, "a000000aa", "b000000aa"),
+    );
+    expect(await axeViolations(dialog)).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Restore this version" }));
+    expect(itemRestore).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Replace the content" }));
+    await waitFor(() => expect(itemRestore).toHaveBeenCalledWith("C1", health.path, "a000000aa"));
+  });
+
+  it("Git : compare et fusionne une branche, installe le driver", async () => {
+    const gitCompare = vi.fn<Transport["gitCompare"]>().mockResolvedValue([]);
+    const gitMerge = vi.fn<Transport["gitMerge"]>().mockRejectedValue({ code: "x", args: {} });
+    const gitDriverInstall = vi.fn<Transport["gitDriverInstall"]>().mockResolvedValue(null);
+    const branch = (name: string, current: boolean) => ({
+      name,
+      current,
+      upstream: null,
+      ahead: 0,
+      behind: 0,
+    });
+    const context = setup({
+      gitBranches: async () => [branch("main", true), branch("feature", false)],
+      gitDriverInstalled: async () => false,
+      gitCompare,
+      gitMerge,
+      gitDriverInstall,
+    });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    const press = async (name: string) =>
+      user.click(await within(dialog).findByRole("button", { name }));
+    await press("Compare with feature");
+    expect(await within(dialog).findByText("No file changed.")).toBeTruthy();
+    expect(gitCompare).toHaveBeenCalledWith("C1", "HEAD", "feature");
+    await press("Merge feature into the current branch");
+    expect(gitMerge).toHaveBeenCalledWith("C1", "feature", false);
+    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    await press("Install the merge driver");
+    expect(gitDriverInstall).toHaveBeenCalledWith("C1");
   });
 
   it("Runner : ordre, résultats, échecs et relance", async () => {

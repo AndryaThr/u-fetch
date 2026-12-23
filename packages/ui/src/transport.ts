@@ -15,7 +15,11 @@ import type {
   CommitRow,
   EffectiveAuth,
   EntryKind,
-  FileDiff,
+  ConflictFile,
+  FileVersion,
+  ItemComparison,
+  ItemDiff,
+  Resolution,
   FileStatus,
   GitOverview,
   GraphPage,
@@ -299,7 +303,7 @@ export interface Transport {
   gitLog(collectionId: string, limit: number | null): Promise<CommitRow[]>;
   /** Page de l'historique avec son graphe (plan 21). */
   gitGraph(collectionId: string, skip: number, limit: number): Promise<GraphPage>;
-  gitCommitDiff(collectionId: string, id: string): Promise<FileDiff[]>;
+  gitCommitDiff(collectionId: string, id: string): Promise<ItemDiff[]>;
   gitBranches(collectionId: string): Promise<BranchRow[]>;
   gitStage(collectionId: string, paths: string[]): Promise<GitOverview>;
   gitUnstage(collectionId: string, paths: string[]): Promise<GitOverview>;
@@ -315,6 +319,24 @@ export interface Transport {
   gitStashPush(collectionId: string, message: string | null): Promise<GitOverview>;
   gitStashPop(collectionId: string): Promise<GitOverview>;
   gitStashDrop(collectionId: string): Promise<GitOverview>;
+  /** Changements de `from` à `to` (`null` : la copie de travail). */
+  gitCompare(collectionId: string, from: string, to: string | null): Promise<ItemDiff[]>;
+  gitConflicts(collectionId: string): Promise<ConflictFile[]>;
+  gitResolve(collectionId: string, path: string, resolution: Resolution): Promise<null>;
+  gitContinue(collectionId: string): Promise<null>;
+  gitAbort(collectionId: string): Promise<null>;
+  /** Vrai si `git merge` en ligne de commande passe par u-fetch dans ce dépôt. */
+  gitDriverInstalled(collectionId: string): Promise<boolean>;
+  gitDriverInstall(collectionId: string): Promise<null>;
+  /** Commits qui ont changé un élément, renommages et déplacements compris. */
+  itemHistory(collectionId: string, path: string, limit: number): Promise<FileVersion[]>;
+  itemCompare(
+    collectionId: string,
+    path: string,
+    from: string,
+    to: string | null,
+  ): Promise<ItemComparison>;
+  itemRestore(collectionId: string, path: string, commit: string): Promise<null>;
 
   // Variables, environnements et diagnostics (plan 14).
   /** Auth effective et sa provenance (héritage `inherit` résolu). */

@@ -25,7 +25,10 @@ use uf_core::collections::{
 use uf_core::db::{HistoryRow, LocalDb};
 use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
-use uf_core::git::{BranchRow, CommitRow, FileDiff, FileStatus, GitOverview, GraphPage};
+use uf_core::git::{
+    BranchRow, CommitRow, FileDiff, FileStatus, FileVersion, GitOverview, GraphPage,
+};
+use uf_core::git_semantic::{ConflictFile, ItemComparison, ItemDiff, Resolution};
 use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery};
 use uf_core::i18n::{Lang, Localizer};
@@ -1947,10 +1950,10 @@ async fn git_commit_diff(
     app: tauri::AppHandle,
     collection_id: String,
     id: String,
-) -> Result<Vec<FileDiff>, CoreError> {
+) -> Result<Vec<ItemDiff>, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::commit_diff(tree.root(), &id)
+        uf_core::git_semantic::commit_diff(tree.root(), &id)
     })
     .await
 }
@@ -2077,7 +2080,9 @@ async fn git_merge(
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::merge(tree.root(), &name, no_ff)?;
+        uf_core::git_semantic::operate(tree.root(), || {
+            uf_core::git::merge(tree.root(), &name, no_ff)
+        })?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -2106,7 +2111,9 @@ async fn git_pull(
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::pull(tree.root(), rebase, remote.as_deref())?;
+        uf_core::git_semantic::operate(tree.root(), || {
+            uf_core::git::pull(tree.root(), rebase, remote.as_deref()).map(drop)
+        })?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -2148,7 +2155,7 @@ async fn git_stash_pop(
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::stash_pop(tree.root())?;
+        uf_core::git_semantic::stash_pop(tree.root())?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -2166,6 +2173,138 @@ async fn git_stash_drop(
     })
     .await
 }
+/// Changements entre deux branches ou commits ; sans `to`, jusqu'à la copie de travail.
+#[tauri::command]
+async fn git_compare(
+    app: tauri::AppHandle,
+    collection_id: String,
+    from: String,
+    to: Option<String>,
+) -> Result<Vec<ItemDiff>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::compare(tree.root(), &from, to.as_deref())
+    })
+    .await
+}
+
+/// Fichiers en conflit, champ par champ.
+#[tauri::command]
+async fn git_conflicts(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<Vec<ConflictFile>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::conflicts(tree.root())
+    })
+    .await
+}
+
+/// Résout un fichier en conflit.
+#[tauri::command]
+async fn git_resolve(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    resolution: Resolution,
+) -> Result<(), CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::resolve(tree.root(), &path, &resolution)
+    })
+    .await
+}
+
+/// Poursuit le merge, le rebase ou le cherry-pick.
+#[tauri::command]
+async fn git_continue(app: tauri::AppHandle, collection_id: String) -> Result<(), CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::proceed(tree.root())
+    })
+    .await
+}
+
+/// Abandonne l'opération en cours.
+#[tauri::command]
+async fn git_abort(app: tauri::AppHandle, collection_id: String) -> Result<(), CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::abort(tree.root())
+    })
+    .await
+}
+
+/// Vrai si le driver de merge est déclaré dans le dépôt.
+#[tauri::command]
+async fn git_driver_installed(
+    app: tauri::AppHandle,
+    collection_id: String,
+) -> Result<bool, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        Ok(uf_core::git_semantic::driver_installed(tree.root()))
+    })
+    .await
+}
+
+/// Déclare le driver de merge dans le dépôt.
+#[tauri::command]
+async fn git_driver_install(app: tauri::AppHandle, collection_id: String) -> Result<(), CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::install_driver(tree.root())
+    })
+    .await
+}
+
+/// Versions d'un élément, suivi par son identifiant.
+#[tauri::command]
+async fn item_history(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    limit: u32,
+) -> Result<Vec<FileVersion>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::item_history(tree.root(), &path, limit)
+    })
+    .await
+}
+
+/// Un élément dans deux versions ; sans `to`, la seconde est la copie de travail.
+#[tauri::command]
+async fn item_compare(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    from: String,
+    to: Option<String>,
+) -> Result<ItemComparison, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::item_compare(tree.root(), &path, &from, to.as_deref())
+    })
+    .await
+}
+
+/// Remet la version d'un élément dans la copie de travail.
+#[tauri::command]
+async fn item_restore(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    commit: String,
+) -> Result<(), CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::item_restore(tree.root(), &path, &commit)
+    })
+    .await
+}
+
 /// Moteur HTTP de l'application.
 struct Http {
     engine: Arc<HttpEngine>,
@@ -2933,6 +3072,16 @@ fn builder() -> Builder<tauri::Wry> {
                 git_stash_push,
                 git_stash_pop,
                 git_stash_drop,
+                git_compare,
+                git_conflicts,
+                git_resolve,
+                git_continue,
+                git_abort,
+                git_driver_installed,
+                git_driver_install,
+                item_history,
+                item_compare,
+                item_restore,
                 resolve_preview,
                 environments_list,
                 environment_activate,
@@ -3033,6 +3182,11 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<BranchRow>()
         .register::<GraphPage>()
         .register::<FileDiff>()
+        .register::<ItemDiff>()
+        .register::<ConflictFile>()
+        .register::<Resolution>()
+        .register::<FileVersion>()
+        .register::<ItemComparison>()
         .register::<LinesInfo>()
         .register::<GraphqlDiagnostic>()
         .register::<GraphqlParts>()

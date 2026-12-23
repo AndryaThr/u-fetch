@@ -1,27 +1,40 @@
 import { useCallback, useEffect, useState } from "react";
-import type { BranchRow, FileDiff, FileStatus, GitOverview, GraphPage } from "../bindings";
+import type {
+  BranchRow,
+  ConflictFile,
+  FileStatus,
+  GitOverview,
+  GraphPage,
+  ItemDiff,
+} from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Input } from "../ui/field";
-import { ErrorText } from "../ui/notice";
+import { ConfirmDialog, ErrorText } from "../ui/notice";
 import { useTask } from "../ui/useTask";
+import { ItemDiffs } from "./Changes";
+import { Conflicts } from "./Conflicts";
 import { GraphCell } from "./GitGraph";
 
 const PAGE = 100;
 const section =
   "flex flex-col gap-2 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0";
 
+type LoadDiff = () => Promise<ItemDiff[]>;
+
 interface Snapshot {
   overview: GitOverview;
   files: FileStatus[];
   graph: GraphPage;
   branches: BranchRow[];
+  conflicts: ConflictFile[];
+  driver: boolean;
 }
 
-/** Dépôt Git de la collection : état, commit, échanges, graphe et diffs (plan 21). */
+/** Dépôt Git de la collection : état, commit, échanges, graphe, diffs et conflits (plans 21 et 36). */
 export function GitDialog({ collectionId, onClose }: { collectionId: string; onClose(): void }) {
   const { i18n, transport, language } = useApp();
   const { t } = i18n;
@@ -30,16 +43,19 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
   const [selected, setSelected] = useState<string>();
-  const [diff, setDiff] = useState<readonly FileDiff[]>();
+  const [diff, setDiff] = useState<{ title: string; items: readonly ItemDiff[] }>();
+  const [aborting, setAborting] = useState(false);
 
   const read = useCallback(async (): Promise<Snapshot> => {
-    const [overview, files, graph, branches] = await Promise.all([
+    const [overview, files, graph, branches, conflicts, driver] = await Promise.all([
       transport.gitOverview(collectionId),
       transport.gitStatus(collectionId),
       transport.gitGraph(collectionId, 0, PAGE),
       transport.gitBranches(collectionId),
+      transport.gitConflicts(collectionId),
+      transport.gitDriverInstalled(collectionId),
     ]);
-    return { overview, files, graph, branches };
+    return { overview, files, graph, branches, conflicts, driver };
   }, [transport, collectionId]);
   useEffect(() => void read().then(setState, setError), [read, setError]);
 
@@ -57,7 +73,13 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
       {t(id)}
     </Button>
   );
-  const { overview, files = [], graph, branches = [] } = state ?? {};
+  /** Montre des changements ; le commit choisi dans l'historique ne l'est plus. */
+  const show = (title: string, load: LoadDiff, commit?: string) => {
+    setSelected(commit);
+    setDiff(undefined);
+    void run(async () => setDiff({ title, items: await load() }));
+  };
+  const { overview, files = [], graph, branches = [], conflicts = [], driver } = state ?? {};
   const commits = graph?.commits ?? [];
   const lanes = graph?.lanes ?? [];
   const width = lanes.reduce((max, row) => Math.max(max, row.width), 1);
@@ -93,7 +115,7 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
                 {button("git-push", () =>
                   transport.gitPush(collectionId, null, !overview.upstream),
                 )}
-                <Button variant="ghost" disabled={busy} onClick={() => run(read)}>
+                <Button variant="ghost" disabled={busy} onClick={() => act(async () => {})}>
                   {t("git-refresh")}
                 </Button>
               </div>
@@ -112,6 +134,19 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
                 </li>
               ))}
             </ul>
+            {commits.length > 0 && files.length > 0 && (
+              <Button
+                className="self-start"
+                disabled={busy}
+                onClick={() =>
+                  show(t("git-diff-working"), () =>
+                    transport.gitCompare(collectionId, "HEAD", null),
+                  )
+                }
+              >
+                {t("git-working-diff")}
+              </Button>
+            )}
             <Input
               aria-label={t("git-commit-message")}
               placeholder={t("git-commit-message")}
@@ -150,19 +185,94 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
             <h3 className="font-semibold">{t("git-branches")}</h3>
             <ul>
               {branches.map((branch) => (
-                <li
-                  key={branch.name}
-                  className={cn("truncate", branch.current ? "font-semibold" : "text-fg-muted")}
-                >
-                  {[branch.name, branch.upstream].filter(Boolean).join(" → ")}
-                  {(branch.ahead > 0 || branch.behind > 0) &&
-                    ` (${branch.ahead} ↑ / ${branch.behind} ↓)`}
+                <li key={branch.name}>
+                  <p className={cn("truncate", branch.current ? "font-semibold" : "text-fg-muted")}>
+                    {[branch.name, branch.upstream].filter(Boolean).join(" → ")}
+                    {(branch.ahead > 0 || branch.behind > 0) &&
+                      ` (${branch.ahead} ↑ / ${branch.behind} ↓)`}
+                  </p>
+                  {!branch.current && (
+                    <div className="flex">
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        aria-label={t("git-compare-branch", { name: branch.name })}
+                        onClick={() =>
+                          show(
+                            t("git-diff-branch", {
+                              from: overview?.branch ?? "HEAD",
+                              to: branch.name,
+                            }),
+                            () => transport.gitCompare(collectionId, "HEAD", branch.name),
+                          )
+                        }
+                      >
+                        {t("git-compare")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        aria-label={t("git-merge-branch", { name: branch.name })}
+                        onClick={() =>
+                          act(() => transport.gitMerge(collectionId, branch.name, false))
+                        }
+                      >
+                        {t("git-merge")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        aria-label={t("git-switch-branch", { name: branch.name })}
+                        onClick={() => act(() => transport.gitSwitch(collectionId, branch.name))}
+                      >
+                        {t("git-switch")}
+                      </Button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
           </section>
+          {driver === false && (
+            <section className={section}>
+              <p className="text-fg-muted">{t("git-driver-help")}</p>
+              {button("git-driver-install", () => transport.gitDriverInstall(collectionId))}
+            </section>
+          )}
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
+          {(conflicts.length > 0 || overview?.operation) && (
+            <section
+              aria-label={t("git-conflicts")}
+              className={cn(section, "min-h-0 flex-[2] overflow-auto")}
+            >
+              <h3 className="font-semibold">{t("git-conflicts")}</h3>
+              <p className="text-fg-muted">
+                {t(conflicts.length > 0 ? "git-conflicts-help" : "git-conflicts-done")}
+              </p>
+              <Conflicts
+                files={conflicts}
+                busy={busy}
+                onResolve={(path, resolution) =>
+                  act(() => transport.gitResolve(collectionId, path, resolution))
+                }
+              />
+              {overview?.operation && (
+                <div className="flex gap-2">
+                  <Button
+                    variant="primary"
+                    disabled={busy || conflicts.length > 0}
+                    onClick={() => act(() => transport.gitContinue(collectionId))}
+                  >
+                    {t("git-continue")}
+                  </Button>
+                  <Button variant="danger" disabled={busy} onClick={() => setAborting(true)}>
+                    {t("git-abort")}
+                  </Button>
+                </div>
+              )}
+            </section>
+          )}
           <section className={cn(section, "min-h-0 flex-1")}>
             <h3 className="font-semibold">{t("git-history")}</h3>
             {state && commits.length === 0 && (
@@ -177,13 +287,13 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
                     aria-pressed={selected === commit.id}
                     title={`${commit.author}, ${new Date((commit.date ?? 0) * 1000).toLocaleString(language)}`}
                     className="flex h-7 w-full cursor-pointer items-center gap-2 rounded-sm text-left hover:bg-bg-hover aria-pressed:bg-bg-selected"
-                    onClick={() => {
-                      setSelected(commit.id);
-                      setDiff(undefined);
-                      void run(async () =>
-                        setDiff(await transport.gitCommitDiff(collectionId, commit.id)),
-                      );
-                    }}
+                    onClick={() =>
+                      show(
+                        t("git-diff-commit", { id: commit.short }),
+                        () => transport.gitCommitDiff(collectionId, commit.id),
+                        commit.id,
+                      )
+                    }
                   >
                     {lanes[index] && <GraphCell row={lanes[index]} width={width} />}
                     <code className="text-fg-muted">{commit.short}</code>
@@ -228,13 +338,11 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
           </section>
           {diff && (
             <section
-              aria-label={t("git-diff")}
+              aria-label={diff.title}
               className={cn(section, "min-h-0 flex-1 overflow-auto")}
             >
-              {diff.length === 0 && <p className="text-fg-muted">{t("git-diff-empty")}</p>}
-              {diff.map((file) => (
-                <Diff key={file.path} file={file} open={diff.length < 10} />
-              ))}
+              <h3 className="font-semibold">{diff.title}</h3>
+              <ItemDiffs items={diff.items} />
             </section>
           )}
         </div>
@@ -242,36 +350,16 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
       <DialogActions>
         <Button onClick={onClose}>{t("diagnostics-close")}</Button>
       </DialogActions>
-    </Dialog>
-  );
-}
-
-function Diff({ file, open }: { file: FileDiff; open: boolean }) {
-  const { t } = useApp().i18n;
-  return (
-    <details open={open}>
-      <summary className="cursor-pointer">
-        {`${file.status} ${file.oldPath ? `${file.oldPath} → ` : ""}${file.path} `}
-        <span className="text-fg-muted">{`+${file.additions} −${file.deletions}`}</span>
-      </summary>
-      {file.binary ? (
-        <p className="text-fg-muted">{t("git-binary")}</p>
-      ) : (
-        <pre data-zone="output" tabIndex={0} className="overflow-x-auto p-2 font-output">
-          {file.patch.split("\n").map((line, index) => (
-            <span
-              key={index}
-              className={cn(
-                "block min-h-[1lh]",
-                /^\+(?!\+\+)/.test(line) && "text-success",
-                /^-(?!--)/.test(line) && "text-danger",
-              )}
-            >
-              {line}
-            </span>
-          ))}
-        </pre>
+      {aborting && (
+        <ConfirmDialog
+          title={t("git-abort")}
+          confirm={t("git-abort-confirm")}
+          onClose={() => setAborting(false)}
+          onConfirm={() => void act(() => transport.gitAbort(collectionId))}
+        >
+          {t("git-abort-warning")}
+        </ConfirmDialog>
       )}
-    </details>
+    </Dialog>
   );
 }
