@@ -137,7 +137,14 @@ pub(super) fn render_python_requests(request: &CodegenRequest, options: &Codegen
     match &request.body {
         CodegenBody::None => {}
         CodegenBody::Text(text) => {
-            out.push_str(&format!("{i1}data={},\n", py_string(text)));
+            // Avant 2.32, requests compte les caractères et non les octets :
+            // un texte accentué partirait tronqué.
+            let encode = if text.is_ascii() {
+                ""
+            } else {
+                ".encode(\"utf-8\")"
+            };
+            out.push_str(&format!("{i1}data={}{encode},\n", py_string(text)));
         }
         CodegenBody::File(path) => {
             out.push_str(&format!("{i1}data=open({}, \"rb\"),\n", py_string(path)));
