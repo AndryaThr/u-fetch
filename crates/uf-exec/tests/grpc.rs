@@ -61,6 +61,7 @@ fn call(url: &str, method: &str, message: &str) -> GrpcConnection {
             graphql: None,
             decode: None,
             inspect: None,
+            llm: None,
         },
         schema: Some(schema()),
         service: SERVICE.into(),

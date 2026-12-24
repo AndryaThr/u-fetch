@@ -328,7 +328,7 @@ pub fn collection(
             }
         }
         let templates: Vec<(String, String)> = match &entry.file.item {
-            Item::Request(_) | Item::Soap(_) => {
+            Item::Request(_) | Item::Soap(_) | Item::Llm(_) => {
                 let request =
                     request::effective(storage, root, &entry.path, &entry.file.item, settings)?;
                 effective_templates(&request)

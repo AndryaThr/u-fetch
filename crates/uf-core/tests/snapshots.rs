@@ -25,6 +25,7 @@ fn get(url: &str) -> ResolvedRequest {
         graphql: None,
         decode: None,
         inspect: None,
+        llm: None,
     }
 }
 
@@ -147,6 +148,7 @@ fn response_capture_does_not_keep_dates_or_session_cookies() {
         compressed_size: None,
         set_cookies: Vec::new(),
         tls_unverified: false,
+        llm: None,
     };
     let response: SnapshotResponse = snapshot::response(&meta, b"{}");
     assert_eq!(response.headers.len(), 1);

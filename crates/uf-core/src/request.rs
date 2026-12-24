@@ -50,6 +50,8 @@ pub struct EffectiveRequest {
     pub graphql: Option<GraphqlWire>,
     /// Présent pour une requête SOAP (plan 46).
     pub soap: Option<crate::soap::SoapWire>,
+    /// Présent pour une requête LLM (plan 50).
+    pub llm: Option<crate::llm::LlmWire>,
 }
 
 /// Forme d'envoi d'une requête GraphQL, appliquée une fois les variables rendues.
@@ -318,6 +320,7 @@ pub fn effective(
         Item::Soap(r) => r.settings.clone(),
         Item::Graphql(r) => r.settings.clone(),
         Item::Sse(r) => r.settings.clone(),
+        Item::Llm(r) => r.settings.clone(),
         Item::Ws(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
         Item::Sio(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
         Item::Grpc(r) => r.settings.as_ref().map(grpc_defaults).transpose()?,
@@ -326,11 +329,16 @@ pub fn effective(
     };
     layers.extend(own.as_ref().map(|s| (Layer::Request, wrap(s))));
     let resolved = settings.resolve_for(root, layers);
-    let defaults = resolved
+    let mut defaults = resolved
         .settings
         .request_defaults
         .clone()
         .ok_or_else(|| CoreError::new("settings-invalid"))?;
+    if matches!(item, Item::Llm(_))
+        && resolved.origin.get("requestDefaults.timeoutMs") == Some(&Layer::Builtin)
+    {
+        defaults.timeout_ms = Some(crate::llm::TIMEOUT_MS);
+    }
     let ca_certificates = resolved.settings.ca_certificates.clone();
     let client_certificates = resolved.settings.client_certificates.clone();
     let proxy = resolved.settings.proxy.clone();
@@ -392,6 +400,7 @@ pub fn effective(
                 proxy: proxy.clone(),
                 graphql: None,
                 soap: None,
+                llm: None,
             }
         }
         Item::Soap(r) => {
@@ -433,6 +442,40 @@ pub fn effective(
                 proxy: proxy.clone(),
                 graphql: None,
                 soap: Some(crate::soap::SoapWire::of(r)),
+                llm: None,
+            }
+        }
+        Item::Llm(r) => {
+            merge_headers(&mut headers, &r.headers);
+            let outline = crate::llm::outline(r);
+            for (name, value) in outline.headers {
+                if !has_header(&headers, name) {
+                    headers.push(header(name, value));
+                }
+            }
+            let (auth, auth_source) = own_auth(&r.auth, &r.id);
+            EffectiveRequest {
+                method: "POST".to_owned(),
+                url: outline.url,
+                headers,
+                body: Some(Body {
+                    kind: BodyType::Json,
+                    content: Some(outline.body),
+                    src: None,
+                    fields: Vec::new(),
+                    extra: Map::new(),
+                }),
+                params: Vec::new(),
+                path_params: Vec::new(),
+                auth: auth.map(|auth| crate::llm::auth(r.provider, auth)),
+                auth_source,
+                settings: defaults,
+                ca_certificates,
+                client_certificates,
+                proxy,
+                graphql: None,
+                soap: None,
+                llm: Some(outline.wire),
             }
         }
         Item::Graphql(r) => {
@@ -526,6 +569,7 @@ pub fn effective(
                             && r.transport != GraphqlTransport::Multipart,
                     }),
                 soap: None,
+                llm: None,
             }
         }
         Item::Ws(_) | Item::Sse(_) | Item::Sio(_) => {
@@ -567,6 +611,7 @@ pub fn effective(
                 proxy,
                 graphql: None,
                 soap: None,
+                llm: None,
             }
         }
         Item::Grpc(r) => {
@@ -587,6 +632,7 @@ pub fn effective(
                 proxy,
                 graphql: None,
                 soap: None,
+                llm: None,
             }
         }
         Item::Mqtt(r) => EffectiveRequest {
@@ -605,6 +651,7 @@ pub fn effective(
             proxy,
             graphql: None,
             soap: None,
+            llm: None,
         },
         _ => unreachable!("vérifié plus haut"),
     })
@@ -1145,6 +1192,9 @@ pub fn render_variables(
 ) -> Result<EffectiveRequest, CoreError> {
     let mut out = request.clone();
     out.url = http_scheme(render_text(loaded, &request.url)?);
+    if let Some(llm) = &out.llm {
+        out.url = llm.address(&out.url);
+    }
     for header in &mut out.headers {
         header.name = render_text(loaded, &header.name)?;
         if let Some(value) = &header.value {
@@ -1162,7 +1212,10 @@ pub fn render_variables(
     }
     if let Some(body) = &mut out.body {
         if let Some(content) = &body.content {
-            body.content = Some(render_text(loaded, content)?);
+            body.content = Some(match &mut out.llm {
+                Some(llm) => llm.render(content, &|text| render_text(loaded, text))?,
+                None => render_text(loaded, content)?,
+            });
         }
         if let Some(src) = &body.src {
             body.src = Some(render_text(loaded, src)?);
@@ -1393,6 +1446,7 @@ fn build(request: &EffectiveRequest, root: &Path) -> Result<ResolvedRequest, Cor
         graphql: None,
         decode: request.soap.as_ref().map(|_| crate::soap::decode as _),
         inspect: None,
+        llm: request.llm.map(|llm| llm.send),
     };
     // Avant l'auth : une signature porte sur l'enveloppe envoyée.
     if let Some(soap) = &request.soap {

@@ -403,7 +403,7 @@ string_enum! {
 }
 
 record! {
-    /// Paramètres de génération.
+    /// Paramètres de génération ; les autres clés sont envoyées telles quelles.
     pub struct LlmParams {
         opt temperature: Option<f64> = "temperature",
         opt top_p: Option<f64> = "topP",
@@ -414,10 +414,25 @@ record! {
 }
 
 record! {
+    /// Appel d'outil demandé par le modèle, rappelé dans la conversation.
+    pub struct LlmToolCall {
+        req id: String = "id",
+        req name: String = "name",
+        /// Arguments, en JSON.
+        req arguments: String = "arguments",
+    }
+}
+
+record! {
     /// Message d'une conversation.
     pub struct LlmMessage {
         req role: LlmRole = "role",
         req content: String = "content",
+        /// Message `assistant` : outils demandés.
+        #[schemars(default)]
+        list tool_calls: Vec<LlmToolCall> = "toolCalls",
+        /// Message `tool` : appel auquel il répond.
+        opt tool_call_id: Option<String> = "toolCallId",
     }
 }
 
@@ -434,8 +449,10 @@ record! {
 record! {
     /// Prix par million de tokens, pour le coût estimé.
     pub struct LlmPricing {
-        req input_per_mtok: f64 = "inputPerMTok",
-        req output_per_mtok: f64 = "outputPerMTok",
+        #[schemars(extend("default" = 0.0))]
+        def(0.0) input_per_mtok: f64 = "inputPerMTok",
+        #[schemars(extend("default" = 0.0))]
+        def(0.0) output_per_mtok: f64 = "outputPerMTok",
     }
 }
 

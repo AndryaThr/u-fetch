@@ -410,9 +410,11 @@ export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connecte
 /**
  *  Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
  *  est aussi gardé. Ou parties d'une réponse GraphQL incrémentale (plan 45),
- *  réunies dans le body.
+ *  réunies dans le body. Ou morceaux d'une réponse LLM (plan 50).
  */
-{ event: "stream"; events: Event[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+{ event: "stream"; events: Event[]; 
+/**  Texte ajouté à la réponse d'un modèle ; vide hors d'une requête LLM. */
+text: string } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
 /**  Export écrit : ce que le format de destination ne garde pas. */
 export type ExportWritten = {
@@ -846,6 +848,34 @@ export type LinesInfo = {
 /**  Nouvelles d'une session pour l'interface et la ligne de commande. */
 export type LiveUpdate = { event: "state"; state: SessionState; attempt: number; handshake?: Handshake | null; error?: CoreError | null } | { event: "events"; events: Event[] } | { event: "script"; report: ScriptReport };
 
+/**  Outil que le modèle demande d'appeler ; jamais exécuté. */
+export type LlmCall = {
+	id: string,
+	name: string,
+	/**  Arguments, en JSON. */
+	arguments: string,
+};
+
+/**  Réponse réunie d'un modèle. */
+export type LlmReply = {
+	text: string,
+	/**  Raisonnement, si le serveur le montre. */
+	reasoning: string,
+	calls: LlmCall[],
+	/**  Modèle qui a répondu. */
+	model?: string | null,
+	/**  Raison de l'arrêt, telle que donnée par le serveur. */
+	stop?: string | null,
+	/**  Erreur donnée dans la réponse ou au milieu du flux. */
+	error?: string | null,
+	inputTokens: number,
+	outputTokens: number,
+	/**  Au moins un des deux comptes est estimé. */
+	estimated: boolean,
+	/**  Coût d'après les prix du fichier. */
+	cost?: number | null,
+};
+
 /**  Ligne de la console d'un script. */
 export type LogEntry = {
 	level: string,
@@ -1030,6 +1060,8 @@ export type ResponseMeta = {
 	setCookies: Header[],
 	/**  Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29). */
 	tlsUnverified: boolean,
+	/**  Réponse réunie d'un modèle de langage (plan 50). */
+	llm?: LlmReply | null,
 };
 
 /**

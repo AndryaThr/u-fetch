@@ -145,7 +145,42 @@ export interface GraphqlDraft {
   [key: string]: unknown;
 }
 
-export type AnyRequestDraft = RequestDraft | SoapDraft | GraphqlDraft;
+export const LLM_PROVIDERS = ["openai", "anthropic", "ollama", "compatible"] as const;
+
+export interface LlmMessageDraft {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  /** Outils demandés par ce message `assistant`. */
+  toolCalls?: { id: string; name: string; arguments: string }[];
+  /** Appel auquel répond ce message `tool`. */
+  toolCallId?: string;
+  [key: string]: unknown;
+}
+
+/** Requête `.llm.yaml` (plan 50) : le cœur en fait le body de chaque fournisseur. */
+export interface LlmDraft {
+  format: number;
+  id: string;
+  name: string;
+  order?: string;
+  provider: (typeof LLM_PROVIDERS)[number];
+  /** Absente : adresse du fournisseur. */
+  url?: string;
+  model: string;
+  system?: string;
+  messages?: LlmMessageDraft[];
+  headers?: KeyValueDraft[];
+  auth?: { type: string; [key: string]: unknown };
+  settings?: RequestSettingsDraft;
+  docs?: string;
+  [key: string]: unknown;
+}
+
+export type AnyRequestDraft = RequestDraft | SoapDraft | GraphqlDraft | LlmDraft;
+
+export function isLlm(draft: AnyRequestDraft): draft is LlmDraft {
+  return typeof (draft as LlmDraft).provider === "string";
+}
 
 export function isGraphql(draft: AnyRequestDraft): draft is GraphqlDraft {
   const graphql = (draft as GraphqlDraft).graphql;
@@ -163,11 +198,9 @@ export function isSoap(draft: AnyRequestDraft): draft is SoapDraft {
   );
 }
 
+/** Requête HTTP ordinaire : tout ce qui n'est pas un protocole à part. */
 export function isRequest(draft: AnyRequestDraft): draft is RequestDraft {
-  return (
-    typeof (draft as RequestDraft).method === "string" &&
-    typeof (draft as RequestDraft).url === "string"
-  );
+  return !isSoap(draft) && !isGraphql(draft) && !isLlm(draft);
 }
 
 /** Langage CodeMirror d'un body textuel ; `undefined` pour les types sans texte. */

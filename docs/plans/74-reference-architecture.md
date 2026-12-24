@@ -38,6 +38,7 @@ ufetch (CLI, binaire unique) : run, import, export, mock, docs, scan, mcp, load,
 | GraphQL | `apollo-compiler` + `apollo-parser` ; `cm6-graphql` (UI, à la demande) | plans 20, 45 |
 | XML / SOAP | `quick-xml` sans DTD + WSDL/XSD maison + `sxd-xpath` | plan 46, ADR 11 |
 | MQTT | client maison (3.1.1 et 5) | ADR 13 |
+| LLM | moteur HTTP + lecteur maison, `react-markdown` | plan 50 |
 | Scripts | QuickJS via `rquickjs` 0.15 | plan 26 |
 | Analyse JS | `oxc` | conversion de dialectes, lint |
 | YAML | `saphyr-parser` 0.4 (événements) + émetteur canonique maison | plan 03 |

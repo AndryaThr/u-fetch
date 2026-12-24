@@ -52,6 +52,7 @@ fn request(url: String) -> ResolvedRequest {
         graphql: None,
         decode: None,
         inspect: None,
+        llm: None,
     }
 }
 

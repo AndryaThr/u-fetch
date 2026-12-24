@@ -543,9 +543,11 @@ fn watch_target(session: &Session, inside: Option<&str>) -> Result<WatchTarget, 
             EntryKind::Folder => Ok(WatchTarget::Folder {
                 path: entry.path.clone(),
             }),
-            EntryKind::Request | EntryKind::Soap | EntryKind::Graphql => Ok(WatchTarget::Request {
-                path: entry.path.clone(),
-            }),
+            EntryKind::Request | EntryKind::Soap | EntryKind::Graphql | EntryKind::Llm => {
+                Ok(WatchTarget::Request {
+                    path: entry.path.clone(),
+                })
+            }
             _ => Err(CoreError::new("cli-nothing-to-run").arg("target", path.to_owned())),
         };
     }

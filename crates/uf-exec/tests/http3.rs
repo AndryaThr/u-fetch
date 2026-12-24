@@ -154,6 +154,7 @@ fn request(method: &str, url: String) -> ResolvedRequest {
         graphql: None,
         decode: None,
         inspect: None,
+        llm: None,
     }
 }
 
@@ -281,7 +282,7 @@ fn forms_redirects_large_bodies_and_streams() {
         .events
         .iter()
         .map(|event| match event {
-            ExecEvent::Stream { events } => events.len(),
+            ExecEvent::Stream { events, .. } => events.len(),
             _ => 0,
         })
         .sum();

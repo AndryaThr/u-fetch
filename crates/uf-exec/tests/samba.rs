@@ -34,6 +34,7 @@ fn post(path: &str, kind: CurlAuthKind, username: &str, password: &str) -> (u16,
             graphql: None,
             decode: None,
             inspect: None,
+            llm: None,
         },
         move |event| {
             let _ = tx.send(event);

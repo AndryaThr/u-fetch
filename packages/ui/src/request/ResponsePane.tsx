@@ -3,6 +3,7 @@ import type {
   CoreError,
   Event as RealtimeEvent,
   LinesInfo,
+  LlmReply,
   ResponseMeta,
   ScriptReport,
   XmlResponse,
@@ -31,6 +32,7 @@ import { VirtualViewer } from "./VirtualViewer";
 import { FaultView, XmlTree } from "./XmlResponse";
 
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
+const LlmReplyView = lazy(() => import("../llm/LlmReplyView"));
 const InspectionView = lazy(() => import("./InspectionView"));
 
 /** Octets lus d'un body affiché en entier ; au-delà du seuil, visualiseur virtuel. */
@@ -59,6 +61,8 @@ function useThreshold(): number {
 interface ResponseActions {
   /** Ajoute une assertion au script post-réponse ; absent sans scripts. */
   onAssertion?(code: string): void;
+  /** Ajoute la réponse d'un modèle à la conversation. */
+  onContinue?(reply: LlmReply): void;
   onSnapshot(execId: number, meta: ResponseMeta, name: string, ignore: string[]): Promise<string>;
 }
 
@@ -68,6 +72,7 @@ export function ResponsePane({
   execId,
   reports,
   onAssertion,
+  onContinue,
   onSnapshot,
 }: ResponseActions & {
   state: ResponseViewState;
@@ -93,7 +98,15 @@ export function ResponsePane({
             {state.phase === "cancelled" && t("request-response-cancelled")}
           </p>
           <div className="min-h-0 flex-1">
-            <EventsView events={state.events} />
+            {state.text === undefined ? (
+              <EventsView events={state.events} />
+            ) : (
+              <Suspense fallback={null}>
+                <div className="h-full overflow-auto">
+                  <LlmReplyView text={state.text} />
+                </div>
+              </Suspense>
+            )}
           </div>
         </>
       ) : (
@@ -117,6 +130,7 @@ export function ResponsePane({
           execId={execId}
           reports={reports}
           onAssertion={onAssertion}
+          onContinue={onContinue}
           onSnapshot={onSnapshot}
         />
       )}
@@ -161,6 +175,7 @@ function Done({
   execId,
   reports,
   onAssertion,
+  onContinue,
   onSnapshot,
 }: ResponseActions & {
   meta: ResponseMeta;
@@ -220,9 +235,10 @@ function Done({
   };
 
   return (
-    <Tabs defaultValue={events ? "events" : "pretty"}>
+    <Tabs defaultValue={meta.llm ? "reply" : events ? "events" : "pretty"}>
       <PaneHeader className="flex-wrap gap-y-0 pl-1">
         <TabsList aria-label={t("request-response")}>
+          {meta.llm && <TabsTrigger value="reply">{t("llm-tab-reply")}</TabsTrigger>}
           {events && (
             <TabsTrigger value="events">
               {t("viewer-tab-events")}
@@ -339,6 +355,13 @@ function Done({
           onSave={(name, ignore) => onSnapshot(execId, meta, name, ignore)}
           onClose={() => setSnapshotOpen(false)}
         />
+      )}
+      {meta.llm && (
+        <TabsContent value="reply">
+          <Suspense fallback={null}>
+            <LlmReplyView text={meta.llm.text} reply={meta.llm} onContinue={onContinue} />
+          </Suspense>
+        </TabsContent>
       )}
       {events && (
         <TabsContent value="events">

@@ -26,6 +26,7 @@ use crate::incremental::{self, Parts};
 use crate::inspect::{
     Certificate, ConnectionInfo, InspectKind, Inspection, Inspections, Recorder, TlsInfo,
 };
+use crate::llm::{LlmReader, LlmReply, LlmSend};
 use crate::proxy::SystemProxy;
 use crate::realtime::sse::{self, SseEvent, SseParser};
 use crate::realtime::{DEFAULT_MAX_MESSAGE, Data, Direction, Event};
@@ -107,6 +108,8 @@ pub struct ResolvedRequest {
     /// Garder les octets échangés ([`HttpEngine::inspection`]), sans ces valeurs
     /// secrètes (plan 49).
     pub inspect: Option<Vec<String>>,
+    /// Réponse d'un modèle de langage, à réunir (plan 50).
+    pub llm: Option<LlmSend>,
 }
 
 /// `(Content-Type, body)` → body à garder à la place ; `None` : inchangé.
@@ -167,6 +170,8 @@ pub struct ResponseMeta {
     pub set_cookies: Vec<Header>,
     /// Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29).
     pub tls_unverified: bool,
+    /// Réponse réunie d'un modèle de langage (plan 50).
+    pub llm: Option<Box<LlmReply>>,
 }
 
 /// Événement d'un envoi, dans l'ordre où il survient.
@@ -194,9 +199,11 @@ pub enum ExecEvent {
     },
     /// Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
     /// est aussi gardé. Ou parties d'une réponse GraphQL incrémentale (plan 45),
-    /// réunies dans le body.
+    /// réunies dans le body. Ou morceaux d'une réponse LLM (plan 50).
     Stream {
         events: Vec<crate::realtime::Event>,
+        /// Texte ajouté à la réponse d'un modèle ; vide hors d'une requête LLM.
+        text: String,
     },
     Progress {
         down: f64,
@@ -465,18 +472,59 @@ impl PartsReader {
     }
 }
 
+/// Un document JSON par ligne (Ollama).
+#[derive(Default)]
+struct LinesReader {
+    line: Vec<u8>,
+    seq: u32,
+    stopped: bool,
+}
+
+impl LinesReader {
+    fn read(&mut self, data: &[u8]) -> Vec<Event> {
+        if self.stopped {
+            return Vec::new();
+        }
+        self.line.extend_from_slice(data);
+        let mut out = Vec::new();
+        if let Some(end) = self.line.iter().rposition(|byte| *byte == b'\n') {
+            let rest = self.line.split_off(end + 1);
+            for line in String::from_utf8_lossy(&self.line).lines() {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                self.seq += 1;
+                let mut event =
+                    Event::new(Direction::Received, "event", Data::Text(line.to_owned()));
+                event.seq = self.seq;
+                out.push(event);
+            }
+            self.line = rest;
+        }
+        self.stopped = self.line.len() > DEFAULT_MAX_MESSAGE;
+        out
+    }
+}
+
 /// Flux lu au fil de l'eau, selon le type de la réponse.
 enum StreamReader {
     Sse(SseReader),
     Parts(PartsReader),
+    Lines(LinesReader),
 }
 
 impl StreamReader {
-    fn of(status: u16, headers: &[Header], graphql: bool) -> Option<Self> {
+    fn of(status: u16, headers: &[Header], graphql: bool, llm: bool) -> Option<Self> {
         if is_event_stream(status, headers) {
             return Some(StreamReader::Sse(SseReader::default()));
         }
-        if !graphql || content_encoding(headers).is_some() {
+        if content_encoding(headers).is_some() {
+            return None;
+        }
+        if llm && content_type(headers).is_some_and(|kind| kind.contains("ndjson")) {
+            return Some(StreamReader::Lines(LinesReader::default()));
+        }
+        if !graphql {
             return None;
         }
         Some(StreamReader::Parts(PartsReader {
@@ -490,6 +538,7 @@ impl StreamReader {
         match self {
             StreamReader::Sse(reader) => reader.read(data),
             StreamReader::Parts(reader) => reader.read(data),
+            StreamReader::Lines(reader) => reader.read(data),
         }
     }
 }
@@ -528,6 +577,7 @@ pub(crate) struct Transfer {
     /// Lecture d'un flux d'événements reçu par un envoi ordinaire.
     events: Option<StreamReader>,
     pub graphql: Option<GraphqlTransfer>,
+    llm: Option<(LlmSend, LlmReader)>,
     decode: Option<BodyDecoder>,
     body: Option<BodySink>,
     upload: Option<File>,
@@ -579,6 +629,7 @@ impl Transfer {
             live,
             events: None,
             graphql,
+            llm: req.llm.map(|send| (send, LlmReader::default())),
             decode: req.decode,
             body: Some(BodySink::new(id, limit)),
             upload: None,
@@ -636,7 +687,13 @@ impl Handler for Transfer {
         if let Some(reader) = self.events.as_mut() {
             let events = reader.read(data);
             if !events.is_empty() {
-                (self.sink)(ExecEvent::Stream { events });
+                let text = self.llm.as_mut().map_or_else(String::new, |(_, reader)| {
+                    events
+                        .iter()
+                        .map(|event| reader.push(&event.text))
+                        .collect()
+                });
+                (self.sink)(ExecEvent::Stream { events, text });
             }
         }
         let Some(body) = self.body.as_mut() else {
@@ -682,8 +739,12 @@ impl Handler for Transfer {
                 match self.live.as_mut() {
                     Some(live) => live.active = stream,
                     None => {
-                        self.events =
-                            StreamReader::of(self.status, &self.headers, self.graphql.is_some());
+                        self.events = StreamReader::of(
+                            self.status,
+                            &self.headers,
+                            self.graphql.is_some(),
+                            self.llm.is_some(),
+                        );
                     }
                 }
                 (self.sink)(ExecEvent::Headers {
@@ -1444,7 +1505,11 @@ pub(crate) fn conclude(
                     size = decoded.len() as u64;
                     on_disk = replace_body(store, id, &decoded, transfer.limit)?;
                 }
+                let llm = transfer.llm.take().and_then(|(send, reader)| {
+                    reader.finish(|| store.read(id, 0, size).and_then(Result::ok), send)
+                });
                 Ok(ResponseMeta {
+                    llm: llm.map(Box::new),
                     status: transfer.status,
                     reason: transfer.reason.clone(),
                     version: transfer.version.clone(),

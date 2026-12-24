@@ -398,7 +398,7 @@ function LoadedStep({
         <div className="flex">
           <RequestBar draft={draft} edit={edit} onError={setError} />
         </div>
-        <UrlVariables collectionId={collectionId} path={path} url={draft.url} />
+        <UrlVariables collectionId={collectionId} path={path} url={draft.url ?? ""} />
         <ErrorText error={error} />
       </div>
       <RequestTabs

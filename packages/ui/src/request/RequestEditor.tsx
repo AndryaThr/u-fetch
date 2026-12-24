@@ -12,6 +12,7 @@ import {
   COMMON_HEADERS,
   COMMON_METHODS,
   isGraphql,
+  isLlm,
   isRequest,
   isSoap,
   type AnyRequestDraft,
@@ -26,6 +27,7 @@ type TabName = "params" | "auth" | "headers" | "body" | "scripts" | "settings" |
 const ignore = () => {};
 
 const tabsOf = (draft: AnyRequestDraft): readonly TabName[] => {
+  if (isLlm(draft)) return ["body", "auth", "headers", "settings", "docs"];
   if (isSoap(draft) || isGraphql(draft))
     return ["body", "auth", "headers", "scripts", "settings", "docs"];
   return ["params", "auth", "headers", "body", "scripts", "settings", "docs"];
@@ -48,19 +50,21 @@ export function RequestBar({
   const { i18n, transport } = useApp();
   const { t } = i18n;
   const methodsId = useId();
-  const http = isSoap(draft) || isGraphql(draft) ? undefined : draft;
+  const http = isRequest(draft) ? draft : undefined;
   const editHttp = (change: (d: RequestDraft) => RequestDraft) =>
-    edit((d) => (isSoap(d) || isGraphql(d) ? d : change(d)));
+    edit((d) => (isRequest(d) ? change(d) : d));
   const setUrl = (url: string) =>
     edit((d) =>
-      isSoap(d) || isGraphql(d)
-        ? { ...d, url }
-        : {
+      isRequest(d)
+        ? {
             ...d,
             url,
             params: paramsFromUrl(url, d.params),
             pathParams: syncPathParams(url, d.pathParams),
-          },
+          }
+        : isLlm(d)
+          ? { ...d, url: url || undefined }
+          : { ...d, url },
     );
   // Commande cURL collée dans la barre d'URL : la requête est remplie (plan 22).
   const onPaste = (e: ClipboardEvent) => {
@@ -84,7 +88,7 @@ export function RequestBar({
       })
       .catch((reason: CoreError) => onError(reason));
   };
-  // SOAP et GraphQL : la méthode découle du transport, elle ne s'édite pas.
+  // SOAP, GraphQL et LLM : la méthode découle du transport, elle ne s'édite pas.
   const fixedMethod = isGraphql(draft) && draft.transport === "get" ? "GET" : "POST";
 
   return (
@@ -114,10 +118,10 @@ export function RequestBar({
       <input
         className="h-full min-w-0 flex-1 rounded-r-md bg-transparent px-3 font-editor outline-none placeholder:text-fg-muted"
         aria-label={t("request-url")}
-        placeholder={t("request-url-placeholder")}
+        placeholder={t(isLlm(draft) ? "llm-url-placeholder" : "request-url-placeholder")}
         spellCheck={false}
         autoComplete="off"
-        value={draft.url}
+        value={draft.url ?? ""}
         onChange={(e) => setUrl(e.target.value)}
         onPaste={onPaste}
       />
@@ -151,9 +155,9 @@ export function RequestTabs({
   extra?: readonly ExtraTab[];
 }) {
   const { t } = useApp().i18n;
-  const http = isSoap(draft) || isGraphql(draft) ? undefined : draft;
+  const http = isRequest(draft) ? draft : undefined;
   const editHttp = (change: (d: RequestDraft) => RequestDraft) =>
-    edit((d) => (isSoap(d) || isGraphql(d) ? d : change(d)));
+    edit((d) => (isRequest(d) ? change(d) : d));
 
   return (
     <Tabs defaultValue={(extra[0] ?? { name: tabsOf(draft)[0]! }).name}>
@@ -169,7 +173,9 @@ export function RequestTabs({
               ? t("graphql-tab-query")
               : name === "body" && isSoap(draft)
                 ? t("soap-tab-envelope")
-                : t(`request-tab-${name}`)}
+                : name === "body" && isLlm(draft)
+                  ? t("llm-tab-conversation")
+                  : t(`request-tab-${name}`)}
             {name === "params" && <Count value={count(http?.params)} />}
             {name === "headers" && <Count value={count(draft.headers)} />}
           </TabsTrigger>
@@ -220,13 +226,15 @@ export function RequestTabs({
           edit={edit}
         />
       </TabsContent>
-      <TabsContent value="scripts" className="flex flex-col">
-        <ScriptsTab
-          collectionId={collectionId}
-          scripts={draft.scripts}
-          onChange={(scripts) => edit((d) => ({ ...d, scripts }))}
-        />
-      </TabsContent>
+      {!isLlm(draft) && (
+        <TabsContent value="scripts" className="flex flex-col">
+          <ScriptsTab
+            collectionId={collectionId}
+            scripts={draft.scripts}
+            onChange={(scripts) => edit((d) => ({ ...d, scripts }))}
+          />
+        </TabsContent>
+      )}
       <TabsContent value="auth">
         <AuthTab
           collectionId={collectionId}

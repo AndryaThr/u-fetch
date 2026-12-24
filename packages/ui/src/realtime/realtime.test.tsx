@@ -135,7 +135,7 @@ describe("réponse en flux", () => {
     });
     await openRequest(context);
     await context.user.click(screen.getByRole("button", { name: "Send" }));
-    act(() => emit({ event: "stream", events: [event(1), event(2)] }));
+    act(() => emit({ event: "stream", events: [event(1), event(2)], text: "" }));
     const journal = await screen.findByRole(
       "listbox",
       { name: "Message log" },

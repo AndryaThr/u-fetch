@@ -74,6 +74,7 @@ fn get(url: &str) -> ResolvedRequest {
         graphql: None,
         decode: None,
         inspect: None,
+        llm: None,
     }
 }
 

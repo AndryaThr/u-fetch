@@ -331,7 +331,7 @@
       ]
     },
     "LlmParams": {
-      "description": "Paramètres de génération.",
+      "description": "Paramètres de génération ; les autres clés sont envoyées telles quelles.",
       "type": "object",
       "properties": {
         "temperature": {
@@ -365,6 +365,17 @@
         },
         "content": {
           "type": "string"
+        },
+        "toolCalls": {
+          "description": "Message `assistant` : outils demandés.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LlmToolCall"
+          }
+        },
+        "toolCallId": {
+          "description": "Message `tool` : appel auquel il répond.",
+          "type": "string"
         }
       },
       "required": [
@@ -380,6 +391,27 @@
         "user",
         "assistant",
         "tool"
+      ]
+    },
+    "LlmToolCall": {
+      "description": "Appel d'outil demandé par le modèle, rappelé dans la conversation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "arguments": {
+          "description": "Arguments, en JSON.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "arguments"
       ]
     },
     "LlmTool": {
@@ -406,11 +438,13 @@
       "properties": {
         "inputPerMTok": {
           "type": "number",
-          "format": "double"
+          "format": "double",
+          "default": 0.0
         },
         "outputPerMTok": {
           "type": "number",
-          "format": "double"
+          "format": "double",
+          "default": 0.0
         }
       },
       "required": [

@@ -30,6 +30,8 @@ export interface ResponseViewState {
   error?: CoreError;
   /** Réponse `text/event-stream` : ses événements, au fil de l'eau. */
   events?: readonly RealtimeEvent[];
+  /** Réponse d'un modèle : texte reçu jusqu'ici (plan 50). */
+  text?: string;
   progress?: { down: number; up: number };
   stages: {
     dns?: number;
@@ -59,7 +61,11 @@ export function reduceResponse(state: ResponseViewState, event: ExecEvent): Resp
         stages: { ...state.stages, status: event.status, version: event.version },
       };
     case "stream":
-      return { ...state, events: [...(state.events ?? []), ...event.events].slice(-MAX_EVENTS) };
+      return {
+        ...state,
+        events: [...(state.events ?? []), ...event.events].slice(-MAX_EVENTS),
+        text: event.text ? (state.text ?? "") + event.text : state.text,
+      };
     case "progress":
       return { ...state, progress: { down: event.down ?? 0, up: event.up ?? 0 } };
     case "done":

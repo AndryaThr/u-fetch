@@ -13,6 +13,7 @@ mod identity;
 mod incremental;
 pub mod inspect;
 mod keys;
+pub mod llm;
 pub(crate) mod net;
 mod proxy;
 pub mod realtime;

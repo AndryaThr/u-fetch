@@ -99,6 +99,7 @@ impl StoredRequest {
             graphql: None,
             decode: None,
             inspect: None,
+            llm: None,
         })
     }
 }

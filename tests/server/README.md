@@ -59,6 +59,10 @@ Une clé inconnue ou une valeur invalide donne un 400.
 | `Chat`        | bidirectionnel | Renvoie chaque message                                   |
 | `Inspect`     | unaire         | Métadonnées reçues, réponse de taille voulue et trailers |
 
+### LLM
+
+`POST /llm/openai/v1/chat/completions`, `/llm/anthropic/v1/messages` et `/llm/ollama/api/chat`, en flux ou non. Réponses déterministes : le dernier message est répété, un token par mot. Avec `tools`, le premier outil est appelé avec `{ "query": … }`, puis son résultat est cité. La clé `invalid` est refusée ; `?interval=` règle l'écart entre deux morceaux, en ms.
+
 ### MQTT
 
 Broker 3.1.1 et 5 (`aedes`), partagé par ses trois ports. Connexion anonyme, ou `mqtt` / `mqtt`. Publier sur `server/kick` fait couper la connexion de son auteur : son last will est alors publié.

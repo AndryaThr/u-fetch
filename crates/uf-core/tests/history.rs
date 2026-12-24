@@ -21,6 +21,7 @@ fn request() -> ResolvedRequest {
         graphql: None,
         decode: None,
         inspect: None,
+        llm: None,
     }
 }
 
@@ -46,6 +47,7 @@ fn meta(status: u16) -> ResponseMeta {
         compressed_size: None,
         set_cookies: Vec::new(),
         tls_unverified: false,
+        llm: None,
     }
 }
 

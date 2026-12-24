@@ -52,6 +52,7 @@ fn request(s: &TestServer, method: &str, path: &str) -> ResolvedRequest {
         graphql: None,
         decode: None,
         inspect: None,
+        llm: None,
     }
 }
 
@@ -529,7 +530,7 @@ fn an_ordinary_request_reports_the_events_of_a_stream() {
     let mut lines = Vec::new();
     loop {
         match rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap() {
-            ExecEvent::Stream { events } => lines.extend(events),
+            ExecEvent::Stream { events, .. } => lines.extend(events),
             ExecEvent::Done { .. } => break,
             ExecEvent::Failed { error } => panic!("{error}"),
             _ => {}

@@ -7,7 +7,8 @@ import { KeyValueTable } from "./KeyValueTable";
 import {
   BODY_TYPES,
   bodyLanguage,
-  isGraphql,
+  isLlm,
+  isRequest,
   isSoap,
   type AnyRequestDraft,
   type BodyDraft,
@@ -21,6 +22,8 @@ import { TemplateEditor } from "./TemplateEditor";
 const GraphqlPanel = lazy(() => import("../graphql/GraphqlPanel"));
 /** Éditeur SOAP, chargé à la première requête SOAP. */
 const SoapPanel = lazy(() => import("../soap/SoapPanel"));
+/** Conversation LLM, chargée à la première requête LLM. */
+const LlmPanel = lazy(() => import("../llm/LlmPanel"));
 
 type Edit = (change: (draft: AnyRequestDraft) => AnyRequestDraft) => void;
 interface BodyProps<Draft> {
@@ -41,7 +44,7 @@ export function BodyTab({
   answeredId?: number;
 }) {
   const { t } = useApp().i18n;
-  if (!isGraphql(draft) && !isSoap(draft)) return <HttpBody {...props} draft={draft} />;
+  if (isRequest(draft)) return <HttpBody {...props} draft={draft} />;
   const { collectionId, path, edit } = props;
   const panel = {
     collectionId,
@@ -52,6 +55,8 @@ export function BodyTab({
     <Suspense fallback={<p className="p-4 text-fg-muted">{t("request-loading")}</p>}>
       {isSoap(draft) ? (
         <SoapPanel {...panel} draft={draft} />
+      ) : isLlm(draft) ? (
+        <LlmPanel draft={draft} onChange={panel.onChange} />
       ) : (
         <GraphqlPanel {...panel} draft={draft} answeredId={answeredId} />
       )}

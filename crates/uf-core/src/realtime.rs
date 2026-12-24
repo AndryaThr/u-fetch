@@ -1478,6 +1478,7 @@ pub fn exchange(session: &Session, body: Vec<u8>) -> Exchange {
             compressed_size: None,
             set_cookies: Vec::new(),
             tls_unverified: false,
+            llm: None,
         },
         body,
     }

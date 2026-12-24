@@ -54,6 +54,7 @@ import {
   StepForward,
   Unlink,
   Workflow,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "./ui/cn";
 
@@ -120,6 +121,7 @@ export const icons = {
   "protocol.sio": svgIcon("socketio"),
   "protocol.grpc": svgIcon("grpc"),
   "protocol.mqtt": svgIcon("mqtt"),
+  "protocol.llm": Sparkles,
   "git.branch": GitBranch,
   "status.error": CircleAlert,
   "status.done": Check,

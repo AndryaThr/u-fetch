@@ -1286,18 +1286,22 @@ export type ExecEvent_Deserialize = { event: "dns"; ms: number | null } | { even
 /**
  *  Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
  *  est aussi gardé. Ou parties d'une réponse GraphQL incrémentale (plan 45),
- *  réunies dans le body.
+ *  réunies dans le body. Ou morceaux d'une réponse LLM (plan 50).
  */
-{ event: "stream"; events: Event_Deserialize[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Deserialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+{ event: "stream"; events: Event_Deserialize[]; 
+/**  Texte ajouté à la réponse d'un modèle ; vide hors d'une requête LLM. */
+text: string } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Deserialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
 /**  Événement d'un envoi, dans l'ordre où il survient. */
 export type ExecEvent_Serialize = { event: "dns"; ms: number | null } | { event: "connected"; ms: number | null } | { event: "tls"; ms: number | null } | { event: "headers"; status: number; version: string; headers: Header[] } | 
 /**
  *  Événements reçus d'une réponse `text/event-stream` (plan 43) ; le body
  *  est aussi gardé. Ou parties d'une réponse GraphQL incrémentale (plan 45),
- *  réunies dans le body.
+ *  réunies dans le body. Ou morceaux d'une réponse LLM (plan 50).
  */
-{ event: "stream"; events: Event_Serialize[] } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Serialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+{ event: "stream"; events: Event_Serialize[]; 
+/**  Texte ajouté à la réponse d'un modèle ; vide hors d'une requête LLM. */
+text: string } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta_Serialize } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
 /**  Export écrit : ce que le format de destination ne garde pas. */
 export type ExportWritten = {
@@ -2054,6 +2058,57 @@ export type LiveUpdate_Deserialize = { event: "state"; state: SessionState; atte
 /**  Nouvelles d'une session pour l'interface et la ligne de commande. */
 export type LiveUpdate_Serialize = { event: "state"; state: SessionState; attempt: number; handshake: Handshake_Serialize | null; error: CoreError | null } | { event: "events"; events: Event_Serialize[] } | { event: "script"; report: ScriptReport_Serialize };
 
+/**  Outil que le modèle demande d'appeler ; jamais exécuté. */
+export type LlmCall = {
+	id: string,
+	name: string,
+	/**  Arguments, en JSON. */
+	arguments: string,
+};
+
+/**  Réponse réunie d'un modèle. */
+export type LlmReply = LlmReply_Serialize | LlmReply_Deserialize;
+
+/**  Réponse réunie d'un modèle. */
+export type LlmReply_Deserialize = {
+	text: string,
+	/**  Raisonnement, si le serveur le montre. */
+	reasoning: string,
+	calls: LlmCall[],
+	/**  Modèle qui a répondu. */
+	model?: string | null,
+	/**  Raison de l'arrêt, telle que donnée par le serveur. */
+	stop?: string | null,
+	/**  Erreur donnée dans la réponse ou au milieu du flux. */
+	error?: string | null,
+	inputTokens: number,
+	outputTokens: number,
+	/**  Au moins un des deux comptes est estimé. */
+	estimated: boolean,
+	/**  Coût d'après les prix du fichier. */
+	cost?: number | null,
+};
+
+/**  Réponse réunie d'un modèle. */
+export type LlmReply_Serialize = {
+	text: string,
+	/**  Raisonnement, si le serveur le montre. */
+	reasoning: string,
+	calls: LlmCall[],
+	/**  Modèle qui a répondu. */
+	model: string | null,
+	/**  Raison de l'arrêt, telle que donnée par le serveur. */
+	stop: string | null,
+	/**  Erreur donnée dans la réponse ou au milieu du flux. */
+	error: string | null,
+	inputTokens: number,
+	outputTokens: number,
+	/**  Au moins un des deux comptes est estimé. */
+	estimated: boolean,
+	/**  Coût d'après les prix du fichier. */
+	cost: number | null,
+};
+
 /**  Ligne de la console d'un script. */
 export type LogEntry = {
 	level: string,
@@ -2327,6 +2382,8 @@ export type ResponseMeta_Deserialize = {
 	setCookies: Header[],
 	/**  Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29). */
 	tlsUnverified: boolean,
+	/**  Réponse réunie d'un modèle de langage (plan 50). */
+	llm?: LlmReply_Deserialize | null,
 };
 
 /**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
@@ -2351,6 +2408,8 @@ export type ResponseMeta_Serialize = {
 	setCookies: Header[],
 	/**  Reçue en HTTPS sans vérifier le certificat (`verifyTls: false`, plan 29). */
 	tlsUnverified: boolean,
+	/**  Réponse réunie d'un modèle de langage (plan 50). */
+	llm: LlmReply_Serialize | null,
 };
 
 /**

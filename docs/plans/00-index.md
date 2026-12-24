@@ -192,7 +192,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [x] [47 gRPC](47-grpc.md) (Windows)
 - [x] [48 MQTT](48-mqtt.md)
 - [x] [49 HTTP/3 et inspection](49-http3-inspection.md)
-- [ ] [50 Requêtes LLM](50-requetes-llm.md)
+- [x] [50 Requêtes LLM](50-requetes-llm.md) (Windows ; Ollama réel à vérifier)
 - [ ] [51 Client MCP](51-client-mcp.md)
 - [ ] [52 Serveur MCP](52-serveur-mcp.md)
 

@@ -16,7 +16,7 @@ import { SecretPromptDialog } from "../variables/SecretPromptDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
 import { CodegenDialog } from "./CodegenDialog";
 import { MatrixDialog } from "./MatrixDialog";
-import { isSubscription, type AnyRequestDraft } from "./model";
+import { isLlm, isSubscription, type AnyRequestDraft } from "./model";
 import { ResponseDiffDialog } from "./ResponseDiffDialog";
 import { RequestBar, RequestTabs } from "./RequestEditor";
 import { ResponsePane } from "./ResponsePane";
@@ -209,7 +209,7 @@ export function RequestView({
             </Button>
           )}
         </div>
-        <UrlVariables collectionId={collectionId} path={path} url={draft.url} />
+        <UrlVariables collectionId={collectionId} path={path} url={draft.url ?? ""} />
         <UnverifiedTls collectionId={collectionId} path={path} draft={draft} />
         {shownError && (
           <p role="alert" className="text-danger">
@@ -254,12 +254,33 @@ export function RequestView({
             state={response}
             execId={execId}
             reports={reports}
-            onAssertion={(code) =>
+            onContinue={({ text, calls }) =>
               edit((d) => {
-                const before = d.scripts?.postResponse?.trimEnd();
-                const postResponse = before ? `${before}\n${code}` : code;
-                return { ...d, scripts: { ...d.scripts, postResponse } };
+                if (!isLlm(d)) return d;
+                const said = { role: "assistant" as const, content: text };
+                const next = calls.length
+                  ? calls.map(({ id }) => ({ role: "tool" as const, content: "", toolCallId: id }))
+                  : [{ role: "user" as const, content: "" }];
+                return {
+                  ...d,
+                  messages: [
+                    ...(d.messages ?? []),
+                    calls.length ? { ...said, toolCalls: calls } : said,
+                    ...next,
+                  ],
+                };
               })
+            }
+            onAssertion={
+              isLlm(draft)
+                ? undefined
+                : (code) =>
+                    edit((d) => {
+                      if (isLlm(d)) return d;
+                      const before = d.scripts?.postResponse?.trimEnd();
+                      const postResponse = before ? `${before}\n${code}` : code;
+                      return { ...d, scripts: { ...d.scripts, postResponse } };
+                    })
             }
             onSnapshot={(id, meta, name, ignore) =>
               transport.snapshotSave(collectionId, path, name, id, meta as JsonValue, ignore)

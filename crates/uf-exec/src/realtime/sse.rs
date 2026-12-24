@@ -142,7 +142,7 @@ impl RealtimeEngine {
 }
 
 enum Signal {
-    Event(ExecEvent),
+    Event(Box<ExecEvent>),
     Chunk(Vec<u8>),
 }
 
@@ -183,7 +183,7 @@ impl SseConnection {
             request,
             false,
             move |event| {
-                let _ = events.send(Signal::Event(event));
+                let _ = events.send(Signal::Event(Box::new(event)));
             },
             move |chunk| {
                 if waiting.load(Ordering::Acquire) > MAX_QUEUED {
@@ -217,17 +217,7 @@ impl SseConnection {
                 },
             };
             match signal {
-                Some(Signal::Event(ExecEvent::Headers {
-                    status, headers, ..
-                })) if is_event_stream(status, &headers) => {
-                    link.opened(Handshake {
-                        url: url.clone(),
-                        status,
-                        request_headers: sent.clone(),
-                        headers,
-                        ..Handshake::default()
-                    });
-                }
+                None => return Ok(Ended::default()),
                 Some(Signal::Chunk(chunk)) => {
                     for event in parser.push(&chunk) {
                         match event {
@@ -263,38 +253,51 @@ impl SseConnection {
                         http.resume(id);
                     }
                 }
-                Some(Signal::Event(ExecEvent::Done { meta })) => {
-                    if link.opened {
+                Some(Signal::Event(event)) => match *event {
+                    ExecEvent::Headers {
+                        status, headers, ..
+                    } if is_event_stream(status, &headers) => {
+                        link.opened(Handshake {
+                            url: url.clone(),
+                            status,
+                            request_headers: sent.clone(),
+                            headers,
+                            ..Handshake::default()
+                        });
+                    }
+                    ExecEvent::Done { meta } => {
+                        if link.opened {
+                            http.store().remove(id);
+                            // Le serveur a fini sa réponse : le flux est complet.
+                            return Ok(Ended::default());
+                        }
+                        let body = http
+                            .store()
+                            .read(id, 0, 256 * 1024)
+                            .and_then(Result::ok)
+                            .unwrap_or_default();
                         http.store().remove(id);
-                        // Le serveur a fini sa réponse : le flux est complet.
-                        return Ok(Ended::default());
+                        let error = if (200..300).contains(&meta.status) {
+                            CoreError::new("sse-not-a-stream")
+                        } else {
+                            CoreError::new("realtime-refused").arg("status", meta.status)
+                        };
+                        return Err(Failure {
+                            error,
+                            handshake: Some(Box::new(handshake_of(&meta, &sent, &body))),
+                            retry: false,
+                        });
                     }
-                    let body = http
-                        .store()
-                        .read(id, 0, 256 * 1024)
-                        .and_then(Result::ok)
-                        .unwrap_or_default();
-                    http.store().remove(id);
-                    let error = if (200..300).contains(&meta.status) {
-                        CoreError::new("sse-not-a-stream")
-                    } else {
-                        CoreError::new("realtime-refused").arg("status", meta.status)
-                    };
-                    return Err(Failure {
-                        error,
-                        handshake: Some(Box::new(handshake_of(&meta, &sent, &body))),
-                        retry: false,
-                    });
-                }
-                Some(Signal::Event(ExecEvent::Failed { error })) => {
-                    if !link.opened {
-                        return Err(error.into());
+                    ExecEvent::Failed { error } => {
+                        if !link.opened {
+                            return Err(error.into());
+                        }
+                        link.system("error", error.to_string());
+                        return Ok(Ended { retry: true, wait });
                     }
-                    link.system("error", error.to_string());
-                    return Ok(Ended { retry: true, wait });
-                }
-                Some(Signal::Event(ExecEvent::Cancelled)) | None => return Ok(Ended::default()),
-                Some(Signal::Event(_)) => {}
+                    ExecEvent::Cancelled => return Ok(Ended::default()),
+                    _ => {}
+                },
             }
         }
     }
