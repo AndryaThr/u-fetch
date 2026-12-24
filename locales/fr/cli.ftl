@@ -234,3 +234,5 @@ cli-mcp-listening =
     Serveur MCP à l’écoute : { $url }
     Jeton (Authorization: Bearer) : { $token }
     Ctrl+C pour arrêter.
+cli-command-docs = Génère une documentation d'API HTML statique et autonome.
+cli-docs-done = Documentation écrite dans { $path } ({ $requests } requêtes).

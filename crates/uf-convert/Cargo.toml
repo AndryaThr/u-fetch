@@ -21,6 +21,8 @@ oxc_ast_visit.workspace = true
 oxc_parser.workspace = true
 oxc_semantic.workspace = true
 oxc_span.workspace = true
+pulldown-cmark = "0.13"
+ammonia = "4"
 
 [dev-dependencies]
 insta = "1"

@@ -234,3 +234,5 @@ cli-mcp-listening =
     MCP server listening: { $url }
     Token (Authorization: Bearer): { $token }
     Ctrl+C to stop.
+cli-command-docs = Generates a standalone static HTML API documentation.
+cli-docs-done = Documentation written to { $path } ({ $requests } requests).

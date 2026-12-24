@@ -200,7 +200,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [x] [53 OpenAPI/AsyncAPI](53-openapi-spec.md) (Windows ; Linux à vérifier)
 - [x] [54 Inférence de schéma et contrats](54-contrats-schemas.md) (Windows ; Linux à vérifier)
 - [ ] [55 Serveur de mock](55-serveur-mock.md)
-- [ ] [56 Documentation d'API](56-documentation-api.md)
+- [x] [56 Documentation d'API](56-documentation-api.md) (Windows ; Linux à vérifier)
 - [ ] [57 Planificateur](57-planificateur.md)
 - [ ] [58 Flows](58-flows.md)
 - [x] [59 Visualizer](59-visualizer.md) (Windows ; Linux à vérifier)

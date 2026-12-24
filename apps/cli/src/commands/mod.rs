@@ -2,6 +2,7 @@
 
 pub mod configure;
 mod convert;
+mod docs;
 mod files;
 mod manage;
 mod mcp;
@@ -25,6 +26,7 @@ pub fn dispatch(ui: &Ui, parsed: Parsed) -> Result<(), Stop> {
         Action::Import(args) => convert::import(ui, args),
         Action::Export(args) => convert::export(ui, args),
         Action::Convert(args) => convert::convert(ui, args),
+        Action::Docs(args) => docs::docs(ui, args),
         Action::Fmt(args) => files::fmt(ui, args),
         Action::Migrate(args) => files::migrate(ui, args),
         Action::Configure(args) => configure::run(ui, args, &parsed),

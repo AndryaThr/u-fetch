@@ -9,6 +9,7 @@ pub mod codegen;
 mod common;
 pub mod contract;
 pub mod curl;
+pub mod docs;
 pub mod graphql_schema;
 pub mod har;
 pub mod hoppscotch;

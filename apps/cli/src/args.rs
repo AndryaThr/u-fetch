@@ -123,6 +123,7 @@ pub enum Action {
     Import(ImportArgs),
     Export(ExportArgs),
     Convert(ConvertArgs),
+    Docs(DocsArgs),
     Fmt(FmtArgs),
     Migrate(MigrateArgs),
     Configure(ConfigureArgs),
@@ -302,6 +303,15 @@ pub struct ConvertArgs {
     pub output: PathBuf,
     #[arg(long)]
     pub strict: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct DocsArgs {
+    #[arg(value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub target: String,
+    /// Dossier du site généré.
+    #[arg(short, long, value_hint = ValueHint::DirPath, default_value = "docs")]
+    pub output: PathBuf,
 }
 
 #[derive(Debug, Args)]

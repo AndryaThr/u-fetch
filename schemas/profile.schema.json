@@ -554,6 +554,55 @@
       "additionalProperties": false
     },
     {
+      "title": "docs",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "docs"
+        },
+        "target": {
+          "type": "string",
+          "description": "Collection, folder or file: a path or a known name. [.]"
+        },
+        "output": {
+          "type": "string",
+          "description": "File to write. By default, the result is printed. [docs]"
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
       "title": "fmt",
       "type": "object",
       "properties": {
