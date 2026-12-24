@@ -2,7 +2,7 @@
 //! certificats reçus, connexion utilisée et session Schannel.
 #![allow(unsafe_code)] // Appels C directs ; chaque bloc dit pourquoi il est sûr.
 
-use std::ffi::{CStr, c_char, c_int, c_long, c_void};
+use std::ffi::{CStr, c_char, c_int, c_long};
 
 use curl_sys::{CURL, CURLE_OK, CURLINFO};
 
@@ -110,7 +110,7 @@ pub(crate) fn schannel(handle: &Handle) -> Option<crate::inspect::TlsInfo> {
     #[repr(C)]
     struct Session {
         backend: c_int,
-        internals: *mut c_void,
+        internals: *mut std::ffi::c_void,
     }
     const CURLINFO_TLS_SSL_PTR: CURLINFO = 0x0040_0000 + 45;
     const SCHANNEL: c_int = 8;

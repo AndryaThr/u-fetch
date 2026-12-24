@@ -14,12 +14,11 @@ pub fn system_fonts() -> Vec<String> {
     families
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
     #[test]
-    #[cfg(windows)]
     fn finds_system_fonts_on_windows() {
         let fonts = system_fonts();
         assert!(fonts.iter().any(|f| f == "Segoe UI"), "{fonts:?}");

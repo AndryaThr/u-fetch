@@ -289,6 +289,7 @@ pub fn every_seconds(text: &str) -> Result<u64, CoreError> {
         .ok_or_else(|| CoreError::new("schedule-every-invalid").arg("value", text.to_owned()))
 }
 
+#[cfg(any(windows, test))]
 fn windows_every(seconds: u64) -> Vec<String> {
     let minutes = seconds.div_ceil(60).max(1);
     vec![
@@ -299,6 +300,7 @@ fn windows_every(seconds: u64) -> Vec<String> {
     ]
 }
 
+#[cfg(windows)]
 fn windows_task(id: &str) -> String {
     format!("ufetch-{id}")
 }
@@ -326,6 +328,7 @@ pub fn run_command(row: &ScheduleRow) -> (String, Vec<String>) {
     (exe, args)
 }
 
+#[cfg(windows)]
 fn windows_quote(text: &str) -> String {
     if text.contains(' ') || text.contains('&') {
         format!("\"{}\"", text.replace('"', "\"\""))
@@ -448,6 +451,17 @@ fn systemctl(args: &[&str]) -> Result<(), CoreError> {
     check_status("systemctl", &args, output)
 }
 
+/// Argument d'`ExecStart` : `%` et `$` y sont des substitutions.
+#[cfg(target_os = "linux")]
+fn systemd_quote(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%")
+        .replace('$', "$$");
+    format!("\"{escaped}\"")
+}
+
 #[cfg(target_os = "linux")]
 fn unit_names(id: &str) -> (String, String) {
     (format!("ufetch-{id}.service"), format!("ufetch-{id}.timer"))
@@ -463,7 +477,7 @@ pub fn install(row: &ScheduleRow) -> Result<(), CoreError> {
     let (exe, args) = run_command(row);
     let exec = std::iter::once(exe)
         .chain(args)
-        .map(|part| format!("\"{}\"", part.replace('"', "\\\"")))
+        .map(|part| systemd_quote(&part))
         .collect::<Vec<_>>()
         .join(" ");
     let (service, timer) = unit_names(&row.id);
@@ -478,7 +492,7 @@ pub fn install(row: &ScheduleRow) -> Result<(), CoreError> {
         format!("OnUnitActiveSec={seconds}s\nOnActiveSec={seconds}s")
     };
     let timer_text = format!(
-        "[Unit]\nDescription=uFetch schedule {id}\n\n[Timer]\n{schedule_line}\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
+        "[Unit]\nDescription=uFetch schedule {id}\n\n[Timer]\n{schedule_line}\nAccuracySec=1s\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
         id = row.id
     );
     std::fs::write(units.join(&service), service_text).map_err(|error| io(&units, &error))?;

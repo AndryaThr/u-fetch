@@ -123,7 +123,10 @@ impl Fixture {
     }
 
     fn write(&self, path: &str, text: &str) {
-        std::fs::write(self.root.join(path), text).unwrap();
+        // Écriture atomique, comme l'application : jamais de fichier lu vide.
+        FsStorage::new(&self.root)
+            .write(path, text.as_bytes())
+            .unwrap();
     }
 
     /// Journal du backend, dans l'ordre de réception.
@@ -185,7 +188,7 @@ fn fifty_modifications_in_a_burst_run_once() {
             })
         });
         let first = finished(&rx, Duration::from_secs(20));
-        assert_eq!(first.summary.requests, 1);
+        assert_eq!(first.summary.requests, 1, "{first:?}");
         assert_eq!(first.summary.failed, 0, "{first:?}");
         assert_eq!(first.tests.len(), 1);
         assert!(first.tests[0].passed);
@@ -198,7 +201,7 @@ fn fifty_modifications_in_a_burst_run_once() {
             fixture.write(path, &format!("{original}# rafale {round}\n"));
         }
         let second = finished(&rx, Duration::from_secs(20));
-        assert_eq!(second.summary.requests, 1);
+        assert_eq!(second.summary.requests, 1, "{second:?}");
         assert_eq!(second.summary.failed, 0, "{second:?}");
         assert!(
             rx.recv_timeout(Duration::from_millis(900)).is_err(),
@@ -313,9 +316,9 @@ fn a_trigger_during_execution_becomes_one_relaunch_at_the_end() {
             std::thread::sleep(Duration::from_millis(20));
         }
         let first = finished(&rx, Duration::from_secs(20));
-        assert_eq!(first.summary.requests, 1);
+        assert_eq!(first.summary.requests, 1, "{first:?}");
         let second = finished(&rx, Duration::from_secs(20));
-        assert_eq!(second.summary.requests, 1);
+        assert_eq!(second.summary.requests, 1, "{second:?}");
         assert!(
             rx.recv_timeout(Duration::from_millis(700)).is_err(),
             "les déclenchements pendant l'exécution se fondent en une relance"
@@ -455,7 +458,7 @@ fn automation_target_follows_the_interval_timer() {
         let first = finished(&rx, Duration::from_secs(20));
         assert_eq!(first.summary.requests, 1, "{first:?}");
         let second = finished(&rx, Duration::from_secs(20));
-        assert_eq!(second.summary.requests, 1);
+        assert_eq!(second.summary.requests, 1, "{second:?}");
         assert_ne!(first.run_id, second.run_id);
         cancel.store(true, Ordering::SeqCst);
         thread.join().unwrap().unwrap()

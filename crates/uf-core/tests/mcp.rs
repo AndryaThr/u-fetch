@@ -245,6 +245,13 @@ fn http_lists_calls_and_closes_its_session() {
 }
 
 fn alive(pid: &Value) -> bool {
+    // Un processus tué reste « zombie » tant que le test ne l'a pas récolté.
+    #[cfg(target_os = "linux")]
+    if std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .is_ok_and(|stat| stat.rsplit(") ").next().is_some_and(|s| s.starts_with('Z')))
+    {
+        return false;
+    }
     Command::new("node")
         .args(["-e", &format!("process.kill({pid}, 0)")])
         .output()

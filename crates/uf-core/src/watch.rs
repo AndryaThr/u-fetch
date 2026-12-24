@@ -40,6 +40,9 @@ pub fn watch_with(
     let (tx, rx) = mpsc::channel::<Vec<PathBuf>>();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         let paths = match event {
+            // inotify signale aussi les lectures : relire après un changement
+            // relancerait la surveillance sans fin.
+            Ok(event) if event.kind.is_access() => return,
             Ok(event) if event.need_rescan() || event.paths.is_empty() => Vec::new(),
             Ok(event) => {
                 let kept: Vec<PathBuf> = event.paths.into_iter().filter(|p| keep(p)).collect();
@@ -74,4 +77,38 @@ pub fn watch_with(
         }
     });
     Ok(watcher)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reading_a_watched_file_is_not_a_change() {
+        let dir = std::env::temp_dir().join(format!("uf-watch-read-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.yaml");
+        std::fs::write(&file, "a").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let read = file.clone();
+        let _watcher = watch(
+            &dir,
+            true,
+            |_| true,
+            move |batch| {
+                // Comme l'arbre : chaque lot relit les fichiers.
+                let _ = std::fs::read(&read);
+                let _ = tx.send(batch);
+            },
+        )
+        .unwrap();
+        std::fs::write(&file, "b").unwrap();
+        assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
+        // Un système lent peut couper l'écriture en deux lots, jamais plus.
+        let extra = std::iter::from_fn(|| rx.recv_timeout(Duration::from_millis(400)).ok())
+            .take(5)
+            .count();
+        assert!(extra <= 1, "{extra} lots sans modification");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
