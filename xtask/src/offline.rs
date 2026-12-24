@@ -22,6 +22,8 @@ const ALLOWED: &[&str] = &[
     // Rendu Markdown (plan 50) : lien d'un message d'erreur, et préfixe seul des
     // liens écrits `www.…` dans une réponse.
     "https://github.com/syntax-tree/hast-util-to-jsx-runtime",
+    // Texte d'une erreur du runtime Handlebars embarqué pour le visualiseur (plan 59).
+    "https://handlebarsjs.com/api-reference/runtime-options.html#options-to-control-prototype-access",
     "http://`",
 ];
 
