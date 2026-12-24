@@ -1,6 +1,7 @@
 import type { Transport } from "@u-fetch/ui";
 import { Channel } from "@tauri-apps/api/core";
 import {
+  type AgentEvent,
   commands,
   type CloneProgress,
   type Effective,
@@ -31,6 +32,14 @@ export const tauriTransport: Transport = {
     channel.onmessage = listener;
     await commands.settingsWatch(channel);
   },
+  agentServerSync: commands.agentServerSync,
+  onAgentEvent: async (listener) => {
+    const channel = new Channel<AgentEvent>();
+    channel.onmessage = listener;
+    await commands.agentServerWatch(channel);
+  },
+  agentServerAnswer: commands.agentServerAnswer,
+  agentCalls: commands.agentCalls,
   themesList: commands.themesList,
   themeGet: commands.themeGet,
   themeSave: commands.themeSave,

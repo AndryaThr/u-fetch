@@ -504,6 +504,42 @@ pub fn generate(
     ))
 }
 
+/// Requête vide guidée par le WSDL `path`.
+pub fn request_of(path: &str) -> SoapRequest {
+    SoapRequest {
+        format: uf_model::collection::FORMAT,
+        id: String::new(),
+        name: String::new(),
+        order: None,
+        url: String::new(),
+        wsdl: Some(path.to_owned()),
+        soap_version: uf_model::collection::SoapVersion::V11,
+        action: None,
+        soap: None,
+        headers: Vec::new(),
+        envelope: String::new(),
+        auth: None,
+        scripts: None,
+        settings: None,
+        expect: None,
+        docs: None,
+        extra: uf_model::node::Map::new(),
+    }
+}
+
+/// Enveloppe de l'opération choisie, remplie avec `values` (forme de
+/// [`xml::to_json`]).
+pub fn fill(
+    storage: &dyn Storage,
+    request: &SoapRequest,
+    values: &serde_json::Value,
+) -> Result<String, CoreError> {
+    let (wsdl, _, operation) =
+        operation(storage, request)?.ok_or_else(|| CoreError::new("soap-operation-none"))?;
+    let version = version(request.soap_version);
+    Ok(envelope::fill(&wsdl, version, &operation, values))
+}
+
 /// Écart entre l'enveloppe et le schéma, placé dans le texte.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

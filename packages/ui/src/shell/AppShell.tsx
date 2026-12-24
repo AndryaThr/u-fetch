@@ -6,6 +6,7 @@ import { useApp } from "../context";
 import { Icon, type IconName } from "../icons";
 import { useSignal } from "../reactive";
 import { RequestView } from "../request/RequestView";
+import { AgentConfirm } from "../settings/AgentServer";
 import { SettingsView } from "../settings/SettingsView";
 import { zoneOf } from "../theme/fonts";
 import { TreePane } from "../tree/TreePane";
@@ -381,7 +382,7 @@ export function AppShell({
                   className="flex min-h-0 flex-1 flex-col"
                 >
                   {active.kind === "start" && <StartView keymap={keymap} onOpen={openCollection} />}
-                  {active.kind === "settings" && <SettingsView />}
+                  {active.kind === "settings" && <SettingsView collectionId={current?.id} />}
                   {active.kind === "search" && (
                     <SearchView collectionId={current?.id} onOpenRequest={openItem} />
                   )}
@@ -426,6 +427,7 @@ export function AppShell({
       {tool && current && (
         <ToolDialog tool={tool} collectionId={current.id} onClose={() => setTool(undefined)} />
       )}
+      <AgentConfirm />
       {paletteOpen && <CommandPalette entries={entries} onClose={() => setPaletteOpen(false)} />}
     </div>
   );

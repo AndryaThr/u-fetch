@@ -272,6 +272,15 @@ fn active_id(
     }
 }
 
+/// Identifiant de l'environnement actif.
+pub fn active_environment(storage: &dyn Storage) -> Option<String> {
+    active_id(
+        &read_overrides(storage).unwrap_or_default(),
+        manifest_of(storage).as_ref(),
+        &environment_entries(storage),
+    )
+}
+
 /// Vue éditable d'une variable pour l'UI (la valeur secrète n'est jamais renvoyée).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -318,6 +318,21 @@ pub fn log(dir: &Path, limit: u32) -> Result<Vec<CommitRow>, CoreError> {
     log_page(dir, 0, limit.clamp(1, 10_000))
 }
 
+/// Derniers commits de `name` (branche, tag ou commit).
+pub fn log_of(dir: &Path, name: &str, limit: u32) -> Result<Vec<CommitRow>, CoreError> {
+    let commit = resolve(dir, name)?;
+    let format = format!("--format={COMMIT_FORMAT}\u{1e}");
+    let count = limit.max(1).to_string();
+    let text = run(dir, &["log", &format, "-n", &count, &commit])?;
+    Ok(commit_rows(&text))
+}
+
+fn commit_rows(text: &str) -> Vec<CommitRow> {
+    text.split('\u{1e}')
+        .filter_map(|record| commit_row(record.trim()))
+        .collect()
+}
+
 /// Page de l'historique de HEAD en ordre topologique (enfants avant parents).
 pub fn log_page(dir: &Path, skip: u32, limit: u32) -> Result<Vec<CommitRow>, CoreError> {
     let count = limit.max(1).to_string();
@@ -340,10 +355,7 @@ pub fn log_page(dir: &Path, skip: u32, limit: u32) -> Result<Vec<CommitRow>, Cor
         Err(_) if run(dir, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() => String::new(),
         Err(error) => return Err(error),
     };
-    Ok(text
-        .split('\u{1e}')
-        .filter_map(|record| commit_row(record.trim()))
-        .collect())
+    Ok(commit_rows(&text))
 }
 
 /// Champs d'une ligne d'historique. Séparateurs littéraux : `%x1f` n'est pas

@@ -31,6 +31,9 @@
     "scripts": {
       "$ref": "#/$defs/ScriptSettings"
     },
+    "mcpServer": {
+      "$ref": "#/$defs/McpServerSettings"
+    },
     "caCertificates": {
       "type": "array",
       "items": {
@@ -505,6 +508,33 @@
           "minimum": 0
         }
       }
+    },
+    "McpServerSettings": {
+      "description": "Serveur MCP de l'application (plan 52).",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mode": {
+          "description": "Absent : ce que permet chaque collection.",
+          "$ref": "#/$defs/McpMode"
+        },
+        "port": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "McpMode": {
+      "description": "Ce que les agents peuvent faire (serveur MCP, plan 52).",
+      "type": "string",
+      "enum": [
+        "read-only",
+        "execute",
+        "write"
+      ]
     },
     "CaCertificate": {
       "description": "CA supplémentaire en plus du magasin système (plan 29).",

@@ -194,7 +194,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [x] [49 HTTP/3 et inspection](49-http3-inspection.md)
 - [x] [50 Requêtes LLM](50-requetes-llm.md) (Windows ; Ollama réel à vérifier)
 - [x] [51 Client MCP](51-client-mcp.md) (Windows ; Linux à vérifier)
-- [ ] [52 Serveur MCP](52-serveur-mcp.md)
+- [x] [52 Serveur MCP](52-serveur-mcp.md) (Windows ; Linux et Claude Desktop à vérifier)
 
 ### P4 : cycle de vie des API
 - [ ] [53 OpenAPI/AsyncAPI](53-openapi-spec.md)

@@ -166,10 +166,23 @@ const LOCAL_MIGRATIONS: &[&str] = &[
         event TEXT NOT NULL,
         PRIMARY KEY (session_id, seq)
     ) WITHOUT ROWID;",
+    // 12 : appels des agents (plan 52), paramètres masqués, et leurs envois.
+    "ALTER TABLE history ADD COLUMN origin TEXT;
+    CREATE TABLE agent_calls (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        client TEXT NOT NULL,
+        tool TEXT NOT NULL,
+        params TEXT NOT NULL,
+        error TEXT
+    );",
 ];
 
 /// Rapports conservés par automatisation.
 pub const MAX_AUTOMATION_RUNS: usize = 20;
+
+/// Appels d'agents conservés par collection.
+pub const MAX_AGENT_CALLS: usize = 1000;
 
 /// Résultats conservés par cible du mode watch.
 pub const MAX_WATCH_RUNS: usize = 50;
@@ -694,6 +707,24 @@ pub struct HistoryRow {
     pub body_truncated: bool,
     /// Exécution du runner (plan 30) ; absent pour un envoi manuel.
     pub run_id: Option<String>,
+    /// `mcp:<client>` pour l'envoi d'un agent ; absent pour l'utilisateur.
+    pub origin: Option<String>,
+}
+
+/// Appel d'un outil par un agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct AgentCall {
+    /// Millisecondes Unix.
+    #[cfg_attr(feature = "specta", specta(type = f64))]
+    pub at: i64,
+    pub client: String,
+    pub tool: String,
+    /// Paramètres en JSON, secrets déjà masqués.
+    pub params: String,
+    /// Code de l'erreur rendue à l'agent.
+    pub error: Option<String>,
 }
 
 /// Nouvel envoi à ajouter à l'historique ; les blobs sont déjà encodés (zstd).
@@ -719,6 +750,7 @@ pub struct NewHistory {
     pub tests: Option<String>,
     /// Exécution du runner (plan 30) ; absent pour un envoi manuel.
     pub run_id: Option<String>,
+    pub origin: Option<String>,
 }
 
 /// Filtres de recherche de l'historique.
@@ -775,10 +807,11 @@ fn history_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryRow> {
         size: row.get(10)?,
         body_truncated: row.get::<_, i64>(11)? != 0,
         run_id: row.get(12)?,
+        origin: row.get(13)?,
     })
 }
 
-const HISTORY_COLUMNS: &str = "h.id, h.exec_id, h.collection_id, h.item_id, h.sent_at, h.method, h.url, h.host, h.status, h.duration_ms, h.size, h.body_truncated, h.run_id";
+const HISTORY_COLUMNS: &str = "h.id, h.exec_id, h.collection_id, h.item_id, h.sent_at, h.method, h.url, h.host, h.status, h.duration_ms, h.size, h.body_truncated, h.run_id, h.origin";
 
 /// Échappe une requête utilisateur en termes FTS5 entre guillemets avec préfixe.
 fn fts_query(text: &str) -> String {
@@ -1036,12 +1069,51 @@ impl LocalDb {
             .map_err(db_error)
     }
 
+    /// Note l'appel d'un agent ; les plus anciens partent.
+    pub fn agent_call_insert(&self, call: &AgentCall) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO agent_calls (at, client, tool, params, error) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![call.at, call.client, call.tool, call.params, call.error],
+            )
+            .map_err(db_error)?;
+        self.conn
+            .execute(
+                "DELETE FROM agent_calls WHERE id <= (SELECT MAX(id) FROM agent_calls) - ?1",
+                [MAX_AGENT_CALLS as i64],
+            )
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    /// Derniers appels des agents, du plus récent au plus ancien.
+    pub fn agent_calls(&self, limit: u32) -> Result<Vec<AgentCall>, CoreError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT at, client, tool, params, error FROM agent_calls ORDER BY id DESC LIMIT ?1",
+            )
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map([limit], |row| {
+                Ok(AgentCall {
+                    at: row.get(0)?,
+                    client: row.get(1)?,
+                    tool: row.get(2)?,
+                    params: row.get(3)?,
+                    error: row.get(4)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<Result<_, _>>().map_err(db_error)
+    }
+
     /// Ajoute un envoi à l'historique et à l'index plein texte.
     pub fn history_insert(&self, entry: &NewHistory) -> Result<f64, CoreError> {
         self.conn
             .execute(
-                "INSERT INTO history (exec_id, collection_id, item_id, sent_at, method, url, host, status, duration_ms, size, request, response_meta, response_body, body_truncated, tests, run_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                "INSERT INTO history (exec_id, collection_id, item_id, sent_at, method, url, host, status, duration_ms, size, request, response_meta, response_body, body_truncated, tests, run_id, origin)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
                 params![
                     entry.exec_id,
                     entry.collection_id,
@@ -1059,6 +1131,7 @@ impl LocalDb {
                     i64::from(entry.body_truncated),
                     entry.tests,
                     entry.run_id,
+                    entry.origin,
                 ],
             )
             .map_err(db_error)?;
@@ -1145,10 +1218,10 @@ impl LocalDb {
             .query_map(params![id as i64], |row| {
                 Ok(HistoryEntry {
                     row: history_row(row)?,
-                    request: row.get(13)?,
-                    response_meta: row.get(14)?,
-                    response_body: row.get(15)?,
-                    tests: row.get(16)?,
+                    request: row.get(14)?,
+                    response_meta: row.get(15)?,
+                    response_body: row.get(16)?,
+                    tests: row.get(17)?,
                 })
             })
             .map_err(db_error)?;

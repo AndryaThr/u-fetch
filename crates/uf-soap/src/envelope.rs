@@ -55,6 +55,98 @@ fn message(
     suffix: &str,
 ) -> String {
     let ns = namespace(version);
+    let root = tree(ns, wsdl, operation, headers, parts, optional, suffix);
+    write(ns, wsdl, &root)
+}
+
+/// Enveloppe d'une opération avec les valeurs de `values` : le contenu de l'élément de
+/// l'opération, sous la forme de [`xml::to_json`]. Un élément absent de `values` n'est
+/// pas écrit, un élément inconnu du schéma l'est : la validation dira ce qu'il en est.
+pub fn fill(
+    wsdl: &Wsdl,
+    version: Version,
+    operation: &Operation,
+    values: &serde_json::Value,
+) -> String {
+    let ns = namespace(version);
+    let mut root = tree(ns, wsdl, operation, &[], &operation.input, true, "");
+    if let Some(Child::Element(body)) = root.children.last_mut() {
+        // RPC : l'élément de l'opération. Document : celui de sa seule partie.
+        match body.children.as_mut_slice() {
+            [Child::Element(content)] => fill_element(content, values),
+            _ => fill_element(body, values),
+        }
+    }
+    write(ns, wsdl, &root)
+}
+
+fn fill_element(element: &mut Element, value: &serde_json::Value) {
+    use serde_json::Value;
+    let text = |value: &Value| match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    // `xsi:type` et l'encodage viennent du schéma, pas les attributs d'exemple.
+    element.attributes.retain(|a| !a.name.ns.is_empty());
+    let samples = std::mem::take(&mut element.children);
+    let Value::Object(map) = value else {
+        if value.is_null() {
+            attribute(element, QName::new(XSI, "nil"), "true".to_owned());
+        } else {
+            element.children.push(Child::Text(text(value)));
+        }
+        return;
+    };
+    let mut samples: Vec<Element> = samples
+        .into_iter()
+        .filter_map(|child| match child {
+            Child::Element(child) => Some(child),
+            Child::Text(_) => None,
+        })
+        .collect();
+    let ns = samples
+        .first()
+        .map_or_else(|| element.name.ns.clone(), |first| first.name.ns.clone());
+    for name in map.keys().filter(|name| !name.starts_with(['@', '#'])) {
+        if !samples.iter().any(|sample| sample.name.local == *name) {
+            samples.push(Element::new(QName::new(ns.as_str(), name.as_str())));
+        }
+    }
+    for (name, value) in map {
+        match name.strip_prefix('@') {
+            Some(name) => attribute(element, QName::new("", name), text(value)),
+            None if name == "#text" => element.children.push(Child::Text(text(value))),
+            None => {}
+        }
+    }
+    let mut written = std::collections::BTreeSet::new();
+    for sample in samples {
+        let Some(value) = map.get(&sample.name.local) else {
+            continue;
+        };
+        if !written.insert(sample.name.local.clone()) {
+            continue;
+        }
+        let several = value
+            .as_array()
+            .map_or(std::slice::from_ref(value), Vec::as_slice);
+        for value in several {
+            let mut child = sample.clone();
+            fill_element(&mut child, value);
+            element.children.push(Child::Element(child));
+        }
+    }
+}
+
+fn tree(
+    ns: &str,
+    wsdl: &Wsdl,
+    operation: &Operation,
+    headers: &[Part],
+    parts: &[Part],
+    optional: bool,
+    suffix: &str,
+) -> Element {
     let mut root = Element::new(QName::new(ns, "Envelope"));
     let mut header = Element::new(QName::new(ns, "Header"));
     header.children = headers
@@ -81,6 +173,10 @@ fn message(
         body.children = content.collect();
     }
     root.children = vec![Child::Element(header), Child::Element(body)];
+    root
+}
+
+fn write(ns: &str, wsdl: &Wsdl, root: &Element) -> String {
     let mut prefixes = vec![
         ("soapenv".to_owned(), ns.to_owned()),
         ("xsi".to_owned(), XSI.to_owned()),
@@ -94,7 +190,7 @@ fn message(
             .cloned()
             .collect::<Vec<_>>(),
     );
-    xml::write(&root, &prefixes)
+    xml::write(root, &prefixes)
 }
 
 fn part(wsdl: &Wsdl, operation: &Operation, part: &Part, optional: bool) -> Element {

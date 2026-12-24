@@ -7,6 +7,7 @@ import { EMBEDDED_FONTS } from "../theme/fonts";
 import { Button } from "../ui/button";
 import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
 import { Input, Select, Textarea } from "../ui/field";
+import { AgentServer } from "./AgentServer";
 import { fields, labelId, type Field } from "./settings";
 
 /**
@@ -14,7 +15,7 @@ import { fields, labelId, type Field } from "./settings";
  * widget par type, provenance de chaque valeur et retour à la valeur héritée.
  * Les modifications vont dans la couche utilisateur.
  */
-export function SettingsView() {
+export function SettingsView({ collectionId }: { collectionId?: string }) {
   const { i18n, transport, settings } = useApp();
   const { t } = i18n;
   const effective = useSignal(settings.effective);
@@ -76,6 +77,7 @@ export function SettingsView() {
           </div>
         </Pane>
       ))}
+      <AgentServer collectionId={collectionId} />
       <ThemeEditor />
     </div>
   );

@@ -128,6 +128,20 @@ pub fn list(
         .collect()
 }
 
+/// Jetons à masquer dans ce qui est montré. Un jeton qui ne se déchiffre plus ne sert
+/// plus à rien, donc ne peut pas sortir : il est passé.
+pub fn values(
+    db: &LocalDb,
+    secrets: &dyn SecretStore,
+    collection_id: &str,
+) -> Result<Vec<String>, CoreError> {
+    let rows = db.oauth_tokens_list(collection_id)?;
+    let tokens = rows.iter().filter_map(|row| from_row(secrets, row).ok());
+    Ok(tokens
+        .flat_map(|t| std::iter::once(t.access_token).chain(t.refresh_token))
+        .collect())
+}
+
 pub fn delete(db: &LocalDb, collection_id: &str, auth_key: &str) -> Result<bool, CoreError> {
     db.oauth_token_delete(collection_id, auth_key)
 }

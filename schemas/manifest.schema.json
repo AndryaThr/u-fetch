@@ -29,6 +29,9 @@
     },
     "settings": {
       "$ref": "#/$defs/CollectionSettings"
+    },
+    "mcp": {
+      "$ref": "#/$defs/McpSettings"
     }
   },
   "required": [
@@ -333,6 +336,76 @@
       "required": [
         "username",
         "passwordSecret"
+      ]
+    },
+    "McpSettings": {
+      "description": "Droits des agents sur la collection.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "default": "execute",
+          "$ref": "#/$defs/McpMode"
+        },
+        "environments": {
+          "description": "Environnements permis ; absent : tous, sauf ceux qui sont protégés.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "readOnlyEnvironments": {
+          "description": "Environnements où seuls GET, HEAD et OPTIONS partent.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "allowedHosts": {
+          "description": "Hôtes ajoutés à ceux des environnements pour une requête écrite par un\nagent ; `*.exemple.fr` : ses sous-domaines.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "confirm": {
+          "description": "Actions à confirmer ; absent : toutes.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/McpConfirm"
+          }
+        }
+      }
+    },
+    "McpMode": {
+      "description": "Ce que les agents peuvent faire (serveur MCP, plan 52).",
+      "type": "string",
+      "enum": [
+        "read-only",
+        "execute",
+        "write"
+      ]
+    },
+    "McpConfirm": {
+      "description": "Actions d'agent à faire confirmer par l'utilisateur.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "delete"
+          ]
+        },
+        {
+          "description": "Créer ou changer un fichier de la collection.",
+          "type": "string",
+          "const": "write"
+        },
+        {
+          "description": "Envoyer avec un environnement protégé.",
+          "type": "string",
+          "const": "protected"
+        }
       ]
     }
   }

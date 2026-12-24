@@ -14,7 +14,10 @@ fn property(arg: &Arg) -> Value {
         json!({ "type": "boolean" })
     } else if is_pair(arg) {
         json!({ "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } })
-    } else if kind == TypeId::of::<u32>() || kind == TypeId::of::<u64>() {
+    } else if kind == TypeId::of::<u16>()
+        || kind == TypeId::of::<u32>()
+        || kind == TypeId::of::<u64>()
+    {
         json!({ "type": "integer", "minimum": 0 })
     } else {
         let values: Vec<String> = arg

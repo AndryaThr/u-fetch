@@ -262,3 +262,14 @@ theme-saved = Schéma enregistré.
 theme-deleted = Schéma supprimé.
 theme-colour-picker = Sélecteur de couleur pour { $token }
 theme-hex = Valeur hexadécimale pour { $token }
+
+settings-category-mcpServer = Agents (MCP)
+setting-mcpServer-enabled = Activer le serveur MCP
+setting-mcpServer-enabled-help = Permet aux agents IA de cet ordinateur de lister et d'envoyer les requêtes des collections ouvertes. Ils ne voient jamais les secrets.
+setting-mcpServer-mode = Droits
+setting-mcpServer-mode-help = Remplace ce que chaque collection fixe dans ufetch.yaml.
+setting-mcpServer-mode-option-read-only = Lire
+setting-mcpServer-mode-option-execute = Lire et envoyer
+setting-mcpServer-mode-option-write = Lire, envoyer et modifier les fichiers
+setting-mcpServer-port = Port
+setting-mcpServer-port-help = Port du serveur, sur cet ordinateur seulement (7341 par défaut).

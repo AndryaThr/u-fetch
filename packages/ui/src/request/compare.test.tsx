@@ -12,6 +12,7 @@ const row: HistoryRow = {
   execId: 1,
   collectionId: "C1",
   itemId: "id-health",
+  origin: null,
   sentAt: 1_700_000_000_000,
   method: "GET",
   url: "https://example.test/health",

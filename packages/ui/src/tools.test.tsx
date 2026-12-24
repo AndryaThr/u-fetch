@@ -36,6 +36,7 @@ describe("outils de la collection", () => {
     execId: 1,
     collectionId: "C1",
     itemId: "R1",
+    origin: null,
     sentAt: 1_700_000_000_000,
     method: "GET",
     url: "https://api.example.test/users",

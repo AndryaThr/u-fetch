@@ -7,6 +7,7 @@ import { createEnvironments } from "./environments/store";
 import { createI18n, negotiate } from "./i18n";
 import { createSignal, derive, useSignal, watch, type Setter } from "./reactive";
 import { createRuns } from "./request/runs";
+import { createAgents } from "./settings/agents";
 import { createSettings } from "./settings/settings";
 import { AppShell } from "./shell/AppShell";
 import { createTheme, type ThemeSettings } from "./theme/apply";
@@ -29,6 +30,7 @@ function createRuntime(transport: Transport): Runtime {
   const root = document.documentElement;
   const i18n = createI18n(negotiate(navigator.languages));
   const settings = createSettings(transport);
+  const agents = createAgents(transport, settings);
   const themes = createThemes(transport);
   const [systemFonts, setSystemFonts] = createSignal<readonly string[]>([]);
   const [systemLanguage, setSystemLanguage] = createSignal<string>();
@@ -58,6 +60,7 @@ function createRuntime(transport: Transport): Runtime {
     transport,
     fonts,
     settings,
+    agents,
     themes,
     systemFonts,
     setSystemFonts,
@@ -68,6 +71,7 @@ function createRuntime(transport: Transport): Runtime {
     automations: createAutomationRuns(transport),
     environments: createEnvironments(transport),
     dispose() {
+      agents.dispose();
       stopTheme();
       stopGeneral();
       fonts.dispose();

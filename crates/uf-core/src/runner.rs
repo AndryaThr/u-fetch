@@ -7,6 +7,7 @@
 //! et [`complete`]. Le réseau n'est jamais ouvert ici : l'envoi est injecté
 //! (`send`), comme pour `pm.sendRequest`.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -17,7 +18,7 @@ use uf_exec::{ResolvedRequest, ResponseMeta};
 use uf_model::CoreError;
 use uf_model::expect::Expect;
 use uf_runner::automation::RunContext;
-use uf_script::{Output, Phase, ScriptInfo, ScriptPool, TestResult, VarChange};
+use uf_script::{LogEntry, Output, Phase, ScriptInfo, ScriptPool, TestResult, VarChange};
 use uf_store::file::Item;
 use uf_vars::{Scope, ScopeKind, Value};
 
@@ -128,6 +129,8 @@ pub struct Tail {
     pub graphql: Option<crate::graphql::ResponseCheck>,
     /// Requête SOAP : Fault et schéma.
     pub soap: Option<crate::soap::ResponseCheck>,
+    /// `mcp:<client>` pour l'envoi d'un agent (plan 52).
+    pub origin: Option<String>,
 }
 
 impl Default for Tail {
@@ -141,6 +144,7 @@ impl Default for Tail {
             update_snapshots: false,
             graphql: None,
             soap: None,
+            origin: None,
         }
     }
 }
@@ -205,6 +209,74 @@ pub struct Overrides {
     /// Fichier de sortie choisi par l'utilisateur : permis hors de la collection,
     /// même si elle n'est pas approuvée.
     pub output: Option<String>,
+    /// Envois permis ; absent : tous.
+    pub guard: Option<Guard>,
+    /// Qui envoie, pour l'historique ; absent : l'utilisateur.
+    pub origin: Option<String>,
+}
+
+/// Limites des envois faits pour un agent (plan 52).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Guard {
+    /// GET, HEAD et OPTIONS seulement.
+    pub read_only: bool,
+    /// Hôtes joignables (`*.exemple.fr` : ses sous-domaines) ; `None` : tous. Les
+    /// redirections ne sont alors plus suivies : elles sortiraient de la liste.
+    pub hosts: Option<BTreeSet<String>>,
+}
+
+impl Guard {
+    /// Le serveur `url` est-il permis ?
+    pub(crate) fn host(&self, url: &str) -> Result<(), CoreError> {
+        let Some(hosts) = &self.hosts else {
+            return Ok(());
+        };
+        let found = host(url);
+        let allowed = found.as_ref().is_some_and(|host| {
+            hosts.iter().any(|known| match known.strip_prefix('*') {
+                Some(domain) => domain.starts_with('.') && host.ends_with(domain),
+                None => known == host,
+            })
+        });
+        if allowed {
+            return Ok(());
+        }
+        Err(CoreError::new("mcp-host-forbidden").arg(
+            "host",
+            found.unwrap_or_else(|| crate::history::host_of(url)),
+        ))
+    }
+
+    /// `method` est-elle permise ?
+    pub(crate) fn method(&self, method: &str) -> Result<(), CoreError> {
+        let reads = ["GET", "HEAD", "OPTIONS"]
+            .iter()
+            .any(|known| method.eq_ignore_ascii_case(known));
+        if reads || !self.read_only {
+            return Ok(());
+        }
+        Err(CoreError::new("mcp-method-forbidden").arg("method", method))
+    }
+}
+
+/// Hôte de l'adresse `text`, avec ou sans schéma (`localhost:3000`). `None` si ce
+/// n'en est pas une, ou si deux lecteurs d'URL pourraient y voir deux hôtes.
+pub fn host(text: &str) -> Option<String> {
+    let text = text.trim();
+    let full = if text.contains("://") {
+        text.to_owned()
+    } else {
+        let (_, port) = text.split(['/', '?', '#']).next()?.rsplit_once(':')?;
+        port.parse::<u16>().ok()?;
+        format!("http://{text}")
+    };
+    let authority = full.split_once("://")?.1.split(['/', '?', '#']).next()?;
+    if authority.contains(['\\', '@', '%']) || authority.contains(char::is_whitespace) {
+        return None;
+    }
+    let host = crate::history::host_of(&full);
+    let parsed = url::Url::parse(&full).ok()?;
+    (parsed.host_str()?.eq_ignore_ascii_case(&host)).then_some(host)
 }
 
 impl std::fmt::Debug for Pipeline<'_> {
@@ -331,16 +403,36 @@ impl Pipeline<'_> {
         Ok(session.filter(|session| session.key() == key))
     }
 
+    /// Sortie réseau des requêtes et des scripts, dans les limites de l'agent.
+    /// `tokens` : celle des jetons OAuth 2, un POST même là où l'on ne fait que lire.
+    pub(crate) fn sender(&self, tokens: bool) -> Arc<SendFn> {
+        let send = self.send.clone();
+        let Some(guard) = self.overrides.guard.clone() else {
+            return send;
+        };
+        Arc::new(move |mut request| {
+            if !tokens {
+                guard.method(&request.method)?;
+            }
+            guard.host(&request.url)?;
+            if guard.hosts.is_some() {
+                request.settings.follow_redirects = Some(false);
+            }
+            send(request)
+        })
+    }
+
     /// Envoie `prepared` et attend la réponse. Un jeton OAuth 2 refusé (401) est
     /// renouvelé et la requête renvoyée, une seule fois ; `prepared` décrit
     /// ensuite la requête réellement partie.
     pub fn exchange(&self, prepared: &mut Prepared) -> Result<Exchange, CoreError> {
-        let exchange = (self.send)(prepared.resolved.clone())?;
+        let send = self.sender(false);
+        let exchange = send(prepared.resolved.clone())?;
         if exchange.meta.status == 401
             && let Some(attached) = &prepared.oauth
             && let Some((resolved, token)) = attached.renewed(self.secrets)
         {
-            let exchange = (self.send)(resolved.clone())?;
+            let exchange = send(resolved.clone())?;
             prepared.resolved = resolved;
             prepared.tail.secret_values.push(token);
             return Ok(exchange);
@@ -375,7 +467,7 @@ impl Pipeline<'_> {
             self.tree.root(),
             &self.collection_id,
             &rendered,
-            self.send.clone(),
+            self.sender(true),
         )
     }
 
@@ -449,7 +541,7 @@ impl Pipeline<'_> {
                     self.tree.root(),
                     effective.settings.clone(),
                     network,
-                    self.send.clone(),
+                    self.sender(false),
                 );
                 let reads_collected = set.mentions("collected");
                 let mut run = ScriptRun::new(set, limits, info, Arc::new(host));
@@ -498,7 +590,7 @@ impl Pipeline<'_> {
             self.tree.root(),
             &self.collection_id,
             &rendered,
-            self.send.clone(),
+            self.sender(true),
         )?;
         let mut secret_values = crate::variables::secret_values(&loaded);
         secret_values.extend(context.secrets.iter().cloned());
@@ -524,6 +616,7 @@ impl Pipeline<'_> {
                 update_snapshots: self.overrides.update_snapshots,
                 graphql: crate::graphql::ResponseCheck::of(item, self.tree.storage(), &loaded)?,
                 soap: crate::soap::ResponseCheck::of(item, self.tree.storage()),
+                origin: self.overrides.origin.clone(),
             },
             skip,
             next_request,
@@ -569,6 +662,8 @@ pub struct Completed {
     pub next_request: Option<Option<String>>,
     /// `uf.output` des scripts post-response (automatisations).
     pub outputs: Vec<Output>,
+    /// Entrée de l'historique ; absente si elle n'a pas pu être écrite.
+    pub history: Option<f64>,
 }
 
 /// Validations sans script d'une réponse : `expect:` puis snapshot.
@@ -686,7 +781,7 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
             let _ = db.cookies_save(&json);
         }
     }
-    let _ = crate::history::record(
+    out.history = crate::history::record(
         db,
         &HistoryRecord {
             exec_id,
@@ -699,8 +794,10 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
             policy,
             tests: &out.tests,
             run_id,
+            origin: tail.origin.as_deref(),
         },
-    );
+    )
+    .ok();
     out
 }
 
@@ -833,6 +930,93 @@ impl<'a> CollectionExecutor<'a> {
             duration_ms: Some(exchange.meta.timings.total),
         })
     }
+}
+
+/// Envoi isolé terminé.
+#[derive(Debug, Default)]
+pub struct Sent {
+    /// `None` : un script a annulé l'envoi.
+    pub exchange: Option<Exchange>,
+    pub tests: Vec<TestResult>,
+    pub logs: Vec<LogEntry>,
+    /// Premier échec d'un script.
+    pub failure: Option<CoreError>,
+    /// Valeurs à masquer dans tout ce qui est montré.
+    pub secrets: Vec<String>,
+    /// Entrée de l'historique.
+    pub history: Option<f64>,
+}
+
+/// Envoie `item` de bout en bout : scripts, validations, cookies et historique. Une
+/// session temps réel est jouée jusqu'à `until`.
+pub fn send_item(
+    pipeline: &Pipeline<'_>,
+    path: &str,
+    item: &Item,
+    context: &SendContext<'_>,
+    policy: HistoryPolicy,
+    until: &crate::realtime_run::Until,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Sent, CoreError> {
+    let mut sent = Sent::default();
+    let (mut tests, mut logs, mut failure) = (Vec::new(), Vec::new(), None);
+    let mut collect = |report: ScriptReport| {
+        if failure.is_none() {
+            failure = report.failure();
+        }
+        tests.extend(report.tests);
+        logs.extend(report.logs);
+    };
+    if crate::realtime::is_session(item) {
+        let played = crate::realtime_run::play(
+            pipeline,
+            path,
+            item,
+            context,
+            policy,
+            until,
+            cancelled,
+            &mut collect,
+        )?;
+        if let Some(error) = played.error {
+            return Err(error);
+        }
+        sent.secrets = played.secrets;
+        sent.exchange = Some(played.exchange);
+    } else {
+        let mut prepared = pipeline.prepare(path, item, context, &mut collect)?;
+        if !prepared.skip {
+            let exchange = pipeline.exchange(&mut prepared)?;
+            sent.secrets.clone_from(&prepared.tail.secret_values);
+            let (item_id, _) = identity(item);
+            let completed = complete(
+                Completion {
+                    root: pipeline.tree.root(),
+                    db: None,
+                    collections: pipeline.collections,
+                    pool: pipeline.pool,
+                    policy,
+                    collection_id: &pipeline.collection_id,
+                    item_id: &item_id,
+                    run_id: None,
+                    exec_id: 0,
+                    request: &prepared.resolved,
+                    meta: &exchange.meta,
+                    body: &exchange.body,
+                    tail: prepared.tail,
+                },
+                &mut collect,
+            );
+            sent.history = completed.history;
+            sent.exchange = Some(exchange);
+        }
+    }
+    Ok(Sent {
+        tests,
+        logs,
+        failure,
+        ..sent
+    })
 }
 
 pub(crate) fn runner_test(test: TestResult) -> RunnerTest {

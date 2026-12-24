@@ -119,6 +119,8 @@ pub struct HistoryRecord<'a> {
     pub tests: &'a [uf_script::TestResult],
     /// Exécution du runner à laquelle cet envoi appartient (plan 30).
     pub run_id: Option<&'a str>,
+    /// `mcp:<client>` pour l'envoi d'un agent.
+    pub origin: Option<&'a str>,
 }
 
 /// Détail décodé pour l'UI.
@@ -168,7 +170,7 @@ impl HistoryQuery {
     }
 }
 
-fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_millis() as i64)
@@ -209,7 +211,7 @@ fn mask_value(value: &mut Value, secrets: &[String]) {
     }
 }
 
-fn host_of(url: &str) -> String {
+pub(crate) fn host_of(url: &str) -> String {
     let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
     let authority = after_scheme
         .split(['/', '?', '#'])
@@ -305,6 +307,7 @@ pub fn record(db: &LocalDb, input: &HistoryRecord<'_>) -> Result<f64, CoreError>
         ),
         tests,
         run_id: input.run_id.map(str::to_owned),
+        origin: input.origin.map(str::to_owned),
     })?;
     let cutoff = input
         .policy

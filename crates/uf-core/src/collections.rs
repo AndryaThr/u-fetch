@@ -192,6 +192,7 @@ pub fn scaffold(dir: &Path, name: &str) -> Result<(), CoreError> {
             default_environment: None,
             recipients: Vec::new(),
             secret_scan: None,
+            mcp: None,
             settings: None,
             extra: Map::new(),
         }),

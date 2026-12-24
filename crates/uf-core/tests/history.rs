@@ -64,6 +64,7 @@ fn record(db: &LocalDb, id: u32, status: u16, secret: bool) -> f64 {
             secret_values: &["super-secret".to_owned()],
             tests: &[],
             run_id: None,
+            origin: None,
             policy: HistoryPolicy {
                 save_secrets: secret,
                 ..HistoryPolicy::default()
@@ -155,6 +156,7 @@ fn no_bodies_and_pruning_by_age_or_count() {
             secret_values: &[],
             tests: &[],
             run_id: None,
+            origin: None,
             policy: HistoryPolicy {
                 save_bodies: false,
                 ..HistoryPolicy::default()
@@ -250,6 +252,7 @@ fn history_filter_direct_queries_and_fts_escapes() {
             response_text: String::new(),
             tests: None,
             run_id: None,
+            origin: None,
         })
         .unwrap();
     assert!(inserted > 0.0);
@@ -323,6 +326,7 @@ fn exact_replay_emits_the_same_request_on_the_wire() {
             secret_values: &[],
             tests: &[],
             run_id: None,
+            origin: None,
             policy: HistoryPolicy::default(),
         },
     )
@@ -362,6 +366,7 @@ fn fill_request_rebuilds_a_collection_request() {
             secret_values: &[],
             tests: &[],
             run_id: None,
+            origin: None,
             policy: HistoryPolicy::default(),
         },
     )
@@ -426,6 +431,7 @@ fn script_test_results_are_stored_with_the_history_entry_and_masked() {
             secret_values: &["super-secret".to_owned()],
             tests: &tests,
             run_id: None,
+            origin: None,
             policy: HistoryPolicy::default(),
         },
     )

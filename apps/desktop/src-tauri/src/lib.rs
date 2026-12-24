@@ -2,6 +2,7 @@
 //!
 //! Toute la logique vit dans `uf-core` ; ici on ne fait qu'exposer l'API à l'UI.
 
+mod agents;
 #[cfg(feature = "spike")]
 mod spike;
 
@@ -118,7 +119,7 @@ fn open_window(app: tauri::AppHandle, collection: Option<String>) -> Result<(), 
 
 /// Paramètres et abonnés aux changements du fichier utilisateur.
 struct Settings {
-    store: SettingsStore,
+    store: Arc<SettingsStore>,
     subscribers: Mutex<Vec<Channel<Effective>>>,
     watcher: Mutex<Option<Watcher>>,
 }
@@ -281,7 +282,7 @@ fn themes_watch(
 
 /// Gestionnaire de collections et annulation du clone en cours.
 struct CollectionsState {
-    collections: Collections,
+    collections: Arc<Collections>,
     cancel: AtomicBool,
 }
 
@@ -343,7 +344,8 @@ async fn collection_clone(
         let dir = uf_core::collections::free_dir(&parent_dir(&app.state(), parent), &name);
         let manager = app.state::<CollectionsState>();
         manager.cancel.store(false, Ordering::Relaxed);
-        manager.collections.clone(
+        Collections::clone(
+            &manager.collections,
             &url,
             &dir,
             |p| drop(on_progress.send(CloneProgress::new(&name, p))),
@@ -391,7 +393,9 @@ async fn collection_remove(
     blocking(move || {
         app.state::<CollectionsState>()
             .collections
-            .remove(&id, delete_files)
+            .remove(&id, delete_files)?;
+        agents::expose(&app);
+        Ok(())
     })
     .await
 }
@@ -574,9 +578,12 @@ fn open_tree(
     }
     tree.reconcile()?;
     broadcast(&subscribers, &tree.snapshot());
-    let watched = subscribers.clone();
+    let (watched, handle) = (subscribers.clone(), app.clone());
     let watcher = tree
-        .watch(move |snapshot| broadcast(&watched, &snapshot))
+        .watch(move |snapshot| {
+            broadcast(&watched, &snapshot);
+            agents::files_changed(&handle);
+        })
         .ok();
     open.insert(
         id.to_owned(),
@@ -586,6 +593,8 @@ fn open_tree(
             _watcher: watcher,
         },
     );
+    drop(open);
+    agents::expose(app);
     Ok((tree, subscribers))
 }
 
@@ -599,6 +608,7 @@ async fn tree_edit<T: Send + 'static>(
         let (tree, subscribers) = open_tree(&app, &id, None)?;
         let result = run(&tree);
         broadcast(&subscribers, &tree.snapshot());
+        agents::files_changed(&app);
         result
     })
     .await
@@ -746,7 +756,7 @@ async fn request_implicit_headers(
 
 /// Pool des scripts (plan 26) : un runtime QuickJS par thread, créé au premier script.
 struct Scripting {
-    pool: ScriptPool,
+    pool: Arc<ScriptPool>,
 }
 
 /// Dépendances d'un envoi complet au-dessus de l'état de l'application
@@ -4578,6 +4588,10 @@ fn builder() -> Builder<tauri::Wry> {
                 theme_import_vscode,
                 theme_schema,
                 themes_watch,
+                agents::agent_server_sync,
+                agents::agent_server_watch,
+                agents::agent_server_answer,
+                agents::agent_calls,
                 collections_list,
                 collection_create,
                 import_pick_file,
@@ -4926,6 +4940,9 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<uf_core::watch_run::WatchTest>()
         .register::<uf_core::watch_run::WatchEvent>();
     let types = types
+        .register::<agents::AgentEvent>()
+        .register::<agents::AgentServer>()
+        .register::<uf_core::db::AgentCall>()
         .register::<Theme>()
         .register::<ThemeInfo>()
         .register::<uf_core::theme::ThemeSource>();
@@ -4947,7 +4964,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Settings {
-            store: SettingsStore::new(SettingsFiles::system()),
+            store: Arc::new(SettingsStore::new(SettingsFiles::system())),
             subscribers: Mutex::new(Vec::new()),
             watcher: Mutex::new(None),
         })
@@ -4957,16 +4974,17 @@ pub fn run() {
             watcher: Mutex::new(None),
         })
         .manage(CollectionsState {
-            collections,
+            collections: Arc::new(collections),
             cancel: AtomicBool::new(false),
         })
         .manage(Trees::default())
+        .manage(agents::Agents::default())
         .manage(Replacements::default())
         .manage(Runs::default())
         .manage(OAuthLogin::default())
         .manage(PendingImport::default())
         .manage(Scripting {
-            pool: ScriptPool::new(None),
+            pool: Arc::new(ScriptPool::new(None)),
         })
         .manage(AppSecrets {
             store: secrets.clone(),

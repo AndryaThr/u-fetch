@@ -132,12 +132,13 @@ pub enum Action {
     Collections(CollectionsAction),
     #[command(subcommand)]
     Secrets(SecretsAction),
+    Mcp(McpArgs),
     Scan(ScanArgs),
     Completions(CompletionsArgs),
 }
 
 /// Contexte d'un envoi : environnement, variables et autorisations.
-#[derive(Debug, Args)]
+#[derive(Debug, Default, Args)]
 pub struct ContextArgs {
     #[arg(short, long, value_hint = ValueHint::AnyPath)]
     pub environment: Option<String>,
@@ -247,6 +248,24 @@ pub fn duration(text: &str) -> Result<Duration, String> {
         .filter(|ms| *ms > 0)
         .ok_or_else(String::new)?;
     Ok(Duration::from_millis(ms))
+}
+
+#[derive(Debug, Args)]
+pub struct McpArgs {
+    #[arg(short, long, value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub workspace: Vec<String>,
+    #[arg(long, value_parser = PossibleValuesParser::new(["read-only", "execute", "write"]))]
+    pub mode: Option<String>,
+    #[arg(long)]
+    pub http: bool,
+    #[arg(long, default_value_t = uf_mcp::DEFAULT_PORT)]
+    pub port: u16,
+    #[arg(long, value_parser = pair)]
+    pub env_var: Vec<Pair>,
+    #[arg(long, value_parser = pair)]
+    pub env_var_from_env: Vec<Pair>,
+    #[arg(long)]
+    pub trust: bool,
 }
 
 #[derive(Debug, Args)]

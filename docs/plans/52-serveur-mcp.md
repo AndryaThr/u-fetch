@@ -1,6 +1,6 @@
 # 52 : Serveur MCP
 
-**Phase** P3 (outils de spec avec le plan 53) · **Statut** à faire · **Dépend de** 31, 34, 41, 45, 46
+**Phase** P3 (outils de spec avec le plan 53) · **Statut** fait (Windows ; Linux et Claude Desktop à vérifier) · **Dépend de** 31, 34, 41, 45, 46
 
 ## But
 Exposer le workspace aux agents IA par MCP : lister/lire les requêtes, les envoyer avec environnements et auth configurés, lancer des automatisations, et (si autorisé) écrire des requêtes. **L'agent ne voit jamais les secrets.** Transport local uniquement.
@@ -98,9 +98,32 @@ mcp:
 - HTTP : sans jeton ou `Origin` étranger → refusé.
 
 ## Critères d'acceptation
-- [ ] Tests d'intégration avec un client MCP (`rmcp` client) contre le [backend de test](04-backend-de-test.md) : chaque outil, chaque mode de permission, stdio et HTTP.
-- [ ] **Aucun secret dans aucune sortie** : test automatisé qui injecte des secrets connus (variables, jetons OAuth, extraits marqués `secret`) puis scanne toutes les réponses d'outils, notifications et ressources.
-- [ ] Les accès refusés le sont vraiment : environnement protégé, méthode interdite en lecture seule, hôte hors liste, écriture en mode `execute`.
-- [ ] Une réponse de 50 Mo renvoyée par `send_request` reste sous 16 Ko dans la sortie de l'outil, et la ressource `body` permet de la relire entièrement.
-- [ ] Le serveur est validé par l'outil d'inspection officiel MCP (MCP Inspector) et fonctionne avec Claude Code et Claude Desktop.
-- [ ] En mode HTTP, une requête sans jeton ou avec un `Origin` étranger est refusée.
+- [x] Tests d'intégration avec un client MCP (`rmcp` client) contre le [backend de test](04-backend-de-test.md) : chaque outil, chaque mode de permission, stdio et HTTP. *(`crates/uf-mcp/tests/server.rs` : tous les outils et tous les modes par un flux en mémoire ; `apps/cli/tests/mcp.rs` et MCP Inspector : connexion et appels en stdio et en HTTP)*
+- [x] **Aucun secret dans aucune sortie** : test automatisé qui injecte des secrets connus (variables, jetons OAuth, extraits marqués `secret`) puis scanne toutes les réponses d'outils, notifications et ressources. *(mêmes tests : variables, jetons OAuth, extrait `secret`, en clair et en base64)*
+- [x] Les accès refusés le sont vraiment : environnement protégé, méthode interdite en lecture seule, hôte hors liste, écriture en mode `execute`. *(mêmes tests, plus une collection non approuvée et une entrée d'automatisation qui choisit le serveur)*
+- [x] Une réponse de 50 Mo renvoyée par `send_request` reste sous 16 Ko dans la sortie de l'outil, et la ressource `body` permet de la relire entièrement. *(plus de 50 Mo, relus par plages de 256 Ko)*
+- [ ] Le serveur est validé par l'outil d'inspection officiel MCP (MCP Inspector) et fonctionne avec Claude Code et Claude Desktop. *(MCP Inspector et Claude Code : vérifiés le 24/12/2026 ; Claude Desktop : à vérifier)*
+- [x] En mode HTTP, une requête sans jeton ou avec un `Origin` étranger est refusée. *(`http_asks_for_the_token_and_refuses_web_pages`)*
+
+## Réalisé
+- `crates/uf-mcp` : serveur `rmcp` au-dessus de `uf-core`. Une table d'outils (`tools/`), avec les schémas tirés des types Rust ; une seule sortie vers l'agent (`Shared::shown`), qui masque puis borne à 16 Ko.
+- Protocoles : versions à `initialize`, et `2026-07-28` sans session.
+- Garde des envois dans `uf-core` (`runner::Guard`) : méthode et hôte sont vérifiés pour chaque requête émise, jetons OAuth, scripts et temps réel compris.
+- `ufetch mcp` en stdio ou en HTTP ; page de documentation en trois langues.
+- Application : section « Agents (MCP) » des paramètres, adresse, jeton, commande Claude Code, derniers appels ; accord demandé dans la fenêtre ; colonne « Envoyé par » dans l'historique.
+- Section `mcp` du manifeste, table locale `agent_calls` (1 000 derniers appels).
+
+## Décisions et écarts
+- **Manifeste non approuvé** : la section `mcp` vient avec la collection. Tant qu'elle n'est pas approuvée, elle réduit les droits mais ne les étend pas (ni écriture, ni environnement protégé, ni hôte ajouté, ni confirmation retirée).
+- **Requête touchée par l'agent** (`override`, `variables`, `send_adhoc_request`) : hôtes des environnements permis, `localhost`, `allowedHosts` et ceux que la requête joignait déjà. `auth`, `scripts` et `settings` ne se changent pas : ils décident où partent les secrets. Une requête non enregistrée ne lance aucun script et ne suit pas les redirections.
+- **`execute`** n'écrit ni requête ni variable. Les fichiers qu'une automatisation déclare (`outputs`, `saveTo`) sont écrits : l'utilisateur l'a prévu.
+- **`write`** repose sur les confirmations : un agent peut écrire une requête vers un nouvel hôte, donc l'accord porte aussi sur ce risque.
+- Confirmation : fenêtre de l'application, sinon elicitation du client, sinon refus. Sans réponse au bout de deux minutes, c'est non.
+- Un agent ne peut pas lancer de programme : une requête MCP en stdio lui est refusée.
+- Journal : l'historique garde l'origine `mcp:<client>` des envois ; les appels, refus compris, sont dans `agent_calls`.
+- `select` : JSONPath ou XPath, pas jq.
+- Les bodies entiers des 8 derniers envois restent lisibles, masqués, dans des fichiers temporaires. Au-delà, l'historique n'en a que le début.
+- Collections exposées : celles de `--workspace`, ou celles ouvertes dans l'application. Pas de liste `mcp.collections`, pas de comptes dans `workspace_info`.
+- Les descriptions d'outils sont en anglais, car elles s'adressent au modèle ; erreurs, confirmations et prompts suivent la langue de l'utilisateur.
+- `ufetch://specs/{name}` et les outils de spec viendront avec le plan 53.
+- UI vérifiée dans jsdom, pas encore dans l'application lancée.

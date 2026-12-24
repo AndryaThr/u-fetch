@@ -196,6 +196,21 @@ impl Session {
         }
     }
 
+    /// Collection prête à être exposée aux agents.
+    pub fn into_workspace(self) -> uf_mcp::Workspace {
+        uf_mcp::Workspace {
+            id: self.id,
+            tree: Arc::new(self.tree),
+            settings: Arc::new(self.settings),
+            collections: Arc::new(self.collections),
+            secrets: self.secrets,
+            engine: self.engine,
+            realtime: self.realtime,
+            pool: Arc::new(self.pool),
+            overrides: self.overrides,
+        }
+    }
+
     pub fn interrupted(&self) -> bool {
         self.cancel.load(Ordering::SeqCst)
     }
@@ -271,5 +286,6 @@ fn overrides(context: &ContextArgs, root: &Path) -> Result<Overrides, CoreError>
         trust: context.trust,
         update_snapshots: context.update_snapshots,
         output: None,
+        ..Overrides::default()
     })
 }

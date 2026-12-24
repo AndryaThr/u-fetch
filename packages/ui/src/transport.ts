@@ -1,4 +1,7 @@
 import type {
+  AgentCall,
+  AgentEvent,
+  AgentServer,
   GrpcMessage,
   GrpcService,
   Added,
@@ -120,6 +123,13 @@ export interface Transport {
   settingsExport(scope: Layer): Promise<string>;
   /** Appelle `listener` à chaque modification du fichier de paramètres. */
   onSettingsChanged(listener: (effective: Effective) => void): Promise<void>;
+
+  // Serveur MCP de l'application (plan 52).
+  /** Met le serveur en accord avec les paramètres ; `null` : éteint. */
+  agentServerSync(): Promise<AgentServer | null>;
+  onAgentEvent(listener: (event: AgentEvent) => void): Promise<void>;
+  agentServerAnswer(id: string, allow: boolean): Promise<null | void>;
+  agentCalls(collectionId: string): Promise<AgentCall[]>;
 
   // Schémas de couleurs (plan 10).
   /** Schémas intégrés et personnalisés, sans leurs couleurs. */

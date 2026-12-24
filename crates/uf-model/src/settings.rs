@@ -4,7 +4,7 @@
 //! fusionnée avec les autres par `uf-core::settings`. Les valeurs par défaut
 //! vivent dans [`builtin`], pas dans le type.
 
-use crate::collection::KeyValue;
+use crate::collection::{KeyValue, McpMode};
 use crate::{record, string_enum};
 
 string_enum! {
@@ -270,6 +270,16 @@ record! {
 }
 
 record! {
+    /// Serveur MCP de l'application (plan 52).
+    pub struct McpServerSettings {
+        opt enabled: Option<bool> = "enabled",
+        /// Absent : ce que permet chaque collection.
+        opt mode: Option<McpMode> = "mode",
+        opt port: Option<u32> = "port",
+    }
+}
+
+record! {
     /// Fichier `settings.yaml` (une couche).
     pub struct AppSettings {
         opt general: Option<General> = "general",
@@ -281,6 +291,7 @@ record! {
         opt git: Option<GitSettings> = "git",
         opt security: Option<SecuritySettings> = "security",
         opt scripts: Option<ScriptSettings> = "scripts",
+        opt mcp_server: Option<McpServerSettings> = "mcpServer",
         #[schemars(default)]
         list ca_certificates: Vec<CaCertificate> = "caCertificates",
         #[schemars(default)]
@@ -423,6 +434,12 @@ pub fn builtin(version: &str) -> AppSettings {
         scripts: Some(ScriptSettings {
             timeout_ms: Some(10_000),
             memory_mb: Some(64),
+            extra: Default::default(),
+        }),
+        mcp_server: Some(McpServerSettings {
+            enabled: Some(false),
+            mode: None,
+            port: Some(7341),
             extra: Default::default(),
         }),
         ca_certificates: Vec::new(),

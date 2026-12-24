@@ -40,6 +40,8 @@ pub struct Played {
     pub exchange: Exchange,
     pub duration_ms: f64,
     pub error: Option<CoreError>,
+    /// Valeurs à masquer ; aucune si l'historique garde les secrets.
+    pub secrets: Vec<String>,
 }
 
 /// Connexion tenue par une exécution, et ce qu'elle en a déjà lu.
@@ -407,5 +409,6 @@ pub fn play(
         exchange,
         duration_ms: begun.elapsed().as_secs_f64() * 1000.0,
         error: lost,
+        secrets: talk.secrets().to_vec(),
     })
 }

@@ -223,3 +223,14 @@ cli-watch-stopped = Mode watch arrêté : { $runs } exécutions.
 cli-watch-regression = Régression : { $tests }
 cli-watch-test-failed = ✗ { $name } — { $error }
 cli-option-import-fetch-schemas = Télécharge les schémas que cite le WSDL, sans les lister avant.
+
+# mcp (plan 52)
+cli-command-mcp = Laisse des agents IA lister et envoyer les requêtes d’une collection, comme serveur MCP.
+cli-option-workspace = Collection à exposer : un dossier ou un nom connu. Répétable. Par défaut, le dossier courant.
+cli-option-mode = Ce que les agents peuvent faire. Par défaut, la section « mcp » de ufetch.yaml, sinon execute.
+cli-option-http = Écoute sur 127.0.0.1 au lieu de l’entrée et de la sortie standard.
+cli-option-port = Port du mode HTTP. 0 en choisit un libre.
+cli-mcp-listening =
+    Serveur MCP à l’écoute : { $url }
+    Jeton (Authorization: Bearer) : { $token }
+    Ctrl+C pour arrêter.

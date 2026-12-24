@@ -208,6 +208,18 @@ pub fn item_from_json(path: &str, value: &serde_json::Value) -> Result<Item, Cor
     Item::from_node(kind, settings::from_json(value))
 }
 
+/// `item` changé par `patch` : objets fusionnés, `null` retire, le reste remplace.
+pub fn patched(path: &str, item: &Item, patch: &serde_json::Value) -> Result<Item, CoreError> {
+    let kind = Kind::of(path)
+        .filter(|kind| kind.is_request())
+        .ok_or_else(|| CoreError::new("item-unknown").arg("path", path))?;
+    let mut node = item.to_node();
+    if let uf_model::node::Node::Map(map) = crate::automation::patch_node(patch) {
+        uf_model::automation::Patch(map).apply(&mut node);
+    }
+    Item::from_node(kind, node)
+}
+
 /// Brouillon JSON d'un fichier de requête.
 pub fn item_to_json(item: &Item) -> serde_json::Value {
     settings::to_json(&item.to_node())
@@ -1374,7 +1386,7 @@ pub fn add_cookie_header(request: &mut EffectiveRequest, cookie: &str) {
 }
 
 /// Fichier référencé par la collection (`./collection/…`), qui doit y rester.
-pub(crate) fn collection_file(root: &Path, src: &str) -> Result<std::path::PathBuf, CoreError> {
+pub fn collection_file(root: &Path, src: &str) -> Result<std::path::PathBuf, CoreError> {
     let relative = Path::new(src);
     let mut depth = 0i32;
     for component in relative.components() {

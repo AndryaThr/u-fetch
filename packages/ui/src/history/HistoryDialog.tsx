@@ -139,6 +139,7 @@ export function HistoryDialog({
                 "history-date",
                 "history-method",
                 "history-status",
+                "mcp-server-origin-column",
                 "history-url",
                 "history-duration",
                 "history-size",
@@ -158,6 +159,17 @@ export function HistoryDialog({
                   </td>
                   <td className="px-2" style={{ color: statusColor(row.status ?? 0) }}>
                     {row.status ?? "—"}
+                  </td>
+                  <td className="px-2 text-fg-muted">
+                    {row.origin && (
+                      <span
+                        title={t("mcp-server-origin-title", {
+                          client: row.origin.replace(/^mcp:/, ""),
+                        })}
+                      >
+                        {t("mcp-server-origin")}
+                      </span>
+                    )}
                   </td>
                   <td className="w-full max-w-0 px-2">
                     <button

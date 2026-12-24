@@ -58,6 +58,14 @@ export const commands = {
 	themeSchema: (options?: InvokeOptions) => __TAURI_INVOKE<string>("theme_schema", undefined, options),
 	/** Reçoit la liste des schémas à chaque changement du dossier `<config>/themes`. */
 	themesWatch: (onChange: Channel<ThemeInfo_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<null>("themes_watch", { onChange }, options),
+	/** Met le serveur en accord avec les paramètres : il démarre, change ou s'arrête. */
+	agentServerSync: (options?: InvokeOptions) => __TAURI_INVOKE<AgentServer | null>("agent_server_sync", undefined, options),
+	/** Abonne la fenêtre aux demandes d'accord. */
+	agentServerWatch: (onEvent: Channel<AgentEvent>, options?: InvokeOptions) => __TAURI_INVOKE<void>("agent_server_watch", { onEvent }, options),
+	/** Réponse de l'utilisateur à la demande `id`. */
+	agentServerAnswer: (id: string, allow: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("agent_server_answer", { id, allow }, options),
+	/** Derniers appels des agents sur une collection. */
+	agentCalls: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<AgentCall_Serialize[]>("agent_calls", { collectionId }, options),
 	/** Collections connues, avec branche et état sur disque. */
 	collectionsList: (options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize[]>("collections_list", undefined, options),
 	/** Crée une collection `name` dans `parent` (défaut : `general.collections.defaultFolder`). */
@@ -562,6 +570,48 @@ export type Added_Deserialize = {
 export type Added_Serialize = {
 	collection: CollectionInfo_Serialize,
 	warnings: CoreError[],
+};
+
+/**  Appel d'un outil par un agent. */
+export type AgentCall = AgentCall_Serialize | AgentCall_Deserialize;
+
+/**  Appel d'un outil par un agent. */
+export type AgentCall_Deserialize = {
+	/**  Millisecondes Unix. */
+	at: number | null,
+	client: string,
+	tool: string,
+	/**  Paramètres en JSON, secrets déjà masqués. */
+	params: string,
+	/**  Code de l'erreur rendue à l'agent. */
+	error?: string | null,
+};
+
+/**  Appel d'un outil par un agent. */
+export type AgentCall_Serialize = {
+	/**  Millisecondes Unix. */
+	at: number | null,
+	client: string,
+	tool: string,
+	/**  Paramètres en JSON, secrets déjà masqués. */
+	params: string,
+	/**  Code de l'erreur rendue à l'agent. */
+	error: string | null,
+};
+
+/**  Message aux fenêtres. */
+export type AgentEvent = 
+/**  Un agent attend un accord. */
+{ type: "ask"; id: string; client: string; collection: string; tool: string; 
+/**  Paramètres en JSON, secrets masqués. */
+summary: string } | 
+/**  La demande `id` a sa réponse, ou n'en attend plus. */
+{ type: "done"; id: string };
+
+/**  Adresse et jeton du serveur en marche. */
+export type AgentServer = {
+	url: string,
+	token: string,
 };
 
 /**  Identité de l'application, telle que l'affiche l'UI. */
@@ -1701,6 +1751,8 @@ export type HistoryRow_Deserialize = {
 	bodyTruncated: boolean,
 	/**  Exécution du runner (plan 30) ; absent pour un envoi manuel. */
 	runId?: string | null,
+	/**  `mcp:<client>` pour l'envoi d'un agent ; absent pour l'utilisateur. */
+	origin?: string | null,
 };
 
 /**  Ligne résumée de l'historique (plan 18). */
@@ -1719,6 +1771,8 @@ export type HistoryRow_Serialize = {
 	bodyTruncated: boolean,
 	/**  Exécution du runner (plan 30) ; absent pour un envoi manuel. */
 	runId: string | null,
+	/**  `mcp:<client>` pour l'envoi d'un agent ; absent pour l'utilisateur. */
+	origin: string | null,
 };
 
 /**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */

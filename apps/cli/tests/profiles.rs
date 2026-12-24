@@ -54,6 +54,7 @@ fn sample(arg: &Arg, dir: &Path) -> (Vec<String>, Value) {
         || key_of(arg) == "iterations"
         || key_of(arg) == "delay-request"
         || key_of(arg) == "messages"
+        || key_of(arg) == "port"
     {
         return (vec!["7".into()], json!(7));
     } else if ["interval", "duration"].contains(&key_of(arg).as_str()) {

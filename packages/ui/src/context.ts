@@ -3,6 +3,7 @@ import type { AutomationRuns } from "./automation/runs";
 import type { CollectionsStore } from "./collections/store";
 import type { createEnvironments } from "./environments/store";
 import type { I18n, Language } from "./i18n";
+import type { Agents } from "./settings/agents";
 import type { Settings } from "./settings/settings";
 import type { Accessor } from "./reactive";
 import type { Runs } from "./request/runs";
@@ -19,6 +20,8 @@ export interface AppServices {
   transport: Transport;
   fonts: Fonts;
   settings: Settings;
+  /** Serveur MCP et demandes d'accord des agents (plan 52). */
+  agents: Agents;
   /** Schémas de couleurs intégrés et personnalisés (plan 10). */
   themes: Themes;
   /** Collections connues, favoris et récents (plan 11). */

@@ -14,6 +14,12 @@ pub trait SecretStore: Send + Sync + std::fmt::Debug {
     fn delete(&self, key: &str) -> Result<(), CoreError>;
 }
 
+/// Jeton de 256 bits, à présenter par un client.
+pub fn random_token() -> Result<String, CoreError> {
+    let bytes = uf_auth::random_bytes::<32>()?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 /// Clé de trousseau d'un secret : `ufetch/{collectionId}/{scopeId}/{nom}`.
 /// `scopeId` est l'id d'environnement, `collection` ou `global`.
 pub fn secret_key(collection_id: &str, scope_id: &str, name: &str) -> String {

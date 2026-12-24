@@ -179,7 +179,7 @@ fn scan(root: &Command, words: &[OsString]) -> Scan {
 }
 
 /// Langue demandée, sinon celle des paramètres, sinon celle du système.
-fn language(wanted: Option<&str>) -> Lang {
+pub(crate) fn language(wanted: Option<&str>) -> Lang {
     wanted
         .and_then(|code| Lang::ALL.into_iter().find(|lang| lang.code() == code))
         .unwrap_or_else(|| {

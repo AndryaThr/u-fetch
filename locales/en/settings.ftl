@@ -262,3 +262,14 @@ theme-saved = Scheme saved.
 theme-deleted = Scheme deleted.
 theme-colour-picker = Color picker for { $token }
 theme-hex = Hexadecimal value for { $token }
+
+settings-category-mcpServer = Agents (MCP)
+setting-mcpServer-enabled = Enable the MCP server
+setting-mcpServer-enabled-help = Lets AI agents on this computer list and send the requests of the open collections. They never see secrets.
+setting-mcpServer-mode = Permissions
+setting-mcpServer-mode-help = Overrides what each collection sets in ufetch.yaml.
+setting-mcpServer-mode-option-read-only = Read only
+setting-mcpServer-mode-option-execute = Read and send
+setting-mcpServer-mode-option-write = Read, send and edit files
+setting-mcpServer-port = Port
+setting-mcpServer-port-help = Port of the server, on this computer only (7341 by default).

@@ -42,6 +42,45 @@ record! {
     }
 }
 
+string_enum! {
+    /// Ce que les agents peuvent faire (serveur MCP, plan 52).
+    pub enum McpMode {
+        ReadOnly = "read-only",
+        Execute = "execute",
+        Write = "write",
+    }
+}
+
+string_enum! {
+    /// Actions d'agent à faire confirmer par l'utilisateur.
+    pub enum McpConfirm {
+        /// Créer ou changer un fichier de la collection.
+        Write = "write",
+        Delete = "delete",
+        /// Envoyer avec un environnement protégé.
+        Protected = "protected",
+    }
+}
+
+record! {
+    /// Droits des agents sur la collection.
+    pub struct McpSettings {
+        #[schemars(extend("default" = "execute"))]
+        opt mode: Option<McpMode> = "mode",
+        /// Environnements permis ; absent : tous, sauf ceux qui sont protégés.
+        opt environments: Option<Vec<String>> = "environments",
+        /// Environnements où seuls GET, HEAD et OPTIONS partent.
+        #[schemars(default)]
+        list read_only_environments: Vec<String> = "readOnlyEnvironments",
+        /// Hôtes ajoutés à ceux des environnements pour une requête écrite par un
+        /// agent ; `*.exemple.fr` : ses sous-domaines.
+        #[schemars(default)]
+        list allowed_hosts: Vec<String> = "allowedHosts",
+        /// Actions à confirmer ; absent : toutes.
+        opt confirm: Option<Vec<McpConfirm>> = "confirm",
+    }
+}
+
 record! {
     /// Manifeste `ufetch.yaml`.
     pub struct Manifest {
@@ -53,6 +92,7 @@ record! {
         list recipients: Vec<Recipient> = "recipients",
         opt secret_scan: Option<SecretScan> = "secretScan",
         opt settings: Option<CollectionSettings> = "settings",
+        opt mcp: Option<McpSettings> = "mcp",
     }
 }
 

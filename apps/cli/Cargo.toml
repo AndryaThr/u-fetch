@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 uf-core.workspace = true
+uf-mcp.workspace = true
 uf-model.workspace = true
 uf-store.workspace = true
 clap = { version = "4.6", features = ["derive", "env", "string"] }

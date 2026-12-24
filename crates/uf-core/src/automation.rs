@@ -95,7 +95,7 @@ fn show_overrides(steps: &[Step], draft: &mut Value) {
     }
 }
 
-fn patch_node(value: &Value) -> Node {
+pub(crate) fn patch_node(value: &Value) -> Node {
     match value {
         Value::Null => Node::plain("null"),
         Value::Array(items) => Node::Seq(items.iter().map(patch_node).collect()),

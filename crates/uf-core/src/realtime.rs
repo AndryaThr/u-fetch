@@ -262,7 +262,7 @@ impl Live {
     }
 
     /// Valeurs à masquer dans ce qui est écrit.
-    pub(crate) fn secrets(&self) -> &[String] {
+    pub fn secrets(&self) -> &[String] {
         &self.secrets
     }
 
@@ -872,6 +872,19 @@ pub fn open(
         None => pipeline.variables(path, context)?,
     };
     let request = prepared.resolved;
+    if let Some(guard) = &pipeline.overrides.guard {
+        // Un agent ne lance pas de programme ; ailleurs que dans un flux d'événements
+        // en lecture, ouvrir une connexion permet d'écrire.
+        if stdio.is_some() {
+            return Err(CoreError::new("mcp-program-forbidden"));
+        }
+        if matches!(item, Item::Sse(_)) {
+            guard.method(&request.method)?;
+        } else {
+            guard.method(parts.protocol)?;
+        }
+        guard.host(&request.url)?;
+    }
     // Un modèle, variables comprises : ni secret ni adresse factice.
     let url = match stdio {
         Some(r) => std::iter::once(r.command.as_deref().unwrap_or_default())
@@ -972,7 +985,7 @@ pub fn open(
                 .effective(path, item, pipeline.settings)?
                 .settings,
             crate::request::Network::default(),
-            pipeline.send.clone(),
+            pipeline.sender(false),
         )),
     };
     let thread = std::thread::Builder::new()

@@ -616,6 +616,86 @@ pub fn schema_from_introspection(body: &[u8]) -> Result<String, CoreError> {
     uf_convert::graphql_schema::introspection_to_sdl(&value)
 }
 
+/// Schéma lu par morceaux (plan 52) : les champs racine, la définition de `ty`, ou
+/// les types et champs dont le nom contient `search`.
+pub fn outline(
+    sdl: &str,
+    ty: Option<&str>,
+    search: Option<&str>,
+) -> Result<Vec<String>, CoreError> {
+    use apollo_compiler::Schema;
+    use apollo_compiler::ast::FieldDefinition;
+    use apollo_compiler::schema::ExtendedType;
+
+    let schema = Schema::parse(sdl, "schema.graphql").map_err(|error| {
+        let first = error.errors.iter().next();
+        invalid(first.map_or_else(String::new, |d| d.error.to_string()))
+    })?;
+    if let Some(name) = ty {
+        let found = schema.types.get(name).filter(|ty| !ty.is_built_in());
+        let found =
+            found.ok_or_else(|| CoreError::new("graphql-type-unknown").arg("name", name))?;
+        let text = match found {
+            ExtendedType::Scalar(t) => t.serialize().to_string(),
+            ExtendedType::Object(t) => t.serialize().to_string(),
+            ExtendedType::Interface(t) => t.serialize().to_string(),
+            ExtendedType::Union(t) => t.serialize().to_string(),
+            ExtendedType::Enum(t) => t.serialize().to_string(),
+            ExtendedType::InputObject(t) => t.serialize().to_string(),
+        };
+        return Ok(text.trim_end().lines().map(str::to_owned).collect());
+    }
+    let line = |owner: &str, field: &FieldDefinition| {
+        let args: Vec<String> = field
+            .arguments
+            .iter()
+            .map(|arg| format!("{}: {}", arg.name, arg.ty))
+            .collect();
+        let args = if args.is_empty() {
+            String::new()
+        } else {
+            format!("({})", args.join(", "))
+        };
+        let doc = field.description.as_ref().map(|doc| {
+            let first = doc.trim().lines().next().unwrap_or_default();
+            format!(" # {first}")
+        });
+        let doc = doc.unwrap_or_default();
+        format!("{owner}.{}{args}: {}{doc}", field.name, field.ty)
+    };
+    let roots = &schema.schema_definition;
+    let wanted = search.map(str::to_lowercase);
+    let matches = |name: &str| {
+        wanted
+            .as_ref()
+            .is_none_or(|wanted| name.to_lowercase().contains(wanted))
+    };
+    let mut out = Vec::new();
+    for (name, ty) in schema.types.iter().filter(|(_, ty)| !ty.is_built_in()) {
+        let root = [&roots.query, &roots.mutation, &roots.subscription]
+            .iter()
+            .any(|root| root.as_ref().is_some_and(|root| root.name == *name));
+        if wanted.is_none() && !root {
+            continue;
+        }
+        if wanted.is_some() && !root && matches(name) {
+            out.push(format!("type {name}"));
+        }
+        let fields = match ty {
+            ExtendedType::Object(t) => &t.fields,
+            ExtendedType::Interface(t) => &t.fields,
+            _ => continue,
+        };
+        out.extend(
+            fields
+                .values()
+                .filter(|field| matches(&field.name))
+                .map(|field| line(name, field)),
+        );
+    }
+    Ok(out)
+}
+
 fn schema_path_error(path: &str) -> CoreError {
     CoreError::new("graphql-schema-path").arg("path", path.to_owned())
 }
@@ -670,6 +750,34 @@ pub fn save_schema(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outline_shows_the_schema_by_parts() {
+        let sdl = "type Query { \"Un produit\" product(id: ID!): Product, count: Int }
+            type Product { id: ID!, price: Float }
+            input Filter { price: Float }";
+        assert_eq!(
+            outline(sdl, None, None).unwrap(),
+            [
+                "Query.product(id: ID!): Product # Un produit",
+                "Query.count: Int"
+            ]
+        );
+        assert_eq!(
+            outline(sdl, None, Some("PR")).unwrap(),
+            [
+                "Query.product(id: ID!): Product # Un produit",
+                "type Product",
+                "Product.price: Float"
+            ]
+        );
+        let product = outline(sdl, Some("Product"), None).unwrap();
+        assert_eq!(product.first().unwrap(), "type Product {");
+        assert_eq!(
+            outline(sdl, Some("Nope"), None).unwrap_err().code,
+            "graphql-type-unknown"
+        );
+    }
 
     #[test]
     fn body_contains_query_variables_and_name() {

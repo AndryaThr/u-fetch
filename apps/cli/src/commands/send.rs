@@ -7,10 +7,9 @@ use uf_core::CoreError;
 use uf_core::collections::expand_home;
 use uf_core::exec::ResponseMeta;
 use uf_core::history::HistoryPolicy;
-use uf_core::realtime_run::{Until, play};
-use uf_core::runner::{Completion, SendContext, complete};
+use uf_core::realtime_run::Until;
+use uf_core::runner::{SendContext, send_item};
 use uf_core::script::{LogEntry, TestResult};
-use uf_core::scripts::ScriptReport;
 use uf_core::{EntryKind, IndexEntry, Item};
 use uf_model::collection::KeyValue;
 
@@ -138,14 +137,6 @@ pub fn send(ui: &Ui, args: &SendArgs) -> Result<(), Stop> {
     with_headers(&mut item, &args.header);
 
     let pipeline = session.pipeline();
-    let (mut tests, mut logs, mut failure) = (Vec::new(), Vec::new(), None);
-    let mut collect = |report: ScriptReport| {
-        if failure.is_none() {
-            failure = report.failure();
-        }
-        tests.extend(report.tests);
-        logs.extend(report.logs);
-    };
     let context = SendContext {
         environment: session.environment(&args.context),
         persist_variables: args.context.persist_variables,
@@ -156,62 +147,30 @@ pub fn send(ui: &Ui, args: &SendArgs) -> Result<(), Stop> {
             .settings
             .resolve_for(session.tree.root(), Vec::new()),
     );
-    let exchange = if uf_core::realtime::is_session(&item) {
-        let until = Until {
-            duration: args.duration,
-            messages: args.messages,
-        };
-        let interrupted = || session.interrupted();
-        let played = play(
-            &pipeline,
-            &path,
-            &item,
-            &context,
-            policy,
-            &until,
-            &interrupted,
-            &mut collect,
-        );
-        if session.interrupted() {
-            return Err(Stop::code(INTERRUPTED));
-        }
-        let played = played?;
-        if let Some(error) = played.error {
-            return Err(error.into());
-        }
-        Some(played.exchange)
-    } else {
-        let mut prepared = pipeline.prepare(&path, &item, &context, &mut collect)?;
-        if prepared.skip {
-            None
-        } else {
-            let exchange = pipeline.exchange(&mut prepared);
-            if session.interrupted() {
-                return Err(Stop::code(INTERRUPTED));
-            }
-            let exchange = exchange?;
-            let (item_id, _) = uf_core::runner::identity(&item);
-            complete(
-                Completion {
-                    root: session.tree.root(),
-                    db: None,
-                    collections: Some(&session.collections),
-                    pool: &session.pool,
-                    policy,
-                    collection_id: &session.id,
-                    item_id: &item_id,
-                    run_id: None,
-                    exec_id: 0,
-                    request: &prepared.resolved,
-                    meta: &exchange.meta,
-                    body: &exchange.body,
-                    tail: prepared.tail,
-                },
-                &mut collect,
-            );
-            Some(exchange)
-        }
+    let until = Until {
+        duration: args.duration,
+        messages: args.messages,
     };
+    let interrupted = || session.interrupted();
+    let sent = send_item(
+        &pipeline,
+        &path,
+        &item,
+        &context,
+        policy,
+        &until,
+        &interrupted,
+    );
+    if session.interrupted() {
+        return Err(Stop::code(INTERRUPTED));
+    }
+    let uf_core::runner::Sent {
+        exchange,
+        tests,
+        logs,
+        failure,
+        ..
+    } = sent?;
 
     let mut text = None;
     if let Some(exchange) = &exchange {

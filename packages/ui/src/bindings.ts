@@ -8,6 +8,33 @@ export type Added = {
 	warnings: CoreError[],
 };
 
+/**  Appel d'un outil par un agent. */
+export type AgentCall = {
+	/**  Millisecondes Unix. */
+	at: number | null,
+	client: string,
+	tool: string,
+	/**  Paramètres en JSON, secrets déjà masqués. */
+	params: string,
+	/**  Code de l'erreur rendue à l'agent. */
+	error?: string | null,
+};
+
+/**  Message aux fenêtres. */
+export type AgentEvent = 
+/**  Un agent attend un accord. */
+{ type: "ask"; id: string; client: string; collection: string; tool: string; 
+/**  Paramètres en JSON, secrets masqués. */
+summary: string } | 
+/**  La demande `id` a sa réponse, ou n'en attend plus. */
+{ type: "done"; id: string };
+
+/**  Adresse et jeton du serveur en marche. */
+export type AgentServer = {
+	url: string,
+	token: string,
+};
+
 /**  Identité de l'application, telle que l'affiche l'UI. */
 export type AppInfo = {
 	name: string,
@@ -674,6 +701,8 @@ export type HistoryRow = {
 	bodyTruncated: boolean,
 	/**  Exécution du runner (plan 30) ; absent pour un envoi manuel. */
 	runId?: string | null,
+	/**  `mcp:<client>` pour l'envoi d'un agent ; absent pour l'utilisateur. */
+	origin?: string | null,
 };
 
 /**  Header ajouté à l'envoi sans figurer dans la requête (grisé dans l'éditeur). */

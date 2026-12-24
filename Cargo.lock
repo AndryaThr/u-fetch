@@ -3895,6 +3895,7 @@ dependencies = [
  "http",
  "http-body",
  "httparse",
+ "httpdate",
  "itoa",
  "pin-project-lite",
  "smallvec",
@@ -6002,6 +6003,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "pastey"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
+
+[[package]]
 name = "pbkdf2"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6950,15 +6957,21 @@ version = "3.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7c873a454021a27fbfcb2f04c63f8d1fae9998d3f0b3eff277795ed78794ffcf"
 dependencies = [
+ "async-trait",
  "base64 0.23.1",
  "bytes",
  "futures",
  "http",
+ "http-body",
+ "http-body-util",
  "indexmap 2.15.0",
  "jiff",
  "libc",
+ "pastey",
  "percent-encoding",
  "pin-project-lite",
+ "rand",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -6967,9 +6980,12 @@ dependencies = [
  "tokio",
  "tokio-stream",
  "tokio-util",
+ "tower-service",
  "tracing",
  "unicode-general-category",
  "unicode-normalization",
+ "url",
+ "uuid",
 ]
 
 [[package]]
@@ -9133,6 +9149,8 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-specta",
  "uf-core",
+ "uf-mcp",
+ "uf-model",
  "uf-store",
 ]
 
@@ -9190,6 +9208,30 @@ dependencies = [
  "specta",
  "uf-model",
  "uf-store",
+]
+
+[[package]]
+name = "uf-mcp"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "fluent-bundle",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "rmcp",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "uf-auth",
+ "uf-core",
+ "uf-model",
+ "uf-testkit",
 ]
 
 [[package]]
@@ -9299,6 +9341,7 @@ dependencies = [
  "strsim",
  "tempfile",
  "uf-core",
+ "uf-mcp",
  "uf-model",
  "uf-store",
  "uf-testkit",

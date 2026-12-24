@@ -1899,6 +1899,104 @@
       "additionalProperties": false
     },
     {
+      "title": "mcp",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "mcp"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Collection to expose: a folder or a known name. Repeatable. By default, the current folder. [.]"
+        },
+        "mode": {
+          "enum": [
+            "read-only",
+            "execute",
+            "write"
+          ],
+          "description": "What agents may do. By default, the “mcp” section of ufetch.yaml, else execute."
+        },
+        "http": {
+          "type": "boolean",
+          "description": "Listens on 127.0.0.1 instead of standard input and output."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Port of the HTTP mode. 0 picks a free one. [7341]"
+        },
+        "env-var": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets an environment variable of the request: name=value. Repeatable."
+        },
+        "env-var-from-env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets a secret variable from a system variable: name=VARIABLE. Repeatable."
+        },
+        "trust": {
+          "type": "boolean",
+          "description": "Allows the scripts for this run only."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
       "title": "scan",
       "type": "object",
       "properties": {
