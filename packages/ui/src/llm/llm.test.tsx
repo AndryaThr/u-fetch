@@ -109,7 +109,8 @@ describe("requêtes LLM (plan 50)", () => {
     const { user, saved, openExternal, send } = await open();
     await user.click(screen.getByRole("button", { name: /^Send/ }));
     await send({ event: "stream", events: [], text: "**gr" });
-    await screen.findByText("**gr");
+    // Premier affichage : le module est chargé à la demande.
+    await screen.findByText("**gr", undefined, { timeout: 10_000 });
     await send({ event: "stream", events: [], text: "as**" });
     expect((await screen.findByText("gras")).tagName).toBe("STRONG");
 

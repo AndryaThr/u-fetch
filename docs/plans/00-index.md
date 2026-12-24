@@ -205,8 +205,8 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [ ] [58 Flows](58-flows.md)
 - [ ] [59 Visualizer](59-visualizer.md)
 - [ ] [60 Git : rebase et blame](60-git-rebase-blame.md)
-- [ ] [42 WebSocket : STOMP](42-websocket.md#lot-p4--stomp)
-- [ ] [44 Socket.IO : msgpack](44-socketio.md#lot-p4)
+- [x] [42 WebSocket : STOMP](42-websocket.md#lot-p4--stomp) (Windows ; Linux et brokers réels à vérifier)
+- [x] [44 Socket.IO : msgpack](44-socketio.md#lot-p4) (Windows ; Linux à vérifier)
 
 ### P5 : innovations avancées
 - [ ] [61 Proxy de capture](61-proxy-capture.md)

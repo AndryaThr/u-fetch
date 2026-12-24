@@ -69,6 +69,9 @@ describe("journal", () => {
       correlation: { request: "$.id", response: "$.id", jsonRpc: true },
     });
     expect(writePath(written, "correlation.jsonRpc", undefined)).toEqual({ url: "" });
+    // STOMP reste allumé sans aucune option.
+    const stomp = writePath({ url: "" }, "stomp.login", "guest");
+    expect(writePath(stomp, "stomp.login", undefined)).toEqual({ url: "", stomp: {} });
   });
 });
 
@@ -119,6 +122,57 @@ describe("vue WebSocket", () => {
     expect(detail.textContent).toContain('"pong": true');
     await user.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(realtimeClose).toHaveBeenCalledWith(7, 1000, "");
+  }, 20_000);
+});
+
+describe("vue STOMP", () => {
+  stubLayout();
+
+  it("s'active, s'abonne, envoie à une destination et accuse à la main", async () => {
+    const broker = entry("ws", "Broker");
+    let update: (update: LiveUpdate) => void = () => {};
+    const realtimeSend = vi.fn(async () => 1);
+    const { user } = setup({
+      ...fakeTrees({ C1: [broker] }).transport,
+      ...fakeRequests({
+        [broker.path]: { format: 1, id: "id-b", name: "Broker", url: "wss://example.test/ws" },
+      }).transport,
+      realtimeOpen: async (_collection, _path, _request, _replay, onUpdate) => {
+        update = onUpdate;
+        return 7;
+      },
+      realtimeSend,
+    });
+    await user.click((await screen.findAllByRole("button", { name: /Shop/ }))[0]!);
+    const tree = await screen.findByRole("tree", { name: "Items of Shop" });
+    await user.click(within(tree).getByRole("treeitem", { name: /Broker/ }));
+    const toggle = await screen.findByRole("checkbox", { name: "STOMP" }, { timeout: 10_000 });
+    expect(screen.queryByRole("tab", { name: "Subscriptions" })).toBeNull();
+    await user.click(toggle);
+    await user.type(screen.getByRole("textbox", { name: "Destination" }), "/app/a");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    act(() => update({ event: "state", state: "open", attempt: 0 }));
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(realtimeSend).toHaveBeenLastCalledWith(7, {
+      kind: "message",
+      value: { type: "text", content: "", destination: "/app/a" },
+    });
+    await user.click(screen.getByRole("tab", { name: "Subscriptions" }));
+    await user.click(await screen.findByRole("button", { name: /Add/ }));
+    await user.type(screen.getByRole("textbox", { name: "Destination" }), "/queue/a");
+    const mode = screen.getByRole("combobox", { name: "Acknowledgement" });
+    await user.selectOptions(mode, "client");
+    await user.click(screen.getByRole("checkbox", { name: "Acknowledge on receipt" }));
+    await user.click(screen.getByRole("button", { name: "Subscribe" }));
+    expect(realtimeSend).toHaveBeenLastCalledWith(7, {
+      kind: "subscribe",
+      value: { destination: "/queue/a", ack: "client", autoAck: false },
+    });
+    act(() => update({ event: "events", events: [event(9, { name: "/queue/a" })] }));
+    const journal = await screen.findByRole("listbox", { name: "Message log" });
+    await user.click(within(journal).getByRole("option", { name: /queue/ }));
+    await user.click(await screen.findByRole("button", { name: "Reject" }));
+    expect(realtimeSend).toHaveBeenLastCalledWith(7, { kind: "nack", value: 9 });
   }, 20_000);
 });
 

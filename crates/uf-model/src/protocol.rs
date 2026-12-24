@@ -93,6 +93,48 @@ record! {
         opt content: Option<String> = "content",
         /// Fichier de la collection envoyé tel quel.
         opt src: Option<String> = "src",
+        /// Destination STOMP.
+        opt destination: Option<String> = "destination",
+        /// Headers de la trame STOMP.
+        #[schemars(default)]
+        list headers: Vec<KeyValue> = "headers",
+    }
+}
+
+string_enum! {
+    /// Accusés d'un abonnement STOMP.
+    pub enum StompAck { Auto = "auto", Client = "client", ClientIndividual = "client-individual" }
+}
+
+record! {
+    /// Abonnement STOMP pris à l'ouverture.
+    pub struct StompSubscription {
+        req destination: String = "destination",
+        #[schemars(extend("default" = "auto"))]
+        def(StompAck::Auto) ack: StompAck = "ack",
+        /// Accuse chaque message dès sa réception ; sans effet avec `ack: auto`.
+        #[schemars(extend("default" = true))]
+        def(true) auto_ack: bool = "autoAck",
+        #[schemars(default)]
+        list headers: Vec<KeyValue> = "headers",
+    }
+}
+
+record! {
+    /// STOMP sur WebSocket (Spring, RabbitMQ Web-STOMP).
+    pub struct StompOptions {
+        /// Hôte virtuel ; absent : celui de l'URL.
+        opt host: Option<String> = "host",
+        opt login: Option<String> = "login",
+        opt passcode: Option<String> = "passcode",
+        /// Battement proposé dans les deux sens ; 0 : aucun.
+        #[schemars(extend("default" = 10000))]
+        def(10_000u64) heart_beat_ms: u64 = "heartBeatMs",
+        /// Headers ajoutés à la trame `CONNECT`.
+        #[schemars(default)]
+        list headers: Vec<KeyValue> = "headers",
+        #[schemars(default)]
+        list subscriptions: Vec<StompSubscription> = "subscriptions",
     }
 }
 
@@ -148,6 +190,8 @@ record! {
         /// Sous-protocoles demandés, par préférence.
         #[schemars(default)]
         list subprotocols: Vec<String> = "subprotocols",
+        /// Présent : la connexion parle STOMP, et chaque message a sa `destination`.
+        opt stomp: Option<StompOptions> = "stomp",
         opt settings: Option<RealtimeSettings> = "settings",
         #[schemars(default)]
         list messages: Vec<RealtimeMessage> = "messages",
@@ -204,6 +248,11 @@ string_enum! {
     pub enum SioTransport { Websocket = "websocket", Polling = "polling" }
 }
 
+string_enum! {
+    /// Écriture des paquets de Socket.IO ; la même des deux côtés.
+    pub enum SioParser { Json = "json", Msgpack = "msgpack" }
+}
+
 record! {
     /// Connexion Socket.IO.
     pub struct SioOptions {
@@ -215,6 +264,9 @@ record! {
         /// Transports essayés dans l'ordre ; vide : WebSocket puis polling.
         #[schemars(default)]
         list transports: Vec<SioTransport> = "transports",
+        /// Parser du serveur (`socket.io-msgpack-parser`).
+        #[schemars(extend("default" = "json"))]
+        def(SioParser::Json) parser: SioParser = "parser",
         /// Payload d'authentification du namespace (versions 3 et 4).
         opt auth: Option<Any> = "auth",
         /// Événements écoutés ; vide : tous.

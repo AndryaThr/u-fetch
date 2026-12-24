@@ -5,7 +5,17 @@ export type Protocol = "ws" | "sse" | "sio" | "graphql" | "grpc" | "mqtt" | "mcp
 
 /** Envoi composé dans l'éditeur, pour une session ouverte. */
 export interface Outgoing {
-  kind: "message" | "emit" | "publish" | "call" | "subscribe" | "unsubscribe" | "ping" | "end";
+  kind:
+    | "message"
+    | "emit"
+    | "publish"
+    | "call"
+    | "subscribe"
+    | "unsubscribe"
+    | "ack"
+    | "nack"
+    | "ping"
+    | "end";
   value?: unknown;
 }
 
@@ -16,6 +26,22 @@ export interface MessageDraft {
   encoding?: "base64" | "hex";
   content?: string;
   src?: string;
+  /** Destination et headers STOMP. */
+  destination?: string;
+  headers?: KeyValueDraft[];
+}
+
+/** Abonnement STOMP (`stomp.subscriptions`). */
+export interface StompSubscriptionDraft {
+  destination: string;
+  ack?: "auto" | "client" | "client-individual";
+  autoAck?: boolean;
+}
+
+/** STOMP sur WebSocket ; présent, même vide : la connexion le parle. */
+export interface StompDraft {
+  subscriptions?: StompSubscriptionDraft[];
+  [key: string]: unknown;
 }
 
 /** Émission enregistrée (`emits:`). */
@@ -63,6 +89,7 @@ export interface RealtimeDraft {
   pathParams?: KeyValueDraft[];
   headers?: KeyValueDraft[];
   messages?: MessageDraft[];
+  stomp?: StompDraft;
   emits?: EmitDraft[];
   publishes?: PublishDraft[];
   calls?: McpCallDraft[];
@@ -176,11 +203,20 @@ export const OPTIONS: Record<Protocol, readonly FieldSpec[]> = {
     { path: "socketio.path", kind: "text" },
     { path: "socketio.namespace", kind: "text" },
     { path: "socketio.transports", kind: "list" },
+    { path: "socketio.parser", kind: ["json", "msgpack"] },
     { path: "socketio.listen", kind: "list" },
     { path: "socketio.auth", kind: "json" },
     ...session,
   ],
 };
+
+/** Options d'une connexion STOMP, en plus de celles du WebSocket. */
+export const STOMP_OPTIONS: readonly FieldSpec[] = [
+  { path: "stomp.host", kind: "text" },
+  { path: "stomp.login", kind: "text" },
+  { path: "stomp.passcode", kind: "text" },
+  { path: "stomp.heartBeatMs", kind: "number" },
+];
 
 /** Clés que le format exige dès que leur groupe existe. */
 const REQUIRED: Record<string, Record<string, unknown>> = {
@@ -209,7 +245,9 @@ export function writePath<T extends Tree>(draft: T, path: string, value: unknown
   const changed = writePath(group, rest.join("."), value);
   const required = REQUIRED[head];
   const kept = Object.keys(changed).filter((key) => !(required && key in required));
-  if (Object.keys(changed).length === 0 || (required && value === undefined && !kept.length)) {
+  // `stomp` vide a un sens : il ne s'éteint que par sa case.
+  if (head === "stomp") next[head] = changed;
+  else if (Object.keys(changed).length === 0 || (required && value === undefined && !kept.length)) {
     delete next[head];
   } else next[head] = { ...required, ...changed };
   return next as T;

@@ -16,7 +16,8 @@ use uf_exec::realtime::{
     BINARY_KEY, Backoff, DEFAULT_LOG_SIZE, DEFAULT_MAX_MESSAGE, Direction, Event,
     GraphqlConnection, GrpcConnection, Handshake, McpConnection, McpProcess, MqttConnection,
     Options, OutMessage, PublishProperties, RealtimeEngine, Session, SessionState, SioConnection,
-    SseConnection, Transport, Update, Will, WsConnection, topic_matches,
+    SseConnection, StompConnection, StompSubscribe, Transport, Update, Will, WsConnection,
+    topic_matches,
 };
 use uf_exec::{HttpEngine, ResponseMeta};
 use uf_model::CoreError;
@@ -24,7 +25,7 @@ use uf_model::collection::GraphqlTransport;
 use uf_model::protocol::{
     BinaryEncoding, Correlation, McpCall, McpKind, McpRequest, McpTransport, MessageType,
     MqttPublish, MqttSubscription, MqttVersion, OpenAction, RealtimeMessage, RealtimeScripts,
-    RealtimeSettings, SioEmit, SioTransport,
+    RealtimeSettings, SioEmit, SioParser, SioTransport, StompSubscription,
 };
 use uf_script::{Phase, ScriptHost, ScriptJob, ScriptSource, SendRequest, SendResponse};
 use uf_store::file::Item;
@@ -82,6 +83,9 @@ pub enum Draft {
     /// Appel à un serveur MCP.
     Call(McpCall),
     Subscribe(MqttSubscription),
+    StompSubscribe(StompSubscription),
+    /// Accusé STOMP (`true`) ou refus du message de ce numéro.
+    Acknowledge(u32, bool),
     /// Filtre à ne plus suivre.
     Unsubscribe(String),
     Ping,
@@ -177,7 +181,8 @@ pub(crate) fn json_path(path: &str, text: &str) -> Option<String> {
 
 impl Draft {
     /// Brouillon de l'interface : `{ kind, value }`, où `kind` est `message`,
-    /// `emit`, `publish`, `call`, `subscribe`, `unsubscribe`, `ping` ou `end`.
+    /// `emit`, `publish`, `call`, `subscribe`, `unsubscribe`, `ack`, `nack`, `ping`
+    /// ou `end`.
     pub fn from_json(value: &Value) -> Result<Self, CoreError> {
         use uf_model::record::FromNode;
         let node = crate::settings::from_json(&value["value"]);
@@ -187,6 +192,14 @@ impl Draft {
             "emit" => Ok(Draft::Emit(SioEmit::from_node(node, "emit")?)),
             "publish" => Ok(Draft::Publish(MqttPublish::from_node(node, "publish")?)),
             "call" => Ok(Draft::Call(McpCall::from_node(node, "call")?)),
+            kind @ ("ack" | "nack") => value["value"]
+                .as_u64()
+                .and_then(|seq| u32::try_from(seq).ok())
+                .map(|seq| Draft::Acknowledge(seq, kind == "ack"))
+                .ok_or_else(|| CoreError::new("stomp-ack-unknown").arg("message", 0)),
+            "subscribe" if value["value"].get("destination").is_some() => Ok(
+                Draft::StompSubscribe(StompSubscription::from_node(node, "subscribe")?),
+            ),
             "subscribe" => Ok(Draft::Subscribe(MqttSubscription::from_node(
                 node,
                 "subscribe",
@@ -291,6 +304,13 @@ impl Live {
                 topic: render_text(loaded, &wanted.topic)?,
                 qos: qos(wanted.qos)?,
             },
+            Draft::StompSubscribe(wanted) => {
+                OutMessage::StompSubscribe(stomp_subscribe(loaded, wanted)?)
+            }
+            Draft::Acknowledge(seq, accept) => OutMessage::Acknowledge {
+                seq: *seq,
+                accept: *accept,
+            },
             Draft::Unsubscribe(topic) => OutMessage::Unsubscribe {
                 topic: render_text(loaded, topic)?,
             },
@@ -311,28 +331,59 @@ impl Live {
                 }
             }
             Draft::Message(message) => {
-                let binary = message.kind == MessageType::Binary;
-                if let Some(src) = &message.src {
-                    let src = render_text(loaded, src)?;
-                    let path = crate::request::collection_file(&self.root, &src)?;
-                    let bytes = std::fs::read(&path).map_err(|e| {
-                        CoreError::new("http-body-file")
-                            .arg("path", src.as_str())
-                            .arg("message", e.to_string())
-                    })?;
-                    return match String::from_utf8(bytes) {
-                        Ok(text) if !binary => Ok(OutMessage::Text(text)),
-                        Ok(text) => Ok(OutMessage::Binary(text.into_bytes())),
-                        Err(error) => Ok(OutMessage::Binary(error.into_bytes())),
-                    };
-                }
-                let text = render_text(loaded, message.content.as_deref().unwrap_or_default())?;
-                if binary {
-                    OutMessage::Binary(decode(message.encoding, &text)?)
-                } else {
-                    OutMessage::Text(self.numbered(text))
+                let content = self.content(loaded, message)?;
+                let Some(destination) = &message.destination else {
+                    return Ok(content);
+                };
+                OutMessage::Publish {
+                    topic: render_text(loaded, destination)?,
+                    payload: match content {
+                        OutMessage::Binary(bytes) => bytes,
+                        OutMessage::Text(text) => text.into_bytes(),
+                        _ => Vec::new(),
+                    },
+                    qos: 0,
+                    retain: false,
+                    properties: PublishProperties {
+                        content_type: match message.kind {
+                            MessageType::Json => Some("application/json".into()),
+                            MessageType::Xml => Some("application/xml".into()),
+                            _ => None,
+                        },
+                        user: pairs(loaded, &message.headers)?,
+                        ..PublishProperties::default()
+                    },
                 }
             }
+        })
+    }
+
+    /// Contenu d'un message, variables rendues.
+    fn content(
+        &self,
+        loaded: &LoadedVariables,
+        message: &RealtimeMessage,
+    ) -> Result<OutMessage, CoreError> {
+        let binary = message.kind == MessageType::Binary;
+        if let Some(src) = &message.src {
+            let src = render_text(loaded, src)?;
+            let path = crate::request::collection_file(&self.root, &src)?;
+            let bytes = std::fs::read(&path).map_err(|e| {
+                CoreError::new("http-body-file")
+                    .arg("path", src.as_str())
+                    .arg("message", e.to_string())
+            })?;
+            return match String::from_utf8(bytes) {
+                Ok(text) if !binary => Ok(OutMessage::Text(text)),
+                Ok(text) => Ok(OutMessage::Binary(text.into_bytes())),
+                Err(error) => Ok(OutMessage::Binary(error.into_bytes())),
+            };
+        }
+        let text = render_text(loaded, message.content.as_deref().unwrap_or_default())?;
+        Ok(if binary {
+            OutMessage::Binary(decode(message.encoding, &text)?)
+        } else {
+            OutMessage::Text(self.numbered(text))
         })
     }
 
@@ -405,6 +456,32 @@ impl Live {
     }
 }
 
+/// Lignes actives d'une table, variables rendues.
+fn pairs(
+    loaded: &LoadedVariables,
+    rows: &[uf_model::collection::KeyValue],
+) -> Result<Vec<(String, String)>, CoreError> {
+    rows.iter()
+        .filter(|row| row.enabled)
+        .map(|row| {
+            let value = render_text(loaded, row.value.as_deref().unwrap_or_default())?;
+            Ok((render_text(loaded, &row.name)?, value))
+        })
+        .collect()
+}
+
+fn stomp_subscribe(
+    loaded: &LoadedVariables,
+    wanted: &StompSubscription,
+) -> Result<StompSubscribe, CoreError> {
+    Ok(StompSubscribe {
+        destination: render_text(loaded, &wanted.destination)?,
+        ack: wanted.ack.as_str().to_owned(),
+        auto_ack: wanted.auto_ack,
+        headers: pairs(loaded, &wanted.headers)?,
+    })
+}
+
 /// Appel MCP en JSON-RPC, sans numéro : le client le donne.
 fn mcp_call(loaded: &LoadedVariables, call: &McpCall) -> Result<String, CoreError> {
     let target = render_text(loaded, call.target.trim())?;
@@ -448,15 +525,7 @@ fn mcp_process(
             .iter()
             .map(|arg| render_text(loaded, arg))
             .collect::<Result<_, _>>()?,
-        env: r
-            .env
-            .iter()
-            .filter(|row| row.enabled)
-            .map(|row| {
-                let value = render_text(loaded, row.value.as_deref().unwrap_or_default())?;
-                Ok((render_text(loaded, &row.name)?, value))
-            })
-            .collect::<Result<_, CoreError>>()?,
+        env: pairs(loaded, &r.env)?,
         cwd: root.to_path_buf(),
     })
 }
@@ -482,15 +551,7 @@ fn mqtt_publish(loaded: &LoadedVariables, publish: &MqttPublish) -> Result<OutMe
             response_topic: text(&own.response_topic)?,
             correlation_data: text(&own.correlation_data)?,
             message_expiry: own.message_expiry_secs,
-            user: own
-                .user
-                .iter()
-                .filter(|row| row.enabled)
-                .map(|row| {
-                    let value = text(&row.value)?.unwrap_or_default();
-                    Ok((render_text(loaded, &row.name)?, value))
-                })
-                .collect::<Result<_, CoreError>>()?,
+            user: pairs(loaded, &own.user)?,
         },
     };
     Ok(OutMessage::Publish {
@@ -739,6 +800,8 @@ pub fn codegen(
         None => Ok(to_json(value)),
     };
     let kind = match item {
+        // Les trames STOMP n'ont pas de modèle de code.
+        Item::Ws(r) if r.stomp.is_some() => return Err(CoreError::new("codegen-stomp")),
         Item::Ws(r) => {
             let opened: Vec<&RealtimeMessage> = r
                 .on_open
@@ -784,6 +847,7 @@ pub fn codegen(
                         .unwrap_or("/socket.io"),
                 )?,
                 namespace: text(options.and_then(|o| o.namespace.as_deref()).unwrap_or("/"))?,
+                msgpack: options.is_some_and(|o| o.parser == SioParser::Msgpack),
                 auth: options
                     .and_then(|o| o.auth.as_ref())
                     .map(|auth| json(&auth.0))
@@ -1018,6 +1082,35 @@ fn connect(
     Ok(match item {
         Item::Ws(r) => {
             let settings = r.settings.as_ref();
+            if let Some(stomp) = &r.stomp {
+                let text = |value: &Option<String>| {
+                    value
+                        .as_ref()
+                        .map(|text| render_text(loaded, text))
+                        .transpose()
+                };
+                let host = crate::history::host_of(&request.url);
+                return Ok(engine.open_stomp(
+                    StompConnection {
+                        request,
+                        subprotocols: render(&r.subprotocols)?,
+                        compression: settings.and_then(|s| s.compression).unwrap_or(true),
+                        max_message: limit(settings),
+                        host: text(&stomp.host)?.unwrap_or(host),
+                        login: text(&stomp.login)?,
+                        passcode: text(&stomp.passcode)?,
+                        headers: pairs(loaded, &stomp.headers)?,
+                        heart_beat: Duration::from_millis(stomp.heart_beat_ms),
+                        subscriptions: stomp
+                            .subscriptions
+                            .iter()
+                            .map(|wanted| stomp_subscribe(loaded, wanted))
+                            .collect::<Result<_, _>>()?,
+                    },
+                    options,
+                    sink,
+                ));
+            }
             engine.open_ws(
                 WsConnection {
                     request,
@@ -1086,6 +1179,7 @@ fn connect(
                     path: text(sio.and_then(|sio| sio.path.as_ref()), "/socket.io")?,
                     namespace,
                     transports,
+                    msgpack: sio.is_some_and(|sio| sio.parser == SioParser::Msgpack),
                     auth: sio
                         .and_then(|sio| sio.auth.as_ref())
                         .map(|auth| render_json(loaded, to_json(&auth.0)))
@@ -1791,6 +1885,8 @@ pub fn replay(root: &std::path::Path, id: f64, item: &mut Item) -> Result<(), Co
                 encoding: None,
                 content: Some(event.text.clone()),
                 src: None,
+                destination: event.name.clone(),
+                headers: Vec::new(),
                 extra: Default::default(),
             }));
         }

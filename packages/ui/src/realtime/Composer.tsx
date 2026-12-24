@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useApp } from "../context";
 import { Icon } from "../icons";
+import { KeyValueTable } from "../request/KeyValueTable";
 import { TemplateEditor } from "../request/TemplateEditor";
 import { Button } from "../ui/button";
 import { Input, Select } from "../ui/field";
@@ -141,8 +142,9 @@ export function useSaved<T extends { name?: string }>(
 
 /** Message WebSocket : type, contenu et envoi. */
 export function MessageComposer(props: ComposerProps) {
-  const { collectionId, path, canSend, onSend } = props;
+  const { collectionId, path, draft, edit, canSend, onSend } = props;
   const { t } = useApp().i18n;
+  const stomp = draft.stomp !== undefined;
   const {
     item,
     patch,
@@ -156,7 +158,28 @@ export function MessageComposer(props: ComposerProps) {
     <div className="flex h-full min-h-0 flex-col">
       <div className={bar}>
         <Saved {...saved} />
+        <label className="ml-auto flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={stomp}
+            onChange={(e) =>
+              edit((d) => ({ ...d, stomp: e.target.checked ? { subscriptions: [] } : undefined }))
+            }
+          />
+          {t("stomp-toggle")}
+        </label>
       </div>
+      {stomp && (
+        <div className={bar}>
+          <Input
+            className="min-w-32 flex-1 font-editor"
+            aria-label={t("stomp-destination")}
+            placeholder={t("stomp-destination")}
+            value={item.destination ?? ""}
+            onChange={(e) => patch({ destination: e.target.value || undefined })}
+          />
+        </div>
+      )}
       <div className={bar}>
         <Input
           className="w-40"
@@ -187,18 +210,32 @@ export function MessageComposer(props: ComposerProps) {
           </Select>
         )}
         <span className="flex-1" />
-        <Button disabled={!canSend} onClick={() => onSend({ kind: "ping" })}>
-          {t("realtime-ping")}
-        </Button>
+        {!stomp && (
+          <Button disabled={!canSend} onClick={() => onSend({ kind: "ping" })}>
+            {t("realtime-ping")}
+          </Button>
+        )}
         <Button
           variant="primary"
-          disabled={!canSend}
+          disabled={!canSend || (stomp && !item.destination)}
           onClick={() => onSend({ kind: "message", value: item })}
         >
           <Icon name="action.send" />
           {t("realtime-send")}
         </Button>
       </div>
+      {stomp && (
+        <details key={saved.selected} className="shrink-0 border-b border-border p-2">
+          <summary className="cursor-pointer">{t("stomp-headers")}</summary>
+          <div className="max-h-64 overflow-auto pt-2">
+            <KeyValueTable
+              label={t("stomp-headers")}
+              rows={item.headers ?? []}
+              onChange={(headers) => patch({ headers: headers.length ? headers : undefined })}
+            />
+          </div>
+        </details>
+      )}
       <div className="min-h-0 flex-1">
         <TemplateEditor
           // Un éditeur par message : l'historique d'annulation lui appartient.

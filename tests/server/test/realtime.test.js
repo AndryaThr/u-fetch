@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
+import { Client } from "@stomp/stompjs";
 import { WebSocket } from "ws";
 import { useServer } from "./helpers.js";
 
@@ -95,6 +96,34 @@ test("socket.io : v4 en polling et v2 en WebSocket", async () => {
   assert.match((await once(v2, "message"))[0].toString(), /^0\{"sid"/);
   v2.close();
   assert.equal((await ctx.fetch("/sio-polling/?EIO=4&transport=websocket")).status, 400);
+});
+
+test("STOMP : le client officiel s'abonne, envoie, accuse et est refusé", async () => {
+  const open = (options) =>
+    new Promise((resolve, reject) => {
+      const client = new Client({
+        webSocketFactory: () => connect("/ws/stomp", ["v12.stomp"]),
+        reconnectDelay: 0,
+        onConnect: () => resolve(client),
+        onStompError: (frame) => reject(new Error(frame.headers.message)),
+        ...options,
+      });
+      client.activate();
+    });
+  const client = await open({ connectHeaders: { login: "guest", passcode: "guest" } });
+  const next = (destination, headers) =>
+    new Promise((resolve) => client.subscribe(destination, resolve, headers));
+  const echo = next("/topic/echo");
+  client.publish({ destination: "/app/echo", body: "salut:é", headers: { "x-a": "b:c" } });
+  const message = await echo;
+  assert.deepEqual([message.body, message.headers["x-a"]], ["salut:é", "b:c"]);
+  const acked = next("/topic/acked");
+  const queued = next("/queue/jobs", { ack: "client-individual" });
+  client.publish({ destination: "/queue/jobs", body: "1" });
+  (await queued).ack();
+  assert.equal((await acked).body, "1");
+  await client.deactivate();
+  await assert.rejects(open({ connectHeaders: { login: "guest", passcode: "x" } }), /Bad CONNECT/);
 });
 
 test("un upgrade h2c reste une requête HTTP ordinaire", async () => {

@@ -33,6 +33,8 @@ pub enum LiveKind {
     Sio {
         path: String,
         namespace: String,
+        /// Paquets en MessagePack.
+        msgpack: bool,
         auth: Option<Value>,
         emits: Vec<CodegenEmit>,
     },
@@ -152,11 +154,28 @@ pub fn generate(
         LiveKind::Sio {
             path,
             namespace,
+            msgpack,
             auth,
             emits,
         } => match id {
-            "sio-js" => sio_js(&request, path, namespace, auth.as_ref(), emits, options),
-            "sio-python" => sio_python(&request, path, namespace, auth.as_ref(), emits, options),
+            "sio-js" => sio_js(
+                &request,
+                path,
+                namespace,
+                *msgpack,
+                auth.as_ref(),
+                emits,
+                options,
+            ),
+            "sio-python" => sio_python(
+                &request,
+                path,
+                namespace,
+                *msgpack,
+                auth.as_ref(),
+                emits,
+                options,
+            ),
             _ => return Err(unknown(id)),
         },
     };
@@ -644,6 +663,7 @@ fn sio_js(
     request: &CodegenRequest,
     path: &str,
     namespace: &str,
+    msgpack: bool,
     auth: Option<&Value>,
     emits: &[CodegenEmit],
     options: &CodegenOptions,
@@ -657,6 +677,9 @@ fn sio_js(
             .map(|(k, v)| format!("{}: {}", js(k), js(v)))
             .collect();
         settings.push_str(&format!("{i1}query: {{ {} }},\n", pairs.join(", ")));
+    }
+    if msgpack {
+        settings.push_str(&format!("{i1}parser,\n"));
     }
     if let Some(auth) = auth {
         settings.push_str(&format!("{i1}auth: {auth},\n"));
@@ -682,10 +705,15 @@ fn sio_js(
         })
         .collect();
     format!(
-        "import {{ io }} from \"socket.io-client\";\n\nconst socket = io({}, {{\n{settings}}});\n\n\
+        "import {{ io }} from \"socket.io-client\";\n{}\nconst socket = io({}, {{\n{settings}}});\n\n\
          socket.on(\"connect\", () => {{\n{send}}});\n\
          socket.onAny((event, ...args) => console.log(event, ...args));\n\
          socket.on(\"connect_error\", (error) => console.error(error.message));\n",
+        if msgpack {
+            "import parser from \"socket.io-msgpack-parser\";\n"
+        } else {
+            ""
+        },
         js(&format!(
             "{}{}",
             base.trim_end_matches('/'),
@@ -737,6 +765,7 @@ fn sio_python(
     request: &CodegenRequest,
     path: &str,
     namespace: &str,
+    msgpack: bool,
     auth: Option<&Value>,
     emits: &[CodegenEmit],
     options: &CodegenOptions,
@@ -777,9 +806,14 @@ fn sio_python(
         })
         .collect();
     format!(
-        "import socketio\n\nclient = socketio.Client()\n\n\n\
+        "import socketio\n\nclient = socketio.Client({})\n\n\n\
          @client.on(\"*\", namespace={})\ndef received(event, *args):\n{i1}print(event, *args)\n\n\n\
          client.connect({args})\n{send}client.wait()\n",
+        if msgpack {
+            "serializer=\"msgpack\""
+        } else {
+            ""
+        },
         py_string(namespace)
     )
 }

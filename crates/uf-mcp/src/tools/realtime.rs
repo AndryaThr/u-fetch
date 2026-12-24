@@ -173,7 +173,7 @@ struct Send {
     name: Option<String>,
     /// Text message
     text: Option<String>,
-    /// `{ "kind", "value" }`: `emit` `{ event, args, ack }` (Socket.IO), `publish` `{ topic, payload, qos, retain }`, `subscribe` `{ topic, qos }`, `unsubscribe` topic (MQTT), `call` `{ name, type, arguments }` (MCP), `message` `{ content }`, `end` (gRPC), `ping`
+    /// `{ "kind", "value" }`: `emit` `{ event, args, ack }` (Socket.IO), `publish` `{ topic, payload, qos, retain }`, `subscribe` `{ topic, qos }`, `unsubscribe` topic (MQTT), `call` `{ name, type, arguments }` (MCP), `message` `{ content }` (`{ content, destination }` for STOMP), `subscribe` `{ destination, ack }` and `ack` message number (STOMP), `end` (gRPC), `ping`
     draft: Option<Value>,
 }
 

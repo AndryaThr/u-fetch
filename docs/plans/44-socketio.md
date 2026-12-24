@@ -45,9 +45,10 @@ Serveurs Socket.IO v2, v3, v4 côte à côte (paquets npm `socket.io@2`, `@3`, `
 - [x] Un ack non reçu est signalé après son timeout.
 
 ### Lot P4
-- [ ] Parser msgpack validé contre le backend de test. *(case ajoutée pour suivre le lot P4 de l'index)*
+- [x] Parser msgpack validé contre le backend de test. *(case ajoutée pour suivre le lot P4 de l'index)*
 
 ## Décisions et écarts
+- Parser msgpack (lot P4) : `socketio.parser: msgpack`, écrit avec `rmpv` plutôt que `rmp-serde` (une valeur libre, binaires compris, sans type Rust). Validé en v2 et v4, WebSocket et long-polling, contre `socket.io-msgpack-parser` (`/sio-msgpack`).
 - Spike : `rust_socketio` ne couvre pas la v2 (Engine.IO 3) ; Engine.IO 3 et 4 et Socket.IO sont écrits dans `uf-exec/src/realtime/socketio.rs`, sur les trames du plan 42 et le moteur HTTP.
 - Backend : les paquets npm `socket.io` 2 et 3 ont des vulnérabilités connues. Les protocoles v2 et v3 sont servis par `socket.io` 4 avec `allowEIO3`.
 - Import depuis Insomnia ; Postman n'exporte pas ses requêtes Socket.IO en v2.1.

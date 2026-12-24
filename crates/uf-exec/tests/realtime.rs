@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use uf_exec::realtime::{
-    Backoff, Direction, Event, Options, OutMessage, RealtimeEngine, Session, SessionState,
-    SioConnection, SseConnection, Transport, Update, WsConnection,
+    Backoff, Direction, Event, Options, OutMessage, PublishProperties, RealtimeEngine, Session,
+    SessionState, SioConnection, SseConnection, StompConnection, StompSubscribe, Transport, Update,
+    WsConnection,
 };
 use uf_exec::{Header, HttpEngine, RequestBody, ResolvedRequest};
 use uf_model::CoreError;
@@ -348,6 +349,7 @@ fn sio(version: u32, path: &str, namespace: &str, transports: &[Transport]) -> S
         path: path.into(),
         namespace: namespace.into(),
         transports: transports.to_vec(),
+        msgpack: path == "/sio-msgpack",
         auth: Some(json!({ "token": "secret" })),
         listen: Vec::new(),
         compression: true,
@@ -367,7 +369,13 @@ fn emit(event: &str, args: Value, ack: Option<u64>) -> OutMessage {
 fn socketio_versions_transports_namespaces_and_acks() {
     let _server = server();
     use Transport::{Polling, WebSocket};
-    for (version, path) in [(2, "/sio2"), (3, "/sio3"), (4, "/sio4")] {
+    for (version, path) in [
+        (2, "/sio2"),
+        (3, "/sio3"),
+        (4, "/sio4"),
+        (2, "/sio-msgpack"),
+        (4, "/sio-msgpack"),
+    ] {
         for (transports, used) in [
             (&[WebSocket, Polling][..], "websocket"),
             (&[Polling], "polling"),
@@ -456,4 +464,115 @@ fn socketio_fallback_timeout_refusal_and_heartbeat() {
     let allowed = sio(4, "/sio4", "/private", &[WebSocket]);
     let session = engine().open_sio(allowed, options(0), |_, _| {});
     session.wait_open(LIMIT, &|| false).unwrap();
+}
+
+fn subscription(destination: &str, ack: &str, auto_ack: bool) -> StompSubscribe {
+    StompSubscribe {
+        destination: destination.into(),
+        ack: ack.into(),
+        auto_ack,
+        headers: Vec::new(),
+    }
+}
+
+fn stomp(query: &str, passcode: &str, subscriptions: Vec<StompSubscribe>) -> StompConnection {
+    StompConnection {
+        request: request(format!("{}/ws/stomp{query}", server().url())),
+        subprotocols: Vec::new(),
+        compression: true,
+        max_message: 1024 * 1024,
+        host: "test".into(),
+        login: Some("guest".into()),
+        passcode: Some(passcode.into()),
+        headers: Vec::new(),
+        heart_beat: Duration::from_millis(60),
+        subscriptions,
+    }
+}
+
+fn publish(topic: &str, payload: &[u8]) -> OutMessage {
+    OutMessage::Publish {
+        topic: topic.into(),
+        payload: payload.to_vec(),
+        qos: 0,
+        retain: false,
+        properties: PublishProperties {
+            content_type: Some("text/plain".into()),
+            user: vec![("x-note".into(), "a:b\nc".into())],
+            ..PublishProperties::default()
+        },
+    }
+}
+
+#[test]
+fn stomp_subscribes_sends_and_acknowledges() {
+    let _server = server();
+    for version in ["1.0", "1.1", "1.2"] {
+        // Des files propres à chaque version : le broker garde ce qui n'est pas lu.
+        let jobs = format!("/queue/jobs-{version}");
+        let topic = format!("/topic/news-{version}");
+        let connection = stomp(
+            &format!("?version={version}"),
+            "guest",
+            vec![subscription(&jobs, "client-individual", false)],
+        );
+        let session = engine().open_stomp(connection, options(0), |_, _| {});
+        session.wait_open(LIMIT, &|| false).unwrap();
+        assert_eq!(
+            session.handshake().unwrap().protocol.unwrap(),
+            format!("STOMP {version}")
+        );
+        let seq = session
+            .send(OutMessage::StompSubscribe(subscription(
+                &topic, "auto", true,
+            )))
+            .unwrap();
+        let named = |after: u32, name: &str, kind: &str| {
+            session
+                .wait_for(after, LIMIT, &|| false, |e| {
+                    e.direction == Direction::Received
+                        && e.name.as_deref() == Some(name)
+                        && e.kind == kind
+                })
+                .unwrap_or_else(|e| panic!("{name} : {e} {:?}", session.events_after(0)))
+        };
+        let receipt = session
+            .wait_for(seq, LIMIT, &|| false, |e| e.reply_to == Some(seq))
+            .unwrap();
+        assert_eq!(receipt.kind, "ack");
+        let seq = session.send(publish(&topic, "é\0z".as_bytes())).unwrap();
+        let message = named(seq, &topic, "text");
+        assert_eq!(message.text, "é\0z");
+        let note = if version == "1.0" { "a:b c" } else { "a:b\\nc" };
+        assert!(message.detail.unwrap().contains(note), "{version}");
+        let seq = session.send(publish(&topic, &[0xff, 0, 1])).unwrap();
+        assert_eq!(named(seq, &topic, "binary").bytes(), [0xff, 0, 1]);
+        // Accusé manuel : une fois, puis plus rien à accuser.
+        let seq = session.send(publish(&jobs, b"travail")).unwrap();
+        let job = named(seq, &jobs, "text");
+        let accept = OutMessage::Acknowledge {
+            seq: job.seq,
+            accept: true,
+        };
+        assert!(session.send(accept.clone()).is_ok());
+        assert_eq!(session.send(accept).unwrap_err().code, "stomp-ack-unknown");
+        let left = OutMessage::Unsubscribe {
+            topic: topic.clone(),
+        };
+        session.send(left.clone()).unwrap();
+        assert_eq!(session.send(left).unwrap_err().code, "stomp-not-subscribed");
+        assert_eq!(
+            session.send(OutMessage::Text("x".into())).unwrap_err().code,
+            "stomp-destination-missing"
+        );
+        // Les battements tiennent la connexion ouverte.
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!(session.state(), SessionState::Open, "{version}");
+        session.close(1000, "");
+        assert_eq!(ended(&session), SessionState::Closed);
+    }
+    let session = engine().open_stomp(stomp("", "faux", Vec::new()), options(3), |_, _| {});
+    let error = session.wait_open(LIMIT, &|| false).unwrap_err();
+    assert_eq!(error.code, "stomp-refused");
+    assert!(error.to_string().contains("Bad CONNECT"), "{error}");
 }

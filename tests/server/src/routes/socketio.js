@@ -2,6 +2,7 @@
 // serveur v4 ; les v3 et v4 partagent le même protocole réseau. Les paquets
 // `socket.io@2` et `@3` ne sont plus corrigés, d'où leur absence.
 import { Server } from "socket.io";
+import parser from "socket.io-msgpack-parser";
 
 const VARIANTS = {
   "/sio2": { allowEIO3: true },
@@ -9,6 +10,7 @@ const VARIANTS = {
   "/sio4": {},
   // Refuse le WebSocket : le client doit se replier sur le long-polling.
   "/sio-polling": { transports: ["polling"], allowEIO3: true },
+  "/sio-msgpack": { parser, allowEIO3: true },
 };
 
 const wire = (space) => {

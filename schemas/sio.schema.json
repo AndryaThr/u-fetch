@@ -331,6 +331,11 @@
             "$ref": "#/$defs/SioTransport"
           }
         },
+        "parser": {
+          "description": "Parser du serveur (`socket.io-msgpack-parser`).",
+          "$ref": "#/$defs/SioParser",
+          "default": "json"
+        },
         "auth": {
           "description": "Payload d'authentification du namespace (versions 3 et 4)."
         },
@@ -344,7 +349,8 @@
         }
       },
       "required": [
-        "version"
+        "version",
+        "parser"
       ]
     },
     "SioTransport": {
@@ -353,6 +359,14 @@
       "enum": [
         "websocket",
         "polling"
+      ]
+    },
+    "SioParser": {
+      "description": "Écriture des paquets de Socket.IO ; la même des deux côtés.",
+      "type": "string",
+      "enum": [
+        "json",
+        "msgpack"
       ]
     },
     "RealtimeSettings": {

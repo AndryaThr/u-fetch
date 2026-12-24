@@ -1750,6 +1750,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@stomp/stompjs@npm:^7.5.0":
+  version: 7.5.0
+  resolution: "@stomp/stompjs@npm:7.5.0"
+  checksum: 10c0/94b1c173ae35a7ebf0002e9b41fb2027b865813fad6bfacb038b2c3f60ffea48520bfe308b652399b0417988887e6b7b415ad8dc9f311341c26ca453fb38abd6
+  languageName: node
+  linkType: hard
+
 "@tailwindcss/node@npm:4.3.5":
   version: 4.3.5
   resolution: "@tailwindcss/node@npm:4.3.5"
@@ -2501,9 +2508,11 @@ __metadata:
     "@grpc/proto-loader": "npm:^0.8"
     "@grpc/reflection": "npm:^1"
     "@modelcontextprotocol/sdk": "npm:^1.32.3"
+    "@stomp/stompjs": "npm:^7.5.0"
     aedes: "npm:^2"
     mqtt: "npm:^5"
     socket.io: "npm:^4"
+    socket.io-msgpack-parser: "npm:^3.0.2"
     ws: "npm:^8"
     zod: "npm:^4"
   languageName: unknown
@@ -3124,6 +3133,13 @@ __metadata:
   version: 3.2.0
   resolution: "commist@npm:3.2.0"
   checksum: 10c0/ab2d14921d30f649889adbec5dbf1712d45681bbc3f863ee5078e02465b2e8510d47a5643e137ffa0698b8199b5ce787d8be131982bcae4f294c8225d1046def
+  languageName: node
+  linkType: hard
+
+"component-emitter@npm:~1.3.0":
+  version: 1.3.1
+  resolution: "component-emitter@npm:1.3.1"
+  checksum: 10c0/e4900b1b790b5e76b8d71b328da41482118c0f3523a516a41be598dc2785a07fd721098d9bf6e22d89b19f4fa4e1025160dc00317ea111633a3e4f75c2b86032
   languageName: node
   linkType: hard
 
@@ -5261,6 +5277,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"notepack.io@npm:~2.2.0":
+  version: 2.2.0
+  resolution: "notepack.io@npm:2.2.0"
+  checksum: 10c0/395e9821c06ebeac8f677e416e186e09e7bb64ad5e7578634eb21842a50d5b1e14ca62816da7431e463fcd5be9c6bfb0c9a6593f6ef92a8861e293025509e309
+  languageName: node
+  linkType: hard
+
 "nth-check@npm:^2.0.1":
   version: 2.1.1
   resolution: "nth-check@npm:2.1.1"
@@ -6090,6 +6113,16 @@ __metadata:
     debug: "npm:~4.4.1"
     ws: "npm:^8.23.0"
   checksum: 10c0/6fdb9ee37c14838742e71cf17dd550132de989e8a4516dcdd2f531975de8d778701f473daff22d34222b7e0d312bc90c06499afa88b49efa85518e22d9993e0a
+  languageName: node
+  linkType: hard
+
+"socket.io-msgpack-parser@npm:^3.0.2":
+  version: 3.0.2
+  resolution: "socket.io-msgpack-parser@npm:3.0.2"
+  dependencies:
+    component-emitter: "npm:~1.3.0"
+    notepack.io: "npm:~2.2.0"
+  checksum: 10c0/3ba00930ba7b6213e8acf950f971243d6e5cca21751a50a8120e2e2bb97d5a2411c3087458ab89b9e70fb29240dd50b7beab5441d99fafb370d6b928256dd3cc
   languageName: node
   linkType: hard
 

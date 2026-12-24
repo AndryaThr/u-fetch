@@ -24,6 +24,7 @@ pub const BINARY_KEY: &str = "$base64";
 /// Séparateur des paquets d'Engine.IO 4 en long-polling.
 const SEPARATOR: char = '\u{1e}';
 const MAX_ATTACHMENTS: usize = 1000;
+const MAX_DEPTH: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transport {
@@ -42,6 +43,8 @@ pub struct SioConnection {
     pub path: String,
     pub namespace: String,
     pub transports: Vec<Transport>,
+    /// Paquets en MessagePack (`socket.io-msgpack-parser`).
+    pub msgpack: bool,
     pub auth: Option<Value>,
     /// Événements gardés ; vide : tous.
     pub listen: Vec<String>,
@@ -217,21 +220,148 @@ impl Frame {
         }
         out
     }
+
+    /// Paquet entier en MessagePack : `{ type, nsp, data, id }`, binaires compris.
+    fn unpack(bytes: &[u8]) -> Result<Self, CoreError> {
+        let mut rest = bytes;
+        let value = rmpv::decode::read_value_with_max_depth(&mut rest, MAX_DEPTH)
+            .map_err(|_| invalid("MessagePack"))?;
+        let Value::Object(mut packet) = from_msgpack(value) else {
+            return Err(invalid("MessagePack"));
+        };
+        Ok(Self {
+            kind: packet
+                .get("type")
+                .and_then(Value::as_u64)
+                .and_then(|kind| u8::try_from(kind).ok())
+                .filter(|kind| *kind <= BINARY_ACK)
+                .ok_or_else(|| invalid("type de paquet"))?,
+            attachments: 0,
+            namespace: packet
+                .get("nsp")
+                .and_then(Value::as_str)
+                .unwrap_or("/")
+                .to_owned(),
+            id: packet.get("id").and_then(Value::as_u64),
+            data: packet.remove("data").filter(|data| !data.is_null()),
+        })
+    }
+
+    fn pack(&self) -> Result<Vec<u8>, CoreError> {
+        let mut packet = vec![
+            ("type".into(), self.kind.into()),
+            ("nsp".into(), self.namespace.as_str().into()),
+        ];
+        if let Some(data) = &self.data {
+            packet.push(("data".into(), to_msgpack(data)?));
+        }
+        if let Some(id) = self.id {
+            packet.push(("id".into(), id.into()));
+        }
+        let mut out = Vec::new();
+        rmpv::encode::write_value(&mut out, &rmpv::Value::Map(packet))
+            .map_err(|_| invalid("MessagePack"))?;
+        Ok(out)
+    }
+
+    /// Messages d'Engine.IO qui portent ce paquet.
+    fn packets(mut self, msgpack: bool) -> Result<Vec<Packet>, CoreError> {
+        if msgpack {
+            return Ok(vec![Packet::Binary(self.pack()?)]);
+        }
+        let mut parts = Vec::new();
+        if let Some(data) = &mut self.data {
+            detach(data, &mut parts)?;
+        }
+        if self.kind == EVENT && !parts.is_empty() {
+            self.kind = BINARY_EVENT;
+            self.attachments = parts.len();
+        }
+        Ok(std::iter::once(Packet::Text('4', self.render()))
+            .chain(parts.into_iter().map(Packet::Binary))
+            .collect())
+    }
+}
+
+/// Valeur MessagePack ; un binaire devient `{ "$base64": "…" }`.
+fn from_msgpack(value: rmpv::Value) -> Value {
+    use rmpv::Value as Pack;
+    match value {
+        Pack::Nil => Value::Null,
+        Pack::Boolean(value) => value.into(),
+        Pack::Integer(value) => value
+            .as_u64()
+            .map(Value::from)
+            .or(value.as_i64().map(Value::from))
+            .unwrap_or_default(),
+        Pack::F32(value) => value.into(),
+        Pack::F64(value) => value.into(),
+        Pack::String(value) => String::from_utf8_lossy(value.as_bytes()).into(),
+        Pack::Binary(bytes) => json!({ BINARY_KEY: STANDARD.encode(bytes) }),
+        Pack::Array(items) => items.into_iter().map(from_msgpack).collect(),
+        Pack::Map(pairs) => Value::Object(
+            pairs
+                .into_iter()
+                .map(|(key, value)| {
+                    let key = match from_msgpack(key) {
+                        Value::String(key) => key,
+                        other => other.to_string(),
+                    };
+                    (key, from_msgpack(value))
+                })
+                .collect(),
+        ),
+        // `undefined` de JavaScript.
+        Pack::Ext(0, _) => Value::Null,
+        Pack::Ext(kind, bytes) => json!({ "$ext": kind, BINARY_KEY: STANDARD.encode(bytes) }),
+    }
+}
+
+fn to_msgpack(value: &Value) -> Result<rmpv::Value, CoreError> {
+    use rmpv::Value as Pack;
+    Ok(match value {
+        Value::Null => Pack::Nil,
+        Value::Bool(value) => Pack::Boolean(*value),
+        Value::Number(number) => match (number.as_u64(), number.as_i64()) {
+            (Some(value), _) => value.into(),
+            (_, Some(value)) => value.into(),
+            _ => Pack::F64(number.as_f64().unwrap_or_default()),
+        },
+        Value::String(text) => text.as_str().into(),
+        Value::Array(items) => Pack::Array(items.iter().map(to_msgpack).collect::<Result<_, _>>()?),
+        Value::Object(map) => match binary(map) {
+            Some(bytes) => Pack::Binary(bytes?),
+            None => Pack::Map(
+                map.iter()
+                    .map(|(key, value)| Ok((key.as_str().into(), to_msgpack(value)?)))
+                    .collect::<Result<_, CoreError>>()?,
+            ),
+        },
+    })
+}
+
+/// Octets d'un objet `{ "$base64": "…" }`.
+fn binary(map: &serde_json::Map<String, Value>) -> Option<Result<Vec<u8>, CoreError>> {
+    let text = map.get(BINARY_KEY).filter(|_| map.len() == 1)?;
+    Some(
+        text.as_str()
+            .and_then(|text| STANDARD.decode(text.trim()).ok())
+            .ok_or_else(|| CoreError::new("realtime-binary-invalid")),
+    )
 }
 
 /// Sort les binaires de `value` et laisse un repère à leur place.
 fn detach(value: &mut Value, out: &mut Vec<Vec<u8>>) -> Result<(), CoreError> {
     match value {
-        Value::Object(map) if map.len() == 1 && map.contains_key(BINARY_KEY) => {
-            let bytes = map[BINARY_KEY]
-                .as_str()
-                .and_then(|text| STANDARD.decode(text.trim()).ok())
-                .ok_or_else(|| CoreError::new("realtime-binary-invalid"))?;
-            *value = json!({ "_placeholder": true, "num": out.len() });
-            out.push(bytes);
-            Ok(())
-        }
-        Value::Object(map) => map.values_mut().try_for_each(|item| detach(item, out)),
+        Value::Object(map) => match binary(map) {
+            Some(bytes) => {
+                let bytes = bytes?;
+                *value = json!({ "_placeholder": true, "num": out.len() });
+                out.push(bytes);
+                Ok(())
+            }
+            None => map.values_mut().try_for_each(|item| detach(item, out)),
+        },
         Value::Array(items) => items.iter_mut().try_for_each(|item| detach(item, out)),
         _ => Ok(()),
     }
@@ -569,9 +699,7 @@ impl SioConnection {
                 id: None,
                 data: self.auth.clone().filter(|_| !self.eio3()),
             };
-            channel
-                .send(vec![Packet::Text('4', connect.render())])
-                .await?;
+            channel.send(connect.packets(self.msgpack)?).await?;
         }
         let mut handshake = Some(handshake);
         let mut partial: Option<(Frame, Vec<Vec<u8>>)> = None;
@@ -614,6 +742,9 @@ impl SioConnection {
                             } else {
                                 Some((frame, Vec::new()))
                             }
+                        }
+                        Packet::Binary(bytes) if self.msgpack => {
+                            Some((Frame::unpack(&bytes)?, Vec::new()))
                         }
                         Packet::Binary(bytes) => match partial.take() {
                             Some((frame, mut parts)) => {
@@ -703,7 +834,7 @@ impl SioConnection {
                                     id: Some(id),
                                     data: Some(json!([])),
                                 };
-                                channel.send(vec![Packet::Text('4', ack.render())]).await?;
+                                channel.send(ack.packets(self.msgpack)?).await?;
                             }
                         }
                         _ => {}
@@ -720,39 +851,34 @@ impl SioConnection {
                             id: None,
                             data: None,
                         };
-                        let _ = channel
-                            .send(vec![
-                                Packet::Text('4', bye.render()),
-                                Packet::Text('1', String::new()),
-                            ])
-                            .await;
+                        let mut packets = bye.packets(self.msgpack)?;
+                        packets.push(Packet::Text('1', String::new()));
+                        let _ = channel.send(packets).await;
                         link.push(link.event(Direction::Sent, "close", Data::Text(String::new())));
                         return Ok(Ended::default());
                     }
                     Some(Command::Send(OutMessage::Emit { event, args, ack }, reply)) => {
                         let shown = Value::Array(args.clone()).to_string();
-                        let mut data = Value::Array(
-                            std::iter::once(Value::String(event.clone())).chain(args).collect(),
-                        );
-                        let mut parts = Vec::new();
-                        if let Err(error) = detach(&mut data, &mut parts) {
-                            let _ = reply.send(Err(error));
-                            continue;
-                        }
+                        let data = std::iter::once(Value::String(event.clone())).chain(args).collect();
                         let id = ack.map(|_| {
                             next_id += 1;
                             next_id
                         });
                         let frame = Frame {
-                            kind: if parts.is_empty() { EVENT } else { BINARY_EVENT },
-                            attachments: parts.len(),
+                            kind: EVENT,
+                            attachments: 0,
                             namespace: self.namespace.clone(),
                             id,
                             data: Some(data),
                         };
                         let sent = Instant::now();
-                        let mut packets = vec![Packet::Text('4', frame.render())];
-                        packets.extend(parts.into_iter().map(Packet::Binary));
+                        let packets = match frame.packets(self.msgpack) {
+                            Ok(packets) => packets,
+                            Err(error) => {
+                                let _ = reply.send(Err(error));
+                                continue;
+                            }
+                        };
                         match channel.send(packets).await {
                             Ok(()) => {
                                 let mut line =
@@ -821,6 +947,21 @@ mod tests {
         assert!(Frame::parse("9").is_err());
         assert!(Frame::parse("5[\"a\"]").is_err());
         assert!(Frame::parse("5999999999-[\"a\"]").is_err());
+    }
+
+    #[test]
+    fn msgpack_frames_round_trip() {
+        let frame = Frame {
+            kind: EVENT,
+            attachments: 0,
+            namespace: "/game".into(),
+            id: Some(7),
+            data: Some(json!(["img", -1, 1.5, null, { "a": { BINARY_KEY: "AQI=" } }])),
+        };
+        assert_eq!(Frame::unpack(&frame.pack().unwrap()).unwrap(), frame);
+        assert!(Frame::unpack(&[0xc0]).is_err());
+        assert!(Frame::unpack(&[0x80]).is_err());
+        assert!(Frame::unpack(&[0x91; 1000]).is_err());
     }
 
     #[test]

@@ -950,6 +950,7 @@ fn live_python_and_socketio_sources_parse() {
         kind: LiveKind::Sio {
             path: "/sio4".into(),
             namespace: "/game".into(),
+            msgpack: true,
             auth: Some(serde_json::json!({ "token": "x", "beta": true, "n": null })),
             emits: vec![CodegenEmit {
                 event: "join".into(),

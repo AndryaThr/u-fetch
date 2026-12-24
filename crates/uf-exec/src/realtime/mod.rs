@@ -11,6 +11,7 @@ mod mcp;
 mod mqtt;
 mod socketio;
 pub(crate) mod sse;
+mod stomp;
 mod ws;
 
 use std::collections::{HashMap, VecDeque};
@@ -33,6 +34,7 @@ pub use mcp::{McpConnection, McpProcess};
 pub use mqtt::{MqttConnection, Will, topic_matches};
 pub use socketio::{BINARY_KEY, SioConnection, Transport};
 pub use sse::{SseConnection, SseEvent, SseParser};
+pub use stomp::{StompConnection, StompSubscribe};
 pub use ws::WsConnection;
 
 pub type SessionId = u32;
@@ -211,6 +213,12 @@ pub enum OutMessage {
     },
     Unsubscribe {
         topic: String,
+    },
+    StompSubscribe(StompSubscribe),
+    /// Accusé STOMP du message `seq` ; `accept` faux : `NACK`.
+    Acknowledge {
+        seq: u32,
+        accept: bool,
     },
     /// Fin des messages du client (streaming gRPC).
     End,

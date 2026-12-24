@@ -86,8 +86,10 @@ function Detail({
   event,
   pinned,
   onPin,
+  onAcknowledge,
 }: {
   event: RealtimeEvent;
+  onAcknowledge?(seq: number, accept: boolean): void;
   pinned?: RealtimeEvent;
   onPin(event: RealtimeEvent | undefined): void;
 }) {
@@ -124,6 +126,14 @@ function Detail({
           </span>
         )}
         <span className="flex-1" />
+        {onAcknowledge &&
+          event.direction === "received" &&
+          ["text", "binary"].includes(event.kind) &&
+          ([true, false] as const).map((accept) => (
+            <Button key={String(accept)} onClick={() => onAcknowledge(event.seq, accept)}>
+              {t(accept ? "stomp-ack" : "stomp-nack")}
+            </Button>
+          ))}
         {pinned && !isPinned && (
           <Button variant="ghost" aria-pressed={comparing} onClick={() => setComparing(!comparing)}>
             {t("realtime-compare-pinned")}
@@ -167,7 +177,16 @@ function Detail({
 }
 
 /** Journal d'une session : seules les lignes visibles sont dans le DOM. */
-export function Journal({ state, onClear }: { state: LiveState; onClear(): void }) {
+export function Journal({
+  state,
+  onClear,
+  onAcknowledge,
+}: {
+  state: LiveState;
+  onClear(): void;
+  /** Accuse ou refuse un message (STOMP, accusés manuels). */
+  onAcknowledge?(seq: number, accept: boolean): void;
+}) {
   const { i18n, language } = useApp();
   const { t } = i18n;
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
@@ -372,7 +391,9 @@ export function Journal({ state, onClear }: { state: LiveState; onClear(): void 
           </div>
         </div>
       )}
-      {selected && <Detail event={selected} pinned={pinned} onPin={setPinned} />}
+      {selected && (
+        <Detail event={selected} pinned={pinned} onPin={setPinned} onAcknowledge={onAcknowledge} />
+      )}
       <p className="flex shrink-0 flex-wrap gap-x-4 border-t border-border px-3 py-1 text-fg-muted">
         <span>
           {t("realtime-totals", { sent: state.totals.sent, received: state.totals.received })}

@@ -328,6 +328,38 @@ fn sse_and_socketio_files_open_with_event_scripts() {
     drop(f.server);
 }
 
+/// Lot P4 du plan 42 : le fichier suffit à s'abonner, envoyer et accuser.
+#[test]
+fn a_stomp_file_subscribes_sends_and_replays() {
+    let f = fixture(
+        "stomp",
+        &[(
+            "collection/broker.ws.yaml",
+            "format: 1\nid: WS9\nname: Broker\nurl: \"{{wsUrl}}/ws/stomp\"\nstomp:\n  login: guest\n  passcode: guest\n  subscriptions:\n    - destination: /queue/{{room}}\n      ack: client\nmessages:\n  - name: salut\n    type: json\n    content: '{\"a\":\"{{room}}\"}'\n    destination: /queue/{{room}}\n    headers:\n      - name: x-room\n        value: \"{{room}}\"\nonOpen:\n  - message: salut\n",
+        )],
+    );
+    let (live, _) = f.open("collection/broker.ws.yaml").unwrap();
+    let message = live
+        .session()
+        .wait_for(0, LIMIT, &|| false, realtime::is_message)
+        .unwrap();
+    assert_eq!(message.name.as_deref(), Some("/queue/salon"));
+    assert_eq!(message.text, "{\"a\":\"salon\"}");
+    let detail = message.detail.unwrap();
+    assert!(
+        detail.contains("application/json") && detail.contains("x-room"),
+        "{detail}"
+    );
+    live.session()
+        .wait_for(message.seq, LIMIT, &|| false, |e| {
+            e.kind == "ack" && e.reply_to == Some(message.seq)
+        })
+        .unwrap();
+    let draft = serde_json::json!({ "kind": "unsubscribe", "value": "/queue/{{room}}" });
+    live.send(&Draft::from_json(&draft).unwrap()).unwrap();
+    live.finish();
+}
+
 #[test]
 fn a_flood_is_archived_without_loss() {
     let f = fixture(
@@ -378,6 +410,8 @@ fn an_archived_session_is_exported_and_replayed() {
             encoding: None,
             content: Some(text.into()),
             src: None,
+            destination: None,
+            headers: Vec::new(),
             extra: Default::default(),
         }))
         .unwrap();

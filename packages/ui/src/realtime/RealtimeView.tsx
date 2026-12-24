@@ -30,13 +30,21 @@ import type { RequestSplit } from "../uiState";
 import { EmitComposer, MessageComposer } from "./Composer";
 import { Journal } from "./Journal";
 import { assemble, createLive, isOpen, type LiveState } from "./live";
-import { OPTIONS, readPath, type GrpcDraft, type Protocol, type RealtimeDraft } from "./model";
+import {
+  OPTIONS,
+  readPath,
+  STOMP_OPTIONS,
+  type GrpcDraft,
+  type Protocol,
+  type RealtimeDraft,
+} from "./model";
 import { OptionsForm } from "./OptionsForm";
 import { RealtimeScripts } from "./RealtimeScripts";
 import { Sessions } from "./Sessions";
+import { StompSubscriptions } from "./StompSubscriptions";
 
 const TABS: Record<Protocol, readonly string[]> = {
-  ws: ["message", "params", "headers", "auth", "scripts", "options", "docs"],
+  ws: ["message", "subscriptions", "params", "headers", "auth", "scripts", "options", "docs"],
   sse: ["params", "headers", "auth", "body", "scripts", "options", "docs"],
   sio: ["message", "params", "headers", "auth", "scripts", "options", "docs"],
   graphql: ["body", "headers", "auth", "options", "docs"],
@@ -125,8 +133,15 @@ export default function RealtimeView({
   const stdio = protocol === "mcp" && draft.transport !== "http";
   // L'adresse d'un broker et la commande d'un serveur ont leur propre clé.
   const addressKey = protocol === "mqtt" ? "broker" : stdio ? "command" : "url";
+  const stomp = protocol === "ws" ? draft.stomp : undefined;
   const tabs = TABS[protocol].filter(
-    (name) => protocol !== "mcp" || !(stdio ? ["headers", "auth"] : ["process"]).includes(name),
+    (name) =>
+      (protocol !== "mcp" || !(stdio ? ["headers", "auth"] : ["process"]).includes(name)) &&
+      (name !== "subscriptions" || protocol === "mqtt" || !!stomp),
+  );
+  // Un abonnement dont l'accusé est à donner à la main.
+  const manual = stomp?.subscriptions?.some(
+    (s) => s.ack && s.ack !== "auto" && s.autoAck === false,
   );
   const address = String(draft[addressKey] ?? "");
   const active = isOpen(state.phase);
@@ -342,6 +357,11 @@ export default function RealtimeView({
                   <Subscriptions {...composer} />
                 </TabsContent>
               )}
+              {stomp && (
+                <TabsContent value="subscriptions">
+                  <StompSubscriptions {...composer} />
+                </TabsContent>
+              )}
               {protocol === "grpc" && (
                 <TabsContent value="metadata" className="p-3">
                   <KeyValueTable
@@ -397,12 +417,16 @@ export default function RealtimeView({
               <TabsContent value="scripts">
                 <RealtimeScripts
                   scripts={draft.scripts}
-                  named={protocol !== "ws"}
+                  named={protocol !== "ws" || !!stomp}
                   onChange={(scripts) => edit((d) => ({ ...d, scripts }))}
                 />
               </TabsContent>
               <TabsContent value="options">
-                <OptionsForm fields={OPTIONS[protocol]} draft={draft} edit={edit} />
+                <OptionsForm
+                  fields={stomp ? [...STOMP_OPTIONS, ...OPTIONS[protocol]] : OPTIONS[protocol]}
+                  draft={draft}
+                  edit={edit}
+                />
               </TabsContent>
               <TabsContent value="docs">
                 <CodeEditor
@@ -445,7 +469,15 @@ export default function RealtimeView({
               <TabsContent value="messages" className="flex flex-col">
                 {protocol === "grpc" && <CallStatus events={state.events} />}
                 <div className="min-h-0 flex-1">
-                  <Journal state={state} onClear={live.clear} />
+                  <Journal
+                    state={state}
+                    onClear={live.clear}
+                    onAcknowledge={
+                      manual && composer.canSend
+                        ? (seq, accept) => live.send({ kind: accept ? "ack" : "nack", value: seq })
+                        : undefined
+                    }
+                  />
                 </div>
               </TabsContent>
               {assembled !== undefined && (

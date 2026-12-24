@@ -45,6 +45,10 @@
       },
       "default": []
     },
+    "stomp": {
+      "description": "Présent : la connexion parle STOMP, et chaque message a sa `destination`.",
+      "$ref": "#/$defs/StompOptions"
+    },
     "settings": {
       "$ref": "#/$defs/RealtimeSettings"
     },
@@ -316,6 +320,83 @@
         }
       ]
     },
+    "StompOptions": {
+      "description": "STOMP sur WebSocket (Spring, RabbitMQ Web-STOMP).",
+      "type": "object",
+      "properties": {
+        "host": {
+          "description": "Hôte virtuel ; absent : celui de l'URL.",
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        },
+        "passcode": {
+          "type": "string"
+        },
+        "heartBeatMs": {
+          "description": "Battement proposé dans les deux sens ; 0 : aucun.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 10000
+        },
+        "headers": {
+          "description": "Headers ajoutés à la trame `CONNECT`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "subscriptions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StompSubscription"
+          }
+        }
+      },
+      "required": [
+        "heartBeatMs"
+      ]
+    },
+    "StompSubscription": {
+      "description": "Abonnement STOMP pris à l'ouverture.",
+      "type": "object",
+      "properties": {
+        "destination": {
+          "type": "string"
+        },
+        "ack": {
+          "$ref": "#/$defs/StompAck",
+          "default": "auto"
+        },
+        "autoAck": {
+          "description": "Accuse chaque message dès sa réception ; sans effet avec `ack: auto`.",
+          "type": "boolean",
+          "default": true
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        }
+      },
+      "required": [
+        "destination",
+        "ack",
+        "autoAck"
+      ]
+    },
+    "StompAck": {
+      "description": "Accusés d'un abonnement STOMP.",
+      "type": "string",
+      "enum": [
+        "auto",
+        "client",
+        "client-individual"
+      ]
+    },
     "RealtimeSettings": {
       "description": "Réglages d'une connexion temps réel. Les réglages réseau absents viennent\ndes dossiers et de la collection.",
       "type": "object",
@@ -403,6 +484,17 @@
         "src": {
           "description": "Fichier de la collection envoyé tel quel.",
           "type": "string"
+        },
+        "destination": {
+          "description": "Destination STOMP.",
+          "type": "string"
+        },
+        "headers": {
+          "description": "Headers de la trame STOMP.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
         }
       },
       "required": [

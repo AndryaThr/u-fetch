@@ -13,6 +13,7 @@
     "test": "node --test \"test/*.test.js\""
   },
   "devDependencies": {
+    "@stomp/stompjs": "^7.5.0",
     "mqtt": "^5"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "aedes": "^2",
     "socket.io": "^4",
+    "socket.io-msgpack-parser": "^3.0.2",
     "ws": "^8",
     "zod": "^4"
   }

@@ -58,9 +58,10 @@ Mode assisté : trames CONNECT, SUBSCRIBE, SEND, ACK ; abonnements listés (Spri
 - [x] `/ws/large` (messages fragmentés) et `/ws/binary` sont reçus intacts.
 
 ### Lot P4 : STOMP
-- [ ] Lot P4 : abonnement et envoi STOMP contre le broker de test.
+- [x] Lot P4 : abonnement et envoi STOMP contre le broker de test. (Windows ; Linux à vérifier)
 
 ## Décisions et écarts
+- STOMP (lot P4) : `uf-exec/src/realtime/stomp.rs`, versions 1.0 à 1.2, battements, reçus (temps de réponse), accusés automatiques ou à la main. Champ `stomp:` (`host`, `login`, `passcode`, `heartBeatMs`, `headers`, `subscriptions`) ; un message y gagne `destination` et `headers`. Le broker de test (`/ws/stomp`) est lui-même vérifié par le client officiel `@stomp/stompjs`. Pas de transactions (`BEGIN`/`COMMIT`), pas de génération de code. RabbitMQ et Spring réels : non essayés.
 - Spike : `tungstenite` n'a pas `permessage-deflate`. Les trames (RFC 6455) et la compression (RFC 7692) sont écrites dans `uf-exec/src/realtime/frame.rs`, sur `flate2` ; noté au plan 74.
 - WebSocket sur HTTP/2 (RFC 8441) n'est pas couvert : la connexion se fait toujours en HTTP/1.1.
 - TLS par rustls, y compris sous Windows : les autorités viennent du système, un certificat client du magasin Windows ne s'applique pas.

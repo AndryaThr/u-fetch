@@ -3,6 +3,7 @@
 import { WebSocketServer } from "ws";
 import { sleep } from "../http.js";
 import { graphqlSocket } from "./graphql.js";
+import { stompSocket } from "./stomp.js";
 
 const DESCRIPTIONS = {
   "/ws/echo": "Renvoie chaque message ; ?room=, sous-protocoles chat.v2 et chat.v1",
@@ -16,11 +17,14 @@ const DESCRIPTIONS = {
   "/ws/large": "Envoie ?size= caractères (1 Mio) en ?fragments= fragments (8)",
   "/graphql":
     "Subscriptions GraphQL (graphql-transport-ws, graphql-ws) ; ?token= exigé, ?silent=1, ?legacy=1",
+  "/ws/stomp":
+    "Broker STOMP 1.0 à 1.2 (?version=) : /topic/*, /queue/* avec accusés, /app/echo ; guest/guest",
   "/ws/flood": "Envoie ?count= messages (100000), à ?rate= par seconde (0 : au plus vite)",
 };
 
 const HANDLERS = {
   "/graphql": graphqlSocket,
+  "/ws/stomp": stompSocket,
   "/ws/echo": (socket, { url, req }) => {
     socket.on("message", (data, binary) => {
       const text = data.toString();
@@ -106,6 +110,7 @@ export function wsRoutes() {
     perMessageDeflate: { threshold: 0 },
     handleProtocols: (asked, req) => {
       const known = ["chat.v2", "chat.v1", "mqtt", "graphql-transport-ws", "graphql-ws"];
+      known.push("v12.stomp", "v11.stomp", "v10.stomp");
       if (/[?&]legacy=1/.test(req.url)) known.reverse();
       return known.find((name) => asked.has(name)) ?? false;
     },
