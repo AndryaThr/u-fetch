@@ -14,6 +14,7 @@ import { cookiesRoutes } from "./routes/cookies.js";
 import { graphqlRoutes } from "./routes/graphql.js";
 import { grpcServer } from "./routes/grpc.js";
 import { httpRoutes } from "./routes/http.js";
+import { mqttBroker } from "./routes/mqtt.js";
 import { openapiRoutes } from "./routes/openapi.js";
 import { productsRoutes } from "./routes/products.js";
 import { oauthRoutes } from "./routes/oauth.js";
@@ -82,6 +83,12 @@ export function createTestServer(options = {}) {
     const server = grpcServer({ tls });
     grpcServers.push(server);
     return server.listen(port, host);
+  };
+
+  let broker;
+  const listenMqtt = async (transport, port, host) => {
+    broker ??= mqttBroker();
+    return (await broker).listen(transport, port, host);
   };
 
   async function handle(req, res) {
@@ -271,12 +278,17 @@ export function createTestServer(options = {}) {
     listenGrpc: (port = 0, host = "127.0.0.1") => listenGrpc(false, port, host),
     /** Service gRPC avec le certificat de test ; renvoie `grpcs://…`. */
     listenGrpcs: (port = 0, host = "127.0.0.1") => listenGrpc(true, port, host),
+    /** Broker MQTT ; renvoie `mqtt://…`, `mqtts://…` (certificat de test) ou `ws://…`. */
+    listenMqtt: (port = 0, host = "127.0.0.1") => listenMqtt("tcp", port, host),
+    listenMqtts: (port = 0, host = "127.0.0.1") => listenMqtt("tls", port, host),
+    listenMqttws: (port = 0, host = "127.0.0.1") => listenMqtt("ws", port, host),
     close() {
       for (const server of grpcServers) server.close();
       ws.close();
       sio.close();
       server.closeAllConnections();
       const closing = [new Promise((resolve) => server.close(() => resolve()))];
+      if (broker) closing.push(broker.then((running) => running.close()));
       if (secure) {
         for (const session of sessions) session.destroy();
         closing.push(new Promise((resolve) => secure.close(() => resolve())));

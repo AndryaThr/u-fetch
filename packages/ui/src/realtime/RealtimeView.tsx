@@ -5,6 +5,7 @@ import { EnvironmentSelect, ProtectedConfirm } from "../environments/Environment
 import { CallStatus } from "../grpc/CallStatus";
 import { GrpcPanel } from "../grpc/GrpcPanel";
 import { Icon } from "../icons";
+import { PublishComposer, Subscriptions } from "../mqtt/MqttPanel";
 import { useSignal } from "../reactive";
 import { AuthTab } from "../request/AuthTab";
 import { BodyTab } from "../request/BodyTab";
@@ -39,6 +40,7 @@ const TABS: Record<Protocol, readonly string[]> = {
   sio: ["message", "params", "headers", "auth", "scripts", "options", "docs"],
   graphql: ["body", "headers", "auth", "options", "docs"],
   grpc: ["message", "metadata", "auth", "scripts", "options", "docs"],
+  mqtt: ["message", "subscriptions", "scripts", "options", "docs"],
 };
 
 /** Poignée de main : demande, réponse et temps. */
@@ -77,7 +79,7 @@ function HandshakeDetails({ state }: { state: LiveState }) {
   );
 }
 
-/** Éditeur et session d'un fichier WebSocket, SSE, Socket.IO ou gRPC, ou d'une subscription GraphQL. */
+/** Éditeur et session d'un fichier WebSocket, SSE, Socket.IO, gRPC ou MQTT, ou d'une subscription GraphQL. */
 export default function RealtimeView({
   protocol,
   collectionId,
@@ -118,6 +120,9 @@ export default function RealtimeView({
   const [showsCode, setShowsCode] = useState(false);
   const [error, setError] = useState<CoreError>();
 
+  // L'adresse d'un broker a sa propre clé dans le fichier.
+  const addressKey = protocol === "mqtt" ? "broker" : "url";
+  const address = String(draft[addressKey] ?? "");
   const active = isOpen(state.phase);
   const open = state.phase === "open";
   const connect = () => {
@@ -169,15 +174,17 @@ export default function RealtimeView({
             )}
           </span>
           <EnvironmentSelect collectionId={collectionId} onError={setError} />
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("codegen-title")}
-            title={t("codegen-title")}
-            onClick={() => setShowsCode(true)}
-          >
-            <Icon name="action.code" />
-          </Button>
+          {protocol !== "mqtt" && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("codegen-title")}
+              title={t("codegen-title")}
+              onClick={() => setShowsCode(true)}
+            >
+              <Icon name="action.code" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -211,12 +218,12 @@ export default function RealtimeView({
               aria-label={t("request-url")}
               spellCheck={false}
               autoComplete="off"
-              value={draft.url}
+              value={address}
               onChange={({ target: { value: url } }) =>
                 edit((d) => ({
                   ...d,
-                  url,
-                  ...(protocol === "graphql" || protocol === "grpc"
+                  [addressKey]: url,
+                  ...(["graphql", "grpc", "mqtt"].includes(protocol)
                     ? {}
                     : { params: paramsFromUrl(url, d.params) }),
                   ...(protocol === "sse" ? { pathParams: syncPathParams(url, d.pathParams) } : {}),
@@ -227,8 +234,13 @@ export default function RealtimeView({
           <span role="status" className={cn("text-fg-muted", open && "text-success")}>
             {t(`realtime-state-${state.phase}`)}
           </span>
+          {protocol === "mqtt" && open && !!readPath(draft, "will.topic") && (
+            <Button className="h-9" title={t("mqtt-cut-hint")} onClick={() => live.stop(4000)}>
+              {t("mqtt-cut")}
+            </Button>
+          )}
           {active ? (
-            <Button className="h-9 min-w-28" onClick={live.stop}>
+            <Button className="h-9 min-w-28" onClick={() => live.stop()}>
               {t(protocol === "grpc" ? "grpc-cancel" : "realtime-disconnect")}
             </Button>
           ) : (
@@ -238,7 +250,7 @@ export default function RealtimeView({
             </Button>
           )}
         </div>
-        <UrlVariables collectionId={collectionId} path={path} url={draft.url} />
+        <UrlVariables collectionId={collectionId} path={path} url={address} />
         {shownError && (
           <p role="alert" className="text-danger">
             {i18n.error(shownError)}
@@ -257,7 +269,7 @@ export default function RealtimeView({
                 {TABS[protocol].map((name) => (
                   <TabsTrigger key={name} value={name}>
                     {t(
-                      name === "message" || name === "options" || name === "metadata"
+                      ["message", "options", "metadata", "subscriptions"].includes(name)
                         ? `realtime-tab-${name}`
                         : name === "body" && protocol === "graphql"
                           ? "graphql-tab-query"
@@ -269,6 +281,7 @@ export default function RealtimeView({
               <TabsContent value="message">
                 {protocol === "ws" && <MessageComposer {...composer} />}
                 {protocol === "sio" && <EmitComposer {...composer} />}
+                {protocol === "mqtt" && <PublishComposer {...composer} />}
                 {protocol === "grpc" && (
                   <GrpcPanel
                     collectionId={collectionId}
@@ -284,6 +297,11 @@ export default function RealtimeView({
                   />
                 )}
               </TabsContent>
+              {protocol === "mqtt" && (
+                <TabsContent value="subscriptions">
+                  <Subscriptions {...composer} />
+                </TabsContent>
+              )}
               {protocol === "grpc" && (
                 <TabsContent value="metadata" className="p-3">
                   <KeyValueTable

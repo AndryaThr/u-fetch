@@ -1823,6 +1823,18 @@ function realtime(context) {
         const ack = call({ op: "reply", seq });
         return ack.args && ack.args.length === 1 ? ack.args[0] : ack.args;
       }),
+    // MQTT : `options` porte `qos`, `retain` et `properties`.
+    publish: (topic, data, options) =>
+      later(() =>
+        call({
+          op: "publish",
+          value: {
+            ...options,
+            topic: String(topic),
+            payload: text(data === undefined ? "" : data),
+          },
+        }),
+      ),
     close: (code, reason) =>
       later(() => call({ op: "close", code, reason: reason && text(reason) })),
     expect: (predicate, options) =>

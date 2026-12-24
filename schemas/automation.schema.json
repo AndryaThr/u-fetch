@@ -205,6 +205,10 @@
           "description": "Appel gRPC intégré (plan 47).",
           "$ref": "#/$defs/InlineGrpcRequest"
         },
+        "mqtt": {
+          "description": "Connexion MQTT intégrée (plan 48).",
+          "$ref": "#/$defs/InlineMqttRequest"
+        },
         "connection": {
           "description": "Nom d'une connexion gardée ouverte après l'étape. Sans requête,\nl'étape reprend cette connexion.",
           "type": "string"
@@ -1519,7 +1523,7 @@
       ]
     },
     "OpenAction": {
-      "description": "Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message ou\nd'une émission enregistrés.",
+      "description": "Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message, d'une\npublication ou d'une émission enregistrés.",
       "type": "object",
       "properties": {
         "message": {
@@ -1918,6 +1922,201 @@
         }
       }
     },
+    "InlineMqttRequest": {
+      "description": "Client MQTT `*.mqtt.yaml` (plan 48).",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "broker": {
+          "description": "`mqtt://`, `mqtts://`, `ws://` ou `wss://`.",
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/MqttVersion",
+          "default": "5"
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "keepAliveSecs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cleanSession": {
+          "type": "boolean",
+          "default": true
+        },
+        "will": {
+          "$ref": "#/$defs/MqttWill"
+        },
+        "settings": {
+          "$ref": "#/$defs/RealtimeSettings"
+        },
+        "subscriptions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MqttSubscription"
+          }
+        },
+        "publishes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MqttPublish"
+          }
+        },
+        "onOpen": {
+          "description": "Publications envoyées à la connexion, une fois les abonnements demandés.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OpenAction"
+          }
+        },
+        "scripts": {
+          "$ref": "#/$defs/RealtimeScripts"
+        },
+        "docs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "broker",
+        "version",
+        "cleanSession"
+      ]
+    },
+    "MqttVersion": {
+      "description": "Version de MQTT.",
+      "type": "string",
+      "enum": [
+        "3.1.1",
+        "5"
+      ]
+    },
+    "MqttWill": {
+      "description": "Message publié par le broker si la connexion est coupée.",
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "string"
+        },
+        "qos": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        },
+        "retain": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "topic",
+        "qos",
+        "retain"
+      ]
+    },
+    "MqttSubscription": {
+      "description": "Abonnement ; `+` et `#` acceptés.",
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        },
+        "qos": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        }
+      },
+      "required": [
+        "topic",
+        "qos"
+      ]
+    },
+    "MqttPublish": {
+      "description": "Publication enregistrée.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        },
+        "qos": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        },
+        "retain": {
+          "type": "boolean",
+          "default": false
+        },
+        "payload": {
+          "type": "string"
+        },
+        "properties": {
+          "$ref": "#/$defs/MqttProperties"
+        }
+      },
+      "required": [
+        "topic",
+        "qos",
+        "retain"
+      ]
+    },
+    "MqttProperties": {
+      "description": "Propriétés MQTT 5 d'une publication.",
+      "type": "object",
+      "properties": {
+        "contentType": {
+          "type": "string"
+        },
+        "responseTopic": {
+          "type": "string"
+        },
+        "correlationData": {
+          "type": "string"
+        },
+        "messageExpirySecs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "user": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        }
+      }
+    },
     "RealtimeAction": {
       "description": "Action d'une étape sur sa connexion ; une seule clé par action.",
       "type": "object",
@@ -1931,6 +2130,10 @@
         },
         "emit": {
           "$ref": "#/$defs/SioEmit"
+        },
+        "publish": {
+          "description": "Publication MQTT.",
+          "$ref": "#/$defs/MqttPublish"
         },
         "expect": {
           "$ref": "#/$defs/RealtimeExpect"

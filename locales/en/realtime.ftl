@@ -147,3 +147,6 @@ tree-new-grpc-name = New gRPC call
 realtime-tab-metadata = Metadata
 realtime-option-settings-deadlineMs = Deadline (ms)
 realtime-option-settings-tls = Encrypted connection (TLS)
+tree-new-mqtt = New MQTT client
+tree-new-mqtt-name = New MQTT client
+realtime-tab-subscriptions = Subscriptions

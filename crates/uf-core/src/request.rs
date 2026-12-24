@@ -321,6 +321,7 @@ pub fn effective(
         Item::Ws(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
         Item::Sio(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
         Item::Grpc(r) => r.settings.as_ref().map(grpc_defaults).transpose()?,
+        Item::Mqtt(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
         _ => return Err(CoreError::new("item-unknown").arg("path", path)),
     };
     layers.extend(own.as_ref().map(|s| (Layer::Request, wrap(s))));
@@ -588,6 +589,23 @@ pub fn effective(
                 soap: None,
             }
         }
+        Item::Mqtt(r) => EffectiveRequest {
+            method: "GET".to_owned(),
+            url: r.broker.trim().to_owned(),
+            headers,
+            body: None,
+            params: Vec::new(),
+            path_params: Vec::new(),
+            // Le nom et le mot de passe sont dans le fichier, pas dans un en-tête.
+            auth: None,
+            auth_source: None,
+            settings: defaults,
+            ca_certificates,
+            client_certificates,
+            proxy,
+            graphql: None,
+            soap: None,
+        },
         _ => unreachable!("vérifié plus haut"),
     })
 }
@@ -827,17 +845,30 @@ fn grpc_defaults(
     RequestDefaults::from_node(Node::Map(map), "settings")
 }
 
-/// `ws://` et `wss://` s'ouvrent comme `http://` et `https://`.
+/// `ws://` et `mqtt://` s'ouvrent comme `http://`, `wss://` et `mqtts://` comme
+/// `https://` ; MQTT garde son port par défaut.
 fn http_scheme(url: String) -> String {
     if let Some(url) = grpc::http_url(&url) {
         return url;
     }
-    for (scheme, http) in [("ws://", "http://"), ("wss://", "https://")] {
+    for (scheme, http, port) in [
+        ("ws://", "http://", None),
+        ("wss://", "https://", None),
+        ("mqtt://", "http://", Some(1883)),
+        ("mqtts://", "https://", Some(8883)),
+    ] {
         if url
             .get(..scheme.len())
             .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
         {
-            return format!("{http}{}", &url[scheme.len()..]);
+            let rest = &url[scheme.len()..];
+            let (authority, path) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+            // `[::1]` : le dernier `:` appartient à l'adresse.
+            let host = authority.rsplit(['@', ']']).next().unwrap_or(authority);
+            return match port.filter(|_| !host.contains(':')) {
+                Some(port) => format!("{http}{authority}:{port}{path}"),
+                None => format!("{http}{rest}"),
+            };
         }
     }
     url

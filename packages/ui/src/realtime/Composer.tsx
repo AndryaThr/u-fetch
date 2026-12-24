@@ -4,22 +4,22 @@ import { Icon } from "../icons";
 import { TemplateEditor } from "../request/TemplateEditor";
 import { Button } from "../ui/button";
 import { Input, Select } from "../ui/field";
-import type { EmitDraft, MessageDraft, RealtimeDraft } from "./model";
+import type { EmitDraft, MessageDraft, Outgoing, RealtimeDraft } from "./model";
 
 const TYPES = ["text", "json", "xml", "binary"] as const;
-const bar = "flex flex-wrap items-center gap-2 border-b border-border p-2";
+export const bar = "flex flex-wrap items-center gap-2 border-b border-border p-2";
 
-interface ComposerProps {
+export interface ComposerProps {
   collectionId: string;
   path: string;
   draft: RealtimeDraft;
   canSend: boolean;
   edit(change: (draft: RealtimeDraft) => RealtimeDraft): void;
-  onSend(message: { kind: "message" | "emit" | "ping"; value?: unknown }): void;
+  onSend(message: Outgoing): void;
 }
 
 /** Éléments enregistrés : en choisir un, l'envoyer à l'ouverture, le retirer. */
-function Saved({
+export function Saved({
   names,
   selected,
   atOpen,
@@ -83,10 +83,10 @@ function Saved({
   );
 }
 
-/** Liste enregistrée (`messages:` ou `emits:`) et élément choisi. */
-function useSaved<T extends { name?: string }>(
+/** Liste enregistrée (`messages:`, `emits:` ou `publishes:`) et élément choisi. */
+export function useSaved<T extends { name?: string }>(
   { draft, edit }: ComposerProps,
-  list: "messages" | "emits",
+  list: "messages" | "emits" | "publishes",
   action: "message" | "emit",
   blank: T,
 ) {

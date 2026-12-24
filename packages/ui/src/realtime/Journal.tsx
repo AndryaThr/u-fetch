@@ -118,6 +118,11 @@ function Detail({
             {CLOSE_CODES.includes(code) && ` · ${t(`realtime-close-${code}`)}`}
           </span>
         )}
+        {code === undefined && event.detail && (
+          <span className="truncate font-editor text-fg-muted" title={event.detail}>
+            {event.detail}
+          </span>
+        )}
         <span className="flex-1" />
         {pinned && !isPinned && (
           <Button variant="ghost" aria-pressed={comparing} onClick={() => setComparing(!comparing)}>

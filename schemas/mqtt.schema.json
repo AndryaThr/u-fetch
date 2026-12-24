@@ -62,6 +62,13 @@
         "$ref": "#/$defs/MqttPublish"
       }
     },
+    "onOpen": {
+      "description": "Publications envoyées à la connexion, une fois les abonnements demandés.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/OpenAction"
+      }
+    },
     "scripts": {
       "$ref": "#/$defs/RealtimeScripts"
     },
@@ -281,6 +288,18 @@
         "name",
         "enabled"
       ]
+    },
+    "OpenAction": {
+      "description": "Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message, d'une\npublication ou d'une émission enregistrés.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "emit": {
+          "type": "string"
+        }
+      }
     },
     "RealtimeScripts": {
       "description": "Scripts déclenchés par les événements d'une session.",

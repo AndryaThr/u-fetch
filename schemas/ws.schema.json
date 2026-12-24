@@ -428,7 +428,7 @@
       ]
     },
     "OpenAction": {
-      "description": "Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message ou\nd'une émission enregistrés.",
+      "description": "Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message, d'une\npublication ou d'une émission enregistrés.",
       "type": "object",
       "properties": {
         "message": {

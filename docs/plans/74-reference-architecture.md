@@ -37,7 +37,7 @@ ufetch (CLI, binaire unique) : run, import, export, mock, docs, scan, mcp, load,
 | gRPC | `h2` + trames maison, `prost-reflect` + `protox` | plan 47, ADR 12 |
 | GraphQL | `apollo-compiler` + `apollo-parser` ; `cm6-graphql` (UI, à la demande) | plans 20, 45 |
 | XML / SOAP | `quick-xml` sans DTD + WSDL/XSD maison + `sxd-xpath` | plan 46, ADR 11 |
-| MQTT | `rumqttc` | plan 48 |
+| MQTT | client maison (3.1.1 et 5) | ADR 13 |
 | Scripts | QuickJS via `rquickjs` 0.15 | plan 26 |
 | Analyse JS | `oxc` | conversion de dialectes, lint |
 | YAML | `saphyr-parser` 0.4 (événements) + émetteur canonique maison | plan 03 |
@@ -122,6 +122,7 @@ Annulation : `cancel(exec_id)` retire le handle du multi, sans attendre le timeo
 | 10 | Trames WebSocket et Socket.IO maison | validé sous Windows (compression, v2 à v4, deux transports, 30 000 messages sans perte) | `tungstenite` n'a pas `permessage-deflate` ; `rust_socketio` ne couvre pas Engine.IO 3. WebSocket sur HTTP/2 non couvert. `crates/uf-exec/src/realtime/` |
 | 11 | WSDL et XSD maison sur `quick-xml`, XPath par `sxd-xpath` | validé (25 WSDL réels, 175 opérations dont l'enveloppe est valide ; contrôle croisé avec .NET : 258 valides, 0 refusée ; mêmes 41 assertions que SoapUI 5.8.0) | aucune crate ne lit WSDL 1.1 et 2.0 avec leurs schémas. `sxd-xpath` : XPath 1.0 seulement. `crates/uf-soap/` |
 | 12 | gRPC sur `h2`, messages par `prost-reflect` et `protox` | validé sous Windows (quatre modes, `.proto` et reflection v1/v1alpha, TLS, proxy, délai) | `tonic` attend des types connus à la compilation et apporte sa propre connexion : le connecteur du moteur temps réel (TLS, proxy) aurait été doublé. `crates/uf-proto/`, `crates/uf-exec/src/realtime/grpc.rs` |
+| 13 | Client MQTT maison | validé sous Windows (3.1.1 et 5, trois QoS, TCP, TLS, WebSocket, last will) contre `aedes` | `rumqttc` sépare ses clients v4 et v5 et apporte sa propre connexion : TLS et proxy du moteur temps réel auraient été doublés. `crates/uf-exec/src/realtime/mqtt.rs` |
 
 Ajouter une ligne (ou compléter le statut) à chaque spike des plans 42, 44, 46, 49, 66.
 

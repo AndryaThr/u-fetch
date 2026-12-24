@@ -24,6 +24,9 @@ Au démarrage par variables d'environnement, puis à chaud par `PATCH /__admin/c
 | `RATE_LIMIT`    | `rateLimit`    | `null`              | `{"requests":N,"windowMs":M}` → 429 + `Retry-After`    |
 | `GRPC_PORT`     | —              | —                   | Ouvre le service gRPC en clair sur ce port (0 : libre) |
 | `GRPCS_PORT`    | —              | —                   | Même service en TLS                                    |
+| `MQTT_PORT`     | —              | —                   | Ouvre le broker MQTT en TCP sur ce port (0 : libre)    |
+| `MQTTS_PORT`    | —              | —                   | Même broker en TLS                                     |
+| `MQTTWS_PORT`   | —              | —                   | Même broker sur WebSocket                              |
 
 Une clé inconnue ou une valeur invalide donne un 400.
 
@@ -55,6 +58,10 @@ Une clé inconnue ou une valeur invalide donne un 400.
 | `RecordLines` | flux client    | Total des lignes reçues                                  |
 | `Chat`        | bidirectionnel | Renvoie chaque message                                   |
 | `Inspect`     | unaire         | Métadonnées reçues, réponse de taille voulue et trailers |
+
+### MQTT
+
+Broker 3.1.1 et 5 (`aedes`), partagé par ses trois ports. Connexion anonyme, ou `mqtt` / `mqtt`. Publier sur `server/kick` fait couper la connexion de son auteur : son last will est alors publié.
 
 ### Administration
 

@@ -147,3 +147,6 @@ tree-new-grpc-name = Nouvel appel gRPC
 realtime-tab-metadata = Métadonnées
 realtime-option-settings-deadlineMs = Délai maximal de l’appel (ms)
 realtime-option-settings-tls = Connexion chiffrée (TLS)
+tree-new-mqtt = Nouveau client MQTT
+tree-new-mqtt-name = Nouveau client MQTT
+realtime-tab-subscriptions = Abonnements

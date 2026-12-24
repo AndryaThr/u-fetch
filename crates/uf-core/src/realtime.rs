@@ -14,15 +14,16 @@ use uf_convert::codegen::live::{CodegenEmit, CodegenLive, LiveKind};
 use uf_db::LocalDb;
 use uf_exec::realtime::{
     BINARY_KEY, Backoff, DEFAULT_LOG_SIZE, DEFAULT_MAX_MESSAGE, Direction, Event,
-    GraphqlConnection, GrpcConnection, Handshake, Options, OutMessage, RealtimeEngine, Session,
-    SessionState, SioConnection, SseConnection, Transport, Update, WsConnection,
+    GraphqlConnection, GrpcConnection, Handshake, MqttConnection, Options, OutMessage,
+    PublishProperties, RealtimeEngine, Session, SessionState, SioConnection, SseConnection,
+    Transport, Update, Will, WsConnection, topic_matches,
 };
 use uf_exec::{HttpEngine, ResponseMeta};
 use uf_model::CoreError;
 use uf_model::collection::GraphqlTransport;
 use uf_model::protocol::{
-    BinaryEncoding, Correlation, MessageType, OpenAction, RealtimeMessage, RealtimeScripts,
-    RealtimeSettings, SioEmit, SioTransport,
+    BinaryEncoding, Correlation, MessageType, MqttPublish, MqttSubscription, MqttVersion,
+    OpenAction, RealtimeMessage, RealtimeScripts, RealtimeSettings, SioEmit, SioTransport,
 };
 use uf_script::{Phase, ScriptHost, ScriptJob, ScriptSource, SendRequest, SendResponse};
 use uf_store::file::Item;
@@ -76,6 +77,10 @@ pub struct Realtime {
 pub enum Draft {
     Message(RealtimeMessage),
     Emit(SioEmit),
+    Publish(MqttPublish),
+    Subscribe(MqttSubscription),
+    /// Filtre à ne plus suivre.
+    Unsubscribe(String),
     Ping,
     /// Fin des messages du client (gRPC).
     End,
@@ -89,6 +94,7 @@ pub struct Live {
     secrets: Vec<String>,
     messages: Vec<RealtimeMessage>,
     emits: Vec<SioEmit>,
+    publishes: Vec<MqttPublish>,
     correlation: Option<Correlation>,
     next_id: Mutex<u64>,
     /// Session de l'archive, si elle est gardée.
@@ -166,7 +172,8 @@ pub(crate) fn json_path(path: &str, text: &str) -> Option<String> {
 }
 
 impl Draft {
-    /// Brouillon de l'interface : `{ kind: "message" | "emit" | "ping" | "end", … }`.
+    /// Brouillon de l'interface : `{ kind, value }`, où `kind` est `message`,
+    /// `emit`, `publish`, `subscribe`, `unsubscribe`, `ping` ou `end`.
     pub fn from_json(value: &Value) -> Result<Self, CoreError> {
         use uf_model::record::FromNode;
         let node = crate::settings::from_json(&value["value"]);
@@ -174,6 +181,14 @@ impl Draft {
             "ping" => Ok(Draft::Ping),
             "end" => Ok(Draft::End),
             "emit" => Ok(Draft::Emit(SioEmit::from_node(node, "emit")?)),
+            "publish" => Ok(Draft::Publish(MqttPublish::from_node(node, "publish")?)),
+            "subscribe" => Ok(Draft::Subscribe(MqttSubscription::from_node(
+                node,
+                "subscribe",
+            )?)),
+            "unsubscribe" => Ok(Draft::Unsubscribe(
+                value["value"].as_str().unwrap_or_default().to_owned(),
+            )),
             _ => Ok(Draft::Message(RealtimeMessage::from_node(node, "message")?)),
         }
     }
@@ -197,6 +212,13 @@ impl Live {
             .find(|m| m.name.as_deref() == Some(name));
         if let Some(message) = message {
             return Ok(Draft::Message(message.clone()));
+        }
+        let publish = self
+            .publishes
+            .iter()
+            .find(|publish| publish.name.as_deref() == Some(name));
+        if let Some(publish) = publish {
+            return Ok(Draft::Publish(publish.clone()));
         }
         self.emits
             .iter()
@@ -255,6 +277,14 @@ impl Live {
         Ok(match draft {
             Draft::Ping => OutMessage::Ping,
             Draft::End => OutMessage::End,
+            Draft::Publish(publish) => mqtt_publish(loaded, publish)?,
+            Draft::Subscribe(wanted) => OutMessage::Subscribe {
+                topic: render_text(loaded, &wanted.topic)?,
+                qos: qos(wanted.qos)?,
+            },
+            Draft::Unsubscribe(topic) => OutMessage::Unsubscribe {
+                topic: render_text(loaded, topic)?,
+            },
             Draft::Emit(emit) => {
                 let args = emit
                     .args
@@ -347,6 +377,52 @@ impl Live {
             event.text = mask(&event.text, &self.secrets);
         }
     }
+}
+
+fn qos(value: u32) -> Result<u8, CoreError> {
+    u8::try_from(value)
+        .ok()
+        .filter(|qos| *qos <= 2)
+        .ok_or_else(|| CoreError::new("mqtt-qos-invalid").arg("qos", value))
+}
+
+fn mqtt_publish(loaded: &LoadedVariables, publish: &MqttPublish) -> Result<OutMessage, CoreError> {
+    let text = |value: &Option<String>| {
+        value
+            .as_ref()
+            .map(|text| render_text(loaded, text))
+            .transpose()
+    };
+    let properties = match &publish.properties {
+        None => PublishProperties::default(),
+        Some(own) => PublishProperties {
+            content_type: text(&own.content_type)?,
+            response_topic: text(&own.response_topic)?,
+            correlation_data: text(&own.correlation_data)?,
+            message_expiry: own.message_expiry_secs,
+            user: own
+                .user
+                .iter()
+                .filter(|row| row.enabled)
+                .map(|row| {
+                    let value = text(&row.value)?.unwrap_or_default();
+                    Ok((render_text(loaded, &row.name)?, value))
+                })
+                .collect::<Result<_, CoreError>>()?,
+        },
+    };
+    Ok(OutMessage::Publish {
+        topic: render_text(loaded, &publish.topic)?,
+        payload: text(&publish.payload)?.unwrap_or_default().into_bytes(),
+        qos: qos(publish.qos)?,
+        retain: publish.retain,
+        properties,
+    })
+}
+
+/// Vrai si le nom attendu désigne l'événement `name` ; `+` et `#` : filtre MQTT.
+pub(crate) fn name_matches(wanted: &str, name: &str) -> bool {
+    wanted == name || (wanted.contains(['+', '#']) && topic_matches(wanted, name))
 }
 
 /// Appariement des messages envoyés et reçus.
@@ -444,6 +520,7 @@ struct Parts {
     options: Options,
     messages: Vec<RealtimeMessage>,
     emits: Vec<SioEmit>,
+    publishes: Vec<MqttPublish>,
     on_open: Vec<OpenAction>,
     correlation: Option<Correlation>,
     scripts: Option<RealtimeScripts>,
@@ -456,6 +533,7 @@ fn parts(item: &Item) -> Option<Parts> {
             options: options(r.settings.as_ref()),
             messages: r.messages.clone(),
             emits: Vec::new(),
+            publishes: Vec::new(),
             on_open: r.on_open.clone(),
             correlation: r.correlation.clone(),
             scripts: r.scripts.clone(),
@@ -468,6 +546,7 @@ fn parts(item: &Item) -> Option<Parts> {
                 options,
                 messages: Vec::new(),
                 emits: Vec::new(),
+                publishes: Vec::new(),
                 on_open: Vec::new(),
                 correlation: None,
                 scripts: r.scripts.clone(),
@@ -478,6 +557,7 @@ fn parts(item: &Item) -> Option<Parts> {
             options: options(r.settings.as_ref()),
             messages: Vec::new(),
             emits: r.emits.clone(),
+            publishes: Vec::new(),
             on_open: r.on_open.clone(),
             correlation: None,
             scripts: r.scripts.clone(),
@@ -491,16 +571,28 @@ fn parts(item: &Item) -> Option<Parts> {
                 options,
                 messages: Vec::new(),
                 emits: Vec::new(),
+                publishes: Vec::new(),
                 on_open: Vec::new(),
                 correlation: None,
                 scripts: r.scripts.clone(),
             }
         }
+        Item::Mqtt(r) => Parts {
+            protocol: "mqtt",
+            options: options(r.settings.as_ref()),
+            messages: Vec::new(),
+            emits: Vec::new(),
+            publishes: r.publishes.clone(),
+            on_open: r.on_open.clone(),
+            correlation: None,
+            scripts: r.scripts.clone(),
+        },
         Item::Graphql(_) if is_session(item) => Parts {
             protocol: "graphql",
             options: Options::default(),
             messages: Vec::new(),
             emits: Vec::new(),
+            publishes: Vec::new(),
             on_open: Vec::new(),
             correlation: None,
             scripts: None,
@@ -512,7 +604,7 @@ fn parts(item: &Item) -> Option<Parts> {
 /// Vrai si `item` s'ouvre comme une session.
 pub fn is_session(item: &Item) -> bool {
     match item {
-        Item::Ws(_) | Item::Sse(_) | Item::Sio(_) | Item::Grpc(_) => true,
+        Item::Ws(_) | Item::Sse(_) | Item::Sio(_) | Item::Grpc(_) | Item::Mqtt(_) => true,
         // Transport des subscriptions (plan 45).
         Item::Graphql(r) => matches!(r.transport, GraphqlTransport::Ws | GraphqlTransport::Sse),
         _ => false,
@@ -725,6 +817,7 @@ pub fn open(
         },
         messages: parts.messages,
         emits: parts.emits,
+        publishes: parts.publishes,
         correlation: parts.correlation,
         next_id: Mutex::new(0),
         archived,
@@ -888,6 +981,59 @@ fn connect(
                     max_message: settings
                         .and_then(|s| s.max_message_bytes)
                         .map_or(DEFAULT_MAX_MESSAGE, |n| n as usize),
+                },
+                options,
+                sink,
+            )
+        }
+        Item::Mqtt(r) => {
+            let text = |value: &Option<String>| {
+                value
+                    .as_ref()
+                    .map(|text| render_text(loaded, text))
+                    .transpose()
+            };
+            let broker = render_text(loaded, r.broker.trim())?.to_ascii_lowercase();
+            let scheme = broker.split_once("://").map(|(scheme, _)| scheme);
+            let websocket = match scheme {
+                Some("mqtt" | "mqtts") => false,
+                Some("ws" | "wss") => true,
+                _ => return Err(CoreError::new("mqtt-broker-invalid").arg("url", broker)),
+            };
+            let will = r
+                .will
+                .as_ref()
+                .map(|will| {
+                    Ok::<_, CoreError>(Will {
+                        topic: render_text(loaded, &will.topic)?,
+                        payload: text(&will.payload)?.unwrap_or_default().into_bytes(),
+                        qos: qos(will.qos)?,
+                        retain: will.retain,
+                    })
+                })
+                .transpose()?;
+            engine.open_mqtt(
+                MqttConnection {
+                    request,
+                    websocket,
+                    v5: r.version == MqttVersion::V5,
+                    client_id: match text(&r.client_id)?.filter(|id| !id.is_empty()) {
+                        Some(id) => id,
+                        None => format!("uf-{}", crate::collections::new_id()),
+                    },
+                    username: text(&r.username)?,
+                    password: text(&r.password)?,
+                    keep_alive: r
+                        .keep_alive_secs
+                        .map_or(60, |secs| u16::try_from(secs).unwrap_or(u16::MAX)),
+                    clean: r.clean_session,
+                    will,
+                    subscriptions: r
+                        .subscriptions
+                        .iter()
+                        .map(|wanted| Ok((render_text(loaded, &wanted.topic)?, qos(wanted.qos)?)))
+                        .collect::<Result<_, CoreError>>()?,
+                    max_message: limit(r.settings.as_ref()),
                 },
                 options,
                 sink,
@@ -1100,7 +1246,7 @@ impl Scripts {
                     if let Some(name) = &event.name {
                         let find = |s: &RealtimeScripts| {
                             let list = &s.on_event.0;
-                            list.iter().position(|(key, _)| key == name)
+                            list.iter().position(|(key, _)| name_matches(key, name))
                         };
                         if let Some(at) = self.scripts.as_ref().and_then(find) {
                             self.script(
@@ -1231,6 +1377,14 @@ impl ScriptHost for LiveHost {
                     })
                     .map_err(code)?;
                 Ok(Value::from(seq))
+            }
+            "publish" => {
+                use uf_model::record::FromNode;
+                let node = crate::settings::from_json(&call["value"]);
+                let publish = MqttPublish::from_node(node, "publish").map_err(code)?;
+                let loaded = lock(&self.live.loaded).clone();
+                let message = mqtt_publish(&loaded, &publish).map_err(code)?;
+                session.send(message).map(Value::from).map_err(code)
             }
             "reply" => {
                 let seq = call["seq"].as_u64().unwrap_or_default() as u32;
@@ -1504,6 +1658,19 @@ pub fn replay(root: &std::path::Path, id: f64, item: &mut Item) -> Result<(), Co
                 }
             }));
         }
+        Item::Mqtt(r) => {
+            r.on_open = sent
+                .iter()
+                .map(|event| OpenAction {
+                    message: Some(name(event)),
+                    emit: None,
+                    extra: Default::default(),
+                })
+                .collect();
+            for event in &sent {
+                r.publishes.push(replayed_publish(event, name(event))?);
+            }
+        }
         Item::Grpc(r) => {
             // Un seul message sans streaming client : le même des deux façons.
             r.message = sent.first().map(|event| event.text.clone());
@@ -1512,6 +1679,31 @@ pub fn replay(root: &std::path::Path, id: f64, item: &mut Item) -> Result<(), Co
         _ => {}
     }
     Ok(())
+}
+
+/// Publication archivée, avec son QoS et ses propriétés.
+fn replayed_publish(event: &Event, name: String) -> Result<MqttPublish, CoreError> {
+    use uf_model::record::FromNode;
+    // Le format n'écrit que du texte.
+    if event.binary {
+        return Err(CoreError::new("realtime-replay-incomplete"));
+    }
+    let detail: Value = event
+        .detail
+        .as_deref()
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_default();
+    let mut publish = json!({
+        "name": name,
+        "topic": event.name,
+        "qos": detail["qos"],
+        "retain": detail["retain"],
+        "payload": event.text,
+    });
+    if detail["properties"].is_object() {
+        publish["properties"] = detail["properties"].clone();
+    }
+    MqttPublish::from_node(crate::settings::from_json(&publish), "publish")
 }
 
 /// Journal d'une session archivée en `jsonl`, `csv` ou `har`.

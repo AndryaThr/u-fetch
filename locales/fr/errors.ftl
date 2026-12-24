@@ -412,3 +412,10 @@ error-grpc-not-grpc = Le serveur a répondu par le statut HTTP { $status }, pas 
 error-grpc-metadata-invalid = La métadonnée « { $name } » n’est pas valide. Sa valeur doit être en ASCII, et en Base64 si le nom finit par -bin.
 error-grpc-stream-ended = L’envoi est terminé pour cet appel.
 error-grpc-schema-write = Le schéma n’a pas pu être écrit dans { $path } : { $message }
+
+## MQTT (plan 48)
+error-mqtt-refused = Le broker a refusé la connexion : { $reason } (code { $code }).
+error-mqtt-topic-invalid = Le topic « { $topic } » n’est pas valide ici.
+error-mqtt-qos-invalid = { $qos } n’est pas une qualité de service : 0, 1 ou 2.
+error-mqtt-broker-invalid = L’adresse du broker doit commencer par mqtt://, mqtts://, ws:// ou wss:// : { $url }
+error-mqtt-inflight = Trop de messages attendent d’être confirmés par le broker.

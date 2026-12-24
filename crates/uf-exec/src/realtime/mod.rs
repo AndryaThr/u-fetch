@@ -7,6 +7,7 @@
 mod frame;
 mod graphql;
 mod grpc;
+mod mqtt;
 mod socketio;
 pub(crate) mod sse;
 mod ws;
@@ -27,6 +28,7 @@ use crate::http::{ExecEvent, Header, HttpEngine, ResolvedRequest, ResponseMeta, 
 
 pub use graphql::GraphqlConnection;
 pub use grpc::GrpcConnection;
+pub use mqtt::{MqttConnection, Will, topic_matches};
 pub use socketio::{BINARY_KEY, SioConnection, Transport};
 pub use sse::{SseConnection, SseEvent, SseParser};
 pub use ws::WsConnection;

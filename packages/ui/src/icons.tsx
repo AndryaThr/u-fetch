@@ -119,6 +119,7 @@ export const icons = {
   "protocol.sse": svgIcon("sse"),
   "protocol.sio": svgIcon("socketio"),
   "protocol.grpc": svgIcon("grpc"),
+  "protocol.mqtt": svgIcon("mqtt"),
   "git.branch": GitBranch,
   "status.error": CircleAlert,
   "status.done": Check,

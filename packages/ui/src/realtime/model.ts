@@ -1,7 +1,13 @@
 import type { KeyValueDraft } from "../request/model";
 
-/** Protocoles qui s'ouvrent comme une session (plans 42 à 47). */
-export type Protocol = "ws" | "sse" | "sio" | "graphql" | "grpc";
+/** Protocoles qui s'ouvrent comme une session (plans 42 à 48). */
+export type Protocol = "ws" | "sse" | "sio" | "graphql" | "grpc" | "mqtt";
+
+/** Envoi composé dans l'éditeur, pour une session ouverte. */
+export interface Outgoing {
+  kind: "message" | "emit" | "publish" | "subscribe" | "unsubscribe" | "ping" | "end";
+  value?: unknown;
+}
 
 /** Message enregistré (`messages:`). */
 export interface MessageDraft {
@@ -21,6 +27,22 @@ export interface EmitDraft {
   ackTimeoutMs?: number;
 }
 
+/** Publication MQTT enregistrée (`publishes:`). */
+export interface PublishDraft {
+  name?: string;
+  topic: string;
+  qos?: number;
+  retain?: boolean;
+  payload?: string;
+  properties?: {
+    contentType?: string;
+    responseTopic?: string;
+    correlationData?: string;
+    messageExpirySecs?: number;
+    user?: KeyValueDraft[];
+  };
+}
+
 /** Brouillon d'un fichier temps réel (même forme que le YAML, en JSON). */
 export interface RealtimeDraft {
   format: number;
@@ -33,6 +55,7 @@ export interface RealtimeDraft {
   headers?: KeyValueDraft[];
   messages?: MessageDraft[];
   emits?: EmitDraft[];
+  publishes?: PublishDraft[];
   onOpen?: { message?: string; emit?: string }[];
   scripts?: Record<string, unknown>;
   docs?: string;
@@ -112,6 +135,19 @@ export const OPTIONS: Record<Protocol, readonly FieldSpec[]> = {
     // Le proxy vient des réglages généraux : le format gRPC n'en a pas.
     ...network("settings").slice(0, 2),
   ],
+  mqtt: [
+    { path: "version", kind: ["3.1.1", "5"], label: "mqtt-option-version" },
+    { path: "clientId", kind: "text", label: "mqtt-option-clientId" },
+    { path: "username", kind: "text", label: "mqtt-option-username" },
+    { path: "password", kind: "text", label: "mqtt-option-password" },
+    { path: "keepAliveSecs", kind: "number", label: "mqtt-option-keepAliveSecs" },
+    { path: "cleanSession", kind: "boolean", label: "mqtt-option-cleanSession" },
+    { path: "will.topic", kind: "text", label: "mqtt-option-will-topic" },
+    { path: "will.payload", kind: "text", label: "mqtt-option-will-payload" },
+    { path: "will.qos", kind: ["0", "1", "2"], label: "mqtt-option-will-qos" },
+    { path: "will.retain", kind: "boolean", label: "mqtt-option-will-retain" },
+    ...session.filter(({ path }) => path !== "settings.compression"),
+  ],
   sio: [
     { path: "socketio.version", kind: ["2", "3", "4"] },
     { path: "socketio.path", kind: "text" },
@@ -126,6 +162,7 @@ export const OPTIONS: Record<Protocol, readonly FieldSpec[]> = {
 /** Clés que le format exige dès que leur groupe existe. */
 const REQUIRED: Record<string, Record<string, unknown>> = {
   correlation: { request: "$.id", response: "$.id" },
+  will: { topic: "" },
 };
 
 type Tree = Record<string, unknown>;

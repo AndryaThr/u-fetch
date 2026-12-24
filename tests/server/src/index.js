@@ -27,6 +27,9 @@ for (const [name, method] of [
   ["SELFSIGNED_PORT", "listenSelfSigned"],
   ["GRPC_PORT", "listenGrpc"],
   ["GRPCS_PORT", "listenGrpcs"],
+  ["MQTT_PORT", "listenMqtt"],
+  ["MQTTS_PORT", "listenMqtts"],
+  ["MQTTWS_PORT", "listenMqttws"],
 ]) {
   if (process.env[name] !== undefined) {
     const url = await server[method](Number(process.env[name]), host);

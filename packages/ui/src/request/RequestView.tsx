@@ -25,7 +25,7 @@ import { useDraft } from "./useRequest";
 
 const RealtimeView = lazy(() => import("../realtime/RealtimeView"));
 /** Fichiers dont la requête s'ouvre comme une session (plan 41). */
-const SESSION = /\.(ws|sse|sio|grpc)\.yaml$/;
+const SESSION = /\.(ws|sse|sio|grpc|mqtt)\.yaml$/;
 
 type OpenDialog = "variables" | "diagnostics" | "codegen";
 const ignore = () => {};

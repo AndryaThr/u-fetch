@@ -10,7 +10,7 @@ import type {
 import { createSignal, type Accessor } from "../reactive";
 import type { Transport } from "../transport";
 import { MAX_EVENTS } from "../request/response";
-import type { RealtimeDraft } from "./model";
+import type { Outgoing, RealtimeDraft } from "./model";
 
 const ARCHIVE_PAGE = 5_000;
 
@@ -35,8 +35,9 @@ export interface LiveState {
 export interface LiveStore {
   state: Accessor<LiveState>;
   open(path: string, draft: RealtimeDraft, replay?: number): void;
-  send(message: { kind: "message" | "emit" | "ping" | "end"; value?: unknown }): void;
-  stop(): void;
+  send(message: Outgoing): void;
+  /** Ferme ; un autre code que 1000 coupe un client MQTT sans prévenir le broker. */
+  stop(code?: number): void;
   clear(): void;
   /** Montre une session de l'archive. */
   show(session: ArchivedSession): void;
@@ -94,10 +95,10 @@ export function createLive(transport: Transport, collectionId: string): LiveStor
   const [state, setState] = createSignal<LiveState>(initial());
   let current: { id?: number; stopped: boolean } | undefined;
 
-  const stop = () => {
+  const stop = (code = 1000) => {
     if (!current) return;
     current.stopped = true;
-    if (current.id !== undefined) transport.realtimeClose(current.id, 1000, "").catch(() => {});
+    if (current.id !== undefined) transport.realtimeClose(current.id, code, "").catch(() => {});
   };
   return {
     state,
@@ -149,7 +150,7 @@ export function createLive(transport: Transport, collectionId: string): LiveStor
         if (current === run) setState((s) => ({ ...s, error }));
       });
     },
-    close: stop,
+    close: () => stop(),
   };
 }
 
@@ -189,10 +190,22 @@ export interface Filter {
   regex: boolean;
 }
 
+/** Vrai si un topic répond à un filtre MQTT : `+` vaut un niveau, `#` tous les suivants. */
+function topicMatches(filter: string, topic: string): boolean {
+  const levels = topic.split("/");
+  const wanted = filter.split("/");
+  const rest = wanted.indexOf("#");
+  if (rest < 0 ? levels.length !== wanted.length : levels.length < rest) return false;
+  return wanted
+    .slice(0, rest < 0 ? undefined : rest)
+    .every((level, i) => level === "+" || level === levels[i]);
+}
+
 /** Messages retenus ; une expression régulière invalide ne retient rien. */
 export function filterEvents(events: readonly RealtimeEvent[], filter: Filter) {
   const { direction, kind, query, regex } = filter;
   let matches: (text: string) => boolean = () => true;
+  let named: (name: string) => boolean = () => false;
   if (query && regex) {
     try {
       const pattern = new RegExp(query, "iu");
@@ -203,13 +216,15 @@ export function filterEvents(events: readonly RealtimeEvent[], filter: Filter) {
   } else if (query) {
     const wanted = query.toLowerCase();
     matches = (text) => text.toLowerCase().includes(wanted);
+    // `sensors/+/temp`, `alerts/#` : filtre de topics, comme un abonnement MQTT.
+    if (/(^|\/)[+#](\/|$)/.test(query)) named = (name) => topicMatches(query, name);
   }
   if (direction === "all" && !kind && !query) return events;
   return events.filter(
     (event) =>
       (direction === "all" || event.direction === direction) &&
       (!kind || (event.name ?? event.kind) === kind) &&
-      (!query || matches(event.name ?? "") || matches(event.text)),
+      (!query || matches(event.name ?? "") || named(event.name ?? "") || matches(event.text)),
   );
 }
 

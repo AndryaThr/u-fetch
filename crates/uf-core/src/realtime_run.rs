@@ -10,7 +10,9 @@ use uf_model::automation::{RealtimeAction, RealtimeExpect};
 use uf_store::file::Item;
 
 use crate::history::HistoryPolicy;
-use crate::realtime::{Draft, Live, LiveUpdate, exchange, is_message, json_path, open, outcome};
+use crate::realtime::{
+    Draft, Live, LiveUpdate, exchange, is_message, json_path, name_matches, open, outcome,
+};
 use crate::request::render_text;
 use crate::runner::{Pipeline, SendContext, Tail, validations};
 use crate::scripts::ScriptReport;
@@ -188,6 +190,10 @@ impl Conversation {
                     .send_with(&loaded, &Draft::Message(message.clone()))?;
             } else if let Some(emit) = &action.emit {
                 sent = self.live.send_with(&loaded, &Draft::Emit(emit.clone()))?;
+            } else if let Some(publish) = &action.publish {
+                sent = self
+                    .live
+                    .send_with(&loaded, &Draft::Publish(publish.clone()))?;
             } else if let Some(expect) = &action.expect {
                 let limit = bounded(expect.timeout_ms.map_or(EXPECT, Duration::from_millis));
                 let wanted = Wanted::new(&loaded, expect)?;
@@ -294,11 +300,12 @@ impl Wanted {
     }
 
     fn accepts(&self, event: &Event) -> bool {
-        if self
-            .event
-            .as_ref()
-            .is_some_and(|name| event.name.as_ref() != Some(name))
-        {
+        if self.event.as_ref().is_some_and(|wanted| {
+            !event
+                .name
+                .as_deref()
+                .is_some_and(|name| name_matches(wanted, name))
+        }) {
             return false;
         }
         let value = match &self.path {

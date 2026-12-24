@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, configure, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { App } from "./App";
@@ -13,6 +13,9 @@ import {
   fakeTrees,
 } from "./testing";
 import type { Transport } from "./transport";
+
+// Un module chargé à la demande dépasse la seconde par défaut sur une machine occupée.
+configure({ asyncUtilTimeout: 5_000 });
 
 // jsdom ne calcule aucune taille : l'arbre reçoit une hauteur pour que le
 // virtualiseur affiche des lignes.

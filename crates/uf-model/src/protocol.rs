@@ -97,8 +97,8 @@ record! {
 }
 
 record! {
-    /// Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message ou
-    /// d'une émission enregistrés.
+    /// Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message, d'une
+    /// publication ou d'une émission enregistrés.
     pub struct OpenAction {
         opt message: Option<String> = "message",
         opt emit: Option<String> = "emit",
@@ -373,6 +373,9 @@ record! {
         list subscriptions: Vec<MqttSubscription> = "subscriptions",
         #[schemars(default)]
         list publishes: Vec<MqttPublish> = "publishes",
+        /// Publications envoyées à la connexion, une fois les abonnements demandés.
+        #[schemars(default)]
+        list on_open: Vec<OpenAction> = "onOpen",
         opt scripts: Option<RealtimeScripts> = "scripts",
         opt docs: Option<String> = "docs",
     }

@@ -191,6 +191,10 @@ pub fn step_request(
                 own(&mut r.id, &mut r.name, automation, step);
                 "grpc"
             }
+            Item::Mqtt(r) => {
+                own(&mut r.id, &mut r.name, automation, step);
+                "mqtt"
+            }
             _ => unreachable!("forme d'étape inconnue"),
         };
         (format!("collection/{}.{suffix}.yaml", step.id), item)
@@ -217,6 +221,8 @@ pub fn step_request(
         inline(Item::Sio(sio.0.clone()))
     } else if let Some(grpc) = &step.grpc {
         inline(Item::Grpc(grpc.0.clone()))
+    } else if let Some(mqtt) = &step.mqtt {
+        inline(Item::Mqtt(mqtt.0.clone()))
     } else {
         return Err(CoreError::new("automation-step-form").arg("step", step.id.as_str()));
     };
@@ -479,7 +485,8 @@ fn step_form(step: &Step) -> Option<()> {
         || step.ws.is_some()
         || step.sse.is_some()
         || step.sio.is_some()
-        || step.grpc.is_some();
+        || step.grpc.is_some()
+        || step.mqtt.is_some();
     own.then_some(())
 }
 
@@ -698,6 +705,7 @@ impl StepExecutor for Host<'_> {
                 .or_else(|| step.sse.as_ref().and_then(|sse| own(&sse.0.name)))
                 .or_else(|| step.sio.as_ref().and_then(|sio| own(&sio.0.name)))
                 .or_else(|| step.grpc.as_ref().and_then(|grpc| own(&grpc.0.name)))
+                .or_else(|| step.mqtt.as_ref().and_then(|mqtt| own(&mqtt.0.name)))
                 .or_else(|| step.connection.clone())
         };
         named.unwrap_or_else(|| step.id.clone())

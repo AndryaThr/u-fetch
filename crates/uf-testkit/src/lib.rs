@@ -129,6 +129,20 @@ impl TestServer {
         self.others.get("grpcs").map(String::as_str)
     }
 
+    /// Démarre avec le broker MQTT : TCP, TLS et WebSocket (plan 48).
+    pub fn start_mqtt() -> io::Result<Self> {
+        Self::start_with_env(&[
+            ("MQTT_PORT", "0"),
+            ("MQTTS_PORT", "0"),
+            ("MQTTWS_PORT", "0"),
+        ])
+    }
+
+    /// `mqtt://…`, `mqtts://…` ou `ws://…` selon `transport` : `mqtt`, `mqtts`, `mqttws`.
+    pub fn mqtt_url(&self, transport: &str) -> Option<&str> {
+        self.others.get(transport).map(String::as_str)
+    }
+
     /// Démarre HTTP, HTTPS, mTLS, certificats invalides et proxy sur des ports libres.
     pub fn start_tls_suite() -> io::Result<Self> {
         Self::start_with_env(&[
