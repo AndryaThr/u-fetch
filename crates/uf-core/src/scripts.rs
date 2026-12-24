@@ -18,7 +18,7 @@ use uf_script::{
 };
 use uf_store::file::Item;
 use uf_store::storage::Storage;
-use uf_vars::{Resolver, Scope, ScopeKind, Value};
+use uf_vars::{Scope, ScopeKind, Value};
 
 use crate::request::{EffectiveRequest, Network};
 use crate::send::Exchange;
@@ -195,7 +195,7 @@ pub fn apply_to(loaded: &mut LoadedVariables, changes: &[VarChange], locals: &[(
             .collect();
         scopes.push(local);
     }
-    loaded.resolver = Resolver::new(scopes);
+    loaded.resolver = loaded.resolver.with_scopes(scopes);
 }
 
 /// Enregistre les modifications d'un script en valeurs courantes : surcharges
@@ -822,7 +822,7 @@ mod tests {
     #[test]
     fn changes_update_the_resolver() {
         let mut loaded = LoadedVariables {
-            resolver: Resolver::new(vec![
+            resolver: uf_vars::Resolver::new(vec![
                 Scope::new(ScopeKind::Environment, "Dev").with("token", "old"),
             ]),
             active_environment: Some("Dev".into()),

@@ -1216,6 +1216,10 @@ fn render_auth(
             username: render_text(loaded, username)?,
             password: render_text(loaded, password)?,
         },
+        AuthConfig::Plugin { plugin, config } => AuthConfig::Plugin {
+            plugin: plugin.clone(),
+            config: render_auth_map(config, loaded)?,
+        },
         AuthConfig::Other(map) => AuthConfig::Other(map.clone()),
         AuthConfig::OAuth2(map) => AuthConfig::OAuth2(render_auth_map(map, loaded)?),
         AuthConfig::OAuth1(map) => AuthConfig::OAuth1(render_auth_map(map, loaded)?),
@@ -1509,7 +1513,15 @@ fn build(request: &EffectiveRequest, root: &Path) -> Result<ResolvedRequest, Cor
                 .as_ref()
                 .map(|source| source.path.clone()),
         };
-        uf_exec::auth::apply_auth(&mut resolved, auth, &context)?;
+        match auth {
+            AuthConfig::Plugin { plugin, config } => {
+                let collection =
+                    crate::plugins::of_collection(&uf_store::storage::FsStorage::new(root));
+                let plugins = crate::plugins::current();
+                plugins.auth(plugin, config, &collection, &mut resolved, &context)?;
+            }
+            _ => uf_exec::auth::apply_auth(&mut resolved, auth, &context)?,
+        }
     }
     Ok(resolved)
 }

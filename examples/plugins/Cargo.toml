@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = [
+  "auth-demo",
+  "importer-demo",
+  "exporter-demo",
+  "codegen-demo",
+  "template-demo",
+  "sandbox-probe",
+]
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

@@ -1,0 +1,9 @@
+id: {{project-name}}
+name: {{project-name}}
+version: 0.1.0
+kind: {{kind}}
+# Accès à demander à l'utilisateur :
+#   - network:api.exemple.test
+#   - files:cache
+#   - env:MON_JETON
+permissions: []

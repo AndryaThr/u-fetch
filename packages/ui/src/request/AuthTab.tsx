@@ -3,6 +3,7 @@ import type { EffectiveAuth } from "../bindings";
 import { useApp } from "../context";
 import { Field, Input, Select, Textarea } from "../ui/field";
 import { TokenSection } from "../tokens/TokenSection";
+import { PluginAuth } from "../plugins/PluginAuth";
 import type { AnyRequestDraft } from "./model";
 
 export interface AuthDraft {
@@ -26,6 +27,7 @@ const AUTH_TYPES = [
   "edgegrid",
   "asap",
   "jwt",
+  "plugin",
 ] as const;
 const isKnown = (type: string) => (AUTH_TYPES as readonly string[]).includes(type);
 const str = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
@@ -272,6 +274,9 @@ export function AuthTab({
         .map((spec) => (
           <AuthField key={spec.name} spec={spec} auth={auth} onChange={onChange} />
         ))}
+      {type === "plugin" && (
+        <PluginAuth collectionId={collectionId} auth={auth} onChange={onChange} />
+      )}
       <Effective collectionId={collectionId} path={path} draft={draft} />
     </div>
   );

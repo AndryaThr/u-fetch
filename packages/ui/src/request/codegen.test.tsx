@@ -5,7 +5,11 @@ import { openRequest, setup, stubLayout } from "../testApp";
 stubLayout();
 
 it("la liste des générateurs vient du registre et les options sont transmises", async () => {
-  const codegenGenerators = vi.fn(async () => ["curl", "httpie", "swift"]);
+  const codegenGenerators = vi.fn(async () => [
+    { code: "curl", label: null },
+    { code: "swift", label: null },
+    { code: "plugin:demo", label: "Mon générateur" },
+  ]);
   const codegen = vi.fn(async (..._args: unknown[]) => "print('bonjour')");
   const context = setup({ codegenGenerators, codegen });
   await openRequest(context);
@@ -13,7 +17,7 @@ it("la liste des générateurs vient du registre et les options sont transmises"
   const dialog = await screen.findByRole("dialog");
   const generator = await within(dialog).findByRole("combobox", { name: "Language" });
   await waitFor(() => expect(within(generator).getAllByRole("option")).toHaveLength(3));
-  expect(within(generator).getByRole("option", { name: "HTTPie" })).toBeTruthy();
+  expect(within(generator).getByRole("option", { name: "Mon générateur" })).toBeTruthy();
 
   await context.user.selectOptions(generator, "swift");
   await waitFor(() => {

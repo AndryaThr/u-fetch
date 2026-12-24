@@ -116,3 +116,6 @@ convert-raml-include = archivo incluido « { $name } » no importado
 convert-raml-missing = { $kind } de RAML « { $name } » no encontrado: dejado tal cual
 convert-raml-template = parámetro de plantilla RAML « { $name } » dejado tal cual
 convert-raml-response = código de respuesta « { $code } » no numérico: omitido
+convert-format-plugin = Plugin
+convert-lost-environment = el entorno no se pasa al plugin
+convert-plugin-warning = { $message }

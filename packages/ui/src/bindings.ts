@@ -269,6 +269,15 @@ export type CloneProgress = {
 	percent: number,
 };
 
+/**
+ *  Générateur de code ; ceux d'u-fetch ont une traduction, ceux des plugins un
+ *  libellé.
+ */
+export type CodegenGenerator = {
+	code: string,
+	label?: string | null,
+};
+
 /**  Options de « Copier comme… » (plan 23). */
 export type CodegenOptions = {
 	/**  Espaces par niveau d'indentation (2 par défaut). */
@@ -1135,6 +1144,40 @@ export type OutputResult = {
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
 
+/**  Choix offert par un plugin : format d'export ou générateur de code. */
+export type PluginChoice = {
+	/**  `plugin:<id>`. */
+	code: string,
+	label: string,
+};
+
+/**  Plugin installé, tel que l'affiche l'UI. */
+export type PluginInfo = {
+	id: string,
+	name: string,
+	version: string,
+	/**  `auth`, `importer`, `exporter`, `codegen` ou `template-fn`. */
+	kind: string,
+	permissions: string[],
+	/**  Actif dans toutes les collections. */
+	enabled: boolean,
+	/**  Cité par la collection demandée. */
+	inCollection: boolean,
+	/**  Fonction de gabarit (nom, description) ou générateur (id, libellé). */
+	provides?: Provided | null,
+};
+
+/**  Paquet lu mais pas installé : ce que l'utilisateur doit accorder. */
+export type PluginOffer = {
+	id: string,
+	name: string,
+	version: string,
+	kind: string,
+	permissions: string[],
+	/**  Version déjà installée, que celle-ci remplacerait. */
+	replaces?: string | null,
+};
+
 /**  Brouillon proposé par le modèle, à relire puis confirmer. */
 export type Proposal = {
 	id: string,
@@ -1150,6 +1193,11 @@ export type Proposal = {
 	patch: string,
 	/**  Avertissements du dryRun (structure, références…), vides si tout va bien. */
 	validation: string[],
+};
+
+export type Provided = {
+	name: string,
+	description: string,
 };
 
 /**  Aperçu du résultat d'un rebase interactif, sans rien exécuter. */

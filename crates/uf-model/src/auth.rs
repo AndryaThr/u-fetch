@@ -49,6 +49,12 @@ pub enum AuthConfig {
         username: String,
         password: String,
     },
+    /// Schéma fourni par un plugin (plan 64) : `plugin` est l'identifiant du
+    /// plugin installé, `config` sa configuration libre (rendue comme le reste).
+    Plugin {
+        plugin: String,
+        config: Map,
+    },
     /// Authentifications avancées (plan 28). Leurs champs sont typés et
     /// interprétés par `uf-auth` ; le nœud est conservé tel quel pour le disque.
     OAuth2(Map),
@@ -99,6 +105,7 @@ impl AuthConfig {
             AuthConfig::Bearer { .. } => "bearer",
             AuthConfig::Basic { .. } => "basic",
             AuthConfig::Digest { .. } => "digest",
+            AuthConfig::Plugin { .. } => "plugin",
             AuthConfig::OAuth2(_) => "oauth2",
             AuthConfig::OAuth1(_) => "oauth1",
             AuthConfig::AwsV4(_) => "awsv4",
@@ -153,6 +160,15 @@ impl FromNode for AuthConfig {
                 username: string_field(&map, "username", field, true)?.unwrap_or_default(),
                 password: string_field(&map, "password", field, true)?.unwrap_or_default(),
             },
+            "plugin" => {
+                let plugin = string_field(&map, "plugin", field, true)?.unwrap_or_default();
+                let config = match map.get("config") {
+                    Some(Node::Map(config)) => config.clone(),
+                    None => Map::new(),
+                    Some(_) => return Err(invalid(&child(field, "config"), "mapping")),
+                };
+                AuthConfig::Plugin { plugin, config }
+            }
             "oauth2" => AuthConfig::OAuth2(map),
             "oauth1" => AuthConfig::OAuth1(map),
             "awsv4" => AuthConfig::AwsV4(map),
@@ -202,6 +218,13 @@ impl ToNode for AuthConfig {
                 );
                 string(&mut map, "username", username);
                 string(&mut map, "password", password);
+            }
+            AuthConfig::Plugin { plugin, config } => {
+                string(&mut map, "type", "plugin");
+                string(&mut map, "plugin", plugin);
+                if !config.is_empty() {
+                    map.push("config".to_owned(), Node::Map(config.clone()));
+                }
             }
             AuthConfig::Other(original) => return Node::Map(original.clone()),
             AuthConfig::OAuth2(map)
@@ -326,6 +349,15 @@ impl JsonSchema for AuthConfig {
                     "properties": { "type": { "const": "jwt" } },
                     "required": ["type"],
                     "additionalProperties": true
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": { "const": "plugin" },
+                        "plugin": { "type": "string" },
+                        "config": { "type": "object" }
+                    },
+                    "required": ["type", "plugin"]
                 }
             ]
         })

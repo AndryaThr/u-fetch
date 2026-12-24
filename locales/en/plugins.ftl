@@ -1,0 +1,26 @@
+# WebAssembly plugins (plan 64)
+plugins-title = Plugins
+plugins-intro = A plugin adds an authentication, an import or export format, a code generator or a variable function. It runs isolated: it can only reach what you grant.
+plugins-empty = No plugin installed
+plugins-from-file = Install an archive…
+plugins-from-folder = Install a folder…
+plugins-install = Install
+plugins-grant = Grant and install
+plugins-uninstall = Uninstall
+plugins-uninstall-confirm = “{ $name }” and its data will be deleted from this computer. Requests that use it will no longer be sent.
+plugins-close = Close
+plugins-consent-title = Install “{ $name }”?
+plugins-replaces = replaces version { $version }
+plugins-asks = This plugin asks for this access:
+plugins-trust = A plugin receives the data it works on: requests, bodies and the variable values passed to it. Only install plugins whose author you know.
+plugins-no-access = No access to files, network or environment.
+plugins-permission-network = Network: { $value }
+plugins-permission-files = Read and write the folder { $value }
+plugins-permission-env = Read the environment variable { $value }
+plugins-everywhere = Active in all collections
+plugins-here = Active in this collection
+plugins-kind-auth = Authentication
+plugins-kind-importer = Import
+plugins-kind-exporter = Export
+plugins-kind-codegen = Code generation
+plugins-kind-template-fn = Variable function

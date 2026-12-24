@@ -6,6 +6,7 @@ mod agents;
 mod assistant;
 mod capture;
 mod mock;
+mod plugins;
 #[cfg(feature = "spike")]
 mod spike;
 
@@ -2065,21 +2066,49 @@ struct CodegenOptions {
     variables: Option<String>,
 }
 
+/// Générateur de code ; ceux d'u-fetch ont une traduction, ceux des plugins un
+/// libellé.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct CodegenGenerator {
+    code: String,
+    label: Option<String>,
+}
+
 /// Générateurs de code disponibles pour ce fichier, dans l'ordre du registre.
 #[tauri::command]
-fn codegen_generators(path: String) -> Vec<String> {
+async fn codegen_generators(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+) -> Result<Vec<CodegenGenerator>, CoreError> {
     use uf_core::convert::codegen;
+    let ours = |code: &str| CodegenGenerator {
+        code: code.to_owned(),
+        label: None,
+    };
     let kind = path.trim_end_matches(".yaml").rsplit('.').next();
     let live = codegen::live::ids(kind.unwrap_or_default());
     if !live.is_empty() {
-        return live.iter().map(|id| (*id).to_owned()).collect();
+        return Ok(live.iter().map(|id| ours(id)).collect());
     }
     let soap = kind == Some("soap");
-    codegen::ids()
+    let mut all: Vec<CodegenGenerator> = codegen::ids()
         .into_iter()
         .filter(|(id, _)| soap || !id.starts_with("soap-"))
-        .map(|(id, _)| id.to_owned())
-        .collect()
+        .map(|(id, _)| ours(id))
+        .collect();
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let collection = uf_core::plugins::of_collection(tree.storage());
+        let plugins = uf_core::plugins::current().generators(&collection);
+        all.extend(plugins.into_iter().map(|choice| CodegenGenerator {
+            code: choice.code,
+            label: Some(choice.label),
+        }));
+        Ok(all)
+    })
+    .await
 }
 
 /// Génère du code pour la requête résolue (ou avec ses variables laissées).
@@ -2118,7 +2147,10 @@ async fn codegen(
         let rendering = (!keep_variables).then_some(&loaded);
         match uf_core::realtime::codegen(&item, request.clone(), rendering)? {
             Some(live) => uf_core::convert::codegen::live::generate(&generator, &live, &options),
-            None => uf_core::convert::codegen::generate(&generator, &request, &options),
+            None => {
+                let collection = uf_core::plugins::of_collection(tree.storage());
+                uf_core::plugins::generate(&generator, &request, &options, &collection)
+            }
         }
     })
     .await
@@ -4839,6 +4871,12 @@ fn builder() -> Builder<tauri::Wry> {
                 capture::capture_ca_save,
                 capture::capture_ca_install,
                 capture::capture_ca_uninstall,
+                plugins::plugins_list,
+                plugins::plugin_pick,
+                plugins::plugin_install,
+                plugins::plugin_enable,
+                plugins::plugin_uninstall,
+                plugins::plugin_exporters,
                 agents::agent_server_sync,
                 agents::agent_server_watch,
                 agents::agent_server_answer,
@@ -5216,6 +5254,11 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<mock::MockStatus>()
         .register::<uf_mock::MockInfo>()
         .register::<uf_mock::MockRequest>()
+        .register::<CodegenGenerator>()
+        .register::<uf_core::plugins::PluginChoice>()
+        .register::<uf_core::plugins::PluginInfo>()
+        .register::<uf_core::plugins::PluginOffer>()
+        .register::<uf_core::plugins::Provided>()
         .register::<capture::CaptureStatus>()
         .register::<uf_proxy::Capture>()
         .register::<uf_proxy::CaptureBody>()
@@ -5276,6 +5319,7 @@ pub fn run() {
         .manage(agents::Agents::default())
         .manage(mock::MockServerState::default())
         .manage(capture::Capturing::default())
+        .manage(plugins::PendingPlugin::default())
         .manage(Replacements::default())
         .manage(Runs::default())
         .manage(OAuthLogin::default())

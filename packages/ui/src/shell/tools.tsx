@@ -23,6 +23,7 @@ const DIALOGS = {
   specs: lazy(() => import("../specs/SpecDialog")),
   mock: lazy(() => import("../mock/MockDialog")),
   capture: lazy(() => import("../capture/CaptureDialog")),
+  plugins: lazy(() => import("../plugins/PluginsDialog")),
   assistant: lazy(() => import("../assistant/AssistantDialog")),
 };
 export type Tool = keyof typeof DIALOGS;
@@ -39,6 +40,7 @@ export const TOOLS: readonly { id: Tool; icon: IconName; label: string }[] = [
   { id: "specs", icon: "app.specs", label: "spec-title" },
   { id: "mock", icon: "app.mock", label: "mock-title" },
   { id: "capture", icon: "app.capture", label: "capture-title" },
+  { id: "plugins", icon: "app.plugins", label: "plugins-title" },
   { id: "assistant", icon: "protocol.llm", label: "assistant-title" },
 ];
 

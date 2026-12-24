@@ -1,0 +1,15 @@
+[package]
+name = "{{project-name}}"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+uf-plugin-sdk = { git = "https://github.com/AndryaThr/u-fetch" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

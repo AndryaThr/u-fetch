@@ -327,6 +327,24 @@
             "type"
           ],
           "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "plugin"
+            },
+            "plugin": {
+              "type": "string"
+            },
+            "config": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "plugin"
+          ]
         }
       ]
     },

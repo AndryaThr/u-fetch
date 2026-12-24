@@ -215,7 +215,7 @@ Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'appli
 - [x] [61 Proxy de capture](61-proxy-capture.md)
 - [ ] [62 Moteur de charge](62-moteur-charge.md)
 - [x] [63 Assistant IA local](63-assistant-ia.md) (désactivé par défaut ; outils MCP, masquage, diffs relus)
-- [ ] [64 Plugins WASM](64-plugins-wasm.md)
+- [x] [64 Plugins WASM](64-plugins-wasm.md)
 - [x] [46 SOAP : WS-Security avancé](46-soap-complet.md#lot-p5--ws-security-avancé)
 - [x] [35 Import Paw et RAML](35-import-export-etendu.md#lot-p5)
 

@@ -1,0 +1,6 @@
+id: example-auth
+name: Signature d'exemple
+version: 0.1.0
+kind: auth
+permissions:
+  - env:UFETCH_EXAMPLE_KEY

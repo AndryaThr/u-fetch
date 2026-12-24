@@ -19,6 +19,7 @@ use uf_store::index::{EntryKind, IndexEntry};
 use uf_store::storage::{FsStorage, Storage};
 
 use crate::collections::{self, Inspected, new_id};
+use crate::plugins::Target;
 use crate::secrets::{SecretStore, secret_key};
 use crate::tree::Tree;
 
@@ -28,10 +29,23 @@ const FOLDER_FILE: &str = "_folder.yaml";
 /// Lit l'entrée et la convertit (format détecté), avec de nouveaux identifiants.
 /// Un export de compte Postman (ZIP ou JSON) donne plusieurs collections.
 pub fn preview(input: &Input) -> Result<Vec<Import>, CoreError> {
-    if input.bytes.starts_with(b"PK\x03\x04") {
-        return uf_convert::import_all(&unzip(input)?, &mut new_id);
+    let opened;
+    let input = if input.bytes.starts_with(b"PK\x03\x04") {
+        opened = unzip(input)?;
+        &opened
+    } else {
+        input
+    };
+    match uf_convert::import_all(input, &mut new_id) {
+        // Les plugins ne lisent que ce qu'u-fetch ne connaît pas.
+        Err(error) if error.code == "import-unknown-format" => {
+            match crate::plugins::current().import(input)? {
+                Some(import) => Ok(vec![import]),
+                None => Err(error),
+            }
+        }
+        result => result,
     }
-    uf_convert::import_all(input, &mut new_id)
 }
 
 /// Comme [`preview`], pour une entrée qui doit tenir en une collection.
@@ -691,25 +705,50 @@ pub fn read_collection(tree: &Tree, folder: Option<&str>) -> Result<Import, Core
     Ok(out)
 }
 
-/// Format d'export d'après son code (`postman`, `opencollection`, `http-file`…).
-pub fn export_format(code: &str) -> Result<Format, CoreError> {
+/// Format d'export d'après son code (`postman`, `opencollection`, `http-file`…,
+/// ou `plugin:<id>`).
+pub fn export_format(code: &str) -> Result<Target, CoreError> {
+    if let Some(plugin) = code.strip_prefix(crate::plugins::PREFIX) {
+        return Ok(Target::Plugin(plugin.to_owned()));
+    }
     EXPORTS
         .iter()
         .copied()
         .find(|format| format.code() == code)
+        .map(Target::Format)
         .ok_or_else(|| CoreError::new("export-unknown-format").arg("format", code.to_owned()))
 }
 
 /// Écrit un import déjà lu dans un autre format.
-pub fn export_import(import: &Import, format: Format) -> Result<Export, CoreError> {
-    uf_convert::export(import, format)
-        .ok_or_else(|| CoreError::new("export-unknown-format").arg("format", format.code()))
+pub fn export_import(import: &Import, target: &Target) -> Result<Export, CoreError> {
+    write_target(import, target, &[])
+}
+
+fn write_target(
+    import: &Import,
+    target: &Target,
+    collection: &[String],
+) -> Result<Export, CoreError> {
+    match target {
+        Target::Plugin(id) => crate::plugins::current().export(id, import, collection),
+        Target::Format(format) => uf_convert::export(import, *format)
+            .ok_or_else(|| CoreError::new("export-unknown-format").arg("format", format.code())),
+    }
 }
 
 /// Exporte la collection, ou le dossier `folder`. Les environnements ne suivent
 /// que la collection entière ; leurs secrets restent au trousseau. Postman les lit
 /// à part : ils s'exportent un par un.
-pub fn export(tree: &Tree, folder: Option<&str>, format: Format) -> Result<Export, CoreError> {
+pub fn export(
+    tree: &Tree,
+    folder: Option<&str>,
+    target: impl Into<Target>,
+) -> Result<Export, CoreError> {
+    let target = target.into();
+    let format = match &target {
+        Target::Format(format) => *format,
+        Target::Plugin(_) => Format::Plugin,
+    };
     let mut import = read_collection(tree, folder)?;
     if folder.is_none() && format != Format::Postman {
         import.environments = crate::variables::environment_entries(tree.storage())
@@ -720,7 +759,8 @@ pub fn export(tree: &Tree, folder: Option<&str>, format: Format) -> Result<Expor
     if folder.is_none() {
         crate::automation_export::append(tree, format, &mut import)?;
     }
-    let mut out = export_import(&import, format)?;
+    let plugins = crate::plugins::of_collection(tree.storage());
+    let mut out = write_target(&import, &target, &plugins)?;
     out.report
         .ignored
         .splice(0..0, import.report.ignored.iter().cloned());

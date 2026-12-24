@@ -1,0 +1,18 @@
+[package]
+name = "uf-plugin-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = true
+description = "SDK Rust pour écrire les plugins WebAssembly Component Model d'u-fetch (auth, import, export, génération de code, fonctions de gabarit)."
+readme = "README.md"
+keywords = ["u-fetch", "wasm", "component-model", "plugin"]
+categories = ["wasm", "development-tools"]
+include = ["src/**", "wit/**", "README.md", "Cargo.toml"]
+
+[dependencies]
+wit-bindgen = "0.57"
+
+[lints]
+workspace = true

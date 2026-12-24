@@ -1,0 +1,21 @@
+[template]
+cargo_generate_version = ">=0.20.0"
+ignore = ["target"]
+
+[placeholders.kind]
+type = "string"
+prompt = "Type de plugin ?"
+choices = ["auth", "importer", "exporter", "codegen", "template-fn"]
+default = "template-fn"
+
+# Un seul type : les autres modules ne sont pas copiés.
+[conditional.'kind != "auth"']
+ignore = ["src/auth.rs"]
+[conditional.'kind != "importer"']
+ignore = ["src/importer.rs"]
+[conditional.'kind != "exporter"']
+ignore = ["src/exporter.rs"]
+[conditional.'kind != "codegen"']
+ignore = ["src/codegen.rs"]
+[conditional.'kind != "template-fn"']
+ignore = ["src/template-fn.rs"]

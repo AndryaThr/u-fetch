@@ -16,6 +16,7 @@ import type {
   BranchRow,
   Change,
   CloneProgress,
+  CodegenGenerator,
   CodegenOptions,
   CollectionInfo,
   CommitRow,
@@ -113,6 +114,9 @@ import type {
   WatchTarget,
   Inspection,
   XmlResponse,
+  PluginChoice,
+  PluginInfo,
+  PluginOffer,
 } from "./bindings";
 
 /**
@@ -191,6 +195,22 @@ export interface Transport {
   /** Fait confiance à l'autorité dans tout le système : action explicite seulement. */
   captureCaInstall(): Promise<CaptureStatus>;
   captureCaUninstall(): Promise<CaptureStatus>;
+
+  // Plugins WebAssembly (plan 64). `inCollection` et les listes sont ceux de la collection.
+  pluginsList(collectionId: string): Promise<PluginInfo[]>;
+  /** Fait choisir un paquet et dit ce qu'il demande ; `null` si l'utilisateur annule. */
+  pluginPick(folder: boolean): Promise<PluginOffer | null>;
+  /** Installe le paquet choisi avec les permissions accordées. */
+  pluginInstall(collectionId: string, granted: string[]): Promise<PluginInfo[]>;
+  pluginEnable(
+    collectionId: string,
+    id: string,
+    everywhere: boolean,
+    enabled: boolean,
+  ): Promise<PluginInfo[]>;
+  pluginUninstall(collectionId: string, id: string): Promise<PluginInfo[]>;
+  /** Formats d'export ajoutés par les plugins actifs. */
+  pluginExporters(collectionId: string): Promise<PluginChoice[]>;
 
   // Schémas de couleurs (plan 10).
   /** Schémas intégrés et personnalisés, sans leurs couleurs. */
@@ -407,7 +427,7 @@ export interface Transport {
     options?: CodegenOptions,
   ): Promise<string>;
   /** Générateurs de code disponibles pour ce fichier, dans l'ordre du registre (plan 23). */
-  codegenGenerators(path: string): Promise<string[]>;
+  codegenGenerators(collectionId: string, path: string): Promise<CodegenGenerator[]>;
   /** Filtre JSONPath sur le body d'une réponse (plan 17). */
   responseJsonpath(execId: number, expression: string): Promise<JsonValue[]>;
   /** Prépare la vue par lignes d'un gros body (lue ensuite par `uf://…/lines/`). */

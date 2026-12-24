@@ -120,6 +120,10 @@ record! {
         def(Named::default()) spec_lint: Named<LintLevel> = "specLint",
         /// Visualiseur : origines distantes autorisées par la collection.
         opt visualizer: Option<VisualizerSettings> = "visualizer",
+        /// Plugins WASM activés pour cette collection (plan 64) ; l'activation
+        /// globale vit dans l'état d'installation (`<config>/plugins`).
+        #[schemars(default)]
+        list plugins: Vec<String> = "plugins",
     }
 }
 

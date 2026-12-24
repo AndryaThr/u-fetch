@@ -23,6 +23,7 @@ pub mod live;
 pub mod openapi;
 pub mod opencollection;
 mod paw;
+pub mod plain;
 pub mod postman;
 mod postman_v1;
 mod proto;
@@ -155,7 +156,9 @@ fn import_format(input: &Input, format: Option<Format>, ids: Ids<'_>) -> Result<
         Some(Format::GraphqlSchema) => graphql_schema::import(input, ids),
         Some(Format::Paw) => paw::import(input, ids),
         Some(Format::Raml) => raml::import(input, ids),
-        Some(Format::PostmanDump | Format::Asyncapi2) | None => Err(ir::unknown_format(input)),
+        Some(Format::PostmanDump | Format::Asyncapi2 | Format::Plugin) | None => {
+            Err(ir::unknown_format(input))
+        }
     }
 }
 

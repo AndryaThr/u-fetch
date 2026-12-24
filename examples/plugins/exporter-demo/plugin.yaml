@@ -1,0 +1,5 @@
+id: example-exporter
+name: Export UFETCH-DEMO
+version: 0.1.0
+kind: exporter
+permissions: []

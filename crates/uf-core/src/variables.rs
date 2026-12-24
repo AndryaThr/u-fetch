@@ -840,7 +840,10 @@ pub fn load_variables_in(
 
     scopes.extend(extra);
     Ok(LoadedVariables {
-        resolver: Resolver::new(scopes),
+        resolver: Resolver::new(scopes).with_functions(
+            crate::plugins::current()
+                .functions(manifest.as_ref().map_or(&[], |manifest| &manifest.plugins)),
+        ),
         active_environment: named_active(&entries, active.as_deref()),
         active_environment_id: active,
         missing_secrets: missing,

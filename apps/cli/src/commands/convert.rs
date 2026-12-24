@@ -8,6 +8,7 @@ use uf_core::convert::ir::Import;
 use uf_core::convert::{Export, Format, Input, postman};
 use uf_core::exec::HttpEngine;
 use uf_core::import::{self, ImportNote, ImportSummary};
+use uf_core::plugins::Target;
 use uf_core::secrets::KeyringStore;
 use uf_core::tree::Tree;
 use uf_store::file::Kind;
@@ -203,14 +204,14 @@ fn deliver(ui: &Ui, export: &Export, output: Option<&PathBuf>) -> Result<(), Cor
 }
 
 /// Collection, dossier ou environnement dans un autre format.
-fn export_of(target: &str, format: Format) -> Result<Export, CoreError> {
+fn export_of(target: &str, format: Target) -> Result<Export, CoreError> {
     let place = session::locate(target, &session::collections()?)?;
     let tree = Tree::open(&place.root);
     tree.reconcile()?;
     if let Some(inside) = &place.inside
         && Kind::of(inside) == Some(Kind::Environment)
     {
-        if format != Format::Postman {
+        if format != Target::Format(Format::Postman) {
             // Les autres formats rangent l'environnement dans la collection.
             return Err(CoreError::new("cli-export-environment").arg("format", format.code()));
         }
@@ -257,7 +258,7 @@ pub fn convert(ui: &Ui, args: &ConvertArgs) -> Result<(), Stop> {
         import::materialize(&import, &dir)?;
         done(ui, &summary, "converted", &dir);
     } else {
-        let export = import::export_import(&import, import::export_format(&args.format)?)?;
+        let export = import::export_import(&import, &import::export_format(&args.format)?)?;
         check_export(ui, &export, args.strict)?;
         deliver(ui, &export, Some(&args.output))?;
     }

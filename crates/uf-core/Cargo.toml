@@ -22,6 +22,7 @@ uf-script.workspace = true
 uf-auth.workspace = true
 uf-runner.workspace = true
 uf-proto.workspace = true
+uf-plugin.workspace = true
 uf-soap.workspace = true
 aes-gcm = "0.10"
 base64 = "0.22"
@@ -53,6 +54,7 @@ sys-locale.workspace = true
 unic-langid.workspace = true
 
 [dev-dependencies]
+tempfile = "3"
 uf-testkit.workspace = true
 url = "2"
 

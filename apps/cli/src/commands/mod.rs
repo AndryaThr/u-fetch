@@ -7,6 +7,7 @@ mod files;
 mod manage;
 mod mcp;
 mod mock;
+mod plugins;
 mod run;
 mod scan;
 mod schedule;
@@ -38,6 +39,7 @@ pub fn dispatch(ui: &Ui, parsed: Parsed) -> Result<(), Stop> {
         Action::Mock(args) => mock::mock(ui, args),
         Action::Scan(args) => scan::scan(ui, args),
         Action::Schedule(action) => schedule::schedule(ui, action, &parsed.cli.global.profile),
+        Action::Plugins(action) => plugins::plugins(ui, action),
         Action::Secrets(action) => secrets::secrets(ui, action),
         Action::Completions(args) => {
             let mut command = crate::args::command(&ui.words);

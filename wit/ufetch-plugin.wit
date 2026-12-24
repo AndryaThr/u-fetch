@@ -1,0 +1,182 @@
+//! Interface WebAssembly Component Model des plugins u-fetch (plan 64).
+//!
+//! Un plugin est un composant WASM qui exporte exactement le monde de son type :
+//! `auth-plugin`, `importer-plugin`, `exporter-plugin`, `codegen-plugin` ou
+//! `template-fn-plugin`. Les types sont calqués sur les traits internes :
+//! `AuthScheme::apply`, `uf-convert` (import/export), `CodeGen` et les jetons
+//! `{{ }}` de `uf-vars`.
+//!
+//! Le manifeste `plugin.yaml` porte l'identité (`id`, `name`, `version`, `kind`)
+//! et les permissions demandées. Un plugin s'exécute sans accès au monde : la
+//! bibliothèque standard fonctionne, mais aucun fichier, aucune variable
+//! d'environnement et aucun hôte ne lui sont visibles, sauf ceux que
+//! l'utilisateur a accordés :
+//!
+//! - `files:<chemin>` : ce dossier, en lecture et en écriture. Un chemin relatif
+//!   part du dossier de données du plugin ;
+//! - `env:<NOM>` : cette variable d'environnement ;
+//! - `network:<hôte>` (ou `*.domaine`, `hôte:port`) : l'interface `http`.
+//!
+//! La chaîne `config` est du JSON encodé en texte : WIT n'a pas de type « objet
+//! dynamique ».
+package ufetch:plugin@0.1.0;
+
+interface types {
+  /// En-tête HTTP (ordre conservé).
+  record header {
+    name: string,
+    value: string,
+  }
+
+  /// Requête résolue telle que la voit `AuthScheme::apply` : la réponse de
+  /// `apply` est la requête complète, URL et en-têtes compris.
+  record auth-request {
+    method: string,
+    url: string,
+    headers: list<header>,
+    /// Corps déjà lu (octets), s'il y en a un.
+    body: option<list<u8>>,
+  }
+
+  /// Contexte `AuthContext` : élément d'origine et configuration du schéma
+  /// (`AuthConfig::Plugin.config`, un objet JSON).
+  record auth-context {
+    item-id: option<string>,
+    path: option<string>,
+    config: string,
+  }
+
+  /// Entrée d'import : nom, texte UTF-8 et fichiers voisins (chemin, texte).
+  record import-input {
+    name: string,
+    text: string,
+    files: list<tuple<string, string>>,
+  }
+
+  /// Requête simplifiée de l'IR d'import/export.
+  record imported-request {
+    /// Noms des dossiers, du plus haut au plus proche ; vide à la racine.
+    folder: list<string>,
+    name: string,
+    method: string,
+    url: string,
+    headers: list<header>,
+    body: option<string>,
+  }
+
+  record import-result {
+    name: string,
+    requests: list<imported-request>,
+    warnings: list<string>,
+  }
+
+  /// Fichiers écrits par un export.
+  record export-result {
+    /// Nom du fichier principal.
+    filename: string,
+    /// Contenu texte du fichier principal.
+    text: string,
+    /// Fichiers annexes (chemin, texte).
+    files: list<tuple<string, string>>,
+    warnings: list<string>,
+  }
+
+  /// Corps d'une requête de génération : `body-kind` vaut `none`, `text`, `file`,
+  /// `form` ; `body` porte le texte ou le JSON des parties (`CodegenBody`).
+  record codegen-request {
+    method: string,
+    url: string,
+    headers: list<header>,
+    body-kind: string,
+    body: option<string>,
+  }
+
+  /// `CodegenOptions` : les secrets ne sont jamais transmis en clair, l'hôte
+  /// les masque avant l'appel et après le rendu ; seuls leurs noms sont donnés.
+  record codegen-options {
+    indent: u32,
+    keep-variables: bool,
+    secret-names: list<string>,
+  }
+
+  /// Erreur renvoyée par le plugin ; l'hôte la traduit en `CoreError`.
+  variant plugin-error {
+    invalid-input(string),
+    denied(string),
+    internal(string),
+  }
+}
+
+/// Requêtes HTTP faites par le client d'u-fetch, vers les hôtes accordés. Les
+/// redirections ne sont pas suivies.
+interface http {
+  use types.{header};
+
+  record request {
+    method: string,
+    url: string,
+    headers: list<header>,
+    body: option<list<u8>>,
+  }
+
+  record response {
+    status: u16,
+    headers: list<header>,
+    body: list<u8>,
+  }
+
+  /// L'erreur est un texte technique, en anglais.
+  send: func(request: request) -> result<response, string>;
+}
+
+/// Ce que l'hôte offre à tous les plugins.
+world host {
+  import types;
+  import http;
+}
+
+/// `AuthScheme::apply(req, ctx) -> headers/url`.
+world auth-plugin {
+  import http;
+  use types.{auth-request, auth-context, plugin-error};
+  /// Retourne la requête modifiée : méthode, URL et en-têtes complets. Le body
+  /// renvoyé est ignoré.
+  export apply: func(req: auth-request, ctx: auth-context) -> result<auth-request, plugin-error>;
+}
+
+/// `detect` / `import` de `uf-convert`.
+world importer-plugin {
+  import http;
+  use types.{import-input, import-result, plugin-error};
+  /// Confiance de détection, 0 à 100 (0 : format non reconnu).
+  export detect: func(input: import-input) -> result<u32, plugin-error>;
+  export import-content: func(input: import-input) -> result<import-result, plugin-error>;
+}
+
+/// `export` de `uf-convert`.
+world exporter-plugin {
+  import http;
+  use types.{imported-request, export-result, plugin-error};
+  export export-content: func(name: string, requests: list<imported-request>) -> result<export-result, plugin-error>;
+}
+
+/// `CodeGen : id, label, generate(CodegenRequest, options)`.
+world codegen-plugin {
+  import http;
+  use types.{codegen-request, codegen-options, plugin-error};
+  export id: func() -> string;
+  export label: func() -> string;
+  export generate: func(request: codegen-request, options: codegen-options) -> result<string, plugin-error>;
+}
+
+/// Fonction de gabarit : `{{fn:<name> <arguments>}}`. `name` ne contient ni
+/// espace ni accolade.
+world template-fn-plugin {
+  import http;
+  use types.{plugin-error};
+  export name: func() -> string;
+  export description: func() -> string;
+  /// Arguments déjà découpés par l'hôte : guillemets et échappements retirés,
+  /// variables (`$nom`) remplacées par leur valeur.
+  export evaluate: func(args: list<string>) -> result<string, plugin-error>;
+}

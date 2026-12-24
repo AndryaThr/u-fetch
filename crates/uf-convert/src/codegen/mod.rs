@@ -149,6 +149,17 @@ pub(crate) fn finish(
     apply_secrets(render(&masked, options), options)
 }
 
+/// Comme les générateurs internes, pour un générateur fourni par l'hôte : `render`
+/// ne reçoit aucun secret, et sa sortie est masquée à son tour.
+pub fn masked<E>(
+    request: &CodegenRequest,
+    options: &CodegenOptions,
+    render: impl FnOnce(&CodegenRequest) -> Result<String, E>,
+) -> Result<String, E> {
+    let source = render(&mask_request(request, options))?;
+    Ok(apply_secrets(source, options))
+}
+
 pub(crate) fn indent_unit(options: &CodegenOptions) -> String {
     " ".repeat(options.indent.max(1))
 }

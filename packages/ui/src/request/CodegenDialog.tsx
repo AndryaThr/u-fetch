@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CodegenOptions, CoreError } from "../bindings";
+import type { CodegenGenerator, CodegenOptions, CoreError } from "../bindings";
 import { useApp } from "../context";
 import { Button } from "../ui/button";
 import { Dialog, DialogActions } from "../ui/dialog";
@@ -22,7 +22,7 @@ export function CodegenDialog({
 }) {
   const { i18n, transport } = useApp();
   const { t } = i18n;
-  const [generators, setGenerators] = useState<string[]>([]);
+  const [generators, setGenerators] = useState<CodegenGenerator[]>([]);
   const [generator, setGenerator] = useState("");
   const [indent, setIndent] = useState("2");
   const [variables, setVariables] = useState<"resolved" | "placeholders">("resolved");
@@ -34,11 +34,13 @@ export function CodegenDialog({
   useEffect(() => {
     let live = true;
     transport
-      .codegenGenerators(path)
-      .then((ids) => {
+      .codegenGenerators(collectionId, path)
+      .then((list) => {
         if (!live) return;
-        setGenerators(ids);
-        setGenerator((current) => (ids.includes(current) ? current : (ids[0] ?? "")));
+        setGenerators(list);
+        setGenerator((current) =>
+          list.some(({ code }) => code === current) ? current : (list[0]?.code ?? ""),
+        );
       })
       .catch(() => {
         if (live) setListFailed(true);
@@ -46,7 +48,7 @@ export function CodegenDialog({
     return () => {
       live = false;
     };
-  }, [transport, path]);
+  }, [transport, collectionId, path]);
 
   useEffect(() => {
     if (!generator) return;
@@ -73,9 +75,9 @@ export function CodegenDialog({
             setCopied(false);
           }}
         >
-          {generators.map((id) => (
-            <option key={id} value={id}>
-              {t("codegen-" + id)}
+          {generators.map(({ code, label }) => (
+            <option key={code} value={code}>
+              {label ?? t("codegen-" + code)}
             </option>
           ))}
         </Select>

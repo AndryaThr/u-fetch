@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { ExportWritten } from "../bindings";
+import { useEffect, useState } from "react";
+import type { ExportWritten, PluginChoice } from "../bindings";
 import { useApp } from "../context";
 import { Button } from "../ui/button";
 import { Dialog, DialogActions } from "../ui/dialog";
@@ -30,6 +30,17 @@ export function ExportDialog({ collectionId, onClose }: { collectionId: string; 
   const { busy, error, run } = useTask();
   const [format, setFormat] = useState<string>(FORMATS[0]);
   const [written, setWritten] = useState<ExportWritten>();
+  const [plugins, setPlugins] = useState<PluginChoice[]>([]);
+  useEffect(() => {
+    let live = true;
+    transport.pluginExporters(collectionId).then(
+      (list) => live && setPlugins(list),
+      () => live && setPlugins([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [transport, collectionId]);
   return (
     <Dialog title={t("export-title")} className="w-[min(560px,92vw)]" onClose={onClose}>
       <div className="flex min-h-0 flex-col gap-3 overflow-auto">
@@ -44,6 +55,11 @@ export function ExportDialog({ collectionId, onClose }: { collectionId: string; 
             {FORMATS.map((code) => (
               <option key={code} value={code}>
                 {t(`convert-format-${code}`)}
+              </option>
+            ))}
+            {plugins.map(({ code, label }) => (
+              <option key={code} value={code}>
+                {label}
               </option>
             ))}
           </Select>

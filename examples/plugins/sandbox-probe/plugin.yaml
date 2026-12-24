@@ -1,0 +1,4 @@
+id: example-sandbox-probe
+name: Sonde du bac à sable
+version: 0.1.0
+kind: template-fn

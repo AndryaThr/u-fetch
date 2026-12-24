@@ -3,6 +3,8 @@
 //! [`TestServer`] lance le backend de test Node.js (`tests/server`) sur un port
 //! libre, et l'arrête quand la valeur est libérée : une instance par test.
 
+mod plugins;
+
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -11,6 +13,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
+
+pub use plugins::example_plugins;
 
 const START_TIMEOUT: Duration = Duration::from_secs(15);
 

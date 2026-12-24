@@ -116,3 +116,6 @@ convert-raml-include = included file “{ $name }” is not imported
 convert-raml-missing = RAML { $kind } “{ $name }” not found: left as is
 convert-raml-template = RAML template parameter “{ $name }” left as is
 convert-raml-response = response code “{ $code }” is not a number: skipped
+convert-format-plugin = Plugin
+convert-lost-environment = the environment is not passed to the plugin
+convert-plugin-warning = { $message }

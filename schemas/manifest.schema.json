@@ -47,6 +47,14 @@
     "visualizer": {
       "description": "Visualiseur : origines distantes autorisées par la collection.",
       "$ref": "#/$defs/VisualizerSettings"
+    },
+    "plugins": {
+      "description": "Plugins WASM activés pour cette collection (plan 64) ; l'activation\nglobale vit dans l'état d'installation (`<config>/plugins`).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
     }
   },
   "required": [

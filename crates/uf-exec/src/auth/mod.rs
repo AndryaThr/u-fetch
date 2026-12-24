@@ -49,6 +49,10 @@ pub fn apply_auth(
 ) -> Result<(), CoreError> {
     match config {
         AuthConfig::None | AuthConfig::Inherit | AuthConfig::Other(_) => Ok(()),
+        // Appliqué par `uf-core`, qui tient les plugins ; jamais ignoré ici.
+        AuthConfig::Plugin { plugin, .. } => {
+            Err(CoreError::new("plugin-not-found").arg("plugin", plugin.as_str()))
+        }
         AuthConfig::ApiKey { key, value, place } => apikey::ApiKeyScheme {
             key: key.clone(),
             value: value.clone(),

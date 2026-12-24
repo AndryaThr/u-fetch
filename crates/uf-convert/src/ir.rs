@@ -217,6 +217,8 @@ pub enum Format {
     Paw,
     /// RAML 1.0 (plan 35, lot P5).
     Raml,
+    /// Lu par un plugin (plan 64), jamais détecté ici.
+    Plugin,
 }
 
 impl Format {
@@ -245,6 +247,7 @@ impl Format {
             Format::Proto => "proto",
             Format::Paw => "paw",
             Format::Raml => "raml",
+            Format::Plugin => "plugin",
         }
     }
 }

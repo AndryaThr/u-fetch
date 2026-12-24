@@ -1595,6 +1595,253 @@
       "additionalProperties": false
     },
     {
+      "title": "plugins list",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "plugins list"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection whose activation to show."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "plugins install",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "plugins install"
+        },
+        "source": {
+          "type": "string",
+          "description": "Folder of the plugin, its plugin.yaml, or a ZIP archive."
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Granted access, as the plugin asks for it (network:host, files:folder, env:NAME). Can be repeated."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "plugins remove",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "plugins remove"
+        },
+        "id": {
+          "type": "string",
+          "description": "Identifier of the plugin."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "plugins enable",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "plugins enable"
+        },
+        "id": {
+          "type": "string",
+          "description": "Identifier of the plugin."
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection to activate it in. By default, everywhere."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "plugins disable",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "plugins disable"
+        },
+        "id": {
+          "type": "string",
+          "description": "Identifier of the plugin."
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection to deactivate it in. By default, everywhere."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
       "title": "secrets list",
       "type": "object",
       "properties": {

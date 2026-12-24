@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/cli", "apps/desktop/src-tauri", "bench", "xtask"]
+exclude = ["examples/plugins"]
 default-members = ["crates/*", "apps/cli", "apps/desktop/src-tauri"]
 
 [workspace.package]
@@ -19,6 +20,7 @@ uf-git = { path = "crates/uf-git" }
 uf-mcp = { path = "crates/uf-mcp" }
 uf-mock = { path = "crates/uf-mock" }
 uf-proxy = { path = "crates/uf-proxy" }
+uf-plugin = { path = "crates/uf-plugin" }
 uf-exec = { path = "crates/uf-exec" }
 uf-vars = { path = "crates/uf-vars" }
 uf-convert = { path = "crates/uf-convert" }

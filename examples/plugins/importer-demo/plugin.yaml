@@ -1,0 +1,5 @@
+id: example-importer
+name: Import UFETCH-DEMO
+version: 0.1.0
+kind: importer
+permissions: []

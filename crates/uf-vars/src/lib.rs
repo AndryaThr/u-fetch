@@ -4,8 +4,10 @@
 //! (paramètres, fichiers de collection, base globale, trousseau…).
 
 pub mod dynamic;
+mod functions;
 pub mod resolver;
 
+pub use functions::TemplateFunctions;
 pub use resolver::{
     CI_PREFIX, MAX_DEPTH, Rendered, Resolved, Resolver, Scope, ScopeKind, Span, Value, VarRef,
     ci_scope, cli_scope, token_names,

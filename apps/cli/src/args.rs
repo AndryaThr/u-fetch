@@ -85,6 +85,35 @@ fn export_formats() -> impl Iterator<Item = &'static str> {
     uf_core::convert::EXPORTS.iter().map(|format| format.code())
 }
 
+/// Un format d'export connu, ou `plugin:<id>` : ces formats-là dépendent de la
+/// machine et ne sont pas énumérés.
+#[derive(Debug, Clone)]
+struct ExportFormat(Vec<&'static str>);
+
+impl TypedValueParser for ExportFormat {
+    type Value = String;
+
+    fn parse_ref(
+        &self,
+        command: &Command,
+        arg: Option<&Arg>,
+        value: &std::ffi::OsStr,
+    ) -> Result<String, clap::Error> {
+        match value.to_str() {
+            Some(text) if text.starts_with(uf_core::plugins::PREFIX) => Ok(text.to_owned()),
+            _ => PossibleValuesParser::new(&self.0).parse_ref(command, arg, value),
+        }
+    }
+
+    fn possible_values(
+        &self,
+    ) -> Option<Box<dyn Iterator<Item = clap::builder::PossibleValue> + '_>> {
+        Some(Box::new(
+            self.0.iter().map(clap::builder::PossibleValue::new),
+        ))
+    }
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "ufetch",
@@ -131,6 +160,8 @@ pub enum Action {
     Settings(SettingsAction),
     #[command(subcommand)]
     Collections(CollectionsAction),
+    #[command(subcommand)]
+    Plugins(PluginsAction),
     #[command(subcommand)]
     Secrets(SecretsAction),
     Mcp(McpArgs),
@@ -305,7 +336,7 @@ pub struct ImportArgs {
 pub struct ExportArgs {
     #[arg(value_hint = ValueHint::AnyPath, default_value = ".")]
     pub target: String,
-    #[arg(long, value_parser = PossibleValuesParser::new(export_formats()), default_value = "postman")]
+    #[arg(long, value_parser = ExportFormat(export_formats().collect()), default_value = "postman")]
     pub format: String,
     #[arg(short, long, value_hint = ValueHint::FilePath)]
     pub output: Option<PathBuf>,
@@ -315,7 +346,7 @@ pub struct ExportArgs {
 pub struct ConvertArgs {
     #[arg(value_hint = ValueHint::AnyPath)]
     pub source: String,
-    #[arg(long, value_parser = PossibleValuesParser::new([OURS].into_iter().chain(export_formats())), default_value = OURS)]
+    #[arg(long, value_parser = ExportFormat([OURS].into_iter().chain(export_formats()).collect()), default_value = OURS)]
     pub format: String,
     #[arg(short, long, value_hint = ValueHint::AnyPath)]
     pub output: PathBuf,
@@ -462,6 +493,34 @@ pub enum CollectionsAction {
         file: PathBuf,
         #[arg(long, value_hint = ValueHint::DirPath)]
         directory: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum PluginsAction {
+    List {
+        #[arg(short, long, value_hint = ValueHint::AnyPath)]
+        collection: Option<String>,
+    },
+    Install {
+        /// Dossier, `plugin.yaml` ou archive ZIP.
+        #[arg(value_hint = ValueHint::AnyPath)]
+        source: PathBuf,
+        #[arg(long)]
+        grant: Vec<String>,
+    },
+    Remove {
+        id: String,
+    },
+    Enable {
+        id: String,
+        #[arg(short, long, value_hint = ValueHint::AnyPath)]
+        collection: Option<String>,
+    },
+    Disable {
+        id: String,
+        #[arg(short, long, value_hint = ValueHint::AnyPath)]
+        collection: Option<String>,
     },
 }
 

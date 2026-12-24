@@ -1,0 +1,11 @@
+[package]
+name = "example-codegen"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+uf-plugin-sdk = { path = "../../../crates/uf-plugin-sdk" }

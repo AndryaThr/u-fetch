@@ -87,6 +87,19 @@ export const commands = {
 	/** Ajoute l'autorité au magasin du système, sur action explicite seulement. */
 	captureCaInstall: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureStatus_Serialize>("capture_ca_install", undefined, options),
 	captureCaUninstall: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureStatus_Serialize>("capture_ca_uninstall", undefined, options),
+	pluginsList: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginInfo_Serialize[]>("plugins_list", { collectionId }, options),
+	/**
+	 * Fait choisir un paquet (ZIP ou `plugin.yaml`, ou un dossier) et dit ce qu'il
+	 * demande ; `None` si l'utilisateur annule.
+	 */
+	pluginPick: (folder: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PluginOffer_Serialize | null>("plugin_pick", { folder }, options),
+	/** Installe le paquet présenté, avec les permissions que l'utilisateur a vues. */
+	pluginInstall: (collectionId: string, granted: string[], options?: InvokeOptions) => __TAURI_INVOKE<PluginInfo_Serialize[]>("plugin_install", { collectionId, granted }, options),
+	/** Active ou non le plugin partout, ou dans cette collection seulement. */
+	pluginEnable: (collectionId: string, id: string, everywhere: boolean, enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<PluginInfo_Serialize[]>("plugin_enable", { collectionId, id, everywhere, enabled }, options),
+	pluginUninstall: (collectionId: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginInfo_Serialize[]>("plugin_uninstall", { collectionId, id }, options),
+	/** Formats d'export des plugins actifs dans cette collection. */
+	pluginExporters: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<PluginChoice[]>("plugin_exporters", { collectionId }, options),
 	/** Met le serveur en accord avec les paramètres : il démarre, change ou s'arrête. */
 	agentServerSync: (options?: InvokeOptions) => __TAURI_INVOKE<AgentServer | null>("agent_server_sync", undefined, options),
 	/** Abonne la fenêtre aux demandes d'accord. */
@@ -266,7 +279,7 @@ export const commands = {
 	/** Génère du code pour la requête résolue (ou avec ses variables laissées). */
 	codegen: (collectionId: string, path: string, request: JsonValue, generator: string, codegenOptions: CodegenOptions_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("codegen", { collectionId, path, request, generator, codegenOptions }, options),
 	/** Générateurs de code disponibles pour ce fichier, dans l'ordre du registre. */
-	codegenGenerators: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("codegen_generators", { path }, options),
+	codegenGenerators: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<CodegenGenerator_Serialize[]>("codegen_generators", { collectionId, path }, options),
 	/** Jeton OAuth 2 enregistré pour cette requête. */
 	oauthTokenStatus: (collectionId: string, path: string, request: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<OAuthTokenInfo_Serialize | null>("oauth_token_status", { collectionId, path, request }, options),
 	/**
@@ -1117,6 +1130,30 @@ export type CloneProgress = {
 	/**  Phase nommée par git (`Receiving objects`…). */
 	phase: string,
 	percent: number,
+};
+
+/**
+ *  Générateur de code ; ceux d'u-fetch ont une traduction, ceux des plugins un
+ *  libellé.
+ */
+export type CodegenGenerator = CodegenGenerator_Serialize | CodegenGenerator_Deserialize;
+
+/**
+ *  Générateur de code ; ceux d'u-fetch ont une traduction, ceux des plugins un
+ *  libellé.
+ */
+export type CodegenGenerator_Deserialize = {
+	code: string,
+	label?: string | null,
+};
+
+/**
+ *  Générateur de code ; ceux d'u-fetch ont une traduction, ceux des plugins un
+ *  libellé.
+ */
+export type CodegenGenerator_Serialize = {
+	code: string,
+	label: string | null,
 };
 
 /**  Options de « Copier comme… » (plan 23). */
@@ -2670,6 +2707,73 @@ export type OutputResult_Serialize = {
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
 
+/**  Choix offert par un plugin : format d'export ou générateur de code. */
+export type PluginChoice = {
+	/**  `plugin:<id>`. */
+	code: string,
+	label: string,
+};
+
+/**  Plugin installé, tel que l'affiche l'UI. */
+export type PluginInfo = PluginInfo_Serialize | PluginInfo_Deserialize;
+
+/**  Plugin installé, tel que l'affiche l'UI. */
+export type PluginInfo_Deserialize = {
+	id: string,
+	name: string,
+	version: string,
+	/**  `auth`, `importer`, `exporter`, `codegen` ou `template-fn`. */
+	kind: string,
+	permissions: string[],
+	/**  Actif dans toutes les collections. */
+	enabled: boolean,
+	/**  Cité par la collection demandée. */
+	inCollection: boolean,
+	/**  Fonction de gabarit (nom, description) ou générateur (id, libellé). */
+	provides?: Provided | null,
+};
+
+/**  Plugin installé, tel que l'affiche l'UI. */
+export type PluginInfo_Serialize = {
+	id: string,
+	name: string,
+	version: string,
+	/**  `auth`, `importer`, `exporter`, `codegen` ou `template-fn`. */
+	kind: string,
+	permissions: string[],
+	/**  Actif dans toutes les collections. */
+	enabled: boolean,
+	/**  Cité par la collection demandée. */
+	inCollection: boolean,
+	/**  Fonction de gabarit (nom, description) ou générateur (id, libellé). */
+	provides: Provided | null,
+};
+
+/**  Paquet lu mais pas installé : ce que l'utilisateur doit accorder. */
+export type PluginOffer = PluginOffer_Serialize | PluginOffer_Deserialize;
+
+/**  Paquet lu mais pas installé : ce que l'utilisateur doit accorder. */
+export type PluginOffer_Deserialize = {
+	id: string,
+	name: string,
+	version: string,
+	kind: string,
+	permissions: string[],
+	/**  Version déjà installée, que celle-ci remplacerait. */
+	replaces?: string | null,
+};
+
+/**  Paquet lu mais pas installé : ce que l'utilisateur doit accorder. */
+export type PluginOffer_Serialize = {
+	id: string,
+	name: string,
+	version: string,
+	kind: string,
+	permissions: string[],
+	/**  Version déjà installée, que celle-ci remplacerait. */
+	replaces: string | null,
+};
+
 /**  Brouillon proposé par le modèle, à relire puis confirmer. */
 export type Proposal = Proposal_Serialize | Proposal_Deserialize;
 
@@ -2705,6 +2809,11 @@ export type Proposal_Serialize = {
 	patch: string,
 	/**  Avertissements du dryRun (structure, références…), vides si tout va bien. */
 	validation: string[],
+};
+
+export type Provided = {
+	name: string,
+	description: string,
 };
 
 /**  Aperçu du résultat d'un rebase interactif, sans rien exécuter. */

@@ -11,7 +11,7 @@ use uf_core::convert::codegen;
 use uf_core::history::{HistoryDetail, HistoryQuery};
 use uf_core::request::{item_to_json, render_variables};
 use uf_core::settings::to_json;
-use uf_core::vars::{Resolver, Value as VarValue};
+use uf_core::vars::Value as VarValue;
 use uf_core::{CoreError, EntryKind, automation};
 use uf_model::collection::McpMode;
 use uf_model::record::ToNode as _;
@@ -352,7 +352,7 @@ fn resolved(
             scope.vars.push((missing.name.clone(), VarValue::new(text)));
         }
     }
-    loaded.resolver = Resolver::new(scopes);
+    loaded.resolver = loaded.resolver.with_scopes(scopes);
     let effective = call.ws.tree.effective(path, item, &call.ws.settings)?;
     let request = render_variables(&effective, &loaded)?;
     let list = |items: &[uf_model::collection::KeyValue]| -> Value {
@@ -767,21 +767,32 @@ fn generate_code(call: &Call, input: GenerateCode) -> Result<Code, CoreError> {
         call.ws.tree.root(),
     )?);
     let live = uf_core::realtime::codegen(&item, request.clone(), Some(&loaded))?;
-    let known: Vec<&str> = match &live {
+    let collection = uf_core::plugins::of_collection(call.ws.tree.storage());
+    let known: Vec<String> = match &live {
         Some(_) => {
             let kind = entry.path.trim_end_matches(".yaml").rsplit('.').next();
-            codegen::live::ids(kind.unwrap_or_default()).to_vec()
+            let ids = codegen::live::ids(kind.unwrap_or_default());
+            ids.iter().map(|id| (*id).to_owned()).collect()
         }
-        None => codegen::ids().into_iter().map(|(id, _)| id).collect(),
+        None => codegen::ids()
+            .into_iter()
+            .map(|(id, _)| id.to_owned())
+            .chain(
+                uf_core::plugins::current()
+                    .generators(&collection)
+                    .into_iter()
+                    .map(|choice| choice.code),
+            )
+            .collect(),
     };
-    if !known.contains(&input.language.as_str()) {
+    if !known.contains(&input.language) {
         return Err(CoreError::new("mcp-language-unknown")
             .arg("language", input.language)
             .arg("known", known.join(", ")));
     }
     let code = match live {
         Some(live) => codegen::live::generate(&input.language, &live, &options)?,
-        None => codegen::generate(&input.language, &request, &options)?,
+        None => uf_core::plugins::generate(&input.language, &request, &options, &collection)?,
     };
     Ok(Code { code })
 }

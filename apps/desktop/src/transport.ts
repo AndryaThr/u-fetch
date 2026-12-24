@@ -55,6 +55,12 @@ export const tauriTransport: Transport = {
   captureCaSave: commands.captureCaSave,
   captureCaInstall: commands.captureCaInstall,
   captureCaUninstall: commands.captureCaUninstall,
+  pluginsList: commands.pluginsList,
+  pluginPick: commands.pluginPick,
+  pluginInstall: commands.pluginInstall,
+  pluginEnable: commands.pluginEnable,
+  pluginUninstall: commands.pluginUninstall,
+  pluginExporters: commands.pluginExporters,
   assistantStatus: commands.assistantStatus,
   assistantSend: commands.assistantSend,
   assistantApply: async (collectionId, path, content) => {

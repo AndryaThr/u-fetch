@@ -1,11 +1,13 @@
 //! Portées, résolution `{{nom}}` récursive et provenance.
 
 use std::cell::Cell;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use uf_model::CoreError;
 
 use crate::dynamic::{self, Rng};
+use crate::functions::{self, Argument, TemplateFunctions};
 
 /// Profondeur maximale de résolution récursive d'une valeur.
 pub const MAX_DEPTH: usize = 10;
@@ -218,6 +220,7 @@ pub fn token_names(template: &str) -> Vec<String> {
 pub struct Resolver {
     scopes: Vec<Scope>,
     rng: Cell<u64>,
+    functions: Option<Arc<dyn TemplateFunctions>>,
 }
 
 impl Resolver {
@@ -231,6 +234,7 @@ impl Resolver {
         Self {
             scopes,
             rng: Cell::new(seed),
+            functions: None,
         }
     }
 
@@ -240,7 +244,58 @@ impl Resolver {
         Self {
             scopes,
             rng: Cell::new(seed),
+            functions: None,
         }
+    }
+
+    /// Fonctions appelées par `{{fn:<nom> …}}`.
+    pub fn with_functions(mut self, functions: Option<Arc<dyn TemplateFunctions>>) -> Self {
+        self.functions = functions;
+        self
+    }
+
+    /// D'autres portées, avec les mêmes fonctions.
+    pub fn with_scopes(&self, scopes: Vec<Scope>) -> Self {
+        Self::new(scopes).with_functions(self.functions.clone())
+    }
+
+    /// Évalue un jeton `fn:…` : son résultat, et si un secret y est entré. `None`
+    /// si ce n'est pas un appel, ou si la fonction ou une variable est inconnue.
+    fn call(
+        &self,
+        token: &str,
+        depth: usize,
+        rng: &mut Rng,
+    ) -> Result<Option<(String, bool)>, CoreError> {
+        let (Some(functions), Some(call)) = (&self.functions, functions::parse(token)) else {
+            return Ok(None);
+        };
+        let call = call?;
+        let mut args = Vec::with_capacity(call.args.len());
+        let mut secret = false;
+        for arg in call.args {
+            let name = match arg {
+                Argument::Text(text) => {
+                    args.push(text);
+                    continue;
+                }
+                Argument::Variable(name) => name,
+            };
+            match self.lookup(&name) {
+                None => return Ok(None),
+                Some((resolved, true)) => {
+                    secret |= resolved.secret;
+                    args.push(resolved.value);
+                }
+                Some((resolved, false)) => {
+                    let (value, nested) = self.expand(&resolved.value, depth + 1, rng, &name)?;
+                    secret |= resolved.secret || nested;
+                    args.push(value);
+                }
+            }
+        }
+        let value = functions.evaluate(call.name, &args).transpose()?;
+        Ok(value.map(|value| (value, secret)))
     }
 
     pub fn scopes(&self) -> &[Scope] {
@@ -304,6 +359,20 @@ impl Resolver {
                 start: token.start,
                 end: token.end,
             };
+            if let Some((value, secret)) = self.call(&token.name, 0, rng)? {
+                text.push_str(&value);
+                refs.push(VarRef {
+                    name: token.name,
+                    span,
+                    resolved: Some(Resolved {
+                        value,
+                        scope: ScopeKind::Dynamic,
+                        scope_name: "plugin".to_owned(),
+                        secret,
+                    }),
+                });
+                continue;
+            }
             match self.lookup(&token.name) {
                 None => {
                     text.push_str(&template[token.start..token.end]);
@@ -360,6 +429,11 @@ impl Resolver {
             text.push_str(&template[cursor..token.start]);
             cursor = token.end;
             if let Some(value) = dynamic::generate(&token.name, rng) {
+                text.push_str(&value);
+                continue;
+            }
+            if let Some((value, nested)) = self.call(&token.name, depth, rng)? {
+                secret |= nested;
                 text.push_str(&value);
                 continue;
             }

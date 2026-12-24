@@ -1,0 +1,5 @@
+id: example-codegen
+name: Génération de code d'exemple
+version: 0.1.0
+kind: codegen
+permissions: []
