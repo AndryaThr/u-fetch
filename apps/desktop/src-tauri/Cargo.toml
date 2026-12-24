@@ -21,6 +21,7 @@ tauri-build.workspace = true
 [dependencies]
 uf-core = { workspace = true, features = ["specta"] }
 uf-mcp.workspace = true
+uf-mock = { workspace = true, features = ["specta"] }
 uf-model.workspace = true
 uf-store.workspace = true
 serde.workspace = true

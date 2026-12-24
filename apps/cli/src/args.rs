@@ -136,6 +136,7 @@ pub enum Action {
     Mcp(McpArgs),
     #[command(subcommand)]
     Schedule(ScheduleAction),
+    Mock(MockArgs),
     Scan(ScanArgs),
     Completions(CompletionsArgs),
 }
@@ -272,6 +273,18 @@ pub struct McpArgs {
     pub env_var_from_env: Vec<Pair>,
     #[arg(long)]
     pub trust: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MockArgs {
+    #[arg(short, long, value_hint = ValueHint::AnyPath, default_value = ".")]
+    pub collection: String,
+    #[arg(long, default_value_t = uf_mock::DEFAULT_PORT)]
+    pub port: u16,
+    #[arg(long, default_value = uf_mock::DEFAULT_HOST)]
+    pub host: String,
+    #[arg(long)]
+    pub record: Option<String>,
 }
 
 #[derive(Debug, Args)]

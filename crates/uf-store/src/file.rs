@@ -6,6 +6,7 @@ use uf_model::automation::Automation;
 use uf_model::collection::{
     Environment, Example, FORMAT, Folder, GraphqlRequest, Manifest, Request, SoapRequest,
 };
+use uf_model::mock::MockRule;
 use uf_model::node::Node;
 use uf_model::protocol::{
     GrpcRequest, LlmRequest, McpRequest, MqttRequest, SioRequest, SseRequest, WsRequest,
@@ -34,6 +35,7 @@ pub enum Kind {
     Example,
     Snapshot,
     Automation,
+    Mock,
 }
 
 /// Extension de chaque type de requête.
@@ -98,6 +100,8 @@ impl Kind {
             Some(Kind::Environment)
         } else if name.ends_with(".auto.yaml") && dir == "automations" {
             Some(Kind::Automation)
+        } else if name.ends_with(".mock.yaml") && dir == "mocks" {
+            Some(Kind::Mock)
         } else if dir.ends_with(".examples") && name.ends_with(".yaml") {
             Some(Kind::Example)
         } else if dir.starts_with("collection")
@@ -130,6 +134,7 @@ pub enum Item {
     Example(Example),
     Snapshot(Snapshot),
     Automation(Automation),
+    Mock(MockRule),
 }
 
 /// Champs communs à tous les fichiers de requête.
@@ -168,6 +173,7 @@ impl Item {
             Kind::Example => Item::Example(Example::from_node(node, "")?),
             Kind::Snapshot => Item::Snapshot(Snapshot::from_node(node, "")?),
             Kind::Automation => Item::Automation(Automation::from_node(node, "")?),
+            Kind::Mock => Item::Mock(MockRule::from_node(node, "")?),
         })
     }
 
@@ -193,6 +199,7 @@ impl Item {
             Item::Mqtt(i) => head!(i),
             Item::Llm(i) => head!(i),
             Item::Mcp(i) => head!(i),
+            Item::Mock(i) => head!(i),
             _ => return None,
         })
     }
@@ -219,6 +226,7 @@ impl Item {
             Item::Mqtt(i) => head!(i),
             Item::Llm(i) => head!(i),
             Item::Mcp(i) => head!(i),
+            Item::Mock(i) => head!(i),
             _ => return None,
         })
     }
@@ -241,6 +249,7 @@ impl Item {
             Item::Example(i) => i.to_node(),
             Item::Snapshot(i) => i.to_node(),
             Item::Automation(i) => i.to_node(),
+            Item::Mock(i) => i.to_node(),
         }
     }
 }
@@ -339,6 +348,8 @@ mod tests {
         assert_eq!(Kind::of("collection/chat.ws.yaml"), Some(Kind::Ws));
         assert_eq!(Kind::of("chat.ws.yaml"), None);
         assert_eq!(Kind::of("collection/chat.autre.yaml"), None);
+        assert_eq!(Kind::of("mocks/users.mock.yaml"), Some(Kind::Mock));
+        assert_eq!(Kind::of("collection/users.mock.yaml"), None);
         assert_eq!(Kind::of("specs/openapi.yaml"), None);
     }
 

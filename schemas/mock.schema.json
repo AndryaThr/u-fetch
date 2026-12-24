@@ -1,0 +1,341 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MockRule",
+  "description": "Règle de mock : `mocks/*.mock.yaml`.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "order": {
+      "type": "string"
+    },
+    "match": {
+      "$ref": "#/$defs/MockMatch"
+    },
+    "respond": {
+      "$ref": "#/$defs/MockRespond"
+    },
+    "delayMs": {
+      "description": "Latence fixe avant la réponse (ms), cumulée avec `chaos`.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "chaos": {
+      "$ref": "#/$defs/MockChaos"
+    },
+    "realtime": {
+      "description": "Décrit un serveur temps réel (WebSocket, SSE, Socket.IO) au lieu d'une réponse HTTP.",
+      "$ref": "#/$defs/MockRealtime"
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "name"
+  ],
+  "$defs": {
+    "MockMatch": {
+      "description": "Correspondance d'une règle HTTP : tout ce qui est donné doit correspondre.",
+      "type": "object",
+      "properties": {
+        "method": {
+          "description": "Méthode HTTP attendue ; absente : n'importe laquelle.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Chemin attendu, avec paramètres `:id` ou `{id}` ; absent : n'importe lequel.",
+          "type": "string"
+        },
+        "query": {
+          "description": "Paramètres de requête attendus (nom, valeur).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "headers": {
+          "description": "En-têtes attendus (nom, valeur).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "body": {
+          "description": "Expression JSONPath sur le corps JSON : vraie si elle sélectionne une valeur.",
+          "type": "string"
+        }
+      }
+    },
+    "KeyValue": {
+      "description": "Paire nom/valeur (paramètre, header, variable de dossier).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "enabled"
+      ]
+    },
+    "MockRespond": {
+      "description": "Réponse servie par une règle : un exemple nommé et/ou un statut, des en-têtes\net un corps gabarit (`{{request.body.$.name}}`, `{{$randomFullName}}`…).",
+      "type": "object",
+      "properties": {
+        "example": {
+          "description": "Nom de l'exemple à servir (celui d'un fichier `.examples` ou d'une spec).",
+          "type": "string"
+        },
+        "status": {
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "body": {
+          "description": "Corps gabarit ; absent : celui de l'exemple ou la réponse générée.",
+          "type": "string"
+        }
+      }
+    },
+    "MockChaos": {
+      "description": "Perturbations d'un service mock.",
+      "type": "object",
+      "properties": {
+        "delayMs": {
+          "description": "Latence fixe (ms), cumulée avec la plage aléatoire.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "delayMinMs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "delayMaxMs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "errorRate": {
+          "description": "Part des requêtes en erreur, entre 0 et 1.",
+          "type": "number",
+          "format": "double"
+        },
+        "errorStatus": {
+          "description": "Statut d'une erreur simulée ; 500 par défaut.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "dropRate": {
+          "description": "Part des requêtes où la connexion est coupée sans réponse complète.",
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "MockRealtime": {
+      "description": "Serveur temps réel simulé : un chemin WebSocket, SSE ou Socket.IO.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "#/$defs/MockProtocol"
+        },
+        "replies": {
+          "description": "Réponses aux messages reçus, dans l'ordre des règles.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MockReply"
+          }
+        },
+        "tickers": {
+          "description": "Émissions périodiques.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MockTicker"
+          }
+        },
+        "replay": {
+          "$ref": "#/$defs/MockReplay"
+        },
+        "faults": {
+          "$ref": "#/$defs/MockFaults"
+        },
+        "welcome": {
+          "description": "Message envoyé dès l'ouverture, avant tout le reste.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "protocol"
+      ]
+    },
+    "MockProtocol": {
+      "description": "Protocole du serveur temps réel simulé.",
+      "type": "string",
+      "enum": [
+        "ws",
+        "sse",
+        "sio"
+      ]
+    },
+    "MockReply": {
+      "description": "Règle « message reçu qui correspond → réponse après délai ».",
+      "type": "object",
+      "properties": {
+        "match": {
+          "$ref": "#/$defs/MockMessageMatch"
+        },
+        "respond": {
+          "$ref": "#/$defs/MockMessageReply"
+        },
+        "delayMs": {
+          "description": "Délai avant la réponse (ms) ; 0 par défaut.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    },
+    "MockMessageMatch": {
+      "description": "Ce qui déclenche une réponse temps réel dans un message reçu.",
+      "type": "object",
+      "properties": {
+        "jsonpath": {
+          "description": "Expression JSONPath sur le message JSON : vraie si elle sélectionne une valeur.",
+          "type": "string"
+        },
+        "regex": {
+          "description": "Expression régulière cherchée dans le texte du message.",
+          "type": "string"
+        },
+        "event": {
+          "description": "Nom de l'événement (SSE, Socket.IO) attendu.",
+          "type": "string"
+        }
+      }
+    },
+    "MockMessageReply": {
+      "description": "Message renvoyé par un serveur temps réel.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "Texte envoyé ; un message JSON est envoyé tel quel.",
+          "type": "string"
+        },
+        "event": {
+          "description": "Nom de l'événement (Socket.IO, SSE) ; absent : message simple.",
+          "type": "string"
+        }
+      }
+    },
+    "MockTicker": {
+      "description": "Émission périodique d'un serveur temps réel.",
+      "type": "object",
+      "properties": {
+        "intervalMs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "text": {
+          "description": "Texte émis ; un corps gabarit (faker, requête) est rendu à chaque émission.",
+          "type": "string"
+        },
+        "event": {
+          "description": "Nom de l'événement (Socket.IO, SSE) ; absent : message simple.",
+          "type": "string"
+        },
+        "count": {
+          "description": "Nombre d'émissions ; absent : sans fin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "intervalMs",
+        "text"
+      ]
+    },
+    "MockReplay": {
+      "description": "Rejeu d'une session temps réel archivée (plan 41) au rythme d'origine.",
+      "type": "object",
+      "properties": {
+        "session": {
+          "description": "Identifiant de la session dans `.ufetch/local.db`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "speed": {
+          "description": "Multiplicateur de vitesse ; 1 par défaut, 2 : deux fois plus vite.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "session"
+      ]
+    },
+    "MockFaults": {
+      "description": "Pannes d'un serveur temps réel.",
+      "type": "object",
+      "properties": {
+        "disconnectAfter": {
+          "description": "Coupe la connexion après ce nombre de messages reçus.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "closeCode": {
+          "description": "Code de fermeture propre (1000 par défaut) ; absent : coupure brute.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "latencyMs": {
+          "description": "Latence ajoutée à chaque réponse (ms).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

@@ -197,6 +197,12 @@ pub(crate) fn sample(schema: &Value, depth: usize) -> Value {
     }
 }
 
+/// Exemple de valeur pour un schéma JSON déjà résolu (sans `$ref`) : `example`,
+/// `examples`, `default` et `enum` d'abord, sinon une valeur par type et format.
+pub fn sample_schema(schema: &Value) -> Value {
+    sample(schema, 0)
+}
+
 /// Exemple d'un objet `MediaType`/`Parameter` : `example`, `examples`, sinon le schéma.
 fn media_example(media: &Value) -> Option<Value> {
     if let Some(v) = media.get("example") {

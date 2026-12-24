@@ -249,3 +249,12 @@ cli-option-id = Identificador de la planificación.
 cli-option-report-dir = Carpeta donde se escriben los informes con fecha y hora.
 cli-schedule-added = Planificación { $id } creada para { $target }.
 cli-schedule-row = { $id } { $state } { $schedule } { $target }
+
+
+# Servidor de mock (plan 55)
+cli-command-mock = Sirve un mock local desde los ejemplos, las specs y las reglas de mock.
+cli-option-mock-collection = Colección a servir: una carpeta o un nombre conocido.
+cli-option-mock-port = Puerto del servidor de mock. 0 elige uno libre.
+cli-option-mock-host = Interfaz de escucha. Por defecto 127.0.0.1 (solo local).
+cli-option-mock-record = API real a la que reenviar: cada respuesta se registra como ejemplo.
+cli-mock-listening = Servidor de mock escuchando en { $url } (puerto { $port }).

@@ -1,0 +1,45 @@
+[package]
+name = "uf-mock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Serveur de mock local (plan 55) : exemples, spec, chaos, rejeu, temps réel"
+
+[features]
+# Dérive `specta::Type` sur les types exposés à l'UI.
+specta = ["dep:specta", "uf-model/specta"]
+
+[dependencies]
+uf-core.workspace = true
+uf-model.workspace = true
+uf-store.workspace = true
+uf-vars.workspace = true
+uf-soap.workspace = true
+apollo-compiler = "1.34"
+axum = { version = "0.8", features = ["ws"] }
+bytes = "1"
+futures-util = "0.3"
+http-body = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+regex = "1"
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_json_path = "0.7"
+specta = { workspace = true, optional = true }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time", "io-util"] }
+tokio-stream = "0.1"
+tokio-util = "0.7"
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"
+tokio-tungstenite = "0.28"
+uf-testkit.workspace = true
+
+[lints]
+workspace = true

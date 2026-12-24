@@ -233,6 +233,103 @@ fn cli(binary: &str) {
     }
 }
 
+
+/// Débit de `ufetch mock` sur un exemple statique, mesuré par `oha`.
+/// Sans `oha`, la mesure est ignorée (aucune ligne JSON).
+fn mock(binary: &str) {
+    if Command::new("oha")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("oha absent : mesure mock/throughput ignorée");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("uf-bench-mock-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let files = [
+        ("ufetch.yaml", "format: 1\nid: BM\nname: Bench\n".to_owned()),
+        (
+            "collection/users/get.req.yaml",
+            "format: 1\nid: GETUSER\nname: Get user\nmethod: GET\nurl: \"{{baseUrl}}/users/42\"\n".to_owned(),
+        ),
+        (
+            "collection/users/get.examples/ok.yaml",
+            "format: 1\nid: EXOK\nname: 200 OK\nresponse:\n  status: 200\n  headers:\n    - name: content-type\n      value: application/json\n  body: '{\"id\": 42, \"name\": \"Ada\"}'\n".to_owned(),
+        ),
+    ];
+    for (name, text) in files {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let mut child = Command::new(binary)
+        .args(["mock", "--collection"])
+        .arg(&dir)
+        .args(["--port", &port.to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("lancement de ufetch mock");
+    let started = Instant::now();
+    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+        if started.elapsed() > Duration::from_secs(15) {
+            let _ = child.kill();
+            panic!("ufetch mock ne répond pas sur le port {port}");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let output = Command::new("oha")
+        .args(["--no-tui", "-z", "3s", "-c", "50", "--json"])
+        .arg(format!("http://127.0.0.1:{port}/users/42"))
+        .output()
+        .expect("oha");
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+    let text = String::from_utf8_lossy(&output.stdout);
+    let rate = serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .as_ref()
+        .and_then(find_rps)
+        .or_else(|| text_rate(&text));
+    match rate {
+        Some(rate) => emit("mock/throughput", rate, "req/s"),
+        None => eprintln!(
+            "oha n'a pas donné de débit : {}",
+            String::from_utf8_lossy(&output.stderr)
+        ),
+    }
+}
+
+fn find_rps(value: &serde_json::Value) -> Option<f64> {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, item) in map {
+                let lower = key.to_ascii_lowercase();
+                if (lower.contains("requestsper") || lower == "rps" || lower == "throughput")
+                    && let Some(rate) = item.as_f64()
+                {
+                    return Some(rate);
+                }
+            }
+            map.values().find_map(find_rps)
+        }
+        serde_json::Value::Array(items) => items.iter().find_map(find_rps),
+        _ => None,
+    }
+}
+
+/// Repli : ligne texte `Requests/sec: 12345.6` d'oha.
+fn text_rate(text: &str) -> Option<f64> {
+    text.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("Requests/sec:")?;
+        rest.trim().split_whitespace().next()?.parse().ok()
+    })
+}
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
@@ -242,9 +339,10 @@ fn main() {
             args.get(2).and_then(|n| n.parse().ok()).unwrap_or(3),
         ),
         Some("cli") => cli(args.get(1).expect("chemin de ufetch")),
+        Some("mock") => mock(args.get(1).expect("chemin de ufetch")),
         _ => {
             eprintln!(
-                "usage : measure http [n] | measure startup <binaire> [runs] | measure cli <ufetch>"
+                "usage : measure http [n] | measure startup <binaire> [runs] | measure cli <ufetch> | measure mock <ufetch>"
             );
             std::process::exit(2);
         }

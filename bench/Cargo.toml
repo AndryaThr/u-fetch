@@ -21,6 +21,7 @@ gix = { version = "0.91", default-features = false, features = ["sha1", "status"
 rquickjs = "0.15"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 uf-testkit.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true

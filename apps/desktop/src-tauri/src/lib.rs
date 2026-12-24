@@ -3,6 +3,7 @@
 //! Toute la logique vit dans `uf-core` ; ici on ne fait qu'exposer l'API à l'UI.
 
 mod agents;
+mod mock;
 #[cfg(feature = "spike")]
 mod spike;
 
@@ -303,7 +304,7 @@ fn parent_dir(settings: &Settings, parent: Option<String>) -> PathBuf {
 }
 
 /// Les opérations git et disque ne bloquent pas le thread de l'IPC.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     run: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
 ) -> Result<T, CoreError> {
     tauri::async_runtime::spawn_blocking(run)
@@ -553,7 +554,7 @@ fn broadcast(subscribers: &Mutex<Vec<Channel<TreeSnapshot>>>, snapshot: &TreeSna
 
 /// Ouvre la collection `id` si besoin (cache, réconciliation, surveillance) ;
 /// `subscriber` reçoit l'arbre tout de suite puis à chaque changement.
-fn open_tree(
+pub(crate) fn open_tree(
     app: &tauri::AppHandle,
     id: &str,
     subscriber: Option<Channel<TreeSnapshot>>,
@@ -4772,6 +4773,10 @@ fn builder() -> Builder<tauri::Wry> {
                 theme_import_vscode,
                 theme_schema,
                 themes_watch,
+                mock::mock_start,
+                mock::mock_stop,
+                mock::mock_info,
+                mock::mock_requests,
                 agents::agent_server_sync,
                 agents::agent_server_watch,
                 agents::agent_server_answer,
@@ -5142,6 +5147,8 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<uf_core::watch_run::WatchTest>()
         .register::<uf_core::watch_run::WatchEvent>();
     let types = types
+        .register::<uf_mock::MockInfo>()
+        .register::<uf_mock::MockRequest>()
         .register::<uf_core::specs::Specs>()
         .register::<uf_core::specs::SpecReport>()
         .register::<uf_core::specs::SpecKey>()
@@ -5187,6 +5194,7 @@ pub fn run() {
         })
         .manage(Trees::default())
         .manage(agents::Agents::default())
+        .manage(mock::MockServerState::default())
         .manage(Replacements::default())
         .manage(Runs::default())
         .manage(OAuthLogin::default())
