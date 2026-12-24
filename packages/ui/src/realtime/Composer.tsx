@@ -32,7 +32,8 @@ export function Saved({
   selected: number;
   atOpen: boolean;
   onSelect(index: number): void;
-  onAtOpen(value: boolean): void;
+  /** Absent : ces éléments ne partent pas à l'ouverture. */
+  onAtOpen?(value: boolean): void;
   onAdd(): void;
   onRemove(): void;
 }) {
@@ -70,23 +71,25 @@ export function Saved({
       >
         <Icon name="action.delete" />
       </Button>
-      <label className="flex items-center gap-1.5">
-        <input
-          type="checkbox"
-          disabled={!names[selected]}
-          checked={atOpen}
-          onChange={(e) => onAtOpen(e.target.checked)}
-        />
-        {t("realtime-send-on-open")}
-      </label>
+      {onAtOpen && (
+        <label className="flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            disabled={!names[selected]}
+            checked={atOpen}
+            onChange={(e) => onAtOpen(e.target.checked)}
+          />
+          {t("realtime-send-on-open")}
+        </label>
+      )}
     </>
   );
 }
 
-/** Liste enregistrée (`messages:`, `emits:` ou `publishes:`) et élément choisi. */
+/** Liste enregistrée (`messages:`, `emits:`, `publishes:` ou `calls:`) et élément choisi. */
 export function useSaved<T extends { name?: string }>(
   { draft, edit }: ComposerProps,
-  list: "messages" | "emits" | "publishes",
+  list: "messages" | "emits" | "publishes" | "calls",
   action: "message" | "emit",
   blank: T,
 ) {

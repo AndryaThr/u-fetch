@@ -7,6 +7,7 @@
 mod frame;
 mod graphql;
 mod grpc;
+mod mcp;
 mod mqtt;
 mod socketio;
 pub(crate) mod sse;
@@ -28,6 +29,7 @@ use crate::http::{ExecEvent, Header, HttpEngine, ResolvedRequest, ResponseMeta, 
 
 pub use graphql::GraphqlConnection;
 pub use grpc::GrpcConnection;
+pub use mcp::{McpConnection, McpProcess};
 pub use mqtt::{MqttConnection, Will, topic_matches};
 pub use socketio::{BINARY_KEY, SioConnection, Transport};
 pub use sse::{SseConnection, SseEvent, SseParser};
@@ -154,7 +156,7 @@ pub struct Handshake {
     pub reason: String,
     pub request_headers: Vec<Header>,
     pub headers: Vec<Header>,
-    /// Body d'un refus.
+    /// Body d'un refus, ou présentation du serveur (MCP).
     pub body: String,
     /// Sous-protocole ou transport retenu.
     pub protocol: Option<String>,
@@ -404,7 +406,8 @@ impl Session {
         self.closing.notify_one();
     }
 
-    /// Attend la fin de la connexion en cours ; `false` si `limit` est dépassé.
+    /// Attend l'ouverture. Une session ouverte puis finie sans erreur, comme un
+    /// appel gRPC très court, compte comme ouverte.
     pub fn wait_open(
         &self,
         limit: Duration,
@@ -415,6 +418,7 @@ impl Session {
         loop {
             match inner.state {
                 SessionState::Open => return Ok(()),
+                SessionState::Closed if inner.handshake.is_some() => return Ok(()),
                 state if state.is_over() => {
                     return Err(inner
                         .error
@@ -469,6 +473,15 @@ impl Session {
             .wait_timeout(inner, left.min(Duration::from_millis(50)))
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         Ok(inner)
+    }
+
+    /// Patiente tant que l'appelant n'a pas absorbé les messages déjà reçus :
+    /// la mémoire reste bornée sans en perdre.
+    async fn breathe(&self) {
+        while self.lock().pending_events > MAX_PENDING {
+            let drained = self.drained.notified();
+            let _ = tokio::time::timeout(BATCH, drained).await;
+        }
     }
 
     /// Ajoute au journal une remarque sur le message `seq` (délai dépassé…).
@@ -610,13 +623,9 @@ impl Link {
         self.push(system(kind, text))
     }
 
-    /// Patiente tant que l'appelant n'a pas absorbé les messages déjà reçus :
-    /// la mémoire reste bornée sans en perdre.
+    /// [`Session::breathe`].
     pub async fn breathe(&self) {
-        while self.session.lock().pending_events > MAX_PENDING {
-            let drained = self.session.drained.notified();
-            let _ = tokio::time::timeout(BATCH, drained).await;
-        }
+        self.session.breathe().await;
     }
 }
 

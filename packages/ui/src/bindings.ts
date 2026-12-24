@@ -617,7 +617,7 @@ export type Handshake = {
 	reason: string,
 	requestHeaders: Header[],
 	headers: Header[],
-	/**  Body d'un refus. */
+	/**  Body d'un refus, ou présentation du serveur (MCP). */
 	body: string,
 	/**  Sous-protocole ou transport retenu. */
 	protocol?: string | null,

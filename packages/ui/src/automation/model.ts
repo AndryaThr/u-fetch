@@ -147,6 +147,7 @@ export interface StepDraft extends TimingDraft {
   sio?: PatchDraft;
   grpc?: PatchDraft;
   mqtt?: PatchDraft;
+  mcp?: PatchDraft;
   /** Connexion gardée ouverte après l'étape, ou reprise par elle. */
   connection?: string;
   actions?: Record<string, unknown>[];

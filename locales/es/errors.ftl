@@ -419,3 +419,12 @@ error-mqtt-topic-invalid = El topic «{ $topic }» no es válido aquí.
 error-mqtt-qos-invalid = { $qos } no es una calidad de servicio: 0, 1 o 2.
 error-mqtt-broker-invalid = La dirección del broker debe empezar por mqtt://, mqtts://, ws:// o wss://: { $url }
 error-mqtt-inflight = Demasiados mensajes esperan la confirmación del broker.
+
+## MCP (plan 51)
+error-mcp-untrusted = Apruebe esta colección para iniciar un servidor MCP: el archivo elige el programa que se ejecuta.
+error-mcp-command-missing = Indique el comando que inicia el servidor MCP.
+error-mcp-spawn = No se pudo iniciar «{ $command }»: { $message }
+error-mcp-exited = El servidor MCP se detuvo (código { $code }). Su salida de error está en los mensajes.
+error-mcp-initialize = No se pudo establecer la conexión MCP: { $message }
+error-mcp-arguments-invalid = Los argumentos de la llamada «{ $name }» no son JSON válido: { $message }
+error-mcp-message-invalid = El mensaje debe ser un objeto JSON con una clave «method».

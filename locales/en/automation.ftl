@@ -235,5 +235,5 @@ automation-connection = Connection
 automation-tab-actions = Actions
 automation-connection-hint = A named connection stays open for the next steps, which take it back by the same name.
 automation-actions-hint = One key per action: message, send, emit, publish, end, expect, wait or close.
-automation-actions-invalid = The JSON is incomplete, or has a key other than ws, sse, sio, grpc, mqtt, override and actions.
+automation-actions-invalid = The JSON is incomplete, or has a key other than ws, sse, sio, grpc, mqtt, mcp, override and actions.
 automation-add-session = Real-time connection

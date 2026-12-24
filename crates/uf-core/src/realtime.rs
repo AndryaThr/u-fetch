@@ -14,16 +14,17 @@ use uf_convert::codegen::live::{CodegenEmit, CodegenLive, LiveKind};
 use uf_db::LocalDb;
 use uf_exec::realtime::{
     BINARY_KEY, Backoff, DEFAULT_LOG_SIZE, DEFAULT_MAX_MESSAGE, Direction, Event,
-    GraphqlConnection, GrpcConnection, Handshake, MqttConnection, Options, OutMessage,
-    PublishProperties, RealtimeEngine, Session, SessionState, SioConnection, SseConnection,
-    Transport, Update, Will, WsConnection, topic_matches,
+    GraphqlConnection, GrpcConnection, Handshake, McpConnection, McpProcess, MqttConnection,
+    Options, OutMessage, PublishProperties, RealtimeEngine, Session, SessionState, SioConnection,
+    SseConnection, Transport, Update, Will, WsConnection, topic_matches,
 };
 use uf_exec::{HttpEngine, ResponseMeta};
 use uf_model::CoreError;
 use uf_model::collection::GraphqlTransport;
 use uf_model::protocol::{
-    BinaryEncoding, Correlation, MessageType, MqttPublish, MqttSubscription, MqttVersion,
-    OpenAction, RealtimeMessage, RealtimeScripts, RealtimeSettings, SioEmit, SioTransport,
+    BinaryEncoding, Correlation, McpCall, McpKind, McpRequest, McpTransport, MessageType,
+    MqttPublish, MqttSubscription, MqttVersion, OpenAction, RealtimeMessage, RealtimeScripts,
+    RealtimeSettings, SioEmit, SioTransport,
 };
 use uf_script::{Phase, ScriptHost, ScriptJob, ScriptSource, SendRequest, SendResponse};
 use uf_store::file::Item;
@@ -78,6 +79,8 @@ pub enum Draft {
     Message(RealtimeMessage),
     Emit(SioEmit),
     Publish(MqttPublish),
+    /// Appel à un serveur MCP.
+    Call(McpCall),
     Subscribe(MqttSubscription),
     /// Filtre à ne plus suivre.
     Unsubscribe(String),
@@ -95,6 +98,7 @@ pub struct Live {
     messages: Vec<RealtimeMessage>,
     emits: Vec<SioEmit>,
     publishes: Vec<MqttPublish>,
+    calls: Vec<McpCall>,
     correlation: Option<Correlation>,
     next_id: Mutex<u64>,
     /// Session de l'archive, si elle est gardée.
@@ -173,7 +177,7 @@ pub(crate) fn json_path(path: &str, text: &str) -> Option<String> {
 
 impl Draft {
     /// Brouillon de l'interface : `{ kind, value }`, où `kind` est `message`,
-    /// `emit`, `publish`, `subscribe`, `unsubscribe`, `ping` ou `end`.
+    /// `emit`, `publish`, `call`, `subscribe`, `unsubscribe`, `ping` ou `end`.
     pub fn from_json(value: &Value) -> Result<Self, CoreError> {
         use uf_model::record::FromNode;
         let node = crate::settings::from_json(&value["value"]);
@@ -182,6 +186,7 @@ impl Draft {
             "end" => Ok(Draft::End),
             "emit" => Ok(Draft::Emit(SioEmit::from_node(node, "emit")?)),
             "publish" => Ok(Draft::Publish(MqttPublish::from_node(node, "publish")?)),
+            "call" => Ok(Draft::Call(McpCall::from_node(node, "call")?)),
             "subscribe" => Ok(Draft::Subscribe(MqttSubscription::from_node(
                 node,
                 "subscribe",
@@ -219,6 +224,9 @@ impl Live {
             .find(|publish| publish.name.as_deref() == Some(name));
         if let Some(publish) = publish {
             return Ok(Draft::Publish(publish.clone()));
+        }
+        if let Some(call) = self.calls.iter().find(|call| call.name == name) {
+            return Ok(Draft::Call(call.clone()));
         }
         self.emits
             .iter()
@@ -278,6 +286,7 @@ impl Live {
             Draft::Ping => OutMessage::Ping,
             Draft::End => OutMessage::End,
             Draft::Publish(publish) => mqtt_publish(loaded, publish)?,
+            Draft::Call(call) => OutMessage::Text(mcp_call(loaded, call)?),
             Draft::Subscribe(wanted) => OutMessage::Subscribe {
                 topic: render_text(loaded, &wanted.topic)?,
                 qos: qos(wanted.qos)?,
@@ -372,11 +381,84 @@ impl Live {
         })
     }
 
+    /// Joue les appels MCP enregistrés, chacun une fois le précédent répondu. Une
+    /// erreur est montrée au journal et arrête la suite.
+    pub(crate) fn play_calls(&self, deadline: Option<Instant>, cancelled: &dyn Fn() -> bool) {
+        for call in &self.calls {
+            let left = deadline.map_or(DEFAULT_REPLY, |at| {
+                at.saturating_duration_since(Instant::now())
+            });
+            let answered = self
+                .send(&Draft::Call(call.clone()))
+                .and_then(|seq| self.wait_reply(seq, left, cancelled));
+            if let Err(error) = answered {
+                self.session.system_error(&error);
+                return;
+            }
+        }
+    }
+
     fn hide(&self, event: &mut Event) {
         if !event.binary {
             event.text = mask(&event.text, &self.secrets);
         }
     }
+}
+
+/// Appel MCP en JSON-RPC, sans numéro : le client le donne.
+fn mcp_call(loaded: &LoadedVariables, call: &McpCall) -> Result<String, CoreError> {
+    let target = render_text(loaded, call.target.trim())?;
+    if call.kind == McpKind::Resource {
+        return Ok(json!({ "method": "resources/read", "params": { "uri": target } }).to_string());
+    }
+    let mut params = json!({ "name": target });
+    if let Some(text) = call.arguments.as_deref().filter(|t| !t.trim().is_empty()) {
+        // Un guillemet dans une valeur ne casse rien ; `{{n}}` hors d'une chaîne
+        // n'est pas encore du JSON et se rend d'abord.
+        params["arguments"] = match serde_json::from_str(text) {
+            Ok(value) => render_json(loaded, value)?,
+            Err(_) => serde_json::from_str(&render_text(loaded, text)?).map_err(|e| {
+                CoreError::new("mcp-arguments-invalid")
+                    .arg("name", call.name.as_str())
+                    .arg("message", e.to_string())
+            })?,
+        };
+    }
+    let method = match call.kind {
+        McpKind::Prompt => "prompts/get",
+        _ => "tools/call",
+    };
+    Ok(json!({ "method": method, "params": params }).to_string())
+}
+
+/// Processus d'un serveur stdio.
+fn mcp_process(
+    loaded: &LoadedVariables,
+    r: &McpRequest,
+    root: &std::path::Path,
+) -> Result<McpProcess, CoreError> {
+    let command = render_text(loaded, r.command.as_deref().unwrap_or_default().trim())?;
+    if command.is_empty() {
+        return Err(CoreError::new("mcp-command-missing"));
+    }
+    Ok(McpProcess {
+        command,
+        args: r
+            .args
+            .iter()
+            .map(|arg| render_text(loaded, arg))
+            .collect::<Result<_, _>>()?,
+        env: r
+            .env
+            .iter()
+            .filter(|row| row.enabled)
+            .map(|row| {
+                let value = render_text(loaded, row.value.as_deref().unwrap_or_default())?;
+                Ok((render_text(loaded, &row.name)?, value))
+            })
+            .collect::<Result<_, CoreError>>()?,
+        cwd: root.to_path_buf(),
+    })
 }
 
 fn qos(value: u32) -> Result<u8, CoreError> {
@@ -521,6 +603,7 @@ struct Parts {
     messages: Vec<RealtimeMessage>,
     emits: Vec<SioEmit>,
     publishes: Vec<MqttPublish>,
+    calls: Vec<McpCall>,
     on_open: Vec<OpenAction>,
     correlation: Option<Correlation>,
     scripts: Option<RealtimeScripts>,
@@ -534,6 +617,7 @@ fn parts(item: &Item) -> Option<Parts> {
             messages: r.messages.clone(),
             emits: Vec::new(),
             publishes: Vec::new(),
+            calls: Vec::new(),
             on_open: r.on_open.clone(),
             correlation: r.correlation.clone(),
             scripts: r.scripts.clone(),
@@ -547,6 +631,7 @@ fn parts(item: &Item) -> Option<Parts> {
                 messages: Vec::new(),
                 emits: Vec::new(),
                 publishes: Vec::new(),
+                calls: Vec::new(),
                 on_open: Vec::new(),
                 correlation: None,
                 scripts: r.scripts.clone(),
@@ -558,6 +643,7 @@ fn parts(item: &Item) -> Option<Parts> {
             messages: Vec::new(),
             emits: r.emits.clone(),
             publishes: Vec::new(),
+            calls: Vec::new(),
             on_open: r.on_open.clone(),
             correlation: None,
             scripts: r.scripts.clone(),
@@ -572,6 +658,7 @@ fn parts(item: &Item) -> Option<Parts> {
                 messages: Vec::new(),
                 emits: Vec::new(),
                 publishes: Vec::new(),
+                calls: Vec::new(),
                 on_open: Vec::new(),
                 correlation: None,
                 scripts: r.scripts.clone(),
@@ -583,16 +670,34 @@ fn parts(item: &Item) -> Option<Parts> {
             messages: Vec::new(),
             emits: Vec::new(),
             publishes: r.publishes.clone(),
+            calls: Vec::new(),
             on_open: r.on_open.clone(),
             correlation: None,
             scripts: r.scripts.clone(),
         },
+        Item::Mcp(r) => {
+            // Un appel ne se rejoue pas de lui-même, un processus non plus.
+            let mut options = Options::default();
+            options.reconnect.enabled = false;
+            Parts {
+                protocol: "mcp",
+                options,
+                messages: Vec::new(),
+                emits: Vec::new(),
+                publishes: Vec::new(),
+                calls: r.calls.clone(),
+                on_open: Vec::new(),
+                correlation: None,
+                scripts: None,
+            }
+        }
         Item::Graphql(_) if is_session(item) => Parts {
             protocol: "graphql",
             options: Options::default(),
             messages: Vec::new(),
             emits: Vec::new(),
             publishes: Vec::new(),
+            calls: Vec::new(),
             on_open: Vec::new(),
             correlation: None,
             scripts: None,
@@ -604,7 +709,12 @@ fn parts(item: &Item) -> Option<Parts> {
 /// Vrai si `item` s'ouvre comme une session.
 pub fn is_session(item: &Item) -> bool {
     match item {
-        Item::Ws(_) | Item::Sse(_) | Item::Sio(_) | Item::Grpc(_) | Item::Mqtt(_) => true,
+        Item::Ws(_)
+        | Item::Sse(_)
+        | Item::Sio(_)
+        | Item::Grpc(_)
+        | Item::Mqtt(_)
+        | Item::Mcp(_) => true,
         // Transport des subscriptions (plan 45).
         Item::Graphql(r) => matches!(r.transport, GraphqlTransport::Ws | GraphqlTransport::Sse),
         _ => false,
@@ -738,6 +848,14 @@ pub fn open(
         .realtime
         .as_ref()
         .ok_or_else(|| CoreError::new("realtime-not-open"))?;
+    let stdio = match item {
+        Item::Mcp(r) if r.transport == McpTransport::Stdio => Some(r),
+        _ => None,
+    };
+    // Le fichier choisit le programme à lancer : même accord que pour les scripts.
+    if stdio.is_some() && !pipeline.trusted() {
+        return Err(CoreError::new("mcp-untrusted"));
+    }
     let mut blocked = None;
     let prepared = pipeline.prepare(path, item, context, &mut |report| {
         blocked = blocked.take().or(report.failure());
@@ -754,7 +872,14 @@ pub fn open(
         None => pipeline.variables(path, context)?,
     };
     let request = prepared.resolved;
-    let url = mask(&request.url, &prepared.tail.secret_values);
+    // Un modèle, variables comprises : ni secret ni adresse factice.
+    let url = match stdio {
+        Some(r) => std::iter::once(r.command.as_deref().unwrap_or_default())
+            .chain(r.args.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" "),
+        None => mask(&request.url, &prepared.tail.secret_values),
+    };
     let trusted = pipeline.trusted();
     let mut scripts = parts.scripts.take().filter(|_| context.scripts);
     if scripts.is_some() && !trusted {
@@ -799,7 +924,7 @@ pub fn open(
     };
     let session = connect(
         realtime,
-        pipeline.tree.storage(),
+        pipeline.tree,
         item,
         request,
         &loaded,
@@ -818,6 +943,7 @@ pub fn open(
         messages: parts.messages,
         emits: parts.emits,
         publishes: parts.publishes,
+        calls: parts.calls,
         correlation: parts.correlation,
         next_id: Mutex::new(0),
         archived,
@@ -859,7 +985,7 @@ pub fn open(
 
 fn connect(
     realtime: &Realtime,
-    storage: &dyn uf_store::storage::Storage,
+    tree: &crate::tree::Tree,
     item: &Item,
     request: uf_exec::ResolvedRequest,
     loaded: &LoadedVariables,
@@ -964,7 +1090,7 @@ fn connect(
             let schema = r
                 .proto
                 .as_deref()
-                .map(|proto| crate::grpc::schema(storage, &render_text(loaded, proto)?))
+                .map(|proto| crate::grpc::schema(tree.storage(), &render_text(loaded, proto)?))
                 .transpose()?;
             engine.open_grpc(
                 GrpcConnection {
@@ -1034,6 +1160,26 @@ fn connect(
                         .map(|wanted| Ok((render_text(loaded, &wanted.topic)?, qos(wanted.qos)?)))
                         .collect::<Result<_, CoreError>>()?,
                     max_message: limit(r.settings.as_ref()),
+                },
+                options,
+                sink,
+            )
+        }
+        Item::Mcp(r) => {
+            let version = r
+                .protocol_version
+                .as_deref()
+                .map(|version| render_text(loaded, version.trim()))
+                .transpose()?;
+            engine.open_mcp(
+                McpConnection {
+                    http: realtime.http.clone(),
+                    request,
+                    process: (r.transport == McpTransport::Stdio)
+                        .then(|| mcp_process(loaded, r, tree.root()))
+                        .transpose()?,
+                    version: version.filter(|version| !version.is_empty()),
+                    max_message: DEFAULT_MAX_MESSAGE,
                 },
                 options,
                 sink,

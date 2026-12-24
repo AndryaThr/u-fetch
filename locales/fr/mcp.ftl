@@ -1,0 +1,27 @@
+## MCP (plan 51)
+tree-new-mcp = Nouveau client MCP
+tree-new-mcp-name = Nouveau client MCP
+mcp-transport = Transport
+mcp-transport-stdio = Commande
+mcp-transport-http = HTTP
+mcp-command = Commande du serveur
+mcp-tab-process = Processus
+mcp-process-hint = Le serveur est lancé dans le dossier de la collection à la connexion, puis arrêté à la déconnexion.
+mcp-args = Arguments, un par ligne
+mcp-env = Variables d’environnement
+mcp-option-protocolVersion = Version du protocole
+mcp-catalog = Éléments du serveur
+mcp-catalog-closed = Connectez-vous pour voir ce que propose le serveur.
+mcp-catalog-empty = Le serveur ne propose rien.
+mcp-refresh = Relire la liste
+mcp-kind = Type d’élément
+mcp-kind-tool = Outil
+mcp-kind-tools = Outils
+mcp-kind-resource = Ressource
+mcp-kind-resources = Ressources
+mcp-kind-prompt = Prompt
+mcp-kind-prompts = Prompts
+mcp-target = Nom ou URI
+mcp-arguments = Arguments
+mcp-call = Appeler
+mcp-approve = Approuver cette collection

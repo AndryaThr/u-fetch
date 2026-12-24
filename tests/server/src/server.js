@@ -15,6 +15,7 @@ import { graphqlRoutes } from "./routes/graphql.js";
 import { grpcServer } from "./routes/grpc.js";
 import { httpRoutes } from "./routes/http.js";
 import { llmRoutes } from "./routes/llm.js";
+import { mcpRoutes } from "./routes/mcp.js";
 import { mqttBroker } from "./routes/mqtt.js";
 import { openapiRoutes } from "./routes/openapi.js";
 import { productsRoutes } from "./routes/products.js";
@@ -57,6 +58,7 @@ export function createTestServer(options = {}) {
   soapRoutes(router);
   sseRoutes(router);
   llmRoutes(router);
+  mcpRoutes(router);
 
   const onRequest = (req, res) => handle(req, res).catch((err) => fail(res, err));
   // Un autre upgrade (`h2c`, proposé par le client HTTP de Java) reste une requête HTTP.

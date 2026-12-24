@@ -193,7 +193,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [x] [48 MQTT](48-mqtt.md)
 - [x] [49 HTTP/3 et inspection](49-http3-inspection.md)
 - [x] [50 Requêtes LLM](50-requetes-llm.md) (Windows ; Ollama réel à vérifier)
-- [ ] [51 Client MCP](51-client-mcp.md)
+- [x] [51 Client MCP](51-client-mcp.md) (Windows ; Linux à vérifier)
 - [ ] [52 Serveur MCP](52-serveur-mcp.md)
 
 ### P4 : cycle de vie des API

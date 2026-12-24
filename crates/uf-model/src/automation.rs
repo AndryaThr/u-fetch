@@ -11,8 +11,8 @@ use crate::error::CoreError;
 use crate::expect::Expect;
 use crate::node::{Map, Node};
 use crate::protocol::{
-    GrpcRequest, MqttPublish, MqttRequest, RealtimeMessage, SioEmit, SioRequest, SseRequest,
-    WsRequest,
+    GrpcRequest, McpCall, McpRequest, MqttPublish, MqttRequest, RealtimeMessage, SioEmit,
+    SioRequest, SseRequest, WsRequest,
 };
 use crate::record::{FromNode, Named, ToNode, child, invalid, mapping};
 use crate::{record, string_enum};
@@ -226,6 +226,8 @@ record! {
         opt emit: Option<SioEmit> = "emit",
         /// Publication MQTT.
         opt publish: Option<MqttPublish> = "publish",
+        /// Appel à un serveur MCP.
+        opt call: Option<McpCall> = "call",
         opt expect: Option<RealtimeExpect> = "expect",
         opt wait: Option<RealtimeWait> = "wait",
         /// `true` : plus de messages du client, la réponse suit (streaming gRPC).
@@ -242,6 +244,7 @@ impl RealtimeAction {
             self.send.is_some(),
             self.emit.is_some(),
             self.publish.is_some(),
+            self.call.is_some(),
             self.expect.is_some(),
             self.wait.is_some(),
             self.end.is_some(),
@@ -277,6 +280,8 @@ record! {
         opt grpc: Option<Inline<GrpcRequest>> = "grpc",
         /// Connexion MQTT intégrée (plan 48).
         opt mqtt: Option<Inline<MqttRequest>> = "mqtt",
+        /// Serveur MCP intégré (plan 51).
+        opt mcp: Option<Inline<McpRequest>> = "mcp",
         /// Nom d'une connexion gardée ouverte après l'étape. Sans requête,
         /// l'étape reprend cette connexion.
         opt connection: Option<String> = "connection",

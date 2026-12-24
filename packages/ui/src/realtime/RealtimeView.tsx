@@ -5,6 +5,7 @@ import { EnvironmentSelect, ProtectedConfirm } from "../environments/Environment
 import { CallStatus } from "../grpc/CallStatus";
 import { GrpcPanel } from "../grpc/GrpcPanel";
 import { Icon } from "../icons";
+import { McpPanel, McpProcess } from "../mcp/McpPanel";
 import { PublishComposer, Subscriptions } from "../mqtt/MqttPanel";
 import { useSignal } from "../reactive";
 import { AuthTab } from "../request/AuthTab";
@@ -41,6 +42,7 @@ const TABS: Record<Protocol, readonly string[]> = {
   graphql: ["body", "headers", "auth", "options", "docs"],
   grpc: ["message", "metadata", "auth", "scripts", "options", "docs"],
   mqtt: ["message", "subscriptions", "scripts", "options", "docs"],
+  mcp: ["message", "process", "headers", "auth", "options", "docs"],
 };
 
 /** Poignée de main : demande, réponse et temps. */
@@ -79,7 +81,7 @@ function HandshakeDetails({ state }: { state: LiveState }) {
   );
 }
 
-/** Éditeur et session d'un fichier WebSocket, SSE, Socket.IO, gRPC ou MQTT, ou d'une subscription GraphQL. */
+/** Éditeur et session d'un fichier WebSocket, SSE, Socket.IO, gRPC, MQTT ou MCP, ou d'une subscription GraphQL. */
 export default function RealtimeView({
   protocol,
   collectionId,
@@ -107,7 +109,7 @@ export default function RealtimeView({
   onSplitToggle(): void;
   onSplitResize(size: number): void;
 }) {
-  const { i18n, transport, settings, environments: all } = useApp();
+  const { i18n, transport, settings, environments: all, collections } = useApp();
   const { t } = i18n;
   const draft = anyDraft as unknown as RealtimeDraft;
   const edit = (change: (d: RealtimeDraft) => RealtimeDraft) =>
@@ -120,8 +122,12 @@ export default function RealtimeView({
   const [showsCode, setShowsCode] = useState(false);
   const [error, setError] = useState<CoreError>();
 
-  // L'adresse d'un broker a sa propre clé dans le fichier.
-  const addressKey = protocol === "mqtt" ? "broker" : "url";
+  const stdio = protocol === "mcp" && draft.transport !== "http";
+  // L'adresse d'un broker et la commande d'un serveur ont leur propre clé.
+  const addressKey = protocol === "mqtt" ? "broker" : stdio ? "command" : "url";
+  const tabs = TABS[protocol].filter(
+    (name) => protocol !== "mcp" || !(stdio ? ["headers", "auth"] : ["process"]).includes(name),
+  );
   const address = String(draft[addressKey] ?? "");
   const active = isOpen(state.phase);
   const open = state.phase === "open";
@@ -135,6 +141,11 @@ export default function RealtimeView({
     if (environment?.protected && ask) setConfirming(true);
     else connect();
   };
+  const approve = () =>
+    void transport
+      .collectionTrust(collectionId, true)
+      .then(() => collections.refresh())
+      .catch((reason: CoreError) => setError(reason));
   const onKeyDown = (e: KeyboardEvent) => {
     if (!e.ctrlKey || !e.currentTarget.contains(e.target as Node)) return;
     if (e.key.toLowerCase() === "s") void save();
@@ -174,7 +185,7 @@ export default function RealtimeView({
             )}
           </span>
           <EnvironmentSelect collectionId={collectionId} onError={setError} />
-          {protocol !== "mqtt" && (
+          {protocol !== "mqtt" && protocol !== "mcp" && (
             <Button
               variant="ghost"
               size="icon"
@@ -210,12 +221,28 @@ export default function RealtimeView({
                   </option>
                 ))}
               </Select>
+            ) : protocol === "mcp" ? (
+              <Select
+                className="h-full rounded-r-none border-0"
+                aria-label={t("mcp-transport")}
+                disabled={active}
+                value={stdio ? "stdio" : "http"}
+                onChange={(e) =>
+                  edit((d) => ({ ...d, transport: e.target.value as RealtimeDraft["transport"] }))
+                }
+              >
+                {(["stdio", "http"] as const).map((name) => (
+                  <option key={name} value={name}>
+                    {t(`mcp-transport-${name}`)}
+                  </option>
+                ))}
+              </Select>
             ) : (
               <Icon name={`protocol.${protocol}`} className="mx-3 text-fg-muted" />
             )}
             <input
               className="h-full min-w-0 flex-1 rounded-r-md bg-transparent px-3 font-editor outline-none"
-              aria-label={t("request-url")}
+              aria-label={t(stdio ? "mcp-command" : "request-url")}
               spellCheck={false}
               autoComplete="off"
               value={address}
@@ -223,7 +250,7 @@ export default function RealtimeView({
                 edit((d) => ({
                   ...d,
                   [addressKey]: url,
-                  ...(["graphql", "grpc", "mqtt"].includes(protocol)
+                  ...(["graphql", "grpc", "mqtt", "mcp"].includes(protocol)
                     ? {}
                     : { params: paramsFromUrl(url, d.params) }),
                   ...(protocol === "sse" ? { pathParams: syncPathParams(url, d.pathParams) } : {}),
@@ -256,6 +283,11 @@ export default function RealtimeView({
             {i18n.error(shownError)}
           </p>
         )}
+        {shownError?.code === "mcp-untrusted" && (
+          <Button className="self-start" onClick={approve}>
+            {t("mcp-approve")}
+          </Button>
+        )}
       </Pane>
       <PanelGroup
         key={split.orientation}
@@ -264,16 +296,18 @@ export default function RealtimeView({
       >
         <Panel id="request" minSize={140} className="flex">
           <Pane className="flex-1">
-            <Tabs defaultValue={TABS[protocol][0]}>
+            <Tabs defaultValue={tabs[0]}>
               <TabsList aria-label={t("request-tabs")} className="border-b border-border px-1">
-                {TABS[protocol].map((name) => (
+                {tabs.map((name) => (
                   <TabsTrigger key={name} value={name}>
                     {t(
-                      ["message", "options", "metadata", "subscriptions"].includes(name)
-                        ? `realtime-tab-${name}`
-                        : name === "body" && protocol === "graphql"
-                          ? "graphql-tab-query"
-                          : `request-tab-${name}`,
+                      name === "process"
+                        ? "mcp-tab-process"
+                        : ["message", "options", "metadata", "subscriptions"].includes(name)
+                          ? `realtime-tab-${name}`
+                          : name === "body" && protocol === "graphql"
+                            ? "graphql-tab-query"
+                            : `request-tab-${name}`,
                     )}
                   </TabsTrigger>
                 ))}
@@ -282,6 +316,7 @@ export default function RealtimeView({
                 {protocol === "ws" && <MessageComposer {...composer} />}
                 {protocol === "sio" && <EmitComposer {...composer} />}
                 {protocol === "mqtt" && <PublishComposer {...composer} />}
+                {protocol === "mcp" && <McpPanel {...composer} state={state} />}
                 {protocol === "grpc" && (
                   <GrpcPanel
                     collectionId={collectionId}
@@ -297,6 +332,11 @@ export default function RealtimeView({
                   />
                 )}
               </TabsContent>
+              {stdio && (
+                <TabsContent value="process">
+                  <McpProcess draft={draft} edit={edit} />
+                </TabsContent>
+              )}
               {protocol === "mqtt" && (
                 <TabsContent value="subscriptions">
                   <Subscriptions {...composer} />
@@ -426,7 +466,7 @@ export default function RealtimeView({
                   revision={state.phase}
                   onShow={live.show}
                   onReplay={
-                    protocol === "sse" || protocol === "graphql" || active
+                    ["sse", "graphql", "mcp"].includes(protocol) || active
                       ? undefined
                       : (session) => live.open(path, draft, session.id ?? undefined)
                   }

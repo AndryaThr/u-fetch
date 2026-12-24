@@ -4,6 +4,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use serde_json::{Value, json};
 use uf_exec::realtime::{Event, SessionState};
 use uf_model::CoreError;
 use uf_model::automation::{RealtimeAction, RealtimeExpect};
@@ -63,6 +64,8 @@ enum Ending {
     Stream,
     /// Une seule réponse, attendue comme celle d'une requête HTTP.
     Reply,
+    /// Appels enregistrés d'un serveur MCP, joués l'un après l'autre.
+    Calls,
 }
 
 impl Ending {
@@ -74,6 +77,7 @@ impl Ending {
             (Item::Grpc(r), _) if r.messages.is_empty() => Ending::Quiet,
             (Item::Grpc(_), Some("client")) => Ending::Reply,
             (Item::Grpc(_), _) => Ending::Stream,
+            (Item::Mcp(_), _) => Ending::Calls,
             _ => Ending::Quiet,
         }
     }
@@ -152,9 +156,12 @@ impl Conversation {
         let events = self.live.session().events_after(self.start);
         exchange(
             self.live.session(),
-            outcome(self.live.session(), &events)
-                .to_string()
-                .into_bytes(),
+            match self.ending {
+                Ending::Calls => replies(&events),
+                _ => outcome(self.live.session(), &events),
+            }
+            .to_string()
+            .into_bytes(),
         )
     }
 
@@ -194,6 +201,11 @@ impl Conversation {
                 sent = self
                     .live
                     .send_with(&loaded, &Draft::Publish(publish.clone()))?;
+            } else if let Some(call) = &action.call {
+                sent = self.live.send_with(&loaded, &Draft::Call(call.clone()))?;
+                // L'étape rend la réponse : elle est toujours attendue.
+                let answer = self.live.wait_reply(sent, bounded(WAIT), cancelled)?;
+                self.cursor = self.cursor.max(answer.seq);
             } else if let Some(expect) = &action.expect {
                 let limit = bounded(expect.timeout_ms.map_or(EXPECT, Duration::from_millis));
                 let wanted = Wanted::new(&loaded, expect)?;
@@ -241,6 +253,10 @@ impl Conversation {
     /// jusqu'à sa fin, une autre session jusqu'à une seconde de silence ; trente
     /// secondes au plus, sauf pour une réponse unique.
     pub(crate) fn settle(&self, until: &Until, cancelled: &dyn Fn() -> bool) {
+        if self.ending == Ending::Calls {
+            let deadline = until.duration.map(|limit| Instant::now() + limit);
+            return self.live.play_calls(deadline, cancelled);
+        }
         let session = self.live.session();
         let cap = until.duration.unwrap_or(match self.ending {
             Ending::Reply => Duration::MAX,
@@ -264,6 +280,31 @@ impl Conversation {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+}
+
+/// Résultats des appels d'un serveur MCP : celui de l'appel s'il est seul, sinon leur
+/// liste. Une erreur JSON-RPC reste sous sa clé `error`.
+fn replies(events: &[Event]) -> Value {
+    let mut all: Vec<Value> = events
+        .iter()
+        .filter(|event| {
+            event.reply_to.is_some()
+                && matches!(
+                    event.name.as_deref(),
+                    Some("tools/call" | "resources/read" | "prompts/get")
+                )
+        })
+        .map(|event| match serde_json::from_str::<Value>(&event.text) {
+            Ok(mut answer) if answer.get("result").is_some() => answer["result"].take(),
+            Ok(answer) => json!({ "error": answer["error"] }),
+            Err(_) => json!({ "error": { "message": event.text } }),
+        })
+        .collect();
+    if all.len() == 1 {
+        all.remove(0)
+    } else {
+        Value::Array(all)
     }
 }
 

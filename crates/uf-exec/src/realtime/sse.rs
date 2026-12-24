@@ -9,10 +9,10 @@ use tokio::sync::mpsc;
 use uf_model::CoreError;
 
 use super::{
-    Abort, Adapter, Command, Data, Direction, Ended, Event, Failure, Handshake, Link, Options,
+    Adapter, Command, Data, Direction, Ended, Event, Failure, Handshake, Link, Options,
     RealtimeEngine, Running, Session, Update, handshake_of,
 };
-use crate::http::{ExecEvent, Header, HttpEngine, ResolvedRequest, is_event_stream};
+use crate::http::{ExecEvent, ExecId, Header, HttpEngine, ResolvedRequest, is_event_stream};
 
 /// Octets en attente au-delà desquels la réception est suspendue.
 const MAX_QUEUED: usize = 4 * 1024 * 1024;
@@ -141,9 +141,88 @@ impl RealtimeEngine {
     }
 }
 
-enum Signal {
+/// Nouvelle d'une réponse lue au fil de l'eau.
+pub(crate) enum Signal {
     Event(Box<ExecEvent>),
     Chunk(Vec<u8>),
+}
+
+/// Réponse HTTP reçue par morceaux ; abandonnée, elle est interrompue. La réception
+/// est suspendue quand trop de morceaux attendent.
+pub(crate) struct Incoming {
+    http: Arc<HttpEngine>,
+    id: ExecId,
+    signals: mpsc::UnboundedReceiver<Signal>,
+    queued: Arc<AtomicUsize>,
+    /// Taille du dernier morceau remis, absorbé quand le suivant est demandé.
+    taken: usize,
+}
+
+impl Incoming {
+    pub fn open(http: Arc<HttpEngine>, request: ResolvedRequest) -> Self {
+        let (tx, signals) = mpsc::unbounded_channel();
+        let queued = Arc::new(AtomicUsize::new(0));
+        let (events, chunks, waiting) = (tx.clone(), tx, queued.clone());
+        let id = http.stream(
+            request,
+            false,
+            move |event| {
+                let _ = events.send(Signal::Event(Box::new(event)));
+            },
+            move |chunk| {
+                if waiting.load(Ordering::Acquire) > MAX_QUEUED {
+                    // Le réveil passe par `resume` une fois la file absorbée ; si
+                    // elle vient de l'être, personne ne réveillerait : on continue.
+                    if waiting.fetch_or(PAUSED, Ordering::AcqRel) > MAX_QUEUED / 2 {
+                        return false;
+                    }
+                    waiting.fetch_and(!PAUSED, Ordering::AcqRel);
+                }
+                waiting.fetch_add(chunk.len(), Ordering::AcqRel);
+                let _ = chunks.send(Signal::Chunk(chunk.to_vec()));
+                true
+            },
+        );
+        Self {
+            http,
+            id,
+            signals,
+            queued,
+            taken: 0,
+        }
+    }
+
+    pub async fn next(&mut self) -> Option<Signal> {
+        let taken = std::mem::take(&mut self.taken);
+        if taken > 0 {
+            let left = self.queued.fetch_sub(taken, Ordering::AcqRel) - taken;
+            if left & PAUSED != 0 && (left & !PAUSED) < MAX_QUEUED / 2 {
+                self.queued.fetch_and(!PAUSED, Ordering::AcqRel);
+                self.http.resume(self.id);
+            }
+        }
+        let signal = self.signals.recv().await;
+        if let Some(Signal::Chunk(chunk)) = &signal {
+            self.taken = chunk.len();
+        }
+        signal
+    }
+
+    /// Début du body d'une réponse finie qui n'était pas un flux.
+    pub fn body(&self, limit: usize) -> Vec<u8> {
+        self.http
+            .store()
+            .read(self.id, 0, limit as u64)
+            .and_then(Result::ok)
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for Incoming {
+    fn drop(&mut self) {
+        self.http.cancel(self.id);
+        self.http.store().remove(self.id);
+    }
 }
 
 impl Adapter for SseConnection {
@@ -175,31 +254,7 @@ impl SseConnection {
         }
         let sent = request.headers.clone();
         let url = request.url.clone();
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let queued = Arc::new(AtomicUsize::new(0));
-        let (events, chunks, waiting) = (tx.clone(), tx, queued.clone());
-        let http = self.http.clone();
-        let id = http.stream(
-            request,
-            false,
-            move |event| {
-                let _ = events.send(Signal::Event(Box::new(event)));
-            },
-            move |chunk| {
-                if waiting.load(Ordering::Acquire) > MAX_QUEUED {
-                    // Le réveil passe par `resume` une fois la file absorbée ; si
-                    // elle vient de l'être, personne ne réveillerait : on continue.
-                    if waiting.fetch_or(PAUSED, Ordering::AcqRel) > MAX_QUEUED / 2 {
-                        return false;
-                    }
-                    waiting.fetch_and(!PAUSED, Ordering::AcqRel);
-                }
-                waiting.fetch_add(chunk.len(), Ordering::AcqRel);
-                let _ = chunks.send(Signal::Chunk(chunk.to_vec()));
-                true
-            },
-        );
-        let _abort = Abort(&http, id);
+        let mut incoming = Incoming::open(self.http.clone(), request);
         let mut parser = SseParser {
             id: self.last_event_id.clone(),
             ..SseParser::default()
@@ -207,7 +262,7 @@ impl SseConnection {
         let mut wait = None;
         loop {
             let signal = tokio::select! {
-                signal = rx.recv() => signal,
+                signal = incoming.next() => signal,
                 command = link.commands.recv() => match command {
                     Some(Command::Send(_, reply)) => {
                         let _ = reply.send(Err(super::ws::unsupported()));
@@ -247,11 +302,6 @@ impl SseConnection {
                         });
                     }
                     link.breathe().await;
-                    let left = queued.fetch_sub(chunk.len(), Ordering::AcqRel) - chunk.len();
-                    if left & PAUSED != 0 && (left & !PAUSED) < MAX_QUEUED / 2 {
-                        queued.fetch_and(!PAUSED, Ordering::AcqRel);
-                        http.resume(id);
-                    }
                 }
                 Some(Signal::Event(event)) => match *event {
                     ExecEvent::Headers {
@@ -267,16 +317,10 @@ impl SseConnection {
                     }
                     ExecEvent::Done { meta } => {
                         if link.opened {
-                            http.store().remove(id);
                             // Le serveur a fini sa réponse : le flux est complet.
                             return Ok(Ended::default());
                         }
-                        let body = http
-                            .store()
-                            .read(id, 0, 256 * 1024)
-                            .and_then(Result::ok)
-                            .unwrap_or_default();
-                        http.store().remove(id);
+                        let body = incoming.body(256 * 1024);
                         let error = if (200..300).contains(&meta.status) {
                             CoreError::new("sse-not-a-stream")
                         } else {

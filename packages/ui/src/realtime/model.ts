@@ -1,11 +1,11 @@
 import type { KeyValueDraft } from "../request/model";
 
-/** Protocoles qui s'ouvrent comme une session (plans 42 à 48). */
-export type Protocol = "ws" | "sse" | "sio" | "graphql" | "grpc" | "mqtt";
+/** Protocoles qui s'ouvrent comme une session (plans 42 à 51). */
+export type Protocol = "ws" | "sse" | "sio" | "graphql" | "grpc" | "mqtt" | "mcp";
 
 /** Envoi composé dans l'éditeur, pour une session ouverte. */
 export interface Outgoing {
-  kind: "message" | "emit" | "publish" | "subscribe" | "unsubscribe" | "ping" | "end";
+  kind: "message" | "emit" | "publish" | "call" | "subscribe" | "unsubscribe" | "ping" | "end";
   value?: unknown;
 }
 
@@ -43,6 +43,15 @@ export interface PublishDraft {
   };
 }
 
+/** Appel enregistré à un serveur MCP (`calls:`). */
+export interface McpCallDraft {
+  name: string;
+  kind?: "tool" | "resource" | "prompt";
+  target: string;
+  /** Arguments en JSON. */
+  arguments?: string;
+}
+
 /** Brouillon d'un fichier temps réel (même forme que le YAML, en JSON). */
 export interface RealtimeDraft {
   format: number;
@@ -56,6 +65,12 @@ export interface RealtimeDraft {
   messages?: MessageDraft[];
   emits?: EmitDraft[];
   publishes?: PublishDraft[];
+  calls?: McpCallDraft[];
+  /** Serveur MCP lancé en stdio. */
+  transport?: "stdio" | "http";
+  command?: string;
+  args?: string[];
+  env?: KeyValueDraft[];
   onOpen?: { message?: string; emit?: string }[];
   scripts?: Record<string, unknown>;
   docs?: string;
@@ -147,6 +162,14 @@ export const OPTIONS: Record<Protocol, readonly FieldSpec[]> = {
     { path: "will.qos", kind: ["0", "1", "2"], label: "mqtt-option-will-qos" },
     { path: "will.retain", kind: "boolean", label: "mqtt-option-will-retain" },
     ...session.filter(({ path }) => path !== "settings.compression"),
+  ],
+  mcp: [
+    {
+      path: "protocolVersion",
+      kind: ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"],
+      label: "mcp-option-protocolVersion",
+    },
+    ...network("settings"),
   ],
   sio: [
     { path: "socketio.version", kind: ["2", "3", "4"] },

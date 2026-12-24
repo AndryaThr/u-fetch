@@ -14,6 +14,7 @@ use uf_model::collection::{
 };
 pub use uf_model::expect::Expect;
 use uf_model::node::{Map, Node};
+use uf_model::protocol::McpTransport;
 use uf_model::record::{FromNode, ToNode};
 use uf_model::settings::{CaCertificate, ClientCertificate, ProxyConfig, RequestDefaults};
 use uf_store::collection::read_file;
@@ -321,6 +322,7 @@ pub fn effective(
         Item::Graphql(r) => r.settings.clone(),
         Item::Sse(r) => r.settings.clone(),
         Item::Llm(r) => r.settings.clone(),
+        Item::Mcp(r) => r.settings.clone(),
         Item::Ws(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
         Item::Sio(r) => r.settings.as_ref().map(realtime_defaults).transpose()?,
         Item::Grpc(r) => r.settings.as_ref().map(grpc_defaults).transpose()?,
@@ -653,6 +655,37 @@ pub fn effective(
             soap: None,
             llm: None,
         },
+        Item::Mcp(r) => {
+            merge_headers(&mut headers, &r.headers);
+            // En stdio, ni adresse ni auth : le processus reçoit son environnement.
+            let http = r.transport == McpTransport::Http;
+            let (auth, auth_source) = if http {
+                own_auth(&r.auth, &r.id)
+            } else {
+                (None, None)
+            };
+            EffectiveRequest {
+                method: "POST".to_owned(),
+                url: if http {
+                    r.url.as_deref().unwrap_or_default().trim().to_owned()
+                } else {
+                    "http://localhost/".to_owned()
+                },
+                headers,
+                body: None,
+                params: Vec::new(),
+                path_params: Vec::new(),
+                auth,
+                auth_source,
+                settings: defaults,
+                ca_certificates,
+                client_certificates,
+                proxy,
+                graphql: None,
+                soap: None,
+                llm: None,
+            }
+        }
         _ => unreachable!("vérifié plus haut"),
     })
 }

@@ -66,7 +66,7 @@ export function StepEditor(props: StepEditorProps) {
   return session ? <SessionStep {...props} /> : <RequestStep {...props} />;
 }
 
-const SESSIONS = ["ws", "sse", "sio", "grpc", "mqtt"] as const;
+const SESSIONS = ["ws", "sse", "sio", "grpc", "mqtt", "mcp"] as const;
 const hasForm = (step: StepDraft) => step.request !== undefined || ownForm(step) !== undefined;
 
 /** Étape sur une connexion temps réel : son nom, puis ses actions en JSON (plan 41). */
@@ -80,9 +80,9 @@ function SessionStep({
 }: StepEditorProps) {
   const { t } = useApp().i18n;
   const patch = (fields: Partial<StepDraft>) => onChange(withFields(step, fields));
-  const { ws, sse, sio, grpc, mqtt, override, actions = [] } = step;
+  const { ws, sse, sio, grpc, mqtt, mcp, override, actions = [] } = step;
   const [text, setText] = useState(() =>
-    JSON.stringify({ ws, sse, sio, grpc, mqtt, override, actions }, null, 2),
+    JSON.stringify({ ws, sse, sio, grpc, mqtt, mcp, override, actions }, null, 2),
   );
   const invalid = parseSession(text) === undefined;
   return (

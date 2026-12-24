@@ -1593,7 +1593,7 @@ export type Handshake_Deserialize = {
 	reason: string,
 	requestHeaders: Header[],
 	headers: Header[],
-	/**  Body d'un refus. */
+	/**  Body d'un refus, ou présentation du serveur (MCP). */
 	body: string,
 	/**  Sous-protocole ou transport retenu. */
 	protocol?: string | null,
@@ -1609,7 +1609,7 @@ export type Handshake_Serialize = {
 	reason: string,
 	requestHeaders: Header[],
 	headers: Header[],
-	/**  Body d'un refus. */
+	/**  Body d'un refus, ou présentation du serveur (MCP). */
 	body: string,
 	/**  Sous-protocole ou transport retenu. */
 	protocol: string | null,

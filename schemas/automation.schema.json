@@ -209,6 +209,10 @@
           "description": "Connexion MQTT intégrée (plan 48).",
           "$ref": "#/$defs/InlineMqttRequest"
         },
+        "mcp": {
+          "description": "Serveur MCP intégré (plan 51).",
+          "$ref": "#/$defs/InlineMcpRequest"
+        },
         "connection": {
           "description": "Nom d'une connexion gardée ouverte après l'étape. Sans requête,\nl'étape reprend cette connexion.",
           "type": "string"
@@ -2121,6 +2125,117 @@
         }
       }
     },
+    "InlineMcpRequest": {
+      "description": "Serveur MCP à tester `*.mcp.yaml` (plan 51).",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string"
+        },
+        "transport": {
+          "$ref": "#/$defs/McpTransport"
+        },
+        "command": {
+          "type": "string"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "env": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "url": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "protocolVersion": {
+          "type": "string"
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/McpCall"
+          }
+        },
+        "settings": {
+          "$ref": "#/$defs/RequestDefaults"
+        },
+        "docs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "transport"
+      ]
+    },
+    "McpTransport": {
+      "description": "Transport d'un serveur MCP.",
+      "type": "string",
+      "enum": [
+        "stdio",
+        "http"
+      ]
+    },
+    "McpCall": {
+      "description": "Appel enregistré.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/McpKind"
+        },
+        "target": {
+          "description": "Nom de l'outil ou du prompt, URI de la ressource.",
+          "type": "string"
+        },
+        "arguments": {
+          "description": "Arguments en JSON.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "target"
+      ]
+    },
+    "McpKind": {
+      "description": "Élément appelé d'un serveur MCP.",
+      "type": "string",
+      "enum": [
+        "tool",
+        "resource",
+        "prompt"
+      ]
+    },
     "RealtimeAction": {
       "description": "Action d'une étape sur sa connexion ; une seule clé par action.",
       "type": "object",
@@ -2138,6 +2253,10 @@
         "publish": {
           "description": "Publication MQTT.",
           "$ref": "#/$defs/MqttPublish"
+        },
+        "call": {
+          "description": "Appel à un serveur MCP.",
+          "$ref": "#/$defs/McpCall"
         },
         "expect": {
           "$ref": "#/$defs/RealtimeExpect"
