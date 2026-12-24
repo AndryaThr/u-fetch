@@ -1,0 +1,213 @@
+#%RAML 1.0
+title: Boutique
+version: v1
+baseUri: https://api.boutique.test/{version}
+mediaType: application/json
+description: API de la boutique
+
+types:
+  Produit:
+    type: object
+    properties:
+      id:
+        type: integer
+        example: 42
+      nom: string
+      prix: number
+  ProduitPatch:
+    type: object
+    properties:
+      nom: string
+      prix: number
+  Erreur:
+    type: object
+    properties:
+      message: string
+      code: integer
+
+securitySchemes:
+  bearer:
+    type: Pass Through
+    describedBy:
+      headers:
+        Authorization:
+          type: string
+  basic:
+    type: Basic Authentication
+  oauth:
+    type: OAuth 2.0
+    settings:
+      authorizationUri: https://auth.boutique.test/authorize
+      accessTokenUri: https://auth.boutique.test/token
+      authorizationGrants: [authorization_code]
+      scopes: [read, write]
+    describedBy:
+      headers:
+        Authorization:
+          type: string
+
+securedBy: [bearer]
+
+traits:
+  pagine:
+    queryParameters:
+      page:
+        type: integer
+        required: true
+        default: 1
+      limite:
+        type: integer
+        required: false
+    headers:
+      X-Trace:
+        type: string
+        required: false
+  protege:
+    securedBy: [oauth]
+
+resourceTypes:
+  collection:
+    get:
+      displayName: Lister les <<resourcePathName>>
+      is: [pagine]
+      responses:
+        200:
+          description: Liste des <<resourcePathName>>
+          body:
+            application/json:
+              type: <<itemType>>[]
+    post:
+      displayName: Créer un <<itemType>>
+      body:
+        application/json:
+          type: <<itemType>>
+      responses:
+        201:
+          description: Créé
+          body:
+            application/json:
+              type: <<itemType>>
+
+/health:
+  get:
+    displayName: Vérifier la santé
+    securedBy: [null]
+    responses:
+      200:
+        body:
+          text/plain:
+            example: ok
+
+/produits:
+  type:
+    collection:
+      itemType: Produit
+  description: Produits de la boutique
+  get:
+    description: Liste paginée
+    responses:
+      200:
+        body:
+          application/json:
+            examples:
+              deuxProduits:
+                value:
+                  - id: 1
+                    nom: Chaise
+                    prix: 49.9
+                  - id: 2
+                    nom: Table
+                    prix: 199
+  post:
+    securedBy: [oauth]
+  /{produitId}:
+    uriParameters:
+      produitId:
+        type: integer
+        example: 42
+        description: Identifiant du produit
+    get:
+      displayName: Détail du produit
+      headers:
+        Accept:
+          type: string
+          example: application/json
+      responses:
+        200:
+          body:
+            application/json:
+              type: Produit
+        404:
+          body:
+            application/json:
+              type: Erreur
+              example:
+                message: introuvable
+                code: 404
+    patch:
+      displayName: Modifier un produit
+      body:
+        application/json:
+          type: ProduitPatch
+          example:
+            nom: Chaise haute
+            prix: 59
+      responses:
+        200:
+          body:
+            application/json:
+              type: Produit
+
+/commandes:
+  post:
+    displayName: Passer une commande
+    body:
+      application/x-www-form-urlencoded:
+        properties:
+          produitId:
+            type: integer
+            example: 42
+          quantite:
+            type: integer
+            example: 2
+    responses:
+      201:
+        body:
+          application/json:
+            example:
+              commande: 128
+  put:
+    displayName: Remplacer une commande
+    body:
+      application/json:
+        example:
+          lignes: []
+      application/x-www-form-urlencoded:
+        properties:
+          quantite:
+            type: integer
+    responses:
+      200:
+        body:
+          application/json:
+            example: null
+
+/import:
+  post:
+    displayName: Importer un catalogue
+    securedBy: [basic]
+    body:
+      multipart/form-data:
+        properties:
+          fichier:
+            type: file
+            required: true
+          description:
+            type: string
+            example: Catalogue 2026
+    responses:
+      202:
+        body:
+          application/json:
+            example:
+              importe: true

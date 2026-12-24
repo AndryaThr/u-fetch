@@ -1,6 +1,6 @@
 # 35 : Import / export étendu
 
-**Phase** P2 + lot P5 · **Statut** fait (lot P5 à part ; Linux à vérifier) · **Dépend de** 22, 26
+**Phase** P2 + lot P5 · **Statut** fait (lot P5 compris ; Linux à vérifier) · **Dépend de** 22, 26
 
 ## But
 Autres formats des outils du même genre sur le pipeline du plan 22 (traits `Importer`/`Exporter`, rapport, `ext`, corpus), et conversion des scripts entre dialectes par AST.
@@ -38,7 +38,11 @@ Formats livrés par leur plan de protocole : AsyncAPI et temps réel (41–44), 
 - [x] Un fichier `.http` JetBrains avec scripts s'exécute dans u-fetch avec les mêmes résultats.
 
 ### Lot P5
-- [ ] Import Paw / RapidAPI et RAML 1.0 sur leur corpus. *(case ajoutée pour suivre le lot P5 de l'index)*
+- [x] Import Paw / RapidAPI et RAML 1.0 sur leur corpus. *(case ajoutée pour suivre le lot P5 de l'index)*
+
+**Réalisé.** `uf-convert/src/paw.rs` (groupes, environnements, valeurs dynamiques, auth, bodies, exemples) et `raml.rs` (traits, `resourceTypes`, types, `securitySchemes`, exemples), tests `paw_raml.rs`.
+
+**Décisions et écarts.** Paw : export JSON seulement, son format n'est pas normalisé et le corpus est écrit à la main, sans fichier produit par l'application ; le document binaire `.paw` n'est pas lu. RAML : `uses` et `!include` ne sont pas suivis, chacun est signalé dans le rapport.
 
 ## Réalisé
 - `crates/uf-convert/src/` : `postman_v1` (v1 et export de compte), `insomnia_v5`, `opencollection`, `hoppscotch`, `thunder`, `httpie`, `http_file`, `scripts`, et `common` pour ce qu'ils partagent. `import_all` rend plusieurs collections, `EXPORTS` liste les formats écrits, `export` rend les fichiers et le rapport des pertes.

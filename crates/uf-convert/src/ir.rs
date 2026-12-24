@@ -213,6 +213,10 @@ pub enum Format {
     Wsdl,
     Soapui,
     Proto,
+    /// Paw / RapidAPI for Mac, export JSON (plan 35, lot P5).
+    Paw,
+    /// RAML 1.0 (plan 35, lot P5).
+    Raml,
 }
 
 impl Format {
@@ -239,6 +243,8 @@ impl Format {
             Format::Wsdl => "wsdl",
             Format::Soapui => "soapui",
             Format::Proto => "proto",
+            Format::Paw => "paw",
+            Format::Raml => "raml",
         }
     }
 }

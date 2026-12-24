@@ -3,18 +3,124 @@
 
 use serde_json::{Value, json};
 use uf_model::CoreError;
-use uf_model::collection::{Body, BodyType, Example, ExampleResponse, FormField, KeyValue};
+use uf_model::collection::{
+    Body, BodyType, Environment, Example, ExampleResponse, FormField, KeyValue, Request, Variable,
+};
 use uf_model::node::Map;
 
+use crate::common::{as_graphql, as_soap};
 use crate::ir::{
-    Format, Ids, Import, ImportItem, Input, body_type_for, invalid, kv, request, text_body,
+    Format, Ids, Import, ImportItem, Input, body_type_for, invalid, kv, looks_secret, node_to_json,
+    request, text_body,
 };
 use crate::live;
+use uf_model::record::ToNode as _;
 
 const FORMAT: &str = "har";
 
 /// En-têtes recalculés à l'envoi (non importés).
-const COMPUTED: &[&str] = &["content-length", "host", "connection"];
+const COMPUTED: &[&str] = &[
+    "content-length",
+    "host",
+    "connection",
+    "proxy-connection",
+    "keep-alive",
+    "transfer-encoding",
+    "te",
+    "trailer",
+];
+
+/// En-têtes qui portent une identité : un journal de navigateur en est plein.
+fn is_credential(name: &str) -> bool {
+    matches!(name, "authorization" | "cookie") || looks_secret(name)
+}
+
+/// Remplace les valeurs secrètes des en-têtes par des variables de
+/// l'environnement `secrets` ; une même valeur n'y figure qu'une fois.
+fn hide_credentials(headers: &mut [KeyValue], secrets: &mut Vec<(String, String)>) {
+    for header in headers {
+        let name = header.name.to_ascii_lowercase();
+        let Some(value) = header.value.as_deref().filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        if !is_credential(&name) {
+            continue;
+        }
+        let (scheme, secret) = match value.split_once(' ') {
+            Some((scheme, rest)) if name == "authorization" => (format!("{scheme} "), rest),
+            _ => (String::new(), value),
+        };
+        let variable = match secrets.iter().find(|(_, known)| known == secret) {
+            Some((variable, _)) => variable.clone(),
+            None => {
+                let same = |n: &str| secrets.iter().any(|(variable, _)| variable == n);
+                let variable = std::iter::once(name.clone())
+                    .chain((2..).map(|n| format!("{name}-{n}")))
+                    .find(|n| !same(n))
+                    .unwrap_or_default();
+                secrets.push((variable.clone(), secret.to_owned()));
+                variable
+            }
+        };
+        header.value = Some(format!("{scheme}{{{{{variable}}}}}"));
+    }
+}
+
+/// Événements d'un flux SSE enregistré (`event`, `data` ; le reste est ignoré).
+pub fn sse_events(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let (mut name, mut data): (&str, Vec<&str>) = ("", Vec::new());
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    for line in normalized.split('\n').chain([""]) {
+        if line.is_empty() {
+            if !data.is_empty() {
+                let name = if name.is_empty() { "message" } else { name };
+                out.push((name.to_owned(), data.join("\n")));
+            }
+            (name, data) = ("", Vec::new());
+            continue;
+        }
+        let (field, value) = line.split_once(':').unwrap_or((line, ""));
+        let value = value.strip_prefix(' ').unwrap_or(value);
+        match field {
+            "event" => name = value,
+            "data" => data.push(value),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Flux d'événements : ceux qui ont été reçus sont enregistrés.
+fn event_stream(request: &Request, text: &str, ids: Ids<'_>, out: &mut Import) {
+    let messages: Vec<Value> = sse_events(text)
+        .iter()
+        .enumerate()
+        .map(|(at, (event, data))| {
+            let name = match event.as_str() {
+                "message" => format!("event-{}", at + 1),
+                event => event.to_owned(),
+            };
+            live::message(&name, data)
+        })
+        .collect();
+    let fields = json!({
+        "method": request.method,
+        "url": request.url,
+        "headers": live::rows(&request.headers),
+        "body": request.body.as_ref().map(|b| node_to_json(&b.to_node())),
+        "messages": messages,
+    });
+    let item = live::item(
+        live::Protocol::Sse,
+        &request.name,
+        &request.name,
+        fields,
+        ids,
+        out,
+    );
+    out.items.extend(item);
+}
 
 pub fn detect(value: &Value) -> bool {
     value.pointer("/log/entries").is_some_and(Value::is_array)
@@ -57,7 +163,14 @@ const HANDSHAKE: &[&str] = &[
 
 /// Session capturée par un navigateur : les messages envoyés sont enregistrés, et
 /// repartent à l'ouverture pour rejouer la session.
-fn websocket(url: &str, request: &Value, frames: &[Value], ids: Ids<'_>, out: &mut Import) {
+fn websocket(
+    url: &str,
+    request: &Value,
+    frames: &[Value],
+    secrets: &mut Vec<(String, String)>,
+    ids: Ids<'_>,
+    out: &mut Import,
+) {
     let all = headers(request.get("headers"));
     let protocols = crate::common::header(&all, "sec-websocket-protocol").unwrap_or_default();
     let protocols: Vec<&str> = protocols
@@ -65,11 +178,12 @@ fn websocket(url: &str, request: &Value, frames: &[Value], ids: Ids<'_>, out: &m
         .map(str::trim)
         .filter(|p| !p.is_empty())
         .collect();
-    let kept: Vec<KeyValue> = all
+    let mut kept: Vec<KeyValue> = all
         .iter()
         .filter(|h| !HANDSHAKE.contains(&h.name.to_ascii_lowercase().as_str()))
         .cloned()
         .collect();
+    hide_credentials(&mut kept, secrets);
     let messages: Vec<Value> = frames
         .iter()
         .filter(|f| str_of(f, "type").as_deref() == Some("send"))
@@ -120,6 +234,7 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
         .trim_end_matches(".har")
         .to_owned();
     let mut out = Import::new(Format::Har, name, ids());
+    let mut secrets = Vec::new();
     for entry in value
         .pointer("/log/entries")
         .and_then(Value::as_array)
@@ -130,11 +245,12 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
         let method = str_of(&req, "method").unwrap_or_else(|| "GET".to_owned());
         let url = str_of(&req, "url").unwrap_or_default();
         if let Some(frames) = entry.get("_webSocketMessages").and_then(Value::as_array) {
-            websocket(&url, &req, frames, ids, &mut out);
+            websocket(&url, &req, frames, &mut secrets, ids, &mut out);
             continue;
         }
         let mut request = request(ids(), name_of(&method, &url), &method, url);
         request.headers = headers(req.get("headers"));
+        hide_credentials(&mut request.headers, &mut secrets);
         if let Some(post) = req.get("postData") {
             let mime = str_of(post, "mimeType").unwrap_or_default();
             let params = post.get("params").and_then(Value::as_array);
@@ -167,6 +283,21 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
                 ),
             });
         }
+        let content = entry.pointer("/response/content");
+        let is_stream = content
+            .and_then(|c| str_of(c, "mimeType"))
+            .is_some_and(|mime| mime.starts_with("text/event-stream"));
+        if is_stream {
+            let text = content.and_then(|c| str_of(c, "text")).unwrap_or_default();
+            event_stream(&request, &text, ids, &mut out);
+            continue;
+        }
+        // Ces requêtes n'ont pas d'exemples : la réponse n'est pas gardée.
+        if let Some(item) = as_soap(&request).or_else(|| as_graphql(&request)) {
+            out.report.imported += 1;
+            out.items.push(item);
+            continue;
+        }
         let examples = entry
             .get("response")
             .and_then(|r| {
@@ -198,6 +329,28 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
         out.report.imported += 1;
         out.items.push(ImportItem::Request { request, examples });
     }
+    if !secrets.is_empty() {
+        let environment = Environment {
+            format: uf_model::collection::FORMAT,
+            id: ids(),
+            name: out.name.clone(),
+            color: None,
+            protected: false,
+            variables: secrets
+                .into_iter()
+                .map(|(name, value)| Variable {
+                    name,
+                    value: Some(value),
+                    description: None,
+                    secret: true,
+                    enabled: true,
+                    extra: Map::new(),
+                })
+                .collect(),
+            extra: Map::new(),
+        };
+        out.push_environment(environment, "environment");
+    }
     Ok(out)
 }
 
@@ -217,6 +370,38 @@ pub struct Exchange {
     pub response_headers: Vec<(String, String)>,
     /// Type MIME, texte (base64 si `base64`), encodage base64.
     pub response_body: Option<(String, String, bool)>,
+    /// Messages d'un WebSocket ; `None` pour un échange HTTP.
+    pub frames: Option<Vec<Frame>>,
+}
+
+/// Message d'un WebSocket ; base64 s'il est binaire.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame {
+    pub sent: bool,
+    pub binary: bool,
+    pub data: String,
+}
+
+/// Protocole porté par un échange HTTP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recognized {
+    Http,
+    Graphql,
+    Soap,
+}
+
+/// Protocole que l'import donnera à une requête.
+pub fn recognize(method: &str, mime: &str, body: &str) -> Recognized {
+    let mut probe = request(String::new(), String::new(), method, String::new());
+    probe.headers = vec![kv("Content-Type", mime)];
+    probe.body = Some(text_body(body_type_for(mime), body.to_owned()));
+    if as_soap(&probe).is_some() {
+        Recognized::Soap
+    } else if as_graphql(&probe).is_some() {
+        Recognized::Graphql
+    } else {
+        Recognized::Http
+    }
 }
 
 fn header_json(headers: &[(String, String)]) -> Value {
@@ -273,7 +458,7 @@ pub fn export(exchanges: &[Exchange], creator_version: &str) -> String {
                     content["encoding"] = json!("base64");
                 }
             }
-            json!({
+            let mut entry = json!({
                 "startedDateTime": e.started,
                 "time": e.time_ms,
                 "request": request,
@@ -290,7 +475,20 @@ pub fn export(exchanges: &[Exchange], creator_version: &str) -> String {
                 },
                 "cache": {},
                 "timings": {"send": 0, "wait": e.time_ms, "receive": 0},
-            })
+            });
+            if let Some(frames) = &e.frames {
+                entry["_webSocketMessages"] = frames
+                    .iter()
+                    .map(|frame| {
+                        json!({
+                            "type": if frame.sent { "send" } else { "receive" },
+                            "opcode": if frame.binary { 2 } else { 1 },
+                            "data": frame.data,
+                        })
+                    })
+                    .collect();
+            }
+            entry
         })
         .collect();
     serde_json::to_string_pretty(&json!({
@@ -324,6 +522,7 @@ mod tests {
             status_text: "Created".into(),
             response_headers: vec![("X-A".into(), "1".into())],
             response_body: Some(("text/plain".into(), "ok".into(), false)),
+            frames: None,
         };
         let har = export(&[exchange], "1.0");
         let mut n = 0;
@@ -341,5 +540,96 @@ mod tests {
         assert_eq!(request.body.as_ref().unwrap().kind, BodyType::Json);
         assert_eq!(examples[0].response.status, 201);
         assert_eq!(examples[0].response.body.as_deref(), Some("ok"));
+    }
+
+    #[test]
+    fn protocols_are_recognized_and_credentials_leave_the_file() {
+        let exchange = |url: &str, mime: &str, body: &str, answer: (&str, &str)| Exchange {
+            method: "POST".into(),
+            url: url.into(),
+            request_headers: vec![
+                ("Authorization".into(), "Bearer s3cret".into()),
+                ("Content-Type".into(), mime.into()),
+            ],
+            request_body: Some((mime.into(), body.into())),
+            status: 200,
+            response_body: Some((answer.0.into(), answer.1.into(), false)),
+            ..Exchange::default()
+        };
+        let envelope = format!(
+            "<s:Envelope xmlns:s=\"{}\"><s:Body/></s:Envelope>",
+            "http://schemas.xmlsoap.org/soap/envelope/"
+        );
+        let json = "application/json";
+        let har = export(
+            &[
+                exchange(
+                    "http://h.test/graphql",
+                    json,
+                    r#"{"query":"query Q { a }","variables":{"x":1},"operationName":"Q"}"#,
+                    (json, "{}"),
+                ),
+                exchange(
+                    "http://h.test/soap",
+                    "text/xml",
+                    &envelope,
+                    ("text/xml", "<a/>"),
+                ),
+                exchange(
+                    "http://h.test/events",
+                    json,
+                    "{}",
+                    (
+                        "text/event-stream; charset=utf-8",
+                        ": debut\r\nevent: tick\r\ndata: 1\r\ndata: 2\r\n\r\ndata: {\"a\":1}\n\n",
+                    ),
+                ),
+                exchange(
+                    "http://h.test/batch",
+                    json,
+                    r#"[{"query":"{a}"}]"#,
+                    (json, "{}"),
+                ),
+            ],
+            "1.0",
+        );
+        assert!(har.contains("s3cret"));
+        let mut n = 0;
+        let mut ids = || {
+            n += 1;
+            format!("id{n}")
+        };
+        let out = import(&Input::new("trace.har", har.as_str()), &mut ids).unwrap();
+        let [
+            ImportItem::Graphql(graphql),
+            ImportItem::Soap(soap),
+            ImportItem::Live(sse),
+            ImportItem::Request { .. },
+        ] = out.items.as_slice()
+        else {
+            panic!("{:?}", out.items)
+        };
+        assert_eq!(graphql.operation_name.as_deref(), Some("Q"));
+        assert_eq!(graphql.graphql.query, "query Q { a }");
+        assert_eq!(soap.envelope, envelope);
+        let live::Live::Sse(sse) = sse.as_ref() else {
+            panic!("{sse:?}")
+        };
+        let events: Vec<_> = sse
+            .messages
+            .iter()
+            .map(|m| (m.name.as_deref().unwrap(), m.content.as_deref().unwrap()))
+            .collect();
+        assert_eq!(events, [("tick", "1\n2"), ("event-2", "{\"a\":1}")]);
+        for headers in [&graphql.headers, &soap.headers, &sse.headers] {
+            assert_eq!(
+                headers[0].value.as_deref(),
+                Some("Bearer {{authorization}}")
+            );
+        }
+        assert_eq!(out.requests(), 4);
+        assert_eq!(out.environments[0].variables[0].value, None);
+        assert_eq!(out.secrets.len(), 1);
+        assert_eq!(out.secrets[0].value, "s3cret");
     }
 }

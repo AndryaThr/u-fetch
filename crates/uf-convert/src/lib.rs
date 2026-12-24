@@ -22,9 +22,11 @@ pub mod ir;
 pub mod live;
 pub mod openapi;
 pub mod opencollection;
+mod paw;
 pub mod postman;
 mod postman_v1;
 mod proto;
+mod raml;
 pub mod scripts;
 mod soapui;
 mod thunder;
@@ -58,6 +60,9 @@ pub fn detect(input: &Input) -> Option<Format> {
     if http_file::detect(&input.name, trimmed) {
         return Some(Format::HttpFile);
     }
+    if raml::detect(trimmed) {
+        return Some(Format::Raml);
+    }
     if postman_v1::detect_dump(input, None) {
         return Some(Format::PostmanDump);
     }
@@ -80,6 +85,7 @@ pub fn detect(input: &Input) -> Option<Format> {
             (thunder::detect, Format::Thunder),
             (httpie::detect, Format::Httpie),
             (hoppscotch::detect, Format::Hoppscotch),
+            (paw::detect, Format::Paw),
             (openapi::detect, Format::Openapi),
             (asyncapi::detect, Format::Asyncapi),
             (yaak::detect, Format::Yaak),
@@ -120,6 +126,7 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
 pub fn import_all(input: &Input, ids: Ids<'_>) -> Result<Vec<Import>, CoreError> {
     let mut imports = match detect(input) {
         Some(Format::PostmanDump) => postman_v1::import_dump(input, ids)?,
+        Some(Format::Paw) => paw::import_all(input, ids)?,
         format => vec![import_format(input, format, ids)?],
     };
     imports.iter_mut().for_each(common::classify);
@@ -146,6 +153,8 @@ fn import_format(input: &Input, format: Option<Format>, ids: Ids<'_>) -> Result<
         Some(Format::Proto) => proto::import(input, ids),
         Some(Format::Har) => har::import(input, ids),
         Some(Format::GraphqlSchema) => graphql_schema::import(input, ids),
+        Some(Format::Paw) => paw::import(input, ids),
+        Some(Format::Raml) => raml::import(input, ids),
         Some(Format::PostmanDump | Format::Asyncapi2) | None => Err(ir::unknown_format(input)),
     }
 }

@@ -43,6 +43,8 @@ fn every_corpus_file_imports_with_its_format() {
             "wsdl" => Format::Wsdl,
             "soapui" => Format::Soapui,
             "proto" => Format::Proto,
+            "paw" => Format::Paw,
+            "raml" => Format::Raml,
             other => panic!("dossier inconnu {other}"),
         };
         assert_eq!(uf_convert::detect(&input), Some(expected), "{name}");

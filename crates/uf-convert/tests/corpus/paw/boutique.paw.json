@@ -1,0 +1,259 @@
+{
+  "paw": 1,
+  "name": "Boutique",
+  "description": "Collection de démonstration importée de Paw / RapidAPI.",
+  "auth": {
+    "type": "bearer",
+    "token": "{{token}}"
+  },
+  "groups": [
+    {
+      "id": "g-produits",
+      "name": "Produits",
+      "description": "Catalogue et stock",
+      "requests": [
+        "r-list",
+        "r-get"
+      ],
+      "groups": [
+        {
+          "id": "g-admin",
+          "name": "Administration",
+          "requests": [
+            {
+              "id": "r-create",
+              "name": "Créer un produit",
+              "method": "POST",
+              "url": "{{baseUrl}}/produits",
+              "headers": [
+                {
+                  "name": "Accept",
+                  "value": "application/json",
+                  "enabled": true
+                },
+                {
+                  "name": "X-Debug",
+                  "value": "1",
+                  "enabled": false
+                }
+              ],
+              "body": "{\n  \"name\": \"Chaise\",\n  \"prix\": 49.9\n}",
+              "examples": [
+                {
+                  "name": "Créé",
+                  "status": 201,
+                  "headers": [
+                    {
+                      "name": "Location",
+                      "value": "/produits/42"
+                    }
+                  ],
+                  "body": "{\"id\": 42}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "id": "r-list",
+      "name": "Lister les produits",
+      "method": "GET",
+      "url": "{{baseUrl}}/produits",
+      "urlParameters": [
+        {
+          "name": "categorie",
+          "value": "mobilier",
+          "enabled": true
+        },
+        {
+          "name": "page",
+          "value": "1",
+          "enabled": false
+        }
+      ],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "r-get",
+      "name": "Détail d'un produit",
+      "method": "GET",
+      "url": [
+        {
+          "identifier": "com.luckymarmot.EnvironmentVariableDynamicValue",
+          "data": {
+            "environmentVariable": "v-base"
+          }
+        },
+        "/produits/",
+        {
+          "identifier": "com.luckymarmot.EnvironmentVariableDynamicValue",
+          "data": {
+            "environmentVariable": "v-id"
+          }
+        },
+        "?avec=prix"
+      ],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "auth": {
+        "type": "basic",
+        "username": "{{user}}",
+        "password": "{{password}}"
+      }
+    },
+    {
+      "id": "r-login",
+      "name": "Connexion",
+      "method": "POST",
+      "url": "{{baseUrl}}/auth/token",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/x-www-form-urlencoded",
+          "enabled": true
+        }
+      ],
+      "urlEncodedBody": {
+        "username": "{{user}}",
+        "password": "{{password}}",
+        "grant_type": "password"
+      },
+      "auth": {
+        "type": "none"
+      }
+    },
+    {
+      "id": "r-upload",
+      "name": "Téléverser une image",
+      "method": "POST",
+      "url": "{{baseUrl}}/produits/{{id}}/image",
+      "headers": [
+        {
+          "name": "X-Request-Id",
+          "value": [
+            {
+              "identifier": "com.luckymarmot.UUIDDynamicValue",
+              "data": {}
+            }
+          ],
+          "enabled": true
+        }
+      ],
+      "multipartBody": {
+        "fichier": "photo.png",
+        "description": "Photo principale"
+      },
+      "auth": {
+        "type": "apikey",
+        "key": "X-API-Key",
+        "value": "{{apiKey}}",
+        "in": "header"
+      }
+    },
+    {
+      "id": "r-legacy",
+      "name": "Ancien point d'entrée",
+      "method": "GET",
+      "url": "{{baseUrl}}/legacy",
+      "headers": [
+        {
+          "name": "X-Trace",
+          "value": [
+            {
+              "identifier": "com.luckymarmot.CustomDynamicValue",
+              "data": {}
+            }
+          ],
+          "enabled": true
+        }
+      ],
+      "auth": {
+        "type": "hawk",
+        "id": "identifiant"
+      },
+      "options": {
+        "timeout": 30,
+        "followRedirects": true
+      },
+      "variables": [
+        {
+          "name": "id",
+          "value": "42"
+        }
+      ],
+      "body": "{\"id\":{{id}}}",
+      "examples": [
+        {
+          "name": "Obsolète",
+          "status": 410,
+          "body": "{\"error\":\"gone\"}"
+        }
+      ]
+    }
+  ],
+  "environments": [
+    {
+      "id": "env-prod",
+      "name": "Production",
+      "variables": [
+        {
+          "id": "v-base",
+          "name": "baseUrl",
+          "value": "https://boutique.exemple.test",
+          "enabled": true
+        },
+        {
+          "id": "v-id",
+          "name": "id",
+          "value": "42",
+          "enabled": true
+        },
+        {
+          "id": "v-token",
+          "name": "token",
+          "value": "jeton-production",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "env-local",
+      "name": "Local",
+      "variables": [
+        {
+          "id": "v-base",
+          "name": "baseUrl",
+          "value": "http://localhost:8080",
+          "enabled": true
+        },
+        {
+          "id": "v-id",
+          "name": "id",
+          "value": "7",
+          "enabled": true
+        },
+        {
+          "id": "v-token",
+          "name": "token",
+          "value": "jeton-local",
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

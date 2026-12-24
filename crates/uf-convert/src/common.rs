@@ -655,6 +655,47 @@ pub fn soap_to_request(soap: &SoapRequest) -> Request {
     out
 }
 
+const SOAP11_NS: &str = "http://schemas.xmlsoap.org/soap/envelope/";
+
+/// La requête SOAP que porte cette requête HTTP, si c'en est une.
+pub fn as_soap(request: &Request) -> Option<ImportItem> {
+    let (version, action) = soap_of(&request.method, &request.headers, request.body.as_ref())?;
+    Some(soap_item(request.clone(), version, action))
+}
+
+/// La requête GraphQL que porte cette requête HTTP : un body JSON avec `query`.
+/// Un lot d'opérations, ou une clé de plus (`extensions`), reste en HTTP.
+pub fn as_graphql(request: &Request) -> Option<ImportItem> {
+    let body = request.body.as_ref().filter(|b| b.kind == BodyType::Json)?;
+    let value: Value = serde_json::from_str(body.content.as_deref()?).ok()?;
+    let fields = value.as_object()?;
+    if fields
+        .keys()
+        .any(|key| !matches!(key.as_str(), "query" | "variables" | "operationName"))
+    {
+        return None;
+    }
+    let mut out = graphql_request(
+        request.id.clone(),
+        request.name.clone(),
+        &request.method,
+        request.url.clone(),
+        str_of(&value, "query")?,
+        value
+            .get("variables")
+            .filter(|v| !v.is_null())
+            .and_then(|v| serde_json::to_string_pretty(v).ok()),
+    );
+    out.operation_name = str_of(&value, "operationName");
+    out.headers = request
+        .headers
+        .iter()
+        .filter(|h| !h.name.eq_ignore_ascii_case("content-type"))
+        .cloned()
+        .collect();
+    Some(ImportItem::Graphql(out))
+}
+
 /// Version et action SOAP d'une requête HTTP qui porte une enveloppe.
 fn soap_of(
     method: &str,
@@ -682,7 +723,11 @@ fn soap_of(
     });
     if content_type.contains("application/soap+xml") {
         Some((SoapVersion::V12, action))
-    } else if header(headers, "soapaction").is_some() {
+    } else if header(headers, "soapaction").is_some()
+        || body
+            .and_then(|b| b.content.as_deref())
+            .is_some_and(|text| text.contains(SOAP11_NS))
+    {
         Some((SoapVersion::V11, action))
     } else {
         None

@@ -10,9 +10,11 @@ ufetch import postman-account.zip --directory ./apis
 
 ## Formats lus
 
-Postman (v1, v2.0, v2.1 et export de compte), Insomnia (v4 et v5), Bruno au format YAML, Hoppscotch, Thunder Client, HTTPie, fichiers `.http` et `.rest`, OpenAPI, Swagger, HAR, cURL et schémas GraphQL.
+Postman (v1, v2.0, v2.1 et export de compte), Insomnia (v4 et v5), Bruno au format YAML, Hoppscotch, Thunder Client, HTTPie, fichiers `.http` et `.rest`, OpenAPI, Swagger, HAR, RAML 1.0, Paw / RapidAPI (JSON), cURL et schémas GraphQL.
 
 Pour Bruno, donnez le dossier de la collection. Un export de compte Postman crée une collection pour chacune des siennes.
+
+Pour Paw, donnez un export JSON : le document binaire `.paw` n’est pas lu. Pour RAML, les bibliothèques `uses` et le contenu des fichiers `!include` ne sont pas importés ; le rapport liste ce qui manque.
 
 ## Options
 
