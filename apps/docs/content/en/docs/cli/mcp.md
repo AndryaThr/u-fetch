@@ -40,6 +40,10 @@ mcp:
 - A request written or changed by an agent only reaches the hosts of your environments, `localhost` and `allowedHosts`.
 - Until the collection is approved, this section can reduce the permissions, not extend them.
 
+## Specifications
+
+Agents can also read the OpenAPI and AsyncAPI files in the `specs/` folder: `check_spec` checks one, and `sync_from_spec` (`write` mode) brings its changes into the requests, leaving scripts and examples alone.
+
 ## HTTP
 
 `--http` listens on `127.0.0.1` and prints the address and a token, which changes at each start. Web pages are refused. The app offers the same server in its settings.

@@ -42,6 +42,10 @@
     },
     "docs": {
       "type": "string"
+    },
+    "spec": {
+      "description": "Spécification dont vient le dossier (`specs/openapi.yaml`, plan 53).",
+      "type": "string"
     }
   },
   "required": [

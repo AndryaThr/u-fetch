@@ -3,6 +3,11 @@
 //! serveur → variable `baseUrl` ; schémas de sécurité → auth ; exemples tirés
 //! de `example(s)` ou générés depuis le schéma.
 
+pub mod check;
+mod export;
+mod grammar;
+pub mod sync;
+
 use std::collections::BTreeMap;
 
 use serde_json::{Map as JsonMap, Value, json};
@@ -12,6 +17,9 @@ use uf_model::collection::{
     Request,
 };
 use uf_model::node::{Map, Node};
+use uf_model::slug::slugify;
+
+pub use export::{export, update, write_like};
 
 use crate::ir::{
     Format, Ids, Import, ImportItem, Input, Note, body_type_for, folder, invalid, kv, put_ext,
@@ -220,9 +228,75 @@ fn path_template(path: &str) -> String {
     out
 }
 
+/// Noms des `{var}` d'un chemin.
+fn template_names(path: &str) -> Vec<String> {
+    path.split('{')
+        .skip(1)
+        .filter_map(|part| part.split_once('}'))
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
 /// `{var}` d'une URL de serveur → `{{var}}`.
 pub(crate) fn server_template(url: &str) -> String {
     url.replace('{', "{{").replace('}', "}}")
+}
+
+/// Flux d'OpenAPI et flux du modèle, par préférence.
+const FLOWS: &[(&str, &str)] = &[
+    ("authorizationCode", "authorization_code"),
+    ("clientCredentials", "client_credentials"),
+    ("password", "password"),
+    ("implicit", "implicit"),
+];
+
+/// Schéma `oauth2` : son premier flux connu (Swagger 2 n'en a qu'un, à plat).
+fn oauth2(scheme: &Value) -> AuthConfig {
+    let swagger = match str_of(scheme, "flow").as_deref() {
+        Some("accessCode") => Some("authorization_code"),
+        Some("application") => Some("client_credentials"),
+        Some("password") => Some("password"),
+        Some(_) => Some("implicit"),
+        None => None,
+    };
+    let (grant, flow) = swagger.map_or_else(
+        || {
+            FLOWS
+                .iter()
+                .find_map(|(theirs, ours)| Some((*ours, scheme.get("flows")?.get(*theirs)?)))
+                .unwrap_or(("authorization_code", &Value::Null))
+        },
+        |grant| (grant, scheme),
+    );
+    let mut map = Map::new();
+    let mut put = |key: &str, value: String| {
+        if !value.is_empty() {
+            map.push(key.to_owned(), Node::string(value));
+        }
+    };
+    put("type", "oauth2".into());
+    put("grant", grant.into());
+    put(
+        "authUrl",
+        str_of(flow, "authorizationUrl").unwrap_or_default(),
+    );
+    put("tokenUrl", str_of(flow, "tokenUrl").unwrap_or_default());
+    put("clientId", "{{clientId}}".into());
+    if grant != "implicit" {
+        put("clientSecret", "{{clientSecret}}".into());
+    }
+    if grant == "password" {
+        put("username", "{{username}}".into());
+        put("password", "{{password}}".into());
+    }
+    let scopes = flow.get("scopes").and_then(Value::as_object);
+    let scopes: Vec<&str> = scopes
+        .into_iter()
+        .flat_map(|s| s.keys())
+        .map(|s| &**s)
+        .collect();
+    put("scope", scopes.join(" "));
+    AuthConfig::OAuth2(map)
 }
 
 /// Schéma de sécurité → auth du modèle.
@@ -268,6 +342,7 @@ fn security_auth(
                 place,
             }
         }
+        ("oauth2", _) => oauth2(scheme),
         _ => {
             import
                 .report
@@ -357,7 +432,8 @@ fn body_from_media(content_type: &str, media: &Value) -> Body {
     }
     let kind = body_type_for(content_type);
     let content = match media_example(media) {
-        Some(Value::String(s)) if kind != BodyType::Json => s,
+        // Un JSON à trous (`{"id": {{id}}}`) n'est décrit que par un texte.
+        Some(Value::String(s)) if kind != BodyType::Json || s.contains("{{") => s,
         Some(value) if kind == BodyType::Json => {
             serde_json::to_string_pretty(&value).unwrap_or_default()
         }
@@ -372,31 +448,51 @@ fn examples(responses: &Value, ids: Ids<'_>) -> Vec<Example> {
         .as_object()
         .into_iter()
         .flatten()
-        .filter_map(|(code, response)| {
-            let status = code.parse::<u16>().ok()?;
+        .flat_map(|(code, response)| {
+            let mut out = Vec::new();
             let content = response.get("content").and_then(Value::as_object);
-            let (content_type, media) = content.and_then(|c| c.iter().next())?;
-            let body = media_example(media)?;
-            let body = match body {
-                Value::String(s) => s,
-                other => serde_json::to_string_pretty(&other).unwrap_or_default(),
+            let first = content.and_then(|c| c.iter().next());
+            let (Ok(status), Some((content_type, media))) = (code.parse::<u16>(), first) else {
+                return out;
             };
-            Some(Example {
-                format: uf_model::collection::FORMAT,
-                id: ids(),
-                name: str_of(response, "description")
-                    .filter(|d| !d.is_empty() && d.len() <= 64)
-                    .unwrap_or_else(|| code.clone()),
-                order: None,
-                request: None,
-                response: ExampleResponse {
-                    status,
-                    headers: vec![kv("Content-Type", content_type.clone())],
-                    body: Some(body),
+            let mut push = |name: String, body: Value| {
+                out.push(Example {
+                    format: uf_model::collection::FORMAT,
+                    id: ids(),
+                    name,
+                    order: None,
+                    request: None,
+                    response: ExampleResponse {
+                        status,
+                        headers: vec![kv("Content-Type", content_type.clone())],
+                        body: Some(match body {
+                            Value::String(s) => s,
+                            other => serde_json::to_string_pretty(&other).unwrap_or_default(),
+                        }),
+                        extra: Map::new(),
+                    },
                     extra: Map::new(),
-                },
-                extra: Map::new(),
-            })
+                });
+            };
+            // Plusieurs exemples nommés : un par exemple ; sinon un par statut.
+            let named = media.get("examples").and_then(Value::as_object);
+            let named: Vec<_> = named
+                .into_iter()
+                .flatten()
+                .filter_map(|(key, e)| {
+                    let name = str_of(e, "summary").unwrap_or_else(|| key.clone());
+                    Some((name, e.get("value")?.clone()))
+                })
+                .collect();
+            if named.len() > 1 {
+                named.into_iter().for_each(|(name, body)| push(name, body));
+            } else if let Some(body) = media_example(media) {
+                let name = str_of(response, "description")
+                    .filter(|d| !d.is_empty() && d.len() <= 64)
+                    .unwrap_or_else(|| code.clone());
+                push(name, body);
+            }
+            out
         })
         .collect()
 }
@@ -714,6 +810,27 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
             .ignored
             .push(Note::new("webhooks", "openapi-webhooks"));
     }
+    // La spec reste avec la collection, qui la suit. Ses voisins cités aussi.
+    let stem = slugify(&out.name);
+    let extension = if input.text().trim_start().starts_with('{') {
+        "json"
+    } else {
+        "yaml"
+    };
+    let dir = if spec.external.is_empty() {
+        "specs".to_owned()
+    } else {
+        format!("specs/{stem}")
+    };
+    let path = format!("{dir}/{stem}.{extension}");
+    out.files.push((path.clone(), input.bytes.clone()));
+    for file in spec.external.keys() {
+        let name = file.trim_start_matches("./");
+        if let Some(bytes) = input.files.get(name) {
+            out.files.push((format!("{dir}/{name}"), bytes.clone()));
+        }
+    }
+    out.spec = Some(path);
     Ok(out)
 }
 

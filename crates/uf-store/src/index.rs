@@ -471,6 +471,7 @@ pub fn create(
                 scripts: None,
                 settings: None,
                 docs: None,
+                spec: None,
                 extra: Map::new(),
             });
             write(storage, &path, item, String::new())?;

@@ -510,7 +510,7 @@ fn reading_tools_describe_the_collection_without_its_secrets() {
             .block_on(fx.peer.list_all_resource_templates())
             .unwrap()
             .len(),
-        6
+        7
     );
     let error = fx.read("ufetch://environments/Prod").unwrap_err();
     assert!(error.contains("Prod"), "{error}");
@@ -843,6 +843,44 @@ fn writing_validates_and_asks() {
     assert!(
         fx.call("export", json!({ "format": "postman" })).is_err(),
         "rien n'est écrasé"
+    );
+
+    // La spécification liée : relue, puis ses écarts choisis un à un.
+    let manifest = std::fs::read_to_string(fx.root.join("ufetch.yaml")).unwrap();
+    write(
+        &fx.root,
+        "ufetch.yaml",
+        &format!("{manifest}\nspec: specs/shop.yaml\n"),
+    );
+    write(
+        &fx.root,
+        "specs/shop.yaml",
+        "openapi: 3.1.0\ninfo: { title: Shop }\npaths:\n  /stock:\n    get:\n      operationId: getStock\n      summary: Stock\n      responses: { '200': { description: ok } }\n",
+    );
+    let checked = fx.ok("check_spec", json!({}));
+    assert_eq!(checked["files"][0]["path"], "specs/shop.yaml");
+    assert!(checked.to_string().contains("version"), "{checked}");
+    assert!(
+        fx.call("check_spec", json!({ "path": "environments/dev.env.yaml" }))
+            .is_err()
+    );
+    assert!(fx.read("ufetch://specs/shop.yaml").is_ok());
+    assert!(
+        fx.read("ufetch://specs/..%2Fenvironments%2Fdev.env.yaml")
+            .is_err()
+    );
+    let listed = fx.ok("sync_from_spec", json!({}));
+    let change = &listed["changes"][0];
+    assert_eq!(
+        (&change["kind"], &change["route"]),
+        (&json!("added"), &json!("/stock"))
+    );
+    let synced = fx.ok("sync_from_spec", json!({ "operations": [change["key"]] }));
+    assert_eq!(synced["applied"]["added"], 1);
+    assert_eq!(synced["changes"], json!([]));
+    assert_eq!(
+        fx.ok("list_requests", json!({ "query": "stock" }))["items"][0]["name"],
+        "Stock"
     );
 
     fx.ok("delete_request", json!({ "id": id }));

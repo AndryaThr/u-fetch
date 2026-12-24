@@ -11,7 +11,7 @@ use uf_convert::ir::{Format, Import, ImportItem, Input, Orders};
 use uf_convert::live::Live;
 use uf_convert::{EXPORTS, Export};
 use uf_model::CoreError;
-use uf_model::collection::{BodyType, Folder, Manifest, Scripts};
+use uf_model::collection::{BodyType, Example, Folder, Manifest, Scripts};
 use uf_model::slug;
 use uf_store::collection::{read_file, save};
 use uf_store::file::{Item, ItemFile};
@@ -94,7 +94,7 @@ fn join(dir: &str, name: &str) -> String {
 }
 
 /// `dir/<slug><suffix>` libre pour `name`.
-fn free(storage: &dyn Storage, dir: &str, name: &str, suffix: &str) -> String {
+pub(crate) fn free(storage: &dyn Storage, dir: &str, name: &str, suffix: &str) -> String {
     let stem = slug::unique(&slug::slugify(name), |s| {
         storage.exists(&join(dir, &format!("{s}{suffix}")))
     });
@@ -137,6 +137,23 @@ fn write_live(
     write(storage, &free(storage, dir, live.name(), suffix), item)
 }
 
+/// Exemples de la requête `path`, dans son dossier voisin.
+pub(crate) fn write_examples(
+    storage: &dyn Storage,
+    path: &str,
+    examples: &[Example],
+) -> Result<(), CoreError> {
+    let dir = format!("{}.examples", path.trim_end_matches(".req.yaml"));
+    let mut orders = Orders::default();
+    for example in examples {
+        let mut example = example.clone();
+        example.order = orders.next_key();
+        let target = free(storage, &dir, &example.name, ".yaml");
+        write(storage, &target, Item::Example(example))?;
+    }
+    Ok(())
+}
+
 fn write_items(storage: &dyn Storage, dir: &str, items: &[ImportItem]) -> Result<(), CoreError> {
     let mut orders = Orders::default();
     for item in items {
@@ -154,14 +171,7 @@ fn write_items(storage: &dyn Storage, dir: &str, items: &[ImportItem]) -> Result
                 let mut request = request.clone();
                 request.order = order;
                 write(storage, &path, Item::Request(request))?;
-                let examples_dir = format!("{}.examples", path.trim_end_matches(".req.yaml"));
-                let mut example_orders = Orders::default();
-                for example in examples {
-                    let mut example = example.clone();
-                    example.order = example_orders.next_key();
-                    let target = free(storage, &examples_dir, &example.name, ".yaml");
-                    write(storage, &target, Item::Example(example))?;
-                }
+                write_examples(storage, &path, examples)?;
             }
             ImportItem::Graphql(request) => {
                 let path = free(storage, dir, &request.name, ".gql.yaml");
@@ -245,8 +255,9 @@ fn relocated<'i>(storage: &dyn Storage, import: &'i Import) -> Cow<'i, Import> {
 }
 
 /// Environnements, automatisations et fichiers libres (`specs/…`), sans écraser
-/// l'existant.
-fn write_extras(storage: &dyn Storage, import: &Import) -> Result<(), CoreError> {
+/// l'existant. Renvoie la place prise par la spécification liée.
+fn write_extras(storage: &dyn Storage, import: &Import) -> Result<Option<String>, CoreError> {
+    let mut spec = None;
     for automation in &import.automations {
         let path = free(storage, "automations", &automation.name, ".auto.yaml");
         write(storage, &path, Item::Automation(automation.clone()))?;
@@ -261,11 +272,14 @@ fn write_extras(storage: &dyn Storage, import: &Import) -> Result<(), CoreError>
         let target = free(storage, dir, stem, &format!(".{ext}"));
         storage.write(&target, bytes).map_err(|e| {
             CoreError::new("io")
-                .arg("path", target)
+                .arg("path", target.clone())
                 .arg("message", e.to_string())
         })?;
+        if import.spec.as_deref() == Some(path) {
+            spec = Some(target);
+        }
     }
-    Ok(())
+    Ok(spec)
 }
 
 /// Range les valeurs secrètes de l'import au trousseau de la collection.
@@ -325,7 +339,15 @@ pub fn materialize(import: &Import, dir: &Path) -> Result<(), CoreError> {
         Item::Folder(merged_folder(current, &import.root, None)),
     )?;
     write_items(&storage, ROOT, &import.items)?;
-    write_extras(&storage, import)
+    if let Some(spec) = write_extras(&storage, import)?
+        && let Item::Manifest(mut manifest) = read_file(&storage, "ufetch.yaml")?.item
+        && let Item::Folder(root) = read_file(&storage, &root_path)?.item
+    {
+        crate::specs::imported(&storage, &root, import, &spec)?;
+        manifest.spec = Some(spec);
+        write(&storage, "ufetch.yaml", Item::Manifest(manifest))?;
+    }
+    Ok(())
 }
 
 /// Copie de `from` vers `to` les fichiers que les bodies envoient. Un fichier absent
@@ -553,12 +575,18 @@ pub fn apply_into(
         write_items(storage, dir, &import.items)?;
         Some(path)
     };
-    write_extras(storage, import)?;
+    if let (Some(spec), Some(path)) = (write_extras(storage, import)?, &folder_path)
+        && let Item::Folder(mut folder) = read_file(storage, path)?.item
+    {
+        crate::specs::imported(storage, &folder, import, &spec)?;
+        folder.spec = Some(spec);
+        write(storage, path, Item::Folder(folder))?;
+    }
     tree.reconcile()?;
     Ok(folder_path)
 }
 
-fn read_item(storage: &dyn Storage, path: &str) -> Result<Item, CoreError> {
+pub(crate) fn read_item(storage: &dyn Storage, path: &str) -> Result<Item, CoreError> {
     let mut item = read_file(storage, path)?.item;
     // Body volumineux externalisé dans un fichier voisin : réintégré pour l'export.
     if let Item::Request(request) = &mut item

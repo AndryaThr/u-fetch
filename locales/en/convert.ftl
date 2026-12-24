@@ -102,3 +102,5 @@ import-missing = Schemas to download from:
 import-fetch = Download these schemas
 convert-format-proto = Protocol Buffers (.proto)
 convert-proto-no-service = this .proto file describes no service
+convert-format-asyncapi-2 = AsyncAPI 2.6
+convert-duplicate-operation = another request already describes this method and path: OpenAPI keeps one

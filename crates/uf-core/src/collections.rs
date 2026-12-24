@@ -194,6 +194,8 @@ pub fn scaffold(dir: &Path, name: &str) -> Result<(), CoreError> {
             secret_scan: None,
             mcp: None,
             settings: None,
+            spec: None,
+            spec_lint: Default::default(),
             extra: Map::new(),
         }),
     )?;
@@ -211,6 +213,7 @@ pub fn scaffold(dir: &Path, name: &str) -> Result<(), CoreError> {
             scripts: None,
             settings: None,
             docs: None,
+            spec: None,
             extra: Map::new(),
         }),
     )?;

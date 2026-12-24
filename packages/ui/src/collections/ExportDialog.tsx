@@ -16,6 +16,9 @@ const FORMATS = [
   "hoppscotch",
   "httpie",
   "http-file",
+  "openapi",
+  "asyncapi",
+  "asyncapi-2",
 ] as const;
 
 /** Export d'une collection (plan 35) : format, puis ce que ce format ne garde pas. */

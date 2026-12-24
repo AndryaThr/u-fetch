@@ -22,7 +22,7 @@ Exporte une collection, un dossier ou un environnement.
 
 **Options**
 
-- `--format <postman|opencollection|insomnia-v5|hoppscotch|httpie|http-file>` : Format du résultat. [postman]
+- `--format <postman|opencollection|insomnia-v5|hoppscotch|httpie|http-file|openapi|asyncapi|asyncapi-2>` : Format du résultat. [postman]
 - `-o`, `--output <output>` : Fichier à écrire. Par défaut, le résultat est affiché.
 
 <!-- /options -->

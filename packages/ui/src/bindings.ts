@@ -1323,6 +1323,93 @@ export type SoapService = {
 	ports: SoapPort[],
 };
 
+/**  Changement proposé pour une opération. */
+export type SpecChange = {
+	key: string,
+	kind: ChangeKind,
+	name: string,
+	method: string,
+	route: string,
+	/**  Fichier de la requête ; absent pour un ajout. */
+	path?: string | null,
+	fields: Change[],
+	/**  Champs changés des deux côtés : la valeur d'ici reste. */
+	kept: Change[],
+	/**  À cocher d'office. */
+	suggested: boolean,
+};
+
+/**  Remarque sur une spécification (`spec-<code>`). */
+export type SpecDiagnostic = {
+	code: string,
+	args: { [key in string]: string },
+	/**  `error`, `warning` ou `info`. */
+	level: string,
+	pointer: string,
+	line: number,
+	column: number,
+};
+
+/**  Opération, schéma, canal ou message d'un document. */
+export type SpecEntry = {
+	kind: string,
+	name: string,
+	method?: string | null,
+	detail?: string | null,
+	pointer: string,
+	line: number,
+};
+
+/**  Spécification trouvée dans `specs/`. */
+export type SpecFile = {
+	path: string,
+	/**  `openapi`, `asyncapi` ou `swagger`. */
+	format: string,
+	version: string,
+};
+
+/**  Clé proposée par l'éditeur. */
+export type SpecKey = {
+	name: string,
+	required: boolean,
+};
+
+/**  Lien entre un dossier (absent : la collection) et sa spécification. */
+export type SpecLink = {
+	folder?: string | null,
+	name: string,
+	path: string,
+	/**  Fichier absent de la collection. */
+	missing: boolean,
+};
+
+export type SpecReport = {
+	diagnostics: SpecDiagnostic[],
+	outline: SpecEntry[],
+};
+
+export type SpecSynced = {
+	added: number,
+	modified: number,
+	removed: number,
+};
+
+/**  Spécification réécrite d'après la collection, avant enregistrement. */
+export type SpecUpdate = {
+	path: string,
+	text: string,
+	/**  Faux : le fichier est à créer, puis à lier. */
+	exists: boolean,
+	changes: Change[],
+	/**  Ce qu'OpenAPI ne sait pas dire. */
+	ignored: ImportNote[],
+};
+
+export type Specs = {
+	links: SpecLink[],
+	files: SpecFile[],
+};
+
 /**  Entrée de la pile de stash. */
 export type StashRow = {
 	index: number,

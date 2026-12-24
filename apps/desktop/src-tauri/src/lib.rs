@@ -61,6 +61,7 @@ use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
 };
 use uf_core::soap::{SoapDescription, SoapDiagnostic, SoapHint, SoapRequest, XmlResponse};
+use uf_core::specs::{self, SpecChange, SpecKey, SpecReport, SpecSynced, SpecUpdate, Specs};
 use uf_core::team::{self, TeamState};
 use uf_core::theme::{Theme, ThemeInfo, ThemeSet};
 use uf_core::tree::{Tree, TreeSnapshot};
@@ -4471,6 +4472,126 @@ struct ExportWritten {
     ignored: Vec<uf_core::import::ImportNote>,
 }
 
+/// Spécifications de la collection et leurs liens (plan 53).
+#[tauri::command]
+async fn spec_list(app: tauri::AppHandle, collection_id: String) -> Result<Specs, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        specs::list(&tree)
+    })
+    .await
+}
+
+/// Texte d'une spécification.
+#[tauri::command]
+async fn spec_read(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        specs::read(&tree, &path)
+    })
+    .await
+}
+
+/// Enregistre une spécification, même incomplète.
+#[tauri::command]
+async fn spec_save(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    text: String,
+) -> Result<(), CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        specs::save(&tree, &path, &text)
+    })
+    .await
+}
+
+/// Lie une spécification à un dossier (absent : la collection), ou retire le lien.
+#[tauri::command]
+async fn spec_link(
+    app: tauri::AppHandle,
+    collection_id: String,
+    folder: Option<String>,
+    spec: Option<String>,
+) -> Result<(), CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        specs::link(&tree, folder.as_deref(), spec.as_deref())
+    })
+    .await
+}
+
+/// Relit le texte en cours d'édition d'une spécification.
+#[tauri::command]
+async fn spec_check(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+    text: String,
+) -> Result<SpecReport, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        specs::check(&tree, &path, Some(&text))
+    })
+    .await
+}
+
+/// Clés permises à un endroit du document, d'après sa version.
+#[tauri::command]
+fn spec_complete(text: String, path: Vec<String>) -> Vec<SpecKey> {
+    specs::complete(&text, &path)
+}
+
+/// Ce que la spécification changerait dans les requêtes.
+#[tauri::command]
+async fn spec_sync_preview(
+    app: tauri::AppHandle,
+    collection_id: String,
+    folder: Option<String>,
+) -> Result<Vec<SpecChange>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        specs::preview(&tree, folder.as_deref())
+    })
+    .await
+}
+
+/// Applique les changements choisis.
+#[tauri::command]
+async fn spec_sync_apply(
+    app: tauri::AppHandle,
+    collection_id: String,
+    folder: Option<String>,
+    keys: Vec<String>,
+) -> Result<SpecSynced, CoreError> {
+    blocking(move || {
+        let (tree, subscribers) = open_tree(&app, &collection_id, None)?;
+        let done = specs::apply(&tree, folder.as_deref(), &keys);
+        broadcast(&subscribers, &tree.snapshot());
+        done
+    })
+    .await
+}
+
+/// Spécification réécrite d'après les requêtes, sans l'enregistrer.
+#[tauri::command]
+async fn spec_update(
+    app: tauri::AppHandle,
+    collection_id: String,
+    folder: Option<String>,
+) -> Result<SpecUpdate, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        specs::update(&tree, folder.as_deref())
+    })
+    .await
+}
+
 /// Exporte la collection (ou le dossier `folder`) au format `format` ; `None` si
 /// l'utilisateur annule. Un export de plusieurs fichiers va dans un nouveau
 /// dossier, à l'endroit choisi.
@@ -4600,6 +4721,15 @@ fn builder() -> Builder<tauri::Wry> {
                 import_fetch,
                 import_apply,
                 collection_export,
+                spec_list,
+                spec_read,
+                spec_save,
+                spec_link,
+                spec_check,
+                spec_complete,
+                spec_sync_preview,
+                spec_sync_apply,
+                spec_update,
                 curl_to_request,
                 collection_clone,
                 collection_clone_cancel,
@@ -4940,6 +5070,12 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<uf_core::watch_run::WatchTest>()
         .register::<uf_core::watch_run::WatchEvent>();
     let types = types
+        .register::<uf_core::specs::Specs>()
+        .register::<uf_core::specs::SpecReport>()
+        .register::<uf_core::specs::SpecKey>()
+        .register::<uf_core::specs::SpecChange>()
+        .register::<uf_core::specs::SpecSynced>()
+        .register::<uf_core::specs::SpecUpdate>()
         .register::<agents::AgentEvent>()
         .register::<agents::AgentServer>()
         .register::<uf_core::db::AgentCall>()

@@ -78,6 +78,12 @@ import type {
   ScriptReport,
   SearchHit,
   SequenceRow,
+  SpecChange,
+  SpecKey,
+  SpecReport,
+  SpecSynced,
+  SpecUpdate,
+  Specs,
   SoapDescription,
   SoapDiagnostic,
   SoapHint,
@@ -210,6 +216,22 @@ export interface Transport {
     folder: string | null,
     format: string,
   ): Promise<ExportWritten | null>;
+
+  // Spécifications liées (plan 53). `folder` : dossier lié, `null` pour la collection.
+  specList(collectionId: string): Promise<Specs>;
+  specRead(collectionId: string, path: string): Promise<string>;
+  specSave(collectionId: string, path: string, text: string): Promise<unknown>;
+  /** Lie `spec`, ou retire le lien (`null`). */
+  specLink(collectionId: string, folder: string | null, spec: string | null): Promise<unknown>;
+  /** Relit le texte en cours d'édition. */
+  specCheck(collectionId: string, path: string, text: string): Promise<SpecReport>;
+  /** Clés permises à un endroit du document. */
+  specComplete(text: string, path: string[]): Promise<SpecKey[]>;
+  specSyncPreview(collectionId: string, folder: string | null): Promise<SpecChange[]>;
+  specSyncApply(collectionId: string, folder: string | null, keys: string[]): Promise<SpecSynced>;
+  /** Spécification réécrite d'après les requêtes, à relire avant `specSave`. */
+  specUpdate(collectionId: string, folder: string | null): Promise<SpecUpdate>;
+
   /** Brouillon de requête d'une commande cURL collée dans la barre d'URL. */
   curlToRequest(text: string): Promise<unknown>;
 

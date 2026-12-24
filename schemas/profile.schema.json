@@ -443,7 +443,10 @@
             "insomnia-v5",
             "hoppscotch",
             "httpie",
-            "http-file"
+            "http-file",
+            "openapi",
+            "asyncapi",
+            "asyncapi-2"
           ],
           "description": "Format of the result. [postman]"
         },
@@ -504,7 +507,10 @@
             "insomnia-v5",
             "hoppscotch",
             "httpie",
-            "http-file"
+            "http-file",
+            "openapi",
+            "asyncapi",
+            "asyncapi-2"
           ],
           "description": "Format of the result. [ufetch]"
         },

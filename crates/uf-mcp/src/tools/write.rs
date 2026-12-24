@@ -60,7 +60,7 @@ struct CreateRequest {
 }
 
 /// Dossier parent, tel que l'arbre l'attend.
-fn parent(call: &Call, folder: Option<String>) -> Result<Option<String>, CoreError> {
+pub(super) fn parent(call: &Call, folder: Option<String>) -> Result<Option<String>, CoreError> {
     let Some(folder) = folder else {
         return Ok(None);
     };

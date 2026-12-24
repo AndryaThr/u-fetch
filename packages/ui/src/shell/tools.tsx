@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { CookieDialog } from "../cookies/CookieDialog";
 import { GitDialog } from "../git/GitDialog";
 import { HistoryDialog } from "../history/HistoryDialog";
@@ -18,6 +19,8 @@ const DIALOGS = {
   git: GitDialog,
   diagnostics: DiagnosticsDialog,
   watch: WatchDialog,
+  // Emporte l'éditeur YAML : chargé à l'ouverture.
+  specs: lazy(() => import("../specs/SpecDialog")),
 };
 export type Tool = keyof typeof DIALOGS;
 
@@ -30,6 +33,7 @@ export const TOOLS: readonly { id: Tool; icon: IconName; label: string }[] = [
   { id: "git", icon: "git.branch", label: "git-title" },
   { id: "diagnostics", icon: "action.check", label: "diagnostics-title" },
   { id: "watch", icon: "action.watch", label: "watch-title" },
+  { id: "specs", icon: "app.specs", label: "spec-title" },
 ];
 
 export function ToolDialog({
@@ -42,5 +46,9 @@ export function ToolDialog({
   onClose(): void;
 }) {
   const Screen = DIALOGS[tool];
-  return <Screen collectionId={collectionId} onClose={onClose} />;
+  return (
+    <Suspense>
+      <Screen collectionId={collectionId} onClose={onClose} />
+    </Suspense>
+  );
 }

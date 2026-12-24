@@ -455,3 +455,6 @@ error-stomp-not-subscribed = No hay ninguna suscripción activa a «{ $destinati
 error-stomp-ack-unknown = El mensaje { $message } no espera confirmación.
 error-stomp-destination-missing = Este mensaje no tiene destino STOMP.
 error-codegen-stomp = No se genera código para una conexión STOMP.
+error-spec-not-linked = No hay ninguna especificación vinculada aquí.
+error-spec-not-openapi = { $path } no es un documento OpenAPI 3: solo OpenAPI se puede sincronizar.
+error-spec-path = { $path } no es una ruta de especificación: use un archivo .yaml o .json de la colección.

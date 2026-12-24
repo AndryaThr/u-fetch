@@ -455,3 +455,6 @@ error-stomp-not-subscribed = Aucun abonnement en cours à « { $destination } »
 error-stomp-ack-unknown = Le message { $message } n’attend pas d’accusé.
 error-stomp-destination-missing = Ce message n’a pas de destination STOMP.
 error-codegen-stomp = Aucun code n’est généré pour une connexion STOMP.
+error-spec-not-linked = Aucune spécification n’est liée ici.
+error-spec-not-openapi = { $path } n’est pas un document OpenAPI 3 : seul OpenAPI se synchronise.
+error-spec-path = { $path } n’est pas un chemin de spécification : prenez un fichier .yaml ou .json de la collection.

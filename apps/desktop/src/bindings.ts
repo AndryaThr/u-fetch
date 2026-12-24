@@ -89,6 +89,24 @@ export const commands = {
 	 * dossier, à l'endroit choisi.
 	 */
 	collectionExport: (collectionId: string, folder: string | null, format: string, options?: InvokeOptions) => __TAURI_INVOKE<ExportWritten | null>("collection_export", { collectionId, folder, format }, options),
+	/** Spécifications de la collection et leurs liens (plan 53). */
+	specList: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<Specs_Serialize>("spec_list", { collectionId }, options),
+	/** Texte d'une spécification. */
+	specRead: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("spec_read", { collectionId, path }, options),
+	/** Enregistre une spécification, même incomplète. */
+	specSave: (collectionId: string, path: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("spec_save", { collectionId, path, text }, options),
+	/** Lie une spécification à un dossier (absent : la collection), ou retire le lien. */
+	specLink: (collectionId: string, folder: string | null, spec: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("spec_link", { collectionId, folder, spec }, options),
+	/** Relit le texte en cours d'édition d'une spécification. */
+	specCheck: (collectionId: string, path: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<SpecReport_Serialize>("spec_check", { collectionId, path, text }, options),
+	/** Clés permises à un endroit du document, d'après sa version. */
+	specComplete: (text: string, path: string[], options?: InvokeOptions) => __TAURI_INVOKE<SpecKey[]>("spec_complete", { text, path }, options),
+	/** Ce que la spécification changerait dans les requêtes. */
+	specSyncPreview: (collectionId: string, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SpecChange_Serialize[]>("spec_sync_preview", { collectionId, folder }, options),
+	/** Applique les changements choisis. */
+	specSyncApply: (collectionId: string, folder: string | null, keys: string[], options?: InvokeOptions) => __TAURI_INVOKE<SpecSynced>("spec_sync_apply", { collectionId, folder, keys }, options),
+	/** Spécification réécrite d'après les requêtes, sans l'enregistrer. */
+	specUpdate: (collectionId: string, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SpecUpdate_Serialize>("spec_update", { collectionId, folder }, options),
 	/** Requête (brouillon JSON) d'une commande cURL collée dans la barre d'URL. */
 	curlToRequest: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue>("curl_to_request", { text }, options),
 	/** Clone `url` dans `parent` ; progression par `on_progress`, annulable. */
@@ -2864,6 +2882,165 @@ export type SoapService_Serialize = {
 	name: string,
 	doc: string | null,
 	ports: SoapPort_Serialize[],
+};
+
+/**  Changement proposé pour une opération. */
+export type SpecChange = SpecChange_Serialize | SpecChange_Deserialize;
+
+/**  Changement proposé pour une opération. */
+export type SpecChange_Deserialize = {
+	key: string,
+	kind: ChangeKind,
+	name: string,
+	method: string,
+	route: string,
+	/**  Fichier de la requête ; absent pour un ajout. */
+	path?: string | null,
+	fields: Change_Deserialize[],
+	/**  Champs changés des deux côtés : la valeur d'ici reste. */
+	kept: Change_Deserialize[],
+	/**  À cocher d'office. */
+	suggested: boolean,
+};
+
+/**  Changement proposé pour une opération. */
+export type SpecChange_Serialize = {
+	key: string,
+	kind: ChangeKind,
+	name: string,
+	method: string,
+	route: string,
+	/**  Fichier de la requête ; absent pour un ajout. */
+	path: string | null,
+	fields: Change_Serialize[],
+	/**  Champs changés des deux côtés : la valeur d'ici reste. */
+	kept: Change_Serialize[],
+	/**  À cocher d'office. */
+	suggested: boolean,
+};
+
+/**  Remarque sur une spécification (`spec-<code>`). */
+export type SpecDiagnostic = {
+	code: string,
+	args: { [key in string]: string },
+	/**  `error`, `warning` ou `info`. */
+	level: string,
+	pointer: string,
+	line: number,
+	column: number,
+};
+
+/**  Opération, schéma, canal ou message d'un document. */
+export type SpecEntry = SpecEntry_Serialize | SpecEntry_Deserialize;
+
+/**  Opération, schéma, canal ou message d'un document. */
+export type SpecEntry_Deserialize = {
+	kind: string,
+	name: string,
+	method?: string | null,
+	detail?: string | null,
+	pointer: string,
+	line: number,
+};
+
+/**  Opération, schéma, canal ou message d'un document. */
+export type SpecEntry_Serialize = {
+	kind: string,
+	name: string,
+	method: string | null,
+	detail: string | null,
+	pointer: string,
+	line: number,
+};
+
+/**  Spécification trouvée dans `specs/`. */
+export type SpecFile = {
+	path: string,
+	/**  `openapi`, `asyncapi` ou `swagger`. */
+	format: string,
+	version: string,
+};
+
+/**  Clé proposée par l'éditeur. */
+export type SpecKey = {
+	name: string,
+	required: boolean,
+};
+
+/**  Lien entre un dossier (absent : la collection) et sa spécification. */
+export type SpecLink = SpecLink_Serialize | SpecLink_Deserialize;
+
+/**  Lien entre un dossier (absent : la collection) et sa spécification. */
+export type SpecLink_Deserialize = {
+	folder?: string | null,
+	name: string,
+	path: string,
+	/**  Fichier absent de la collection. */
+	missing: boolean,
+};
+
+/**  Lien entre un dossier (absent : la collection) et sa spécification. */
+export type SpecLink_Serialize = {
+	folder: string | null,
+	name: string,
+	path: string,
+	/**  Fichier absent de la collection. */
+	missing: boolean,
+};
+
+export type SpecReport = SpecReport_Serialize | SpecReport_Deserialize;
+
+export type SpecReport_Deserialize = {
+	diagnostics: SpecDiagnostic[],
+	outline: SpecEntry_Deserialize[],
+};
+
+export type SpecReport_Serialize = {
+	diagnostics: SpecDiagnostic[],
+	outline: SpecEntry_Serialize[],
+};
+
+export type SpecSynced = {
+	added: number,
+	modified: number,
+	removed: number,
+};
+
+/**  Spécification réécrite d'après la collection, avant enregistrement. */
+export type SpecUpdate = SpecUpdate_Serialize | SpecUpdate_Deserialize;
+
+/**  Spécification réécrite d'après la collection, avant enregistrement. */
+export type SpecUpdate_Deserialize = {
+	path: string,
+	text: string,
+	/**  Faux : le fichier est à créer, puis à lier. */
+	exists: boolean,
+	changes: Change_Deserialize[],
+	/**  Ce qu'OpenAPI ne sait pas dire. */
+	ignored: ImportNote[],
+};
+
+/**  Spécification réécrite d'après la collection, avant enregistrement. */
+export type SpecUpdate_Serialize = {
+	path: string,
+	text: string,
+	/**  Faux : le fichier est à créer, puis à lier. */
+	exists: boolean,
+	changes: Change_Serialize[],
+	/**  Ce qu'OpenAPI ne sait pas dire. */
+	ignored: ImportNote[],
+};
+
+export type Specs = Specs_Serialize | Specs_Deserialize;
+
+export type Specs_Deserialize = {
+	links: SpecLink_Deserialize[],
+	files: SpecFile[],
+};
+
+export type Specs_Serialize = {
+	links: SpecLink_Serialize[],
+	files: SpecFile[],
 };
 
 /**  Entrée de la pile de stash. */

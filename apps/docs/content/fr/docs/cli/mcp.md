@@ -40,6 +40,10 @@ mcp:
 - Une requête écrite ou modifiée par un agent ne joint que les hôtes de vos environnements, `localhost` et `allowedHosts`.
 - Tant que la collection n’est pas approuvée, cette section peut réduire les droits, pas les étendre.
 
+## Spécifications
+
+Un fichier OpenAPI ou AsyncAPI du dossier `specs/` est aussi ouvert aux agents : `check_spec` le relit, et `sync_from_spec` (mode `write`) reporte ses changements dans les requêtes, sans toucher aux scripts ni aux exemples.
+
 ## HTTP
 
 `--http` écoute sur `127.0.0.1` et affiche l’adresse et un jeton, qui change à chaque démarrage. Les pages web sont refusées. L’application propose le même serveur dans ses paramètres.

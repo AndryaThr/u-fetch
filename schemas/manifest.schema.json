@@ -32,6 +32,17 @@
     },
     "mcp": {
       "$ref": "#/$defs/McpSettings"
+    },
+    "spec": {
+      "description": "Spécification liée à la collection entière (`specs/openapi.yaml`, plan 53).",
+      "type": "string"
+    },
+    "specLint": {
+      "description": "Règles de relecture des spécifications : gravité par règle.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/LintLevel"
+      }
     }
   },
   "required": [
@@ -406,6 +417,16 @@
           "type": "string",
           "const": "protected"
         }
+      ]
+    },
+    "LintLevel": {
+      "description": "Gravité d'une règle de relecture d'une spécification.",
+      "type": "string",
+      "enum": [
+        "off",
+        "info",
+        "warning",
+        "error"
       ]
     }
   }

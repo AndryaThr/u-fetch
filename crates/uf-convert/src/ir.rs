@@ -125,6 +125,8 @@ pub struct Import {
     pub automations: Vec<Automation>,
     /// Adresses citées et non lues : rien n'est téléchargé sans demande.
     pub missing: Vec<String>,
+    /// Spécification de `files` à laquelle la collection reste liée (plan 53).
+    pub spec: Option<String>,
     /// Valeurs secrètes, à ranger au trousseau (jamais dans un fichier).
     pub secrets: Vec<Secret>,
     pub report: Report,
@@ -150,6 +152,7 @@ impl Import {
             files: Vec::new(),
             automations: Vec::new(),
             missing: Vec::new(),
+            spec: None,
             secrets: Vec::new(),
             report: Report::default(),
         }
@@ -203,6 +206,8 @@ pub enum Format {
     Curl,
     GraphqlSchema,
     Asyncapi,
+    /// AsyncAPI 2.6, à l'export ; l'import lit les deux versions.
+    Asyncapi2,
     Yaak,
     Altair,
     Wsdl,
@@ -228,6 +233,7 @@ impl Format {
             Format::Curl => "curl",
             Format::GraphqlSchema => "graphql-schema",
             Format::Asyncapi => "asyncapi",
+            Format::Asyncapi2 => "asyncapi-2",
             Format::Yaak => "yaak",
             Format::Altair => "altair",
             Format::Wsdl => "wsdl",
@@ -287,6 +293,7 @@ pub fn folder(id: String, name: Option<String>) -> Folder {
         scripts: None,
         settings: None,
         docs: None,
+        spec: None,
         extra: Map::new(),
     }
 }

@@ -78,6 +78,29 @@ export function adminRoutes(router, state) {
         throw new HttpError(404, "not-found", `panne ${id} inconnue`);
       sendJson(ctx.res, 200, { removed: id });
     })
+    .add(
+      "PATCH",
+      "/__admin/openapi",
+      "Retouche /openapi.json : { set: { chemin: { méthode: opération } }, remove: ['GET /chemin'] }",
+      (ctx) => {
+        const { set = {}, remove = [], ...rest } = json(ctx);
+        if (Object.keys(rest).length > 0 || !Array.isArray(remove)) {
+          throw badRequest("attendu : { set, remove }");
+        }
+        for (const [path, item] of Object.entries(set)) {
+          if (!path.startsWith("/")) throw badRequest(`chemin invalide : ${path}`);
+          for (const [method, operation] of Object.entries(item)) {
+            state.openapi.set(`${method.toLowerCase()} ${path}`, operation);
+          }
+        }
+        for (const route of remove) {
+          const [method, path] = String(route).split(" ");
+          if (!path) throw badRequest(`opération invalide : ${route}`);
+          state.openapi.set(`${method.toLowerCase()} ${path}`, null);
+        }
+        sendJson(ctx.res, 200, { edits: state.openapi.size });
+      },
+    )
     .add("GET", "/__admin/proxy-log", "Hôtes traversés par le proxy CONNECT", (ctx) =>
       sendJson(ctx.res, 200, { entries: state.proxyLog }),
     )

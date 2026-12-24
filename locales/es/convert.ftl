@@ -102,3 +102,5 @@ import-missing = Esquemas que descargar desde:
 import-fetch = Descargar estos esquemas
 convert-format-proto = Protocol Buffers (.proto)
 convert-proto-no-service = este archivo .proto no describe ningún servicio
+convert-format-asyncapi-2 = AsyncAPI 2.6
+convert-duplicate-operation = otra petición ya describe este método y esta ruta: OpenAPI solo guarda una

@@ -19,6 +19,10 @@ const ALLOWED: &[&str] = &[
     "http://127.0.0.1",
     "https://tailwindcss.com */",
     "https://\", (err, res) =>",
+    // Rendu Markdown (plan 50) : lien d'un message d'erreur, et préfixe seul des
+    // liens écrits `www.…` dans une réponse.
+    "https://github.com/syntax-tree/hast-util-to-jsx-runtime",
+    "http://`",
 ];
 
 /// URL externes trouvées dans les fichiers de `dist`, sous la forme `fichier : url`.

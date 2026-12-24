@@ -4,6 +4,7 @@ mod protocols;
 pub(crate) mod read;
 pub(crate) mod realtime;
 pub(crate) mod send;
+mod specs;
 mod write;
 
 use std::collections::BTreeSet;
@@ -240,6 +241,7 @@ pub(crate) fn all() -> &'static [Def] {
         all.extend(protocols::tools());
         all.extend(realtime::tools());
         all.extend(write::tools());
+        all.extend(specs::tools());
         all
     })
 }

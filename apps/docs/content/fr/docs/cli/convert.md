@@ -19,7 +19,7 @@ Convertit un fichier sans l’ajouter à vos collections.
 
 **Options**
 
-- `--format <ufetch|postman|opencollection|insomnia-v5|hoppscotch|httpie|http-file>` : Format du résultat. [ufetch]
+- `--format <ufetch|postman|opencollection|insomnia-v5|hoppscotch|httpie|http-file|openapi|asyncapi|asyncapi-2>` : Format du résultat. [ufetch]
 - `-o`, `--output <output>` : Fichier ou dossier à écrire.
 - `--strict` : Échoue avant d’écrire si un élément ne peut pas être converti exactement.
 

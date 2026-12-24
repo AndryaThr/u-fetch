@@ -13,6 +13,7 @@ pub mod har;
 pub mod hoppscotch;
 pub mod http_file;
 pub mod httpie;
+pub mod infer;
 pub mod insomnia;
 pub mod insomnia_v5;
 pub mod ir;
@@ -143,7 +144,7 @@ fn import_format(input: &Input, format: Option<Format>, ids: Ids<'_>) -> Result<
         Some(Format::Proto) => proto::import(input, ids),
         Some(Format::Har) => har::import(input, ids),
         Some(Format::GraphqlSchema) => graphql_schema::import(input, ids),
-        Some(Format::PostmanDump) | None => Err(ir::unknown_format(input)),
+        Some(Format::PostmanDump | Format::Asyncapi2) | None => Err(ir::unknown_format(input)),
     }
 }
 
@@ -155,11 +156,18 @@ pub const EXPORTS: &[Format] = &[
     Format::Hoppscotch,
     Format::Httpie,
     Format::HttpFile,
+    Format::Openapi,
+    Format::Asyncapi,
+    Format::Asyncapi2,
 ];
 
 /// Écrit la collection au format `to` ; `None` s'il ne s'exporte pas.
 pub fn export(import: &Import, to: Format) -> Option<Export> {
     let mut lost = Vec::new();
+    // AsyncAPI ne décrit que les connexions que les autres formats laissent.
+    if matches!(to, Format::Asyncapi | Format::Asyncapi2) {
+        return Some(asyncapi::export(import, to == Format::Asyncapi));
+    }
     let import = &Import {
         items: live::without(&import.items, "", &mut lost),
         ..import.clone()
@@ -171,6 +179,7 @@ pub fn export(import: &Import, to: Format) -> Option<Export> {
         Format::Hoppscotch => hoppscotch::export(import),
         Format::Httpie => httpie::export(import),
         Format::HttpFile => http_file::export(import),
+        Format::Openapi => openapi::export(import),
         _ => return None,
     };
     out.report.ignored.extend(lost);

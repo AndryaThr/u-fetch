@@ -34,6 +34,7 @@ pub mod send;
 pub mod settings;
 pub mod snapshot;
 pub mod soap;
+pub mod specs;
 pub mod team;
 pub mod theme;
 pub mod tree;

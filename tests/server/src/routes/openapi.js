@@ -165,10 +165,23 @@ export function openapiSpec(origin) {
   };
 }
 
-export function openapiRoutes(router) {
+/** Spécification avec les retouches de `PATCH /__admin/openapi`. */
+function edited(spec, edits) {
+  for (const [route, operation] of edits) {
+    const [method, path] = route.split(" ");
+    if (operation) (spec.paths[path] ??= {})[method] = operation;
+    else {
+      delete spec.paths[path]?.[method];
+      if (spec.paths[path] && Object.keys(spec.paths[path]).length === 0) delete spec.paths[path];
+    }
+  }
+  return spec;
+}
+
+export function openapiRoutes(router, state) {
   router.add("GET", "/openapi.json", "Spécification OpenAPI 3.1 du backend", (ctx) => {
     const host = ctx.req.headers.host ?? ctx.req.headers[":authority"] ?? "127.0.0.1";
     const scheme = ctx.req.socket?.encrypted ? "https" : "http";
-    sendJson(ctx.res, 200, openapiSpec(`${scheme}://${host}`));
+    sendJson(ctx.res, 200, edited(openapiSpec(`${scheme}://${host}`), state.openapi));
   });
 }

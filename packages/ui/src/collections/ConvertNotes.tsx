@@ -11,6 +11,7 @@ const NOTES = new Set([
   "body-variants",
   "cookie-params",
   "deprecated",
+  "duplicate-operation",
   "insomnia-cookies",
   "insomnia-resource",
   "insomnia-tag",

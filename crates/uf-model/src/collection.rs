@@ -6,6 +6,7 @@
 use crate::expect::Expect;
 use crate::node::Map;
 use crate::protocol::Any;
+use crate::record::Named;
 use crate::settings::{CollectionSettings, RequestDefaults};
 use crate::{record, string_enum};
 
@@ -81,6 +82,16 @@ record! {
     }
 }
 
+string_enum! {
+    /// Gravité d'une règle de relecture d'une spécification.
+    pub enum LintLevel {
+        Off = "off",
+        Info = "info",
+        Warning = "warning",
+        Error = "error",
+    }
+}
+
 record! {
     /// Manifeste `ufetch.yaml`.
     pub struct Manifest {
@@ -93,6 +104,11 @@ record! {
         opt secret_scan: Option<SecretScan> = "secretScan",
         opt settings: Option<CollectionSettings> = "settings",
         opt mcp: Option<McpSettings> = "mcp",
+        /// Spécification liée à la collection entière (`specs/openapi.yaml`, plan 53).
+        opt spec: Option<String> = "spec",
+        /// Règles de relecture des spécifications : gravité par règle.
+        #[schemars(default)]
+        def(Named::default()) spec_lint: Named<LintLevel> = "specLint",
     }
 }
 
@@ -198,6 +214,8 @@ record! {
         /// au-dessus de `ufetch.yaml > settings.requestDefaults`).
         opt settings: Option<RequestDefaults> = "settings",
         opt docs: Option<String> = "docs",
+        /// Spécification dont vient le dossier (`specs/openapi.yaml`, plan 53).
+        opt spec: Option<String> = "spec",
     }
 }
 

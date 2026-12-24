@@ -50,7 +50,7 @@ export function createTestServer(options = {}) {
   contentRoutes(router);
   cookiesRoutes(router);
   graphqlRoutes(router);
-  openapiRoutes(router);
+  openapiRoutes(router, state);
   catalogRoutes(router);
   productsRoutes(router);
   oauthRoutes(router);

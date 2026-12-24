@@ -78,6 +78,8 @@ export class State {
     this.oauthRefresh = new Map();
     this.oauthDevices = new Map();
     this.proxyLog = [];
+    // Retouches de `/openapi.json` (plan 53) : `méthode chemin` → opération, ou null.
+    this.openapi = new Map();
     // Tâches longues de `/jobs` (plan 32).
     this.jobs = new Map();
     // Catalogue modifiable des produits (plan 26) : surcharges du catalogue

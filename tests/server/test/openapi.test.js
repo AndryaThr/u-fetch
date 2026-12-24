@@ -37,4 +37,22 @@ describe("backend OpenAPI (plan 22)", () => {
       }
     }
   });
+
+  it("se retouche par l'admin et revient avec reset", async () => {
+    const patch = (body) =>
+      t.fetch("/__admin/openapi", { method: "PATCH", body: JSON.stringify(body) });
+    const spec = async () => (await t.json("/openapi.json")).body.paths;
+    const operation = { operationId: "extra", responses: { 200: { description: "OK" } } };
+    const res = await patch({ set: { "/extra": { get: operation } }, remove: ["DELETE /delete"] });
+    assert.equal(res.status, 200);
+    let paths = await spec();
+    assert.deepEqual(paths["/extra"].get, operation);
+    assert.equal(paths["/delete"], undefined);
+    assert.equal((await patch({ set: { extra: {} } })).status, 400);
+    assert.equal((await patch({ other: 1 })).status, 400);
+    await t.fetch("/__admin/reset", { method: "POST" });
+    paths = await spec();
+    assert.equal(paths["/extra"], undefined);
+    assert.ok(paths["/delete"].delete);
+  });
 });

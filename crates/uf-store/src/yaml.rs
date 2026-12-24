@@ -9,6 +9,8 @@
 //! - Les lignes de commentaire en tête de fichier (`# yaml-language-server: …`)
 //!   sont conservées ; les autres commentaires ne le sont pas.
 
+use std::collections::HashMap;
+
 use saphyr_parser::{Event, Parser, ScalarStyle, ScanError, Span};
 use uf_model::CoreError;
 use uf_model::node::{Map, Node, Scalar};
@@ -71,6 +73,61 @@ pub fn parse(text: &str) -> Result<Document, CoreError> {
         Some(root) => Ok(Document { header, root }),
         None => Err(CoreError::new("yaml-empty")),
     }
+}
+
+/// Ligne et colonne (depuis 1) de chaque valeur, par pointeur JSON : celles de la
+/// clé dans un objet, de l'élément dans une liste. S'arrête à la première erreur
+/// de syntaxe. Un JSON se lit aussi.
+pub fn positions(text: &str) -> HashMap<String, (usize, usize)> {
+    fn value(
+        events: &mut dyn Iterator<Item = (Event<'_>, Span)>,
+        event: &Event<'_>,
+        path: &str,
+        out: &mut HashMap<String, (usize, usize)>,
+    ) -> Option<()> {
+        let at = |span: &Span| (span.start.line(), span.start.col() + 1);
+        match event {
+            Event::MappingStart(..) => loop {
+                let (key, span) = events.next()?;
+                let name = match key {
+                    Event::MappingEnd => return Some(()),
+                    Event::Scalar(text, ..) => text.replace('~', "~0").replace('/', "~1"),
+                    _ => return None,
+                };
+                let child = format!("{path}/{name}");
+                out.entry(child.clone()).or_insert(at(&span));
+                let (event, _) = events.next()?;
+                value(events, &event, &child, out)?;
+            },
+            Event::SequenceStart(..) => {
+                for index in 0.. {
+                    let (event, span) = events.next()?;
+                    if matches!(event, Event::SequenceEnd) {
+                        break;
+                    }
+                    let child = format!("{path}/{index}");
+                    out.insert(child.clone(), at(&span));
+                    value(events, &event, &child, out)?;
+                }
+                Some(())
+            }
+            _ => Some(()),
+        }
+    }
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut out = HashMap::from([(String::new(), (1, 1))]);
+    let mut events = Parser::new_from_str(text)
+        .map_while(Result::ok)
+        .skip_while(|(event, _)| {
+            matches!(
+                event,
+                Event::StreamStart | Event::DocumentStart(_) | Event::Nothing
+            )
+        });
+    if let Some((event, _)) = events.next() {
+        value(&mut events, &event, "", &mut out);
+    }
+    out
 }
 
 /// Ligne (depuis 1) de chaque clé du premier niveau. Un JSON se lit aussi.
@@ -361,6 +418,26 @@ mod tests {
     fn roundtrip(text: &str) {
         let doc = parse(text).unwrap();
         assert_eq!(emit(&doc), text);
+    }
+
+    #[test]
+    fn positions_cover_yaml_and_json() {
+        let yaml = "# x\na: 1\nb:\n  c/d: 2\n  e:\n    - f\n    - g: 1\n";
+        let at = positions(yaml);
+        let want = [
+            ("/a", (2, 1)),
+            ("/b/c~1d", (4, 3)),
+            ("/b/e/0", (6, 7)),
+            ("/b/e/1/g", (7, 7)),
+        ];
+        for (path, place) in want {
+            assert_eq!(at.get(path), Some(&place), "{path}");
+        }
+        let json = positions("{\n  \"a\": [1,\n    {\"b\": 2}]\n}");
+        assert_eq!(json["/a/1/b"], (3, 6));
+        // Une faute plus loin ne retire pas ce qui précède.
+        assert_eq!(positions("a: 1\nb: [1\n")["/a"], (1, 1));
+        assert_eq!(positions("").len(), 1);
     }
 
     #[test]
