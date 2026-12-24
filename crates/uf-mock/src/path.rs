@@ -154,7 +154,10 @@ mod tests {
     fn reads_paths_from_urls() {
         assert_eq!(url_path("{{baseUrl}}/users/:id?x=1"), "/users/:id");
         assert_eq!(url_path("{{baseUrl}}/users/{{id}}"), "/users/{id}");
-        assert_eq!(url_path("https://example.com/api/v1/users"), "/api/v1/users");
+        assert_eq!(
+            url_path("https://example.com/api/v1/users"),
+            "/api/v1/users"
+        );
         assert_eq!(url_path("{{baseUrl}}"), "/");
         assert_eq!(url_path("https://example.com"), "/");
     }

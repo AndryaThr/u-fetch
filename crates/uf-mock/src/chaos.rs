@@ -38,7 +38,9 @@ impl Chaos {
             extra: uf_model::node::Map::new(),
         });
         Self {
-            delay_ms: delay_ms.unwrap_or(0).saturating_add(chaos.delay_ms.unwrap_or(0)),
+            delay_ms: delay_ms
+                .unwrap_or(0)
+                .saturating_add(chaos.delay_ms.unwrap_or(0)),
             delay_min_ms: chaos.delay_min_ms,
             delay_max_ms: chaos.delay_max_ms,
             error_rate: chaos.error_rate.unwrap_or(0.0).clamp(0.0, 1.0),
@@ -111,7 +113,11 @@ mod tests {
             assert!((15..=25).contains(&ms), "{ms}");
             assert_eq!(chaos.roll(&mut rng), Roll::Error);
         }
-        let drop = Chaos { error_rate: 0.0, drop_rate: 1.0, ..chaos };
+        let drop = Chaos {
+            error_rate: 0.0,
+            drop_rate: 1.0,
+            ..chaos
+        };
         assert_eq!(drop.roll(&mut rng), Roll::Drop);
         let none = Chaos::default();
         assert_eq!(none.roll(&mut rng), Roll::Pass);

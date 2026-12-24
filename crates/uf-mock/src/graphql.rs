@@ -1,10 +1,10 @@
 //! Réponses GraphQL générées depuis un SDL (plan 55).
 
+use apollo_compiler::ExecutableDocument;
+use apollo_compiler::Schema;
 use apollo_compiler::ast::Type;
 use apollo_compiler::executable::{Field, Selection, SelectionSet};
 use apollo_compiler::schema::ExtendedType;
-use apollo_compiler::ExecutableDocument;
-use apollo_compiler::Schema;
 use apollo_compiler::validation::Valid;
 use serde_json::{Map, Value, json};
 use uf_model::CoreError;
@@ -34,21 +34,18 @@ impl GraphqlMock {
 
     /// Exécute une requête contre le schéma et rend `{ "data": … }` (ou `errors`).
     pub fn execute(&self, query: &str, operation: Option<&str>, _variables: &Value) -> Value {
-        let document = match ExecutableDocument::parse_and_validate(
-            &self.schema,
-            query,
-            "query.graphql",
-        ) {
-            Ok(document) => document,
-            Err(errors) => {
-                let list: Vec<Value> = errors
-                    .errors
-                    .iter()
-                    .map(|error| json!({ "message": error.error.to_string() }))
-                    .collect();
-                return json!({ "errors": list });
-            }
-        };
+        let document =
+            match ExecutableDocument::parse_and_validate(&self.schema, query, "query.graphql") {
+                Ok(document) => document,
+                Err(errors) => {
+                    let list: Vec<Value> = errors
+                        .errors
+                        .iter()
+                        .map(|error| json!({ "message": error.error.to_string() }))
+                        .collect();
+                    return json!({ "errors": list });
+                }
+            };
         let operation = match document.operations.get(operation) {
             Ok(operation) => operation,
             Err(error) => {
@@ -59,12 +56,7 @@ impl GraphqlMock {
         json!({ "data": data })
     }
 
-    fn selection(
-        &self,
-        document: &ExecutableDocument,
-        set: &SelectionSet,
-        depth: usize,
-    ) -> Value {
+    fn selection(&self, document: &ExecutableDocument, set: &SelectionSet, depth: usize) -> Value {
         let mut out = Map::new();
         if depth > 12 {
             return Value::Object(out);
@@ -87,13 +79,16 @@ impl GraphqlMock {
                     out.insert(key, value);
                 }
                 Selection::InlineFragment(fragment) => {
-                    if let Value::Object(map) = self.selection(document, &fragment.selection_set, depth) {
+                    if let Value::Object(map) =
+                        self.selection(document, &fragment.selection_set, depth)
+                    {
                         out.extend(map);
                     }
                 }
                 Selection::FragmentSpread(spread) => {
                     if let Some(fragment) = document.fragments.get(&spread.fragment_name)
-                        && let Value::Object(map) = self.selection(document, &fragment.selection_set, depth)
+                        && let Value::Object(map) =
+                            self.selection(document, &fragment.selection_set, depth)
                     {
                         out.extend(map);
                     }

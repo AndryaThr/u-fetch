@@ -86,7 +86,14 @@ async fn archived_session_is_replayed_with_its_rhythm() {
     )
     .unwrap();
 
-    let server = MockServer::load(&tree(root), Options { port: 0, ..Options::default() }).unwrap();
+    let server = MockServer::load(
+        &tree(root),
+        Options {
+            port: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let running = server.start().unwrap();
     let (mut socket, _) = connect_async(ws_url(&running, "/ws/replay")).await.unwrap();
     let start = tokio::time::Instant::now();
@@ -131,7 +138,14 @@ async fn websocket_rules_tickers_and_faults() {
             "  faults:\n    disconnectAfter: 3\n    closeCode: 1000\n",
         ),
     );
-    let server = MockServer::load(&tree(root), Options { port: 0, ..Options::default() }).unwrap();
+    let server = MockServer::load(
+        &tree(root),
+        Options {
+            port: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let running = server.start().unwrap();
     let (mut socket, _) = connect_async(ws_url(&running, "/ws/echo")).await.unwrap();
     let mut texts: Vec<String> = Vec::new();
@@ -168,7 +182,8 @@ async fn websocket_rules_tickers_and_faults() {
                         let until = sent_at + Duration::from_millis(500);
                         while tokio::time::Instant::now() < until {
                             if let Ok(Some(Ok(WsMessage::Text(text)))) =
-                                tokio::time::timeout(Duration::from_millis(100), socket.next()).await
+                                tokio::time::timeout(Duration::from_millis(100), socket.next())
+                                    .await
                             {
                                 let text = text.to_string();
                                 if text.contains("pong") {
@@ -188,7 +203,10 @@ async fn websocket_rules_tickers_and_faults() {
             }
         }
     }
-    assert!(texts.iter().any(|text| text.contains("welcome")), "{texts:?}");
+    assert!(
+        texts.iter().any(|text| text.contains("welcome")),
+        "{texts:?}"
+    );
     assert!(texts.iter().any(|text| text.contains("tick")), "{texts:?}");
     assert!(pong_delay.is_some(), "{texts:?}");
     assert!(closed, "déconnexion après 3 messages : {texts:?}");

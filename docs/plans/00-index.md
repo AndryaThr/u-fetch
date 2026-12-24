@@ -199,7 +199,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 ### P4 : cycle de vie des API
 - [x] [53 OpenAPI/AsyncAPI](53-openapi-spec.md) (Windows ; Linux à vérifier)
 - [x] [54 Inférence de schéma et contrats](54-contrats-schemas.md) (Windows ; Linux à vérifier)
-- [ ] [55 Serveur de mock](55-serveur-mock.md)
+- [x] [55 Serveur de mock](55-serveur-mock.md) (Windows ; Linux à vérifier ; UI dans l'app à finir ; perf : plan 65)
 - [x] [56 Documentation d'API](56-documentation-api.md) (Windows ; Linux à vérifier)
 - [x] [57 Planificateur](57-planificateur.md) (Windows vérifié ; Linux à vérifier ; runner CI réel : plan 69)
 - [x] [58 Flows](58-flows.md) (Windows ; Linux à vérifier ; graphe à disposition calculée, pas de dagre/ELK)

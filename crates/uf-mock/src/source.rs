@@ -106,7 +106,11 @@ fn request_route(tree: &Tree, path: &str, item: &Item) -> Option<Route> {
             request.url.clone(),
             format!("example:{path}"),
         ),
-        Item::Soap(request) => ("POST".to_owned(), request.url.clone(), format!("soap:{path}")),
+        Item::Soap(request) => (
+            "POST".to_owned(),
+            request.url.clone(),
+            format!("soap:{path}"),
+        ),
         Item::Graphql(request) => {
             let method = match request.transport {
                 GraphqlTransport::Get => "GET",
@@ -114,7 +118,11 @@ fn request_route(tree: &Tree, path: &str, item: &Item) -> Option<Route> {
                 // Une session (`ws`, `sse`) n'est pas une route HTTP.
                 GraphqlTransport::Ws | GraphqlTransport::Sse => return None,
             };
-            (method.to_owned(), request.url.clone(), format!("graphql:{path}"))
+            (
+                method.to_owned(),
+                request.url.clone(),
+                format!("graphql:{path}"),
+            )
         }
         _ => return None,
     };
@@ -177,9 +185,11 @@ fn read_specs(tree: &Tree, built: &mut Built) -> Result<(), CoreError> {
                         version: port.version,
                         operations: port.operations.clone(),
                     });
-                    if let Some(existing) = built.routes.iter_mut().find(|route| {
-                        route.method == "POST" && route.pattern.raw == route_path
-                    }) {
+                    if let Some(existing) = built
+                        .routes
+                        .iter_mut()
+                        .find(|route| route.method == "POST" && route.pattern.raw == route_path)
+                    {
                         if existing.generator.is_none() {
                             existing.generator = Some(generator);
                         }

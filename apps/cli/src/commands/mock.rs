@@ -7,10 +7,10 @@ use serde_json::json;
 use uf_core::tree::Tree;
 use uf_mock::{MockServer, Options};
 
+use crate::Stop;
 use crate::args::MockArgs;
 use crate::session;
 use crate::ui::Ui;
-use crate::Stop;
 
 pub fn mock(ui: &Ui, args: &MockArgs) -> Result<(), Stop> {
     let collections = session::collections()?;

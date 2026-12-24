@@ -45,9 +45,14 @@ fn send(
         } else {
             Vec::new()
         },
-        body: body.map_or(RequestBody::None, |text| RequestBody::Bytes(text.as_bytes().to_vec())),
-        settings: RequestDefaults::from_node(uf_model::node::Node::Map(Default::default()), "settings")
-            .unwrap(),
+        body: body.map_or(RequestBody::None, |text| {
+            RequestBody::Bytes(text.as_bytes().to_vec())
+        }),
+        settings: RequestDefaults::from_node(
+            uf_model::node::Node::Map(Default::default()),
+            "settings",
+        )
+        .unwrap(),
         ca_files: Vec::new(),
         digest: None,
         client_cert: None,
@@ -61,13 +66,12 @@ fn send(
         let _ = tx.send(event);
     });
     loop {
-        match rx.recv_timeout(Duration::from_secs(20)).expect("fin de l'envoi") {
+        match rx
+            .recv_timeout(Duration::from_secs(20))
+            .expect("fin de l'envoi")
+        {
             ExecEvent::Done { meta } => {
-                let body = engine
-                    .store()
-                    .read(id, 0, u64::MAX)
-                    .unwrap()
-                    .unwrap();
+                let body = engine.store().read(id, 0, u64::MAX).unwrap().unwrap();
                 engine.store().remove(id);
                 return Ok(Answer {
                     status: meta.status,
@@ -150,8 +154,14 @@ fn recorded_session_replays_the_same_results() {
         .flatten()
         .find(|entry| entry.path().extension().is_some_and(|ext| ext == "yaml"))
         .expect("nouvelle requête enregistrée");
-    let examples = request.path().to_string_lossy().replace(".req.yaml", ".examples");
-    assert!(Path::new(&examples).is_dir(), "exemples de la nouvelle requête");
+    let examples = request
+        .path()
+        .to_string_lossy()
+        .replace(".req.yaml", ".examples");
+    assert!(
+        Path::new(&examples).is_dir(),
+        "exemples de la nouvelle requête"
+    );
 
     // Rejeu : une nouvelle lecture de la collection et un mock sans amont.
     let replay = MockServer::load(
@@ -170,6 +180,9 @@ fn recorded_session_replays_the_same_results() {
         let answer = send(&engine, method, &format!("{base}{path}"), body).unwrap();
         replayed.push((answer.status, answer.body));
     }
-    assert_eq!(replayed, expected, "le rejeu donne les mêmes résultats de tests");
+    assert_eq!(
+        replayed, expected,
+        "le rejeu donne les mêmes résultats de tests"
+    );
     assert_eq!(replay.requests(10).len(), 3);
 }

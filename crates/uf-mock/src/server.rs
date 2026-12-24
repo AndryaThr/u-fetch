@@ -59,10 +59,7 @@ async fn handle(AxumState(state): AxumState<Arc<State>>, request: Request) -> Re
     let method = parts.method.as_str().to_ascii_uppercase();
     let path = parts.uri.path().to_owned();
     let query_string = parts.uri.query().map(str::to_owned);
-    let query: Vec<(String, String)> = query_string
-        .as_deref()
-        .map(parse_query)
-        .unwrap_or_default();
+    let query: Vec<(String, String)> = query_string.as_deref().map(parse_query).unwrap_or_default();
     let headers: Vec<(String, String)> = parts
         .headers
         .iter()
@@ -97,29 +94,27 @@ async fn handle(AxumState(state): AxumState<Arc<State>>, request: Request) -> Re
                 });
                 return response;
             }
-            protocol => {
-                match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
-                    Ok(upgrade) => {
-                        state.push_request(MockRequest {
-                            seq: 0.0,
-                            at: now_ms(),
-                            method,
-                            path,
-                            query: query_string,
-                            status: 101,
-                            source: format!("realtime:{:?}", protocol).to_lowercase(),
-                            duration_ms: elapsed_ms(started),
-                            bytes: 0.0,
-                            body: None,
-                        });
-                        let state = state.clone();
-                        return upgrade.on_upgrade(move |socket| {
-                            crate::realtime::serve_ws(socket, state, realtime, params)
-                        });
-                    }
-                    Err(error) => return error.into_response(),
+            protocol => match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+                Ok(upgrade) => {
+                    state.push_request(MockRequest {
+                        seq: 0.0,
+                        at: now_ms(),
+                        method,
+                        path,
+                        query: query_string,
+                        status: 101,
+                        source: format!("realtime:{:?}", protocol).to_lowercase(),
+                        duration_ms: elapsed_ms(started),
+                        bytes: 0.0,
+                        body: None,
+                    });
+                    let state = state.clone();
+                    return upgrade.on_upgrade(move |socket| {
+                        crate::realtime::serve_ws(socket, state, realtime, params)
+                    });
                 }
-            }
+                Err(error) => return error.into_response(),
+            },
         }
     }
 

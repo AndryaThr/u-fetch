@@ -114,8 +114,10 @@ impl State {
         &self.root
     }
 
-
-    pub(crate) fn realtime_match(&self, path: &str) -> Option<(RealtimeRoute, HashMap<String, String>)> {
+    pub(crate) fn realtime_match(
+        &self,
+        path: &str,
+    ) -> Option<(RealtimeRoute, HashMap<String, String>)> {
         self.realtime.iter().find_map(|route| {
             route
                 .pattern
@@ -126,7 +128,10 @@ impl State {
 
     pub(crate) fn push_request(&self, mut entry: MockRequest) {
         entry.seq = (self.seq.fetch_add(1, Ordering::Relaxed) + 1) as f64;
-        let mut log = self.log.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut log = self
+            .log
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         log.push_back(entry);
         while log.len() > self.options.log_size.max(1) {
             log.pop_front();
@@ -135,7 +140,10 @@ impl State {
 
     /// Journal, le plus récent d'abord.
     pub fn requests(&self, limit: usize) -> Vec<MockRequest> {
-        let log = self.log.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let log = self
+            .log
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         log.iter().rev().take(limit.max(1)).cloned().collect()
     }
 
@@ -187,9 +195,7 @@ impl MockServer {
         }
         // Une requête HEAD sans route propre suit la route GET.
         if let Some(get) = routes_by_method.get("GET").cloned() {
-            routes_by_method
-                .entry("HEAD".to_owned())
-                .or_insert(get);
+            routes_by_method.entry("HEAD".to_owned()).or_insert(get);
         }
         let recorder = options
             .record

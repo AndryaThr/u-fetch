@@ -38,7 +38,12 @@ struct ReplyRule {
     delay_ms: u32,
 }
 
-fn compile(matched: Option<&MockMessageMatch>, text: &str, event: Option<&str>, delay_ms: u32) -> Option<ReplyRule> {
+fn compile(
+    matched: Option<&MockMessageMatch>,
+    text: &str,
+    event: Option<&str>,
+    delay_ms: u32,
+) -> Option<ReplyRule> {
     let jsonpath = match matched.and_then(|m| m.jsonpath.as_deref()) {
         Some(expression) => Some(JsonPath::parse(expression).ok()?),
         None => None,
@@ -148,10 +153,7 @@ fn sio_event(event: Option<&str>, text: &str) -> String {
     }
 }
 
-fn template<'a>(
-    path: &'a str,
-    params: &'a HashMap<String, String>,
-) -> TemplateRequest<'a> {
+fn template<'a>(path: &'a str, params: &'a HashMap<String, String>) -> TemplateRequest<'a> {
     TemplateRequest {
         method: "GET",
         path,
@@ -201,8 +203,10 @@ fn producers(
         tokio::spawn(async move {
             let mut emitted = 0u32;
             loop {
-                tokio::time::sleep(Duration::from_millis(u64::from(interval) + u64::from(latency)))
-                    .await;
+                tokio::time::sleep(Duration::from_millis(
+                    u64::from(interval) + u64::from(latency),
+                ))
+                .await;
                 if let Some(limit) = count
                     && emitted >= limit
                 {
@@ -228,7 +232,11 @@ fn producers(
         let root = state.root().to_path_buf();
         let session = replay.session as f64;
         let speed = replay.speed.unwrap_or(1.0);
-        let speed = if speed.is_finite() && speed > 0.0 { speed } else { 1.0 };
+        let speed = if speed.is_finite() && speed > 0.0 {
+            speed
+        } else {
+            1.0
+        };
         tokio::spawn(async move {
             let Ok(events) = uf_core::realtime::archived_events(&root, session, 0, u32::MAX) else {
                 return;
@@ -323,10 +331,7 @@ pub async fn serve_ws(
         .faults
         .as_ref()
         .and_then(|faults| faults.disconnect_after);
-    let close_code = config
-        .faults
-        .as_ref()
-        .and_then(|faults| faults.close_code);
+    let close_code = config.faults.as_ref().and_then(|faults| faults.close_code);
     let mut received = 0u32;
 
     while let Some(Ok(message)) = stream.next().await {
@@ -352,7 +357,11 @@ pub async fn serve_ws(
                         None => continue,
                     }
                 } else {
-                    (None, text.clone(), serde_json::from_str::<Value>(&text).ok())
+                    (
+                        None,
+                        text.clone(),
+                        serde_json::from_str::<Value>(&text).ok(),
+                    )
                 }
             }
             Message::Binary(bytes) => (
@@ -429,14 +438,13 @@ pub fn sse_response(
             .faults
             .as_ref()
             .and_then(|faults| faults.disconnect_after);
-        let close_code = config
-            .faults
-            .as_ref()
-            .and_then(|faults| faults.close_code);
+        let close_code = config.faults.as_ref().and_then(|faults| faults.close_code);
         let _ = emitted;
         if let Some(limit) = disconnect_after {
-            tokio::time::sleep(Duration::from_millis(u64::from(limit).saturating_mul(50).max(50)))
-                .await;
+            tokio::time::sleep(Duration::from_millis(
+                u64::from(limit).saturating_mul(50).max(50),
+            ))
+            .await;
             let _ = close_code;
             drop(tx);
         }

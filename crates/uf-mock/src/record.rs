@@ -85,8 +85,9 @@ impl Recorder {
             .filter(|(name, _)| !REQUEST_HOP.contains(&name.to_ascii_lowercase().as_str()))
             .map(|(name, value)| Header::new(name.clone(), value.clone()))
             .collect();
-        let settings = RequestDefaults::from_node(uf_model::node::Node::Map(Map::new()), "settings")
-            .expect("réglages par défaut lisibles");
+        let settings =
+            RequestDefaults::from_node(uf_model::node::Node::Map(Map::new()), "settings")
+                .expect("réglages par défaut lisibles");
         let request = ResolvedRequest {
             method: method.to_owned(),
             url,
@@ -109,15 +110,17 @@ impl Recorder {
         let engine = self.engine.clone();
         let exchange = tokio::task::spawn_blocking(move || send::wait(&engine, request))
             .await
-            .map_err(|error| CoreError::new("mock-record-failed").arg("message", error.to_string()))?
-            .map_err(|error| CoreError::new("mock-record-failed").arg("message", error.to_string()))?;
+            .map_err(|error| {
+                CoreError::new("mock-record-failed").arg("message", error.to_string())
+            })?
+            .map_err(|error| {
+                CoreError::new("mock-record-failed").arg("message", error.to_string())
+            })?;
         let headers = exchange
             .meta
             .headers
             .iter()
-            .filter(|header| {
-                !RESPONSE_HOP.contains(&header.name.to_ascii_lowercase().as_str())
-            })
+            .filter(|header| !RESPONSE_HOP.contains(&header.name.to_ascii_lowercase().as_str()))
             .map(|header| (header.name.clone(), header.value.clone()))
             .collect();
         Ok(Forwarded {
@@ -193,7 +196,12 @@ impl Recorder {
         Ok(file)
     }
 
-    fn new_request(&self, method: &str, path: &str, query: Option<&str>) -> Result<String, CoreError> {
+    fn new_request(
+        &self,
+        method: &str,
+        path: &str,
+        query: Option<&str>,
+    ) -> Result<String, CoreError> {
         let mut slug = uf_model::slug::slugify(&format!("{}-{path}", method.to_lowercase()));
         if slug.is_empty() {
             slug = "mock-request".to_owned();

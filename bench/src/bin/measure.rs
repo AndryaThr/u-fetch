@@ -233,15 +233,10 @@ fn cli(binary: &str) {
     }
 }
 
-
 /// Débit de `ufetch mock` sur un exemple statique, mesuré par `oha`.
 /// Sans `oha`, la mesure est ignorée (aucune ligne JSON).
 fn mock(binary: &str) {
-    if Command::new("oha")
-        .arg("--version")
-        .output()
-        .is_err()
-    {
+    if Command::new("oha").arg("--version").output().is_err() {
         eprintln!("oha absent : mesure mock/throughput ignorée");
         return;
     }

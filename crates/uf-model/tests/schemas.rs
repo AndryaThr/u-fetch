@@ -10,10 +10,10 @@ use uf_model::automation::Automation;
 use uf_model::collection::{
     Environment, Example, Folder, GraphqlRequest, Manifest, Request, SoapRequest,
 };
+use uf_model::mock::MockRule;
 use uf_model::protocol::{
     GrpcRequest, LlmRequest, McpRequest, MqttRequest, SioRequest, SseRequest, WsRequest,
 };
-use uf_model::mock::MockRule;
 use uf_model::settings::AppSettings;
 use uf_model::snapshot::Snapshot;
 use uf_model::theme::Theme;

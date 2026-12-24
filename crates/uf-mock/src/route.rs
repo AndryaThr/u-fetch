@@ -100,10 +100,11 @@ impl Reply {
             source: source.into(),
             drop: false,
         };
-        reply.headers.push(("content-type".to_owned(), "application/json".to_owned()));
+        reply
+            .headers
+            .push(("content-type".to_owned(), "application/json".to_owned()));
         reply
     }
-
 }
 
 /// Paires actives d'une liste nom/valeur du modèle.
@@ -138,18 +139,20 @@ impl Rule {
             None => HashMap::new(),
         };
         for (name, expected) in &self.query {
-            let found = req.query.iter().any(|(key, value)| {
-                key == name && (expected.is_empty() || value == expected)
-            });
+            let found = req
+                .query
+                .iter()
+                .any(|(key, value)| key == name && (expected.is_empty() || value == expected));
             if !found {
                 return None;
             }
         }
         for (name, expected) in &self.headers {
             let name = name.to_ascii_lowercase();
-            let found = req.headers.iter().any(|(key, value)| {
-                *key == name && (expected.is_empty() || value == expected)
-            });
+            let found = req
+                .headers
+                .iter()
+                .any(|(key, value)| *key == name && (expected.is_empty() || value == expected));
             if !found {
                 return None;
             }
@@ -329,10 +332,7 @@ fn variant_reply(
         drop: false,
     };
     ensure_content_type(&mut headers, &reply.body);
-    Reply {
-        headers,
-        ..reply
-    }
+    Reply { headers, ..reply }
 }
 
 fn ensure_content_type(headers: &mut Vec<(String, String)>, body: &[u8]) {
@@ -346,15 +346,16 @@ fn ensure_content_type(headers: &mut Vec<(String, String)>, body: &[u8]) {
     let json = serde_json::from_slice::<Value>(body).is_ok();
     headers.push((
         "content-type".to_owned(),
-        if json { "application/json" } else { "text/plain; charset=utf-8" }.to_owned(),
+        if json {
+            "application/json"
+        } else {
+            "text/plain; charset=utf-8"
+        }
+        .to_owned(),
     ));
 }
 
-fn route_reply(
-    route: &Route,
-    params: &HashMap<String, String>,
-    req: &Request<'_>,
-) -> Reply {
+fn route_reply(route: &Route, params: &HashMap<String, String>, req: &Request<'_>) -> Reply {
     if let Some(wanted) = req.header_value("X-Mock-Example") {
         if let Some(variant) = find_variant(&route.variants, wanted) {
             return variant_reply(route, variant, params, req);
@@ -400,8 +401,14 @@ fn rule_reply(
             ));
         }
     }
-    let status = respond.status.or(base.as_ref().map(|(status, _, _)| *status)).unwrap_or(200);
-    let mut headers = base.as_ref().map(|(_, headers, _)| headers.clone()).unwrap_or_default();
+    let status = respond
+        .status
+        .or(base.as_ref().map(|(status, _, _)| *status))
+        .unwrap_or(200);
+    let mut headers = base
+        .as_ref()
+        .map(|(_, headers, _)| headers.clone())
+        .unwrap_or_default();
     for (name, value) in pairs(&respond.headers) {
         if let Some(slot) = headers
             .iter_mut()
@@ -446,8 +453,13 @@ fn generator_reply(generator: &Generator, route: &Route, req: &Request<'_>) -> R
         Generator::Graphql(graphql) => {
             let (query, operation) = match req.json {
                 Some(json) => (
-                    json.get("query").and_then(Value::as_str).unwrap_or_default().to_owned(),
-                    json.get("operationName").and_then(Value::as_str).map(str::to_owned),
+                    json.get("query")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    json.get("operationName")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
                 ),
                 None => (
                     req.query_value("query").unwrap_or_default().to_owned(),
@@ -465,9 +477,9 @@ fn generator_reply(generator: &Generator, route: &Route, req: &Request<'_>) -> R
             Reply::json(200, data, route.source.clone())
         }
         Generator::Soap(soap) => {
-            let fail = req
-                .header_value("x-mock-fault")
-                .is_some_and(|value| !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false"));
+            let fail = req.header_value("x-mock-fault").is_some_and(|value| {
+                !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
+            });
             if fail {
                 let fault = soap_fault(soap.version);
                 return Reply {
@@ -482,9 +494,9 @@ fn generator_reply(generator: &Generator, route: &Route, req: &Request<'_>) -> R
                 };
             }
             let body = std::str::from_utf8(req.body).unwrap_or_default();
-            let action = req.header_value("soapaction").map(|value| {
-                value.trim_matches('"').trim().to_owned()
-            });
+            let action = req
+                .header_value("soapaction")
+                .map(|value| value.trim_matches('"').trim().to_owned());
             let operation = action
                 .as_deref()
                 .and_then(|action| {
@@ -553,8 +565,7 @@ fn soap_operation<'a>(body: &str, operations: &'a [Operation]) -> Option<&'a Ope
             rest = after;
             continue;
         }
-        let end = after
-            .find(|c: char| c.is_whitespace() || c == '>' || c == '/')?;
+        let end = after.find(|c: char| c.is_whitespace() || c == '>' || c == '/')?;
         let qname = &after[..end];
         let local = qname.rsplit(':').next().unwrap_or(qname);
         if seen_body {

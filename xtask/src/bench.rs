@@ -222,7 +222,13 @@ pub fn compare(current: &Measures, baseline: &Measures, budgets: &Measures) -> V
                     human(limit, &value.unit)
                 )),
                 _ => delta
-                    .filter(|d| if higher { *d < -MAX_REGRESSION } else { *d > MAX_REGRESSION })
+                    .filter(|d| {
+                        if higher {
+                            *d < -MAX_REGRESSION
+                        } else {
+                            *d > MAX_REGRESSION
+                        }
+                    })
                     .map(|d| {
                         format!(
                             "régression de {:.1} % (seuil {:.0} %)",
@@ -447,7 +453,11 @@ mod tests {
     fn higher_is_better_throughput_budget() {
         let mut budgets = m(&[("mock/throughput", 10_000.0)]);
         budgets.get_mut("mock/throughput").unwrap().better = Some(Better::Higher);
-        let below = compare(&m(&[("mock/throughput", 9_000.0)]), &Measures::new(), &budgets);
+        let below = compare(
+            &m(&[("mock/throughput", 9_000.0)]),
+            &Measures::new(),
+            &budgets,
+        );
         assert!(
             below[0]
                 .failure
@@ -456,7 +466,11 @@ mod tests {
                 .contains("budget non atteint"),
             "{below:?}"
         );
-        let reached = compare(&m(&[("mock/throughput", 12_000.0)]), &Measures::new(), &budgets);
+        let reached = compare(
+            &m(&[("mock/throughput", 12_000.0)]),
+            &Measures::new(),
+            &budgets,
+        );
         assert!(reached[0].failure.is_none(), "{reached:?}");
         let baseline = m(&[("mock/throughput", 20_000.0)]);
         let slower = compare(&m(&[("mock/throughput", 15_000.0)]), &baseline, &budgets);

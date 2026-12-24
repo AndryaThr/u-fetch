@@ -104,11 +104,7 @@ impl Request<'_> {
             let Ok(path) = JsonPath::parse(&path) else {
                 return String::new();
             };
-            return path
-                .query(json)
-                .first()
-                .map(to_text)
-                .unwrap_or_default();
+            return path.query(json).first().map(to_text).unwrap_or_default();
         }
         if let Some(name) = rest.strip_prefix("path.") {
             return self.params.get(name).cloned().unwrap_or_default();
@@ -233,9 +229,15 @@ mod tests {
             request.render("{{request.path.id}} {{request.body.$.name}} {{request.query.expand}} {{request.header.X-Tenant}} {{request.method}}", &mut rng),
             "42 Ada yes acme POST"
         );
-        let json = request.render(r#"{"name": "{{request.body.$.name}}", "id": {{request.body.$.n}} }"#, &mut rng);
+        let json = request.render(
+            r#"{"name": "{{request.body.$.name}}", "id": {{request.body.$.n}} }"#,
+            &mut rng,
+        );
         assert_eq!(json, r#"{"name": "Ada", "id": 2 }"#);
-        assert_ne!(request.render("{{faker.email}}", &mut rng), "{{faker.email}}");
+        assert_ne!(
+            request.render("{{faker.email}}", &mut rng),
+            "{{faker.email}}"
+        );
         assert_eq!(request.render("{{unknown}}", &mut rng), "{{unknown}}");
     }
 }

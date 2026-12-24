@@ -62,9 +62,14 @@ fn send_engine(
             .iter()
             .map(|(name, value)| Header::new(*name, *value))
             .collect(),
-        body: body.map_or(RequestBody::None, |text| RequestBody::Bytes(text.as_bytes().to_vec())),
-        settings: RequestDefaults::from_node(uf_model::node::Node::Map(Default::default()), "settings")
-            .unwrap(),
+        body: body.map_or(RequestBody::None, |text| {
+            RequestBody::Bytes(text.as_bytes().to_vec())
+        }),
+        settings: RequestDefaults::from_node(
+            uf_model::node::Node::Map(Default::default()),
+            "settings",
+        )
+        .unwrap(),
         ca_files: Vec::new(),
         digest: None,
         client_cert: None,
@@ -78,13 +83,12 @@ fn send_engine(
         let _ = tx.send(event);
     });
     loop {
-        match rx.recv_timeout(Duration::from_secs(20)).expect("fin de l'envoi") {
+        match rx
+            .recv_timeout(Duration::from_secs(20))
+            .expect("fin de l'envoi")
+        {
             ExecEvent::Done { meta } => {
-                let body = engine
-                    .store()
-                    .read(id, 0, u64::MAX)
-                    .unwrap()
-                    .unwrap();
+                let body = engine.store().read(id, 0, u64::MAX).unwrap().unwrap();
                 engine.store().remove(id);
                 return Ok(Answer {
                     status: meta.status,
@@ -179,7 +183,14 @@ fn studio() -> (tempfile::TempDir, Tree, uf_mock::Running, HttpEngine) {
         ),
     );
     let tree = tree(root);
-    let server = MockServer::load(&tree, Options { port: 0, ..Options::default() }).unwrap();
+    let server = MockServer::load(
+        &tree,
+        Options {
+            port: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let running = server.start().unwrap();
     let engine = HttpEngine::start();
     (dir, tree, running, engine)
@@ -229,7 +240,11 @@ fn serves_examples_rules_templates_and_the_request_log() {
     let body = created.json();
     assert_eq!(body["id"], "7");
     assert_eq!(body["name"], "Ada");
-    assert!(body["first"].as_str().is_some_and(|name| !name.is_empty() && name != "{{$randomFirstName}}"));
+    assert!(
+        body["first"]
+            .as_str()
+            .is_some_and(|name| !name.is_empty() && name != "{{$randomFirstName}}")
+    );
 
     // Sans la correspondance du corps, la règle ne s'applique pas.
     let unmatched = send_engine(
@@ -254,7 +269,10 @@ fn serves_examples_rules_templates_and_the_request_log() {
     assert!(log.len() >= 6);
     assert_eq!(log[0].path, "/chaos/error");
     assert_eq!(log[0].status, 503);
-    assert!(log.iter().any(|entry| entry.status == 201 && entry.source.starts_with("rule:")));
+    assert!(
+        log.iter()
+            .any(|entry| entry.status == 201 && entry.source.starts_with("rule:"))
+    );
     assert!(log.iter().any(|entry| entry.source.starts_with("example:")));
 }
 
@@ -297,7 +315,14 @@ fn openapi_routes_generate_values_and_prefer_examples() {
     write(root, "ufetch.yaml", "format: 1\nid: TEST\nname: Mock\n");
     write(root, "specs/openapi.json", OPENAPI);
     let tree = tree(root);
-    let server = MockServer::load(&tree, Options { port: 0, ..Options::default() }).unwrap();
+    let server = MockServer::load(
+        &tree,
+        Options {
+            port: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let running = server.start().unwrap();
     let engine = HttpEngine::start();
     let base = running.url();
@@ -346,12 +371,23 @@ fn graphql_generates_data_from_the_schema_and_uses_examples() {
         "format: 1\nid: GEX\nname: custom\nresponse:\n  status: 200\n  headers:\n    - name: content-type\n      value: application/json\n  body: '{\"data\":{\"product\":{\"id\":\"9\",\"name\":\"Custom\"}}}'\n",
     );
     let tree = tree(root);
-    let server = MockServer::load(&tree, Options { port: 0, ..Options::default() }).unwrap();
+    let server = MockServer::load(
+        &tree,
+        Options {
+            port: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let running = server.start().unwrap();
     let engine = HttpEngine::start();
     let url = format!("{}/graphql", running.url());
 
-    let generated = post(&engine, &url, "{\"query\":\"{ product(id: 1) { id name tags } }\"}");
+    let generated = post(
+        &engine,
+        &url,
+        "{\"query\":\"{ product(id: 1) { id name tags } }\"}",
+    );
     assert_eq!(generated.status, 200, "{}", generated.text());
     let data = generated.json();
     assert_eq!(data["data"]["product"]["id"], "1");
@@ -362,7 +398,10 @@ fn graphql_generates_data_from_the_schema_and_uses_examples() {
         &engine,
         "POST",
         &url,
-        &[("content-type", "application/json"), ("X-Mock-Example", "custom")],
+        &[
+            ("content-type", "application/json"),
+            ("X-Mock-Example", "custom"),
+        ],
         Some("{\"query\":\"{ product(id: 1) { id } }\"}"),
     )
     .unwrap();
@@ -380,7 +419,14 @@ fn soap_answers_from_the_wsdl_and_simulates_faults() {
     write(root, "ufetch.yaml", "format: 1\nid: TEST\nname: Mock\n");
     write(root, "specs/auth.wsdl", WSDL);
     let tree = tree(root);
-    let server = MockServer::load(&tree, Options { port: 0, ..Options::default() }).unwrap();
+    let server = MockServer::load(
+        &tree,
+        Options {
+            port: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let running = server.start().unwrap();
     let engine = HttpEngine::start();
     let url = format!("{}{SOAP_PATH}", running.url());
