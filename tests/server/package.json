@@ -14,7 +14,8 @@
   },
   "devDependencies": {
     "@stomp/stompjs": "^7.5.0",
-    "mqtt": "^5"
+    "mqtt": "^5",
+    "playwright-core": "^1.66.1"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1",

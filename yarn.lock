@@ -2537,6 +2537,7 @@ __metadata:
     "@stomp/stompjs": "npm:^7.5.0"
     aedes: "npm:^2"
     mqtt: "npm:^5"
+    playwright-core: "npm:^1.66.1"
     socket.io: "npm:^4"
     socket.io-msgpack-parser: "npm:^3.0.2"
     ws: "npm:^8"
@@ -5550,6 +5551,15 @@ __metadata:
   version: 5.0.2
   resolution: "pkce-challenge@npm:5.0.2"
   checksum: 10c0/d34c349220fa4205c256c0160d91a7983bbda6ff31a469f59fccfd759010955fc9f43a26736da84066ee705b7c8d9ba0e3616f1c3d5e2451b8aa03b849f9f86b
+  languageName: node
+  linkType: hard
+
+"playwright-core@npm:^1.66.1":
+  version: 1.66.1
+  resolution: "playwright-core@npm:1.66.1"
+  bin:
+    playwright-core: cli.js
+  checksum: 10c0/756f1267b1f2d280dce04b21779852c4f39654f42da74270fa3123145a732c44077574f204f7bbc979e54fac8a75ebbf884372b5e1885f07fc2f763b66d55d9b
   languageName: node
   linkType: hard
 

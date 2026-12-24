@@ -18,10 +18,13 @@ const MAX_NODES = 200;
  */
 export function ImportDialog({
   collectionId,
+  initial,
   onDone,
   onClose,
 }: {
   collectionId?: string;
+  /** Aperçu déjà prêt (capture) : le choix de la source est passé. */
+  initial?: ImportSummary;
   onDone(applied: ImportApplied): void;
   onClose(): void;
 }) {
@@ -30,7 +33,7 @@ export function ImportDialog({
   const { busy, error, run } = useTask();
   const [url, setUrl] = useState("");
   const [text, setText] = useState("");
-  const [summary, setSummary] = useState<ImportSummary>();
+  const [summary, setSummary] = useState<ImportSummary | undefined>(initial);
   const [into, setInto] = useState(collectionId !== undefined);
 
   const preview = (load: () => Promise<ImportSummary | null>) =>
@@ -127,7 +130,7 @@ export function ImportDialog({
         <Button onClick={onClose}>{t("import-cancel")}</Button>
         {summary && (
           <>
-            <Button onClick={() => setSummary(undefined)}>{t("import-back")}</Button>
+            {!initial && <Button onClick={() => setSummary(undefined)}>{t("import-back")}</Button>}
             <Button
               variant="primary"
               disabled={busy}

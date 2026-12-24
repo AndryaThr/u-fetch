@@ -66,6 +66,38 @@ fn hide_credentials(headers: &mut [KeyValue], secrets: &mut Vec<(String, String)
     }
 }
 
+/// Un serveur répète souvent un jeton reçu, ou le donne dans sa réponse : l'exemple
+/// enregistré ne le garde pas, ni la valeur des cookies posés.
+fn mask_examples(items: &mut [ImportItem], secrets: &[(String, String)]) {
+    // Une valeur courte (« 1 », « true ») se retrouverait partout.
+    let known: Vec<String> = secrets
+        .iter()
+        .map(|(_, value)| value.clone())
+        .filter(|value| value.len() >= 6)
+        .collect();
+    for item in items {
+        let ImportItem::Request { examples, .. } = item else {
+            continue;
+        };
+        for example in examples {
+            let response = &mut example.response;
+            response.body = response.body.as_deref().map(|b| uf_vars::mask(b, &known));
+            for header in &mut response.headers {
+                let Some(value) = &mut header.value else {
+                    continue;
+                };
+                *value = uf_vars::mask(value, &known);
+                if header.name.eq_ignore_ascii_case("set-cookie")
+                    && let Some((name, rest)) = value.split_once('=')
+                {
+                    let attributes = rest.find(';').map_or("", |at| &rest[at..]);
+                    *value = format!("{name}=••••{attributes}");
+                }
+            }
+        }
+    }
+}
+
 /// Événements d'un flux SSE enregistré (`event`, `data` ; le reste est ignoré).
 pub fn sse_events(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -329,6 +361,7 @@ pub fn import(input: &Input, ids: Ids<'_>) -> Result<Import, CoreError> {
         out.report.imported += 1;
         out.items.push(ImportItem::Request { request, examples });
     }
+    mask_examples(&mut out.items, &secrets);
     if !secrets.is_empty() {
         let environment = Environment {
             format: uf_model::collection::FORMAT,
@@ -631,5 +664,36 @@ mod tests {
         assert_eq!(out.environments[0].variables[0].value, None);
         assert_eq!(out.secrets.len(), 1);
         assert_eq!(out.secrets[0].value, "s3cret");
+    }
+
+    #[test]
+    fn examples_do_not_repeat_credentials() {
+        let har = export(
+            &[Exchange {
+                method: "GET".into(),
+                url: "http://h.test/me".into(),
+                request_headers: vec![("Authorization".into(), "Bearer s3cret".into())],
+                status: 200,
+                response_headers: vec![("Set-Cookie".into(), "sid=abc123; Path=/".into())],
+                response_body: Some((
+                    "application/json".into(),
+                    r#"{"token":"s3cret","n":1}"#.into(),
+                    false,
+                )),
+                ..Exchange::default()
+            }],
+            "1.0",
+        );
+        let mut ids = || "id".to_owned();
+        let out = import(&Input::new("trace.har", har.as_str()), &mut ids).unwrap();
+        let [ImportItem::Request { examples, .. }] = out.items.as_slice() else {
+            panic!("{:?}", out.items)
+        };
+        let response = &examples[0].response;
+        assert_eq!(response.body.as_deref(), Some(r#"{"token":"••••","n":1}"#));
+        assert_eq!(
+            response.headers[0].value.as_deref(),
+            Some("sid=••••; Path=/")
+        );
     }
 }

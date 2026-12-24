@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 uf-model.workspace = true
+uf-vars.workspace = true
 uf-proto.workspace = true
 uf-soap.workspace = true
 uf-store.workspace = true

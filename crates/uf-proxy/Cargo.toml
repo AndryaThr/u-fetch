@@ -1,0 +1,39 @@
+[package]
+name = "uf-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Proxy de capture local (plan 61) : déchiffrement TLS, autorité par machine, export HAR"
+
+[features]
+# Dérive `specta::Type` sur les types exposés à l'UI.
+specta = ["dep:specta"]
+
+[dependencies]
+uf-convert.workspace = true
+uf-core.workspace = true
+uf-model.workspace = true
+base64 = "0.22"
+bytes = "1"
+http-body = "1"
+http-body-util = "0.1"
+hudsucker = { version = "0.25", default-features = false, features = ["decoder", "http2", "rcgen-ca"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "http2", "tls12"] }
+rustls-native-certs = "0.8"
+serde.workspace = true
+sha1 = "0.10"
+specta = { workspace = true, optional = true }
+tempfile = "3"
+time = { version = "0.3", features = ["formatting"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+sha2 = "0.10"
+uf-testkit.workspace = true
+
+[lints]
+workspace = true

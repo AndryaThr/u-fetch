@@ -40,6 +40,9 @@
     "contracts": {
       "$ref": "#/$defs/ContractSettings"
     },
+    "captureProxy": {
+      "$ref": "#/$defs/CaptureProxySettings"
+    },
     "caCertificates": {
       "type": "array",
       "items": {
@@ -602,6 +605,31 @@
         "failOnMismatch": {
           "description": "Faire échouer le test quand une réponse s'écarte de son contrat.",
           "type": "boolean"
+        }
+      }
+    },
+    "CaptureProxySettings": {
+      "description": "Proxy de capture (plan 61).",
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "ignoreHosts": {
+          "description": "Hôtes ni déchiffrés ni enregistrés ; `*` remplace n'importe quel texte.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "maxBodyMb": {
+          "description": "Au-delà, le body enregistré est coupé (le trafic, lui, passe entier).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         }
       }
     },

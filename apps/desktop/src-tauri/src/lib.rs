@@ -4,6 +4,7 @@
 
 mod agents;
 mod assistant;
+mod capture;
 mod mock;
 #[cfg(feature = "spike")]
 mod spike;
@@ -4827,6 +4828,17 @@ fn builder() -> Builder<tauri::Wry> {
                 mock::mock_stop,
                 mock::mock_info,
                 mock::mock_requests,
+                capture::capture_status,
+                capture::capture_start,
+                capture::capture_stop,
+                capture::capture_list,
+                capture::capture_detail,
+                capture::capture_clear,
+                capture::capture_import,
+                capture::capture_export,
+                capture::capture_ca_save,
+                capture::capture_ca_install,
+                capture::capture_ca_uninstall,
                 agents::agent_server_sync,
                 agents::agent_server_watch,
                 agents::agent_server_answer,
@@ -5204,6 +5216,16 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<mock::MockStatus>()
         .register::<uf_mock::MockInfo>()
         .register::<uf_mock::MockRequest>()
+        .register::<capture::CaptureStatus>()
+        .register::<uf_proxy::Capture>()
+        .register::<uf_proxy::CaptureBody>()
+        .register::<uf_proxy::CaptureDetail>()
+        .register::<uf_proxy::CaptureHeader>()
+        .register::<uf_proxy::CaptureKind>()
+        .register::<uf_proxy::CaptureMessage>()
+        .register::<uf_proxy::CapturePage>()
+        .register::<uf_proxy::CaptureQuery>()
+        .register::<uf_proxy::CaptureState>()
         .register::<uf_core::specs::Specs>()
         .register::<uf_core::specs::SpecReport>()
         .register::<uf_core::specs::SpecKey>()
@@ -5253,6 +5275,7 @@ pub fn run() {
         .manage(Trees::default())
         .manage(agents::Agents::default())
         .manage(mock::MockServerState::default())
+        .manage(capture::Capturing::default())
         .manage(Replacements::default())
         .manage(Runs::default())
         .manage(OAuthLogin::default())
@@ -5291,6 +5314,11 @@ pub fn run() {
             }
         });
     app.invoke_handler(builder.invoke_handler())
-        .run(tauri::generate_context!())
-        .expect("erreur au lancement de l'application");
+        .build(tauri::generate_context!())
+        .expect("erreur au lancement de l'application")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<capture::Capturing>().erase();
+            }
+        });
 }

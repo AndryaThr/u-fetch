@@ -23,6 +23,7 @@ uf-core = { workspace = true, features = ["specta"] }
 uf-mcp.workspace = true
 uf-mock = { workspace = true, features = ["specta"] }
 uf-model.workspace = true
+uf-proxy = { workspace = true, features = ["specta"] }
 uf-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true

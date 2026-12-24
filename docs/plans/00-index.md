@@ -212,7 +212,7 @@ Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'appli
 - [x] [44 Socket.IO : msgpack](44-socketio.md#lot-p4) (Windows et Linux)
 
 ### P5 : innovations avancées
-- [ ] [61 Proxy de capture](61-proxy-capture.md)
+- [x] [61 Proxy de capture](61-proxy-capture.md)
 - [ ] [62 Moteur de charge](62-moteur-charge.md)
 - [x] [63 Assistant IA local](63-assistant-ia.md) (désactivé par défaut ; outils MCP, masquage, diffs relus)
 - [ ] [64 Plugins WASM](64-plugins-wasm.md)

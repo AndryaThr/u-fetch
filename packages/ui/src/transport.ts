@@ -60,6 +60,10 @@ import type {
   LiveUpdate,
   Match,
   MatrixEvent,
+  CaptureDetail,
+  CapturePage,
+  CaptureQuery,
+  CaptureStatus,
   MockRequest,
   MockStatus,
   OAuthProgress,
@@ -169,6 +173,24 @@ export interface Transport {
   mockInfo(): Promise<MockStatus | null>;
   /** Requêtes reçues, la plus récente d'abord. */
   mockRequests(limit: number | null): Promise<MockRequest[]>;
+
+  // Proxy de capture (plan 61) : un seul, il survit à la fermeture du dialogue.
+  captureStatus(): Promise<CaptureStatus>;
+  captureStart(): Promise<CaptureStatus>;
+  /** Arrête le proxy ; les échanges restent. */
+  captureStop(): Promise<CaptureStatus>;
+  /** `null` si rien n'a changé depuis la révision `known`. */
+  captureList(query: CaptureQuery, known: number | null): Promise<CapturePage | null>;
+  captureDetail(id: number): Promise<CaptureDetail>;
+  captureClear(): Promise<unknown>;
+  /** Aperçu de l'import des échanges ; `importApply` l'écrit. */
+  captureImport(ids: number[]): Promise<ImportSummary>;
+  /** Demande où écrire le HAR ; `false` si l'utilisateur annule. */
+  captureExport(ids: number[]): Promise<boolean>;
+  captureCaSave(): Promise<boolean>;
+  /** Fait confiance à l'autorité dans tout le système : action explicite seulement. */
+  captureCaInstall(): Promise<CaptureStatus>;
+  captureCaUninstall(): Promise<CaptureStatus>;
 
   // Schémas de couleurs (plan 10).
   /** Schémas intégrés et personnalisés, sans leurs couleurs. */

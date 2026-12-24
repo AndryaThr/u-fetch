@@ -774,6 +774,23 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     mockStop: async () => {},
     mockInfo: async () => null,
     mockRequests: async () => [],
+    captureStatus: async () => ({ url: null, caInstalled: false }),
+    captureStart: async () => {
+      throw { code: "proxy-bind-failed", args: { address: "127.0.0.1:8899", message: "" } };
+    },
+    captureStop: async () => ({ url: null, caInstalled: false }),
+    captureList: async () => null,
+    captureDetail: async () => {
+      throw { code: "proxy-capture-unknown", args: {} };
+    },
+    captureClear: async () => {},
+    captureImport: async () => {
+      throw { code: "proxy-capture-unknown", args: {} };
+    },
+    captureExport: async () => false,
+    captureCaSave: async () => false,
+    captureCaInstall: async () => ({ url: null, caInstalled: true }),
+    captureCaUninstall: async () => ({ url: null, caInstalled: false }),
     ...fakeSettings().transport,
     ...fakeCollections().transport,
     ...fakeTrees().transport,

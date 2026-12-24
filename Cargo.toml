@@ -18,6 +18,7 @@ uf-db = { path = "crates/uf-db" }
 uf-git = { path = "crates/uf-git" }
 uf-mcp = { path = "crates/uf-mcp" }
 uf-mock = { path = "crates/uf-mock" }
+uf-proxy = { path = "crates/uf-proxy" }
 uf-exec = { path = "crates/uf-exec" }
 uf-vars = { path = "crates/uf-vars" }
 uf-convert = { path = "crates/uf-convert" }

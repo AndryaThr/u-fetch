@@ -66,6 +66,27 @@ export const commands = {
 	mockInfo: (options?: InvokeOptions) => __TAURI_INVOKE<MockStatus_Serialize | null>("mock_info", undefined, options),
 	/** Journal des requêtes reçues, le plus récent d'abord. */
 	mockRequests: (limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<MockRequest_Serialize[]>("mock_requests", { limit }, options),
+	captureStatus: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureStatus_Serialize>("capture_status", undefined, options),
+	/** Démarre le proxy avec les paramètres actuels ; sans effet s'il tourne déjà. */
+	captureStart: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureStatus_Serialize>("capture_start", undefined, options),
+	/** Arrête le proxy ; les échanges capturés restent. */
+	captureStop: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureStatus_Serialize>("capture_stop", undefined, options),
+	/**
+	 * Échanges retenus par `query` ; `None` si rien n'a changé depuis `known`, ou si
+	 * rien n'a encore été capturé.
+	 */
+	captureList: (query: CaptureQuery_Deserialize, known: number | null, options?: InvokeOptions) => __TAURI_INVOKE<CapturePage_Serialize | null>("capture_list", { query, known }, options),
+	captureDetail: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<CaptureDetail_Serialize>("capture_detail", { id }, options),
+	captureClear: (options?: InvokeOptions) => __TAURI_INVOKE<null>("capture_clear", undefined, options),
+	/** Aperçu de l'import des échanges choisis ; `import_apply` l'écrit. */
+	captureImport: (ids: number[], options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary_Serialize>("capture_import", { ids }, options),
+	/** Enregistre les échanges choisis en HAR 1.2, tels quels : identifiants compris. */
+	captureExport: (ids: number[], options?: InvokeOptions) => __TAURI_INVOKE<boolean>("capture_export", { ids }, options),
+	/** Enregistre le certificat de l'autorité, sans sa clé, pour l'ajouter ailleurs. */
+	captureCaSave: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("capture_ca_save", undefined, options),
+	/** Ajoute l'autorité au magasin du système, sur action explicite seulement. */
+	captureCaInstall: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureStatus_Serialize>("capture_ca_install", undefined, options),
+	captureCaUninstall: (options?: InvokeOptions) => __TAURI_INVOKE<CaptureStatus_Serialize>("capture_ca_uninstall", undefined, options),
 	/** Met le serveur en accord avec les paramètres : il démarre, change ou s'arrête. */
 	agentServerSync: (options?: InvokeOptions) => __TAURI_INVOKE<AgentServer | null>("agent_server_sync", undefined, options),
 	/** Abonne la fenêtre aux demandes d'accord. */
@@ -865,6 +886,169 @@ export type BranchRow_Serialize = {
 	upstream: string | null,
 	ahead: number,
 	behind: number,
+};
+
+/**  Ligne du journal. Les nombres sont des `f64` : l'UI n'a pas d'entier 64 bits. */
+export type Capture = Capture_Serialize | Capture_Deserialize;
+
+export type CaptureBody = {
+	/**  Texte, ou base64 si `binary`. */
+	content: string,
+	binary: boolean,
+	/**  Coupé à la taille maximale enregistrée. */
+	truncated: boolean,
+};
+
+export type CaptureDetail = CaptureDetail_Serialize | CaptureDetail_Deserialize;
+
+export type CaptureDetail_Deserialize = {
+	capture: Capture_Deserialize,
+	requestHeaders: CaptureHeader[],
+	requestBody?: CaptureBody | null,
+	responseHeaders: CaptureHeader[],
+	responseBody?: CaptureBody | null,
+	messages: CaptureMessage_Deserialize[],
+};
+
+export type CaptureDetail_Serialize = {
+	capture: Capture_Serialize,
+	requestHeaders: CaptureHeader[],
+	requestBody: CaptureBody | null,
+	responseHeaders: CaptureHeader[],
+	responseBody: CaptureBody | null,
+	messages: CaptureMessage_Serialize[],
+};
+
+export type CaptureHeader = {
+	name: string,
+	value: string,
+};
+
+/**  Protocole d'un échange, tel que l'import le reconnaîtra. */
+export type CaptureKind = "http" | "graphql" | "soap" | "websocket" | "sse";
+
+/**  Message d'un WebSocket ou d'un flux d'événements. */
+export type CaptureMessage = CaptureMessage_Serialize | CaptureMessage_Deserialize;
+
+/**  Message d'un WebSocket ou d'un flux d'événements. */
+export type CaptureMessage_Deserialize = {
+	sent: boolean,
+	/**  Nom de l'événement (SSE). */
+	name?: string | null,
+	/**  Texte, ou base64 si `binary`. */
+	content: string,
+	binary: boolean,
+};
+
+/**  Message d'un WebSocket ou d'un flux d'événements. */
+export type CaptureMessage_Serialize = {
+	sent: boolean,
+	/**  Nom de l'événement (SSE). */
+	name: string | null,
+	/**  Texte, ou base64 si `binary`. */
+	content: string,
+	binary: boolean,
+};
+
+export type CapturePage = CapturePage_Serialize | CapturePage_Deserialize;
+
+export type CapturePage_Deserialize = {
+	/**  Change à chaque écriture du journal. */
+	revision: number,
+	/**  Nombre d'échanges avant filtrage. */
+	total: number,
+	/**  Du plus récent au plus ancien. */
+	captures: Capture_Deserialize[],
+};
+
+export type CapturePage_Serialize = {
+	/**  Change à chaque écriture du journal. */
+	revision: number,
+	/**  Nombre d'échanges avant filtrage. */
+	total: number,
+	/**  Du plus récent au plus ancien. */
+	captures: Capture_Serialize[],
+};
+
+/**  Filtres ; un champ vide ne filtre pas. */
+export type CaptureQuery = CaptureQuery_Serialize | CaptureQuery_Deserialize;
+
+/**  Filtres ; un champ vide ne filtre pas. */
+export type CaptureQuery_Deserialize = {
+	/**  Partie de l'URL. */
+	url?: string,
+	method?: string,
+	/**  Début du statut : `4` garde toutes les erreurs 4xx. */
+	status?: string,
+	/**  Protocole, ou partie du type de contenu de la réponse. */
+	content?: string,
+};
+
+/**  Filtres ; un champ vide ne filtre pas. */
+export type CaptureQuery_Serialize = {
+	/**  Partie de l'URL. */
+	url: string,
+	method: string,
+	/**  Début du statut : `4` garde toutes les erreurs 4xx. */
+	status: string,
+	/**  Protocole, ou partie du type de contenu de la réponse. */
+	content: string,
+};
+
+export type CaptureState = 
+/**  En cours : réponse attendue, ou flux ouvert. */
+"open" | "done" | "failed";
+
+export type CaptureStatus = CaptureStatus_Serialize | CaptureStatus_Deserialize;
+
+export type CaptureStatus_Deserialize = {
+	/**  Adresse à donner au navigateur ; absente si le proxy est arrêté. */
+	url?: string | null,
+	/**  Le système fait confiance à l'autorité de cette machine. */
+	caInstalled: boolean,
+};
+
+export type CaptureStatus_Serialize = {
+	/**  Adresse à donner au navigateur ; absente si le proxy est arrêté. */
+	url: string | null,
+	/**  Le système fait confiance à l'autorité de cette machine. */
+	caInstalled: boolean,
+};
+
+/**  Ligne du journal. Les nombres sont des `f64` : l'UI n'a pas d'entier 64 bits. */
+export type Capture_Deserialize = {
+	id: number,
+	/**  Millisecondes depuis 1970. */
+	startedAt: number | null,
+	durationMs: number | null,
+	method: string,
+	url: string,
+	httpVersion: string,
+	status?: number | null,
+	state: CaptureState,
+	kind: CaptureKind,
+	contentType?: string | null,
+	requestSize: number | null,
+	responseSize: number | null,
+	error?: string | null,
+};
+
+/**  Ligne du journal. Les nombres sont des `f64` : l'UI n'a pas d'entier 64 bits. */
+export type Capture_Serialize = {
+	id: number,
+	/**  Millisecondes depuis 1970. */
+	startedAt: number | null,
+	durationMs: number | null,
+	method: string,
+	url: string,
+	httpVersion: string,
+	status: number | null,
+	state: CaptureState,
+	kind: CaptureKind,
+	contentType: string | null,
+	requestSize: number | null,
+	responseSize: number | null,
+	error: string | null,
 };
 
 export type Certificate = {

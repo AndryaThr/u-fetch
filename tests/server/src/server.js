@@ -19,6 +19,7 @@ import { llmRoutes } from "./routes/llm.js";
 import { mcpRoutes } from "./routes/mcp.js";
 import { mqttBroker } from "./routes/mqtt.js";
 import { openapiRoutes } from "./routes/openapi.js";
+import { pagesRoutes } from "./routes/pages.js";
 import { productsRoutes } from "./routes/products.js";
 import { oauthRoutes } from "./routes/oauth.js";
 import { signatureRoutes } from "./routes/signatures.js";
@@ -54,6 +55,7 @@ export function createTestServer(options = {}) {
   openapiRoutes(router, state);
   contractRoutes(router);
   catalogRoutes(router);
+  pagesRoutes(router);
   productsRoutes(router);
   oauthRoutes(router);
   signatureRoutes(router);

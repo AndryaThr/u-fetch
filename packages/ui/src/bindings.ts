@@ -139,6 +139,90 @@ export type BranchRow = {
 	behind: number,
 };
 
+/**  Ligne du journal. Les nombres sont des `f64` : l'UI n'a pas d'entier 64 bits. */
+export type Capture = {
+	id: number,
+	/**  Millisecondes depuis 1970. */
+	startedAt: number | null,
+	durationMs: number | null,
+	method: string,
+	url: string,
+	httpVersion: string,
+	status?: number | null,
+	state: CaptureState,
+	kind: CaptureKind,
+	contentType?: string | null,
+	requestSize: number | null,
+	responseSize: number | null,
+	error?: string | null,
+};
+
+export type CaptureBody = {
+	/**  Texte, ou base64 si `binary`. */
+	content: string,
+	binary: boolean,
+	/**  Coupé à la taille maximale enregistrée. */
+	truncated: boolean,
+};
+
+export type CaptureDetail = {
+	capture: Capture,
+	requestHeaders: CaptureHeader[],
+	requestBody?: CaptureBody | null,
+	responseHeaders: CaptureHeader[],
+	responseBody?: CaptureBody | null,
+	messages: CaptureMessage[],
+};
+
+export type CaptureHeader = {
+	name: string,
+	value: string,
+};
+
+/**  Protocole d'un échange, tel que l'import le reconnaîtra. */
+export type CaptureKind = "http" | "graphql" | "soap" | "websocket" | "sse";
+
+/**  Message d'un WebSocket ou d'un flux d'événements. */
+export type CaptureMessage = {
+	sent: boolean,
+	/**  Nom de l'événement (SSE). */
+	name?: string | null,
+	/**  Texte, ou base64 si `binary`. */
+	content: string,
+	binary: boolean,
+};
+
+export type CapturePage = {
+	/**  Change à chaque écriture du journal. */
+	revision: number,
+	/**  Nombre d'échanges avant filtrage. */
+	total: number,
+	/**  Du plus récent au plus ancien. */
+	captures: Capture[],
+};
+
+/**  Filtres ; un champ vide ne filtre pas. */
+export type CaptureQuery = {
+	/**  Partie de l'URL. */
+	url?: string,
+	method?: string,
+	/**  Début du statut : `4` garde toutes les erreurs 4xx. */
+	status?: string,
+	/**  Protocole, ou partie du type de contenu de la réponse. */
+	content?: string,
+};
+
+export type CaptureState = 
+/**  En cours : réponse attendue, ou flux ouvert. */
+"open" | "done" | "failed";
+
+export type CaptureStatus = {
+	/**  Adresse à donner au navigateur ; absente si le proxy est arrêté. */
+	url?: string | null,
+	/**  Le système fait confiance à l'autorité de cette machine. */
+	caInstalled: boolean,
+};
+
 export type Certificate = {
 	subject: string,
 	issuer: string,

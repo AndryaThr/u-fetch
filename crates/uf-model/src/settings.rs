@@ -306,6 +306,18 @@ record! {
 }
 
 record! {
+    /// Proxy de capture (plan 61).
+    pub struct CaptureProxySettings {
+        opt port: Option<u32> = "port",
+        /// Hôtes ni déchiffrés ni enregistrés ; `*` remplace n'importe quel texte.
+        #[schemars(default)]
+        list ignore_hosts: Vec<String> = "ignoreHosts",
+        /// Au-delà, le body enregistré est coupé (le trafic, lui, passe entier).
+        opt max_body_mb: Option<u32> = "maxBodyMb",
+    }
+}
+
+record! {
     /// Fichier `settings.yaml` (une couche).
     pub struct AppSettings {
         opt general: Option<General> = "general",
@@ -320,6 +332,7 @@ record! {
         opt mcp_server: Option<McpServerSettings> = "mcpServer",
         opt assistant: Option<AssistantSettings> = "assistant",
         opt contracts: Option<ContractSettings> = "contracts",
+        opt capture_proxy: Option<CaptureProxySettings> = "captureProxy",
         #[schemars(default)]
         list ca_certificates: Vec<CaCertificate> = "caCertificates",
         #[schemars(default)]
@@ -483,6 +496,12 @@ pub fn builtin(version: &str) -> AppSettings {
         }),
         contracts: Some(ContractSettings {
             fail_on_mismatch: Some(false),
+            extra: Default::default(),
+        }),
+        capture_proxy: Some(CaptureProxySettings {
+            port: Some(8899),
+            ignore_hosts: Vec::new(),
+            max_body_mb: Some(4),
             extra: Default::default(),
         }),
         ca_certificates: Vec::new(),

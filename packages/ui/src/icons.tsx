@@ -56,6 +56,7 @@ import {
   StepForward,
   Unlink,
   Workflow,
+  Radar,
   Sparkles,
 } from "lucide-react";
 import { cn } from "./ui/cn";
@@ -143,6 +144,7 @@ export const icons = {
   "app.tokens": KeyRound,
   "app.specs": FileCheck,
   "app.mock": Server,
+  "app.capture": Radar,
   "app.automation": Workflow,
   "action.pause": Pause,
   "action.stop": Square,
