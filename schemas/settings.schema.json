@@ -34,6 +34,9 @@
     "mcpServer": {
       "$ref": "#/$defs/McpServerSettings"
     },
+    "contracts": {
+      "$ref": "#/$defs/ContractSettings"
+    },
     "caCertificates": {
       "type": "array",
       "items": {
@@ -535,6 +538,16 @@
         "execute",
         "write"
       ]
+    },
+    "ContractSettings": {
+      "description": "Contrôle des contrats de réponse (plan 54, `contracts`).",
+      "type": "object",
+      "properties": {
+        "failOnMismatch": {
+          "description": "Faire échouer le test quand une réponse s'écarte de son contrat.",
+          "type": "boolean"
+        }
+      }
     },
     "CaCertificate": {
       "description": "CA supplémentaire en plus du magasin système (plan 29).",

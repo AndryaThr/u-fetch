@@ -46,11 +46,28 @@ type Subscription { ticks(count: Int = 3, interval: Int = 10): Tick! }
 scalar Upload
 `;
 
+/** Schéma v2 (plan 54) : ancien champ retiré, enum enrichi, argument requis ajouté. */
+export const SCHEMA_V2_SDL = `enum Category { BOOKS TOOLS CLOTHING ELECTRONICS }
+type Product { id: ID! name: String! price: Float! category: Category! rating: Float }
+type ProductEdge { node: Product! cursor: String }
+type PageInfo { hasNextPage: Boolean! endCursor: String }
+type ProductConnection { edges: [ProductEdge!]! pageInfo: PageInfo! }
+type Item { id: ID! }
+input ProductInput { name: String! price: Float! category: Category! }
+type Query { products(first: Int = 5, after: String): ProductConnection! categories(includeHidden: Boolean!): [Category!]! flaky: [Item] }
+type Mutation { createProduct(input: ProductInput!): Product! uploadPhoto(file: Upload!, note: String): Photo! }
+type Photo { name: String! size: Int! type: String! note: String }
+type Tick { n: Int! at: Float! }
+type Subscription { ticks(count: Int = 3, interval: Int = 10): Tick! }
+scalar Upload
+`;
+
 // Référence de type `[Product!]!` → forme d'introspection.
-function typeRef(text) {
+function typeRef(text, sdl = SCHEMA_SDL) {
   if (text.endsWith("!"))
-    return { kind: "NON_NULL", name: null, ofType: typeRef(text.slice(0, -1)) };
-  if (text.startsWith("[")) return { kind: "LIST", name: null, ofType: typeRef(text.slice(1, -1)) };
+    return { kind: "NON_NULL", name: null, ofType: typeRef(text.slice(0, -1), sdl) };
+  if (text.startsWith("["))
+    return { kind: "LIST", name: null, ofType: typeRef(text.slice(1, -1), sdl) };
   const kinds = {
     ID: "SCALAR",
     String: "SCALAR",
@@ -61,35 +78,35 @@ function typeRef(text) {
   };
   const kind =
     kinds[text] ??
-    (/^enum /m.test(SCHEMA_SDL) && new RegExp(`^enum ${text} `, "m").test(SCHEMA_SDL)
+    (/^enum /m.test(sdl) && new RegExp(`^enum ${text} `, "m").test(sdl)
       ? "ENUM"
-      : new RegExp(`^input ${text} `, "m").test(SCHEMA_SDL)
+      : new RegExp(`^input ${text} `, "m").test(sdl)
         ? "INPUT_OBJECT"
         : "OBJECT");
   return { kind, name: text, ofType: null };
 }
 
-function inputValue(text) {
+function inputValue(text, sdl = SCHEMA_SDL) {
   const [, name, type, def] = /^(\w+):\s*([^=]+?)\s*(?:=\s*(.+))?$/.exec(text.trim());
-  return { name, description: null, type: typeRef(type), defaultValue: def ?? null };
+  return { name, description: null, type: typeRef(type, sdl), defaultValue: def ?? null };
 }
 
 // Champs d'un bloc `{ … }` : `nom(args): Type @deprecated(reason: "…")`.
-function fields(body) {
+function fields(body, sdl = SCHEMA_SDL) {
   const re = /(\w+)(?:\(([^)]*)\))?:\s*([\w[\]!]+)(\s*@deprecated\(reason: "([^"]*)"\))?/g;
   return [...body.matchAll(re)].map(([, name, args, type, deprecated, reason]) => ({
     name,
     description: null,
-    args: args ? args.split(",").map(inputValue) : [],
-    type: typeRef(type),
+    args: args ? args.split(",").map((arg) => inputValue(arg, sdl)) : [],
+    type: typeRef(type, sdl),
     isDeprecated: Boolean(deprecated),
     deprecationReason: reason ?? null,
   }));
 }
 
-function introspection() {
+function introspection(sdl = SCHEMA_SDL) {
   const types = [];
-  for (const [, keyword, name, body] of SCHEMA_SDL.matchAll(
+  for (const [, keyword, name, body] of sdl.matchAll(
     /^(enum|type|input) (\w+) \{(.*)\}$/gm,
   )) {
     const base = {
@@ -123,10 +140,10 @@ function introspection() {
         inputFields: body
           .split(/\s(?=\w+:)/)
           .filter((p) => p.trim())
-          .map(inputValue),
+          .map((field) => inputValue(field, sdl)),
       });
     } else {
-      types.push({ ...base, fields: fields(body), interfaces: [] });
+      types.push({ ...base, fields: fields(body, sdl), interfaces: [] });
     }
   }
   for (const name of ["ID", "String", "Int", "Float", "Boolean", "Upload"]) {
@@ -173,9 +190,9 @@ function uploadPhoto(variables) {
   return { data: { uploadPhoto: { ...file, note } } };
 }
 
-function execute(query, variables) {
+function execute(query, variables, sdl = SCHEMA_SDL) {
   if (/uploadPhoto/.test(query)) return uploadPhoto(variables);
-  if (/__schema|__type/.test(query)) return { data: introspection() };
+  if (/__schema|__type/.test(query)) return { data: introspection(sdl) };
   if (/flaky/.test(query)) {
     return {
       data: { flaky: [{ id: "1" }, null] },
@@ -217,7 +234,11 @@ function execute(query, variables) {
 const PERSISTED = new Map();
 
 /** Une opération : requête persistée, introspection protégée, exécution. */
-function run(ctx, payload) {
+function sdlFor(ctx) {
+  return ctx.url.pathname === "/graphql/v2" ? SCHEMA_V2_SDL : SCHEMA_SDL;
+}
+
+function run(ctx, payload, sdl = SCHEMA_SDL) {
   let query = payload.query ?? "";
   const hash = payload.extensions?.persistedQuery?.sha256Hash;
   if (hash && !query) {
@@ -242,7 +263,7 @@ function run(ctx, payload) {
   ) {
     return { status: 401, body: { errors: [graphqlError("Introspection protégée par Bearer")] } };
   }
-  return { status: 200, body: execute(query, payload.variables ?? {}) };
+  return { status: 200, body: execute(query, payload.variables ?? {}, sdl) };
 }
 
 /** Multipart request spec : `operations`, `map` et fichiers, remis dans les variables. */
@@ -373,11 +394,15 @@ export function graphqlRoutes(router) {
     if (query && param("operationName")) {
       query = query.replace(/^\s*(query|mutation)\s+\w+/, "$1");
     }
-    const { status, body } = run(ctx, {
-      query,
-      variables: JSON.parse(param("variables") ?? "{}"),
-      extensions: JSON.parse(param("extensions") ?? "{}"),
-    });
+    const { status, body } = run(
+      ctx,
+      {
+        query,
+        variables: JSON.parse(param("variables") ?? "{}"),
+        extensions: JSON.parse(param("extensions") ?? "{}"),
+      },
+      sdlFor(ctx),
+    );
     return sendJson(ctx.res, status, body);
   };
   const handle = (ctx) => {
@@ -393,7 +418,7 @@ export function graphqlRoutes(router) {
       return sendJson(
         ctx.res,
         200,
-        payload.map((operation) => run(ctx, operation).body),
+        payload.map((operation) => run(ctx, operation, sdlFor(ctx)).body),
       );
     }
     const accept = ctx.req.headers.accept ?? "";
@@ -401,7 +426,7 @@ export function graphqlRoutes(router) {
     if (/@defer|@stream/.test(payload.query ?? "") && accept.includes("multipart/mixed")) {
       return incremental(ctx);
     }
-    const { status, body } = run(ctx, payload);
+    const { status, body } = run(ctx, payload, sdlFor(ctx));
     return sendJson(
       ctx.res,
       status,
@@ -416,5 +441,7 @@ export function graphqlRoutes(router) {
       "API GraphQL (produits, catégories, createProduct, uploadPhoto multipart, lots, requêtes persistées, @defer, subscription ticks en SSE ; introspection protégée)",
       handle,
     )
-    .add("GET", "/graphql", "API GraphQL via query string", get);
+    .add("GET", "/graphql", "API GraphQL via query string", get)
+    .add("POST", "/graphql/v2", "API GraphQL v2 : schéma modifié (plan 54)", handle)
+    .add("GET", "/graphql/v2", "API GraphQL v2 via query string", get);
 }

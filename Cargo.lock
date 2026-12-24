@@ -9080,12 +9080,14 @@ name = "uf-convert"
 version = "0.1.0"
 dependencies = [
  "insta",
+ "jsonschema",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
  "oxc_parser",
  "oxc_semantic",
  "oxc_span",
+ "serde",
  "serde_json",
  "uf-model",
  "uf-proto",

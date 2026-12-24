@@ -564,6 +564,9 @@
         "maxTimeMs": {
           "type": "number",
           "format": "double"
+        },
+        "schema": {
+          "description": "Schéma JSON auquel la réponse doit se conformer (plan 54)."
         }
       }
     }

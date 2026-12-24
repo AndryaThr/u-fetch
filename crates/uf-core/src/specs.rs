@@ -238,6 +238,23 @@ pub fn list(tree: &Tree) -> Result<Specs, CoreError> {
     Ok(out)
 }
 
+/// Spécification liée à une requête (plan 54) : le dossier ancêtre le plus
+/// proche, sinon la collection.
+pub fn linked_for(tree: &Tree, path: &str) -> Option<String> {
+    let links = list(tree).ok()?.links;
+    let mut dir = path.rsplit_once('/').map_or("", |(dir, _)| dir);
+    loop {
+        let wanted = if dir.is_empty() { None } else { Some(dir) };
+        if let Some(link) = links.iter().find(|link| link.folder.as_deref() == wanted) {
+            return Some(link.path.clone());
+        }
+        if dir.is_empty() {
+            return None;
+        }
+        dir = dir.rsplit_once('/').map_or("", |(dir, _)| dir);
+    }
+}
+
 /// Lie `spec` à un dossier (absent : la collection) ; `None` retire le lien.
 pub fn link(tree: &Tree, path: Option<&str>, spec: Option<&str>) -> Result<(), CoreError> {
     if let Some(spec) = spec {

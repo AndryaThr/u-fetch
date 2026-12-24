@@ -261,7 +261,10 @@ function reply(ctx) {
   const operation = /Body[^>]*>\s*<(?:[\w.-]+:)?(\w+?)Request[\s/>]/.exec(xml)?.[1] ?? "?";
   try {
     const { body, photo } = answer(ctx, operation, xml, parts);
-    const text = envelope(version, `<c:${operation}Response>${body}</c:${operation}Response>`);
+    let text = envelope(version, `<c:${operation}Response>${body}</c:${operation}Response>`);
+    if (ctx.url.searchParams.get("invalid") === "1") {
+      text = text.replace(/(<c:id>)[^<]*(<\/c:id>)/, "$1pas-un-entier$2");
+    }
     if (!photo) return send(200, `${kind}; charset=utf-8`, text);
     const part = (id, contentType, bytes) =>
       Buffer.concat([

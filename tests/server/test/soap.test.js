@@ -41,6 +41,14 @@ describe("backend SOAP (plan 46)", () => {
     assert.equal((await t.fetch("/soap", { method: "POST", body: "x" })).status, 415);
   });
 
+  it("s'écarte du XSD avec ?invalid=1 (plan 54)", async () => {
+    const get = "<c:GetProductRequest><c:id>7</c:id></c:GetProductRequest>";
+    const bad = await call(get, { query: "?invalid=1" });
+    assert.equal(bad.status, 200);
+    assert.match(bad.text, /<c:id>pas-un-entier<\/c:id>/);
+    assert.match((await call(get)).text, /<c:id>7<\/c:id>/);
+  });
+
   it("pagine par numéro et par jeton", async () => {
     const list = (inner) =>
       call(`<c:ListProductsRequest>${inner}<c:pageSize>10</c:pageSize></c:ListProductsRequest>`);

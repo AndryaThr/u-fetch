@@ -129,6 +129,8 @@ pub struct Tail {
     pub graphql: Option<crate::graphql::ResponseCheck>,
     /// Requête SOAP : Fault et schéma.
     pub soap: Option<crate::soap::ResponseCheck>,
+    /// Contrat OpenAPI de l'opération liée (plan 54).
+    pub contract: Option<crate::contract::ResponseCheck>,
     /// `mcp:<client>` pour l'envoi d'un agent (plan 52).
     pub origin: Option<String>,
 }
@@ -144,6 +146,7 @@ impl Default for Tail {
             update_snapshots: false,
             graphql: None,
             soap: None,
+            contract: None,
             origin: None,
         }
     }
@@ -616,6 +619,17 @@ impl Pipeline<'_> {
                 update_snapshots: self.overrides.update_snapshots,
                 graphql: crate::graphql::ResponseCheck::of(item, self.tree.storage(), &loaded)?,
                 soap: crate::soap::ResponseCheck::of(item, self.tree.storage()),
+                contract: crate::contract::ResponseCheck::of(
+                    self.tree,
+                    path,
+                    item,
+                    self.settings
+                        .resolve_for(self.tree.root(), Vec::new())
+                        .settings
+                        .contracts
+                        .and_then(|c| c.fail_on_mismatch)
+                        .unwrap_or(false),
+                )?,
                 origin: self.overrides.origin.clone(),
             },
             skip,
@@ -682,6 +696,9 @@ pub(crate) fn validations(
     }
     if let Some(check) = &tail.soap {
         found.extend(check.run(tail.expect.as_ref(), meta, body));
+    }
+    if let Some(check) = &tail.contract {
+        found.extend(check.run(meta, body));
     }
     if let Some(path) = &tail.snapshot_path {
         let actual = crate::snapshot::response(meta, body);

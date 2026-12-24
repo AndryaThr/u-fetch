@@ -280,6 +280,14 @@ record! {
 }
 
 record! {
+    /// Contrôle des contrats de réponse (plan 54, `contracts`).
+    pub struct ContractSettings {
+        /// Faire échouer le test quand une réponse s'écarte de son contrat.
+        opt fail_on_mismatch: Option<bool> = "failOnMismatch",
+    }
+}
+
+record! {
     /// Fichier `settings.yaml` (une couche).
     pub struct AppSettings {
         opt general: Option<General> = "general",
@@ -292,6 +300,7 @@ record! {
         opt security: Option<SecuritySettings> = "security",
         opt scripts: Option<ScriptSettings> = "scripts",
         opt mcp_server: Option<McpServerSettings> = "mcpServer",
+        opt contracts: Option<ContractSettings> = "contracts",
         #[schemars(default)]
         list ca_certificates: Vec<CaCertificate> = "caCertificates",
         #[schemars(default)]
@@ -311,6 +320,7 @@ record! {
         #[schemars(default)]
         list client_certificates: Vec<ClientCertificate> = "clientCertificates",
         opt proxy: Option<ProxyConfig> = "proxy",
+        opt contracts: Option<ContractSettings> = "contracts",
     }
 }
 
@@ -320,6 +330,7 @@ pub const COLLECTION_KEYS: &[&str] = &[
     "caCertificates",
     "clientCertificates",
     "proxy",
+    "contracts",
 ];
 
 fn zone(family: &str, size: u32, line_height: f64, ligatures: bool) -> ZoneFont {
@@ -440,6 +451,10 @@ pub fn builtin(version: &str) -> AppSettings {
             enabled: Some(false),
             mode: None,
             port: Some(7341),
+            extra: Default::default(),
+        }),
+        contracts: Some(ContractSettings {
+            fail_on_mismatch: Some(false),
             extra: Default::default(),
         }),
         ca_certificates: Vec::new(),

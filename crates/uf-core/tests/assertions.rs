@@ -114,6 +114,7 @@ fn expect_validation_reports_status_headers_and_deadline() {
         status: vec![200, 201],
         headers: Named(vec![("content-type".into(), "application/json".into())]),
         max_time_ms: Some(50.0),
+        schema: None,
         extra: Default::default(),
     };
     let tests = assertion::validate_expect(&expect, &meta, b"{}");
@@ -124,6 +125,7 @@ fn expect_validation_reports_status_headers_and_deadline() {
         status: vec![200],
         headers: Named(vec![("X-Missing".into(), "yes".into())]),
         max_time_ms: Some(10.0),
+        schema: None,
         extra: Default::default(),
     };
     let tests = assertion::validate_expect(&failing, &meta, b"{}");

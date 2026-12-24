@@ -180,6 +180,7 @@ fn expect(value: &Value, location: &str, import: &mut Import) -> Option<Expect> 
         status,
         headers: Named::default(),
         max_time_ms: None,
+        schema: None,
         extra: Map::new(),
     })
 }

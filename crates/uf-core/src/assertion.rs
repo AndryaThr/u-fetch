@@ -201,8 +201,18 @@ fn test(name: &str, passed: bool, failure: String) -> TestResult {
     }
 }
 
-/// Évalue `expect:` après la réponse : statut, en-têtes et durée maximale.
-pub fn validate_expect(expect: &Expect, meta: &ResponseMeta, _body: &[u8]) -> Vec<TestResult> {
+/// Écarts d'un document JSON avec un schéma (plan 54), en texte lisible.
+pub fn schema_problems(schema: &Value, body: &[u8]) -> Result<Vec<String>, String> {
+    let value: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+    Ok(uf_convert::contract::validate(schema, &value)
+        .into_iter()
+        .map(|m| format!("{} {}: {}", m.code, m.path, m.detail))
+        .collect())
+}
+
+/// Évalue `expect:` après la réponse : statut, en-têtes, durée maximale et
+/// schéma JSON.
+pub fn validate_expect(expect: &Expect, meta: &ResponseMeta, body: &[u8]) -> Vec<TestResult> {
     let mut out = Vec::new();
     if !expect.status.is_empty() {
         let passed = expect.status.contains(&meta.status);
@@ -242,6 +252,21 @@ pub fn validate_expect(expect: &Expect, meta: &ResponseMeta, _body: &[u8]) -> Ve
             format!("expected at most {limit} ms, got {} ms", meta.timings.total),
         ));
     }
+    if let Some(schema) = &expect.schema {
+        let schema = uf_convert::ir::node_to_json(&schema.0);
+        match schema_problems(&schema, body) {
+            Ok(problems) => out.push(test(
+                "expect.schema",
+                problems.is_empty(),
+                problems.join("\n"),
+            )),
+            Err(error) => out.push(test(
+                "expect.schema",
+                false,
+                format!("response is not JSON: {error}"),
+            )),
+        }
+    }
     out
 }
 
@@ -257,6 +282,19 @@ mod tests {
         );
         assert_eq!(response_expression("$..id"), None);
         assert_eq!(response_expression("$[*]"), None);
+    }
+
+    #[test]
+    fn a_schema_assertion_validates_json() {
+        let schema = serde_json::json!({
+            "type": "object",
+            "required": ["a"],
+            "properties": { "a": { "type": "integer" } }
+        });
+        assert!(schema_problems(&schema, br#"{"a":1}"#).unwrap().is_empty());
+        let problems = schema_problems(&schema, br#"{"a":"x"}"#).unwrap();
+        assert!(problems.iter().any(|p| p.contains("type")), "{problems:?}");
+        assert!(schema_problems(&schema, b"pas du json").is_err());
     }
 
     #[test]

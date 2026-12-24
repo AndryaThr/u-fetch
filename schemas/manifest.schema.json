@@ -101,6 +101,9 @@
         },
         "proxy": {
           "$ref": "#/$defs/ProxyConfig"
+        },
+        "contracts": {
+          "$ref": "#/$defs/ContractSettings"
         }
       }
     },
@@ -348,6 +351,16 @@
         "username",
         "passwordSecret"
       ]
+    },
+    "ContractSettings": {
+      "description": "Contrôle des contrats de réponse (plan 54, `contracts`).",
+      "type": "object",
+      "properties": {
+        "failOnMismatch": {
+          "description": "Faire échouer le test quand une réponse s'écarte de son contrat.",
+          "type": "boolean"
+        }
+      }
     },
     "McpSettings": {
       "description": "Droits des agents sur la collection.",

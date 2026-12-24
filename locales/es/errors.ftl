@@ -458,3 +458,6 @@ error-codegen-stomp = No se genera código para una conexión STOMP.
 error-spec-not-linked = No hay ninguna especificación vinculada aquí.
 error-spec-not-openapi = { $path } no es un documento OpenAPI 3: solo OpenAPI se puede sincronizar.
 error-spec-path = { $path } no es una ruta de especificación: use un archivo .yaml o .json de la colección.
+error-contract-spec-missing = Ninguna especificación está vinculada a esta solicitud (operación { $operation }).
+error-contract-operation-missing = La operación «{ $operation }» no está en la especificación OpenAPI vinculada.
+error-graphql-schema-invalid = Esquema GraphQL inválido: { $message }

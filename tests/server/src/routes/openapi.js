@@ -30,9 +30,12 @@ export function openapiSpec(origin) {
       { name: "http", description: "Méthodes, headers, redirections" },
       { name: "content", description: "Types de contenu" },
       { name: "auth", description: "Connexion" },
+      { name: "contracts", description: "Routes /v2 : écarts volontaires au contrat" },
     ],
     paths: {
-      "/health": { get: { tags: ["basics"], summary: "Health", responses: ok() } },
+      "/health": {
+        get: { tags: ["basics"], summary: "Health", operationId: "healthCheck", responses: ok() },
+      },
       "/anything": {
         post: {
           tags: ["basics"],
@@ -147,6 +150,66 @@ export function openapiSpec(origin) {
           summary: "GraphQL",
           requestBody: json({ type: "object" }, { query: "{ categories }" }),
           responses: ok(),
+        },
+      },
+      "/v2/missing": {
+        get: {
+          tags: ["contracts"],
+          summary: "Contrat : champ manquant",
+          operationId: "contractMissing",
+          responses: {
+            200: {
+              description: "OK",
+              ...json({
+                type: "object",
+                required: ["id", "name"],
+                properties: { id: { type: "integer" }, name: { type: "string" } },
+              }),
+            },
+          },
+        },
+      },
+      "/v2/type": {
+        get: {
+          tags: ["contracts"],
+          summary: "Contrat : type différent",
+          operationId: "contractType",
+          responses: {
+            200: {
+              description: "OK",
+              ...json({
+                type: "object",
+                required: ["id"],
+                properties: { id: { type: "integer" } },
+              }),
+            },
+          },
+        },
+      },
+      "/v2/status": {
+        get: {
+          tags: ["contracts"],
+          summary: "Contrat : statut non documenté",
+          operationId: "contractStatus",
+          responses: { 200: { description: "OK" } },
+        },
+      },
+      "/v2/extra": {
+        get: {
+          tags: ["contracts"],
+          summary: "Contrat : propriété en trop",
+          operationId: "contractExtra",
+          responses: {
+            200: {
+              description: "OK",
+              ...json({
+                type: "object",
+                required: ["id"],
+                additionalProperties: false,
+                properties: { id: { type: "integer" } },
+              }),
+            },
+          },
         },
       },
     },

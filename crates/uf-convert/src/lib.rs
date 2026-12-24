@@ -7,6 +7,7 @@ mod altair;
 mod asyncapi;
 pub mod codegen;
 mod common;
+pub mod contract;
 pub mod curl;
 pub mod graphql_schema;
 pub mod har;

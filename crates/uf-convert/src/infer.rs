@@ -10,7 +10,13 @@ pub fn infer(samples: &[&Value]) -> Value {
     let mut items = Vec::new();
     let mut arrays = false;
     let mut texts = Vec::new();
+    let mut scalars: Vec<&Value> = Vec::new();
+    let mut all_scalars = true;
     for sample in samples {
+        scalars.push(sample);
+        if matches!(sample, Value::Object(_) | Value::Array(_)) {
+            all_scalars = false;
+        }
         let kind = match sample {
             Value::Null => "null",
             Value::Bool(_) => "boolean",
@@ -46,6 +52,23 @@ pub fn infer(samples: &[&Value]) -> Value {
     };
     if let Some(format) = format_of(&texts) {
         out.insert("format".into(), json!(format));
+    }
+    // Petites cardinalités : une énumération aide à voir les valeurs possibles.
+    if all_scalars && samples.len() >= 3 {
+        let mut distinct: Vec<String> = Vec::new();
+        for sample in &scalars {
+            let text = sample.to_string();
+            if !distinct.contains(&text) {
+                distinct.push(text);
+            }
+        }
+        if (2..=5).contains(&distinct.len()) && distinct.len() < samples.len() {
+            let values: Vec<Value> = distinct
+                .iter()
+                .map(|text| serde_json::from_str(text).unwrap_or(Value::Null))
+                .collect();
+            out.insert("enum".into(), Value::Array(values));
+        }
     }
     if !objects.is_empty() {
         let mut names: Vec<&String> = Vec::new();

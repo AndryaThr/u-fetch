@@ -11,7 +11,10 @@ uf-model.workspace = true
 uf-proto.workspace = true
 uf-soap.workspace = true
 uf-store.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+# Validation des contrats de réponse (plan 54), sans résolution réseau ni fichier.
+jsonschema = { version = "0.33", default-features = false }
 oxc_allocator.workspace = true
 oxc_ast.workspace = true
 oxc_ast_visit.workspace = true

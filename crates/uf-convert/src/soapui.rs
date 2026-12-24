@@ -565,6 +565,7 @@ impl Reader<'_> {
             status: Vec::new(),
             headers: Named::default(),
             max_time_ms: None,
+            schema: None,
             extra: Map::new(),
         };
         let mut tests = String::new();

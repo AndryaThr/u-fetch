@@ -458,3 +458,6 @@ error-codegen-stomp = No code is generated for a STOMP connection.
 error-spec-not-linked = No specification is linked here.
 error-spec-not-openapi = { $path } is not an OpenAPI 3 document: only OpenAPI can be synchronized.
 error-spec-path = { $path } is not a specification path: use a .yaml or .json file of the collection.
+error-contract-spec-missing = No specification is linked to this request (operation { $operation }).
+error-contract-operation-missing = Operation “{ $operation }” is not in the linked OpenAPI specification.
+error-graphql-schema-invalid = Invalid GraphQL schema: { $message }
