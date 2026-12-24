@@ -13,6 +13,7 @@ import type {
   RestorePreview,
   RunEvent,
   RunRequest,
+  TodoItem,
 } from "./bindings";
 import { formatMs, formatSize, hexDump } from "./request/response";
 import { expectedOf } from "./request/responseTools";
@@ -732,6 +733,98 @@ describe("outils de la collection", () => {
     fireEvent.change(ignore, { target: { value: ".ufetch/\n*.log" } });
     await user.click(within(dialog).getByRole("button", { name: "Save .gitignore" }));
     await waitFor(() => expect(gitWriteIgnore).toHaveBeenCalledWith("C1", ".ufetch/\n*.log"));
+  });
+
+  it("Git : le blâme d'un champ navigue dans ses versions", async () => {
+    const fieldBlame = vi.fn<Transport["fieldBlame"]>().mockResolvedValue([
+      { commit: "b000000aa", author: "Zoé", date: 1_700_000_100, message: "url v2", value: "/v2" },
+      {
+        commit: "a000000aa",
+        author: "Alice",
+        date: 1_700_000_000,
+        message: "url v1",
+        value: "/v1",
+      },
+    ]);
+    const context = setup({ fieldBlame });
+    const { user } = context;
+    await openRequest(context);
+    await user.click(screen.getByRole("button", { name: "Field history" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Modified by Zoé in b000000")).toBeTruthy();
+    expect(within(dialog).getByText("/v2")).toBeTruthy();
+    expect(fieldBlame).toHaveBeenCalledWith("C1", "id-health", "url");
+    await user.click(within(dialog).getByRole("button", { name: "Previous version" }));
+    expect(await within(dialog).findByText("Modified by Alice in a000000")).toBeTruthy();
+    expect(within(dialog).getByText("/v1")).toBeTruthy();
+  });
+
+  it("Git : rebase interactif, réordonne, montre l'aperçu et lance", async () => {
+    const one = "1".repeat(40);
+    const two = "2".repeat(40);
+    const row = (id: string, message: string, date: number) => ({
+      id,
+      short: id.slice(0, 7),
+      parents: [],
+      author: "Zoé",
+      date,
+      message,
+      refs: [],
+    });
+    const plan: TodoItem[] = [
+      { commit: one, action: { action: "pick" } },
+      { commit: two, action: { action: "pick" } },
+    ];
+    const gitRebasePlan = vi.fn<Transport["gitRebasePlan"]>().mockResolvedValue(plan);
+    const gitRebasePreview = vi
+      .fn<Transport["gitRebasePreview"]>()
+      .mockImplementation(async (_id, _base, todo) => ({
+        commits: todo
+          .filter((item) => item.action.action !== "drop")
+          .map((item) => ({
+            commit: item.commit,
+            message: item.commit === one ? "first" : "second",
+            merged: [],
+          })),
+        dropped: todo.filter((item) => item.action.action === "drop").map((item) => item.commit),
+      }));
+    const gitRebaseInteractive = vi
+      .fn<Transport["gitRebaseInteractive"]>()
+      .mockResolvedValue({} as GitOverview);
+    const context = setup({
+      gitRebasePlan,
+      gitRebasePreview,
+      gitRebaseInteractive,
+      gitLog: async () => [row(one, "first", 1), row(two, "second", 2)],
+    });
+    const { user } = context;
+    const dialog = await openTool(context, "Git");
+    await user.click(within(dialog).getByRole("tab", { name: "Interactive rebase" }));
+    await user.type(within(dialog).getByLabelText("Rebase base"), "HEAD~2");
+    await user.click(within(dialog).getByRole("button", { name: "Load commits" }));
+    expect(await within(dialog).findByText("first")).toBeTruthy();
+    expect(gitRebasePlan).toHaveBeenCalledWith("C1", "HEAD~2");
+    await waitFor(() => expect(gitRebasePreview).toHaveBeenCalledWith("C1", "HEAD~2", plan));
+    await user.click(within(dialog).getAllByRole("button", { name: "Move down" })[0]!);
+    await waitFor(() =>
+      expect(gitRebasePreview).toHaveBeenLastCalledWith("C1", "HEAD~2", [plan[1], plan[0]]),
+    );
+    await user.click(within(dialog).getAllByRole("button", { name: /Actions for/ })[0]!);
+    await user.click(await screen.findByRole("menuitem", { name: "Drop" }));
+    await waitFor(() =>
+      expect(gitRebasePreview).toHaveBeenLastCalledWith("C1", "HEAD~2", [
+        { commit: two, action: { action: "drop" } },
+        plan[0],
+      ]),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Rebase" }));
+    await user.click(await screen.findByRole("button", { name: "Start rebase" }));
+    await waitFor(() =>
+      expect(gitRebaseInteractive).toHaveBeenCalledWith("C1", "HEAD~2", [
+        { commit: two, action: { action: "drop" } },
+        plan[0],
+      ]),
+    );
   });
 });
 

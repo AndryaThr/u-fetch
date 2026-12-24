@@ -433,6 +433,12 @@ export const commands = {
 	gitBranchDeleteRemote: (collectionId: string, remote: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_branch_delete_remote", { collectionId, remote, name }, options),
 	gitSetUpstream: (collectionId: string, branch: string, upstream: string | null, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_set_upstream", { collectionId, branch, upstream }, options),
 	gitRebase: (collectionId: string, onto: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_rebase", { collectionId, onto }, options),
+	/** Plan initial d'un rebase interactif : commits de `base..HEAD`, du plus ancien au plus récent. */
+	gitRebasePlan: (collectionId: string, base: string, options?: InvokeOptions) => __TAURI_INVOKE<TodoItem[]>("git_rebase_plan", { collectionId, base }, options),
+	/** Aperçu du résultat d'un rebase interactif, sans l'exécuter. */
+	gitRebasePreview: (collectionId: string, base: string, todo: TodoItem[], options?: InvokeOptions) => __TAURI_INVOKE<RebasePreview>("git_rebase_preview", { collectionId, base, todo }, options),
+	/** Exécute le rebase interactif ; un conflit est résolu champ par champ (plan 36). */
+	gitRebaseInteractive: (collectionId: string, base: string, todo: TodoItem[], options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_rebase_interactive", { collectionId, base, todo }, options),
 	gitRemoteBranches: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("git_remote_branches", { collectionId }, options),
 	gitRemotes: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<RemoteRow_Serialize[]>("git_remotes", { collectionId }, options),
 	gitRemoteAdd: (collectionId: string, name: string, url: string, options?: InvokeOptions) => __TAURI_INVOKE<GitOverview_Serialize>("git_remote_add", { collectionId, name, url }, options),
@@ -459,6 +465,8 @@ export const commands = {
 	itemCompare: (collectionId: string, path: string, from: string, to: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ItemComparison_Serialize>("item_compare", { collectionId, path, from, to }, options),
 	/** Remet la version d'un élément dans la copie de travail. */
 	itemRestore: (collectionId: string, path: string, commit: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("item_restore", { collectionId, path, commit }, options),
+	/** Historique d'un champ d'un élément, suivi par son identifiant (blame sémantique). */
+	fieldBlame: (collectionId: string, itemId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<FieldVersion[]>("field_blame", { collectionId, itemId, path }, options),
 	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
 	resolvePreview: (collectionId: string, path: string, template: string, options?: InvokeOptions) => __TAURI_INVOKE<TemplatePreview_Serialize>("resolve_preview", { collectionId, path, template }, options),
 	/** Environnements, variables globales et portée collection. */
@@ -1383,6 +1391,18 @@ export type Extracted = {
 	name: string,
 	value: string,
 	secret: boolean,
+};
+
+/**  Version d'un champ dans un commit qui l'a modifié. */
+export type FieldVersion = {
+	commit: string,
+	author: string,
+	/**  Date d'auteur, en secondes Unix. */
+	date: number | null,
+	/**  Sujet du commit. */
+	message: string,
+	/**  Valeur du champ après ce commit (vide s'il n'existe plus). */
+	value: string,
 };
 
 /**  Fichier modifié par un commit, avec son patch texte. */
@@ -2318,6 +2338,23 @@ export type OutputResult_Serialize = {
 
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
+
+/**  Aperçu du résultat d'un rebase interactif, sans rien exécuter. */
+export type RebasePreview = {
+	/**  Les commits qui resteront, du plus ancien au plus récent. */
+	commits: RebasePreviewItem[],
+	/**  Commits supprimés par `drop`. */
+	dropped: string[],
+};
+
+/**  Un commit qui existera après le rebase : le résultat d'un groupe. */
+export type RebasePreviewItem = {
+	/**  Premier commit du groupe, celui qui porte le message. */
+	commit: string,
+	message: string,
+	/**  Commits absorbés par squash ou fixup, dans l'ordre. */
+	merged: string[],
+};
 
 /**  Destinataire affiché dans l'UI. */
 export type RecipientView = {
@@ -3292,6 +3329,18 @@ export type TlsInfo_Serialize = {
 	alpn: string | null,
 	/**  Chaîne présentée par le serveur, son certificat d'abord. */
 	certificates: Certificate[],
+};
+
+/**  Action d'une ligne de la todo list de rebase. */
+export type TodoAction = { action: "pick" } | { action: "squash" } | { action: "fixup" } | 
+/**  Nouveau message complet. */
+{ action: "reword"; message: string } | { action: "drop" };
+
+/**  Une ligne de la todo list : le commit et l'action à lui appliquer. */
+export type TodoItem = {
+	/**  Identifiant du commit (abrégeable à l'entrée). */
+	commit: string,
+	action: TodoAction,
 };
 
 /**  Arbre complet envoyé à l'UI, nœuds en ordre d'affichage. */

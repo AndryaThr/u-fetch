@@ -33,6 +33,7 @@ import type {
   FilePatch,
   FileStatus,
   FileVersion,
+  FieldVersion,
   Finding,
   GitOverview,
   GlobalVariable,
@@ -59,6 +60,7 @@ import type {
   MatrixEvent,
   OAuthProgress,
   OAuthTokenInfo,
+  RebasePreview,
   ReflogEntry,
   RemoteRow,
   ReplaceApplied,
@@ -95,6 +97,7 @@ import type {
   TemplatePreview,
   Theme,
   ThemeInfo,
+  TodoItem,
   TreeSnapshot,
   WatchEvent,
   WatchRecord,
@@ -575,6 +578,12 @@ export interface Transport {
     upstream: string | null,
   ): Promise<GitOverview>;
   gitRebase(collectionId: string, onto: string): Promise<GitOverview>;
+  /** Plan d'un rebase interactif : commits de `base..HEAD`, du plus ancien au plus récent. */
+  gitRebasePlan(collectionId: string, base: string): Promise<TodoItem[]>;
+  /** Aperçu du résultat d'un rebase interactif, sans l'exécuter. */
+  gitRebasePreview(collectionId: string, base: string, todo: TodoItem[]): Promise<RebasePreview>;
+  /** Exécute un rebase interactif ; les conflits se règlent dans l'onglet Conflits. */
+  gitRebaseInteractive(collectionId: string, base: string, todo: TodoItem[]): Promise<GitOverview>;
   gitRemoteBranches(collectionId: string): Promise<string[]>;
   gitRemotes(collectionId: string): Promise<RemoteRow[]>;
   gitRemoteAdd(collectionId: string, name: string, url: string): Promise<GitOverview>;
@@ -602,6 +611,8 @@ export interface Transport {
     to: string | null,
   ): Promise<ItemComparison>;
   itemRestore(collectionId: string, path: string, commit: string): Promise<null>;
+  /** Historique d'un champ d'un élément, la modification la plus récente en tête. */
+  fieldBlame(collectionId: string, itemId: string, path: string): Promise<FieldVersion[]>;
 
   // Variables, environnements et diagnostics (plan 14).
   /** Auth effective et sa provenance (héritage `inherit` résolu). */

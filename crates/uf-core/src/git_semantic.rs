@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use uf_git::{FileDiff, FileVersion, Unmerged};
 use uf_model::CoreError;
-use uf_model::node::Node;
+use uf_model::node::{Map, Node};
 use uf_store::file::{self, Kind};
 use uf_store::semantic::{self, Change, Conflict};
 use uf_store::storage::{FsStorage, Storage};
@@ -582,6 +582,181 @@ pub fn item_restore(root: &Path, path: &str, commit: &str) -> Result<(), CoreErr
         .ok_or_else(|| CoreError::new("version-not-found").arg("path", path))?;
     file::read(kind, &text)?;
     write(root, path, text.as_bytes())
+}
+
+// ---------------------------------------------------------------- blame
+
+/// Version d'un champ dans un commit qui l'a modifié.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct FieldVersion {
+    pub commit: String,
+    pub author: String,
+    /// Date d'auteur, en secondes Unix.
+    pub date: f64,
+    /// Sujet du commit.
+    pub message: String,
+    /// Valeur du champ après ce commit (vide s'il n'existe plus).
+    pub value: String,
+}
+
+enum Step {
+    Key(String),
+    Item(String),
+}
+
+/// Découpe `headers[Authorization].value` en clés et éléments nommés.
+fn path_steps(path: &str) -> Option<Vec<Step>> {
+    let mut out = Vec::new();
+    let mut rest = path;
+    if rest.is_empty() {
+        return Some(out);
+    }
+    loop {
+        let end = rest.find(['.', '[']).unwrap_or(rest.len());
+        if end == 0 {
+            return None;
+        }
+        out.push(Step::Key(rest[..end].to_owned()));
+        rest = &rest[end..];
+        while let Some(after) = rest.strip_prefix('[') {
+            let close = after.find(']')?;
+            out.push(Step::Item(after[..close].to_owned()));
+            rest = &after[close + 1..];
+        }
+        if rest.is_empty() {
+            break;
+        }
+        rest = rest.strip_prefix('.')?;
+        if rest.is_empty() {
+            return None;
+        }
+    }
+    Some(out)
+}
+
+fn scalar_text(node: Option<&Node>) -> Option<&str> {
+    match node {
+        Some(Node::Scalar(scalar)) => Some(scalar.text.as_str()),
+        _ => None,
+    }
+}
+
+/// Élément de liste désigné par sa clé naturelle (`id` ou `name`), suffixe `#2` compris.
+fn find_named<'a>(items: &'a [Node], name: &str) -> Option<&'a Node> {
+    let key = |node: &'a Node| -> Option<&'a str> {
+        let Node::Map(map) = node else { return None };
+        ["id", "name"]
+            .iter()
+            .find_map(|field| scalar_text(map.get(field)))
+    };
+    if let Some(found) = items.iter().find(|item| key(item) == Some(name)) {
+        return Some(found);
+    }
+    let (base, nth) = name.rsplit_once('#')?;
+    let nth: usize = nth.parse().ok()?;
+    (nth >= 2)
+        .then(|| {
+            items
+                .iter()
+                .filter(|item| key(item) == Some(base))
+                .nth(nth - 1)
+        })
+        .flatten()
+}
+
+/// Nœud désigné par un chemin de diff sémantique ; `None` s'il n'existe plus.
+fn field_at<'a>(node: &'a Node, path: &str) -> Option<&'a Node> {
+    let mut at = node;
+    for step in path_steps(path)? {
+        at = match step {
+            Step::Key(key) => match at {
+                Node::Map(map) => map.get(&key)?,
+                _ => return None,
+            },
+            Step::Item(name) => match at {
+                Node::Seq(items) => find_named(items, &name)?,
+                _ => return None,
+            },
+        };
+    }
+    Some(at)
+}
+
+/// Le changement touche le champ : lui-même, un de ses descendants ou son parent.
+fn affects(change: &str, field: &str) -> bool {
+    if field.is_empty() || change == field {
+        return true;
+    }
+    let under = |parent: &str, child: &str| {
+        child.len() > parent.len()
+            && child.starts_with(parent)
+            && matches!(child.as_bytes()[parent.len()], b'.' | b'[')
+    };
+    under(field, change) || under(change, field)
+}
+
+fn node_of(kind: Option<Kind>, text: &str) -> Option<Node> {
+    match kind {
+        Some(kind) => file::read(kind, text).ok().map(|file| file.item.to_node()),
+        None => yaml::parse(text).ok().map(|doc| doc.root),
+    }
+}
+
+/// Historique d'un champ : commits qui l'ont modifié, le plus récent en tête.
+///
+/// L'élément est retrouvé par son `id`, même renommé ou déplacé ; chaque version
+/// est comparée à son parent par le diff sémantique du plan 36.
+pub fn field_blame(root: &Path, item_id: &str, path: &str) -> Result<Vec<FieldVersion>, CoreError> {
+    let prefix = uf_git::prefix(root)?;
+    let needle = format!("id: {item_id}");
+    let Some(item_path) = uf_git::files_with(root, "HEAD", &needle)?
+        .into_iter()
+        .find_map(|path| path.strip_prefix(&prefix).map(str::to_owned))
+    else {
+        return Err(CoreError::new("version-not-found").arg("path", item_id));
+    };
+    let history = item_history(root, &item_path, 1000)?;
+    let mut out: Vec<FieldVersion> = Vec::new();
+    for version in history {
+        let Some((_, after)) = locate(root, &version.commit.id, &version.path, Some(item_id))?
+        else {
+            continue;
+        };
+        let before = match version.commit.parents.first() {
+            Some(parent) => {
+                locate(root, parent, &version.path, Some(item_id))?.map(|(_, text)| text)
+            }
+            None => None,
+        };
+        let kind = Kind::within(&version.path);
+        // Une création part d'un élément vide : chaque champ qui apparaît est un ajout.
+        let node = |text: &str| node_of(kind, text);
+        let before_node = match &before {
+            Some(text) => node(text),
+            None => Some(Node::Map(Map::new())),
+        };
+        let after_node = node(&after);
+        let (Some(before_node), Some(after_node)) = (before_node, after_node) else {
+            continue;
+        };
+        let changes = semantic::diff(&before_node, &after_node);
+        if !changes.iter().any(|change| affects(&change.path, path)) {
+            continue;
+        }
+        let value = field_at(&after_node, path)
+            .map(semantic::shown)
+            .unwrap_or_default();
+        out.push(FieldVersion {
+            commit: version.commit.id,
+            author: version.commit.author,
+            date: version.commit.date,
+            message: version.commit.message,
+            value,
+        });
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------- driver

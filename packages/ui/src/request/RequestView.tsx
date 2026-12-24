@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type KeyboardEvent } from "react";
 import type { CoreError, JsonValue } from "../bindings";
 import { useApp } from "../context";
 import { EnvironmentSelect, ProtectedConfirm } from "../environments/EnvironmentSelect";
+import { FieldBlameDialog } from "../git/FieldBlameDialog";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
@@ -58,6 +59,7 @@ export function RequestView({
   const [confirming, setConfirming] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [matrix, setMatrix] = useState(false);
+  const [blamePath, setBlamePath] = useState<string>();
   const [error, setError] = useState<CoreError>();
 
   if (!draft || !path) {
@@ -192,7 +194,7 @@ export function RequestView({
           </Button>
         </div>
         <div className="flex items-center gap-2">
-          <RequestBar draft={draft} edit={edit} onError={setError} />
+          <RequestBar draft={draft} edit={edit} onError={setError} onBlame={setBlamePath} />
           {sending ? (
             <Button className="h-9 min-w-28" onClick={run.cancel}>
               {t("request-cancel")}
@@ -231,6 +233,7 @@ export function RequestView({
               draft={draft}
               edit={edit}
               answeredId={response.phase === "done" ? execId : undefined}
+              onBlame={setBlamePath}
             />
           </Pane>
         </Panel>
@@ -332,6 +335,15 @@ export function RequestView({
           collectionId={collectionId}
           requestId={requestId}
           onClose={() => setMatrix(false)}
+        />
+      )}
+      {blamePath !== undefined && (
+        <FieldBlameDialog
+          key={`${draft.id}:${blamePath}`}
+          collectionId={collectionId}
+          itemId={draft.id}
+          path={blamePath}
+          onClose={() => setBlamePath(undefined)}
         />
       )}
     </div>

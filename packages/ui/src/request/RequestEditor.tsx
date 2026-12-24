@@ -1,6 +1,8 @@
 import { useEffect, useId, useState, type ClipboardEvent, type ReactNode } from "react";
 import type { CoreError, ImplicitHeader } from "../bindings";
 import { useApp } from "../context";
+import { Icon } from "../icons";
+import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { methodColor } from "../ui/method";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
@@ -42,10 +44,13 @@ export function RequestBar({
   draft,
   edit,
   onError,
+  onBlame,
 }: {
   draft: AnyRequestDraft;
   edit: Edit;
   onError(error: CoreError | undefined): void;
+  /** Historique d'un champ ; `url` pour la barre d'URL. */
+  onBlame?(path: string): void;
 }) {
   const { i18n, transport } = useApp();
   const { t } = i18n;
@@ -125,6 +130,18 @@ export function RequestBar({
         onChange={(e) => setUrl(e.target.value)}
         onPaste={onPaste}
       />
+      {onBlame && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="mr-1"
+          aria-label={t("git-blame-field")}
+          title={t("git-blame-field")}
+          onClick={() => onBlame("url")}
+        >
+          <Icon name="app.history" />
+        </Button>
+      )}
     </div>
   );
 }
@@ -144,6 +161,7 @@ export function RequestTabs({
   edit,
   answeredId,
   extra = [],
+  onBlame,
 }: {
   collectionId: string;
   path: string;
@@ -153,6 +171,8 @@ export function RequestTabs({
   answeredId?: number;
   /** Onglets placés avant ceux de la requête. */
   extra?: readonly ExtraTab[];
+  /** Historique d'un champ (`url`, `headers[X]`, `scripts.postResponse`…). */
+  onBlame?(path: string): void;
 }) {
   const { t } = useApp().i18n;
   const http = isRequest(draft) ? draft : undefined;
@@ -214,6 +234,7 @@ export function RequestTabs({
           suggestions={COMMON_HEADERS}
           rows={draft.headers ?? []}
           onChange={(headers) => edit((d) => ({ ...d, headers }))}
+          onBlame={onBlame ? (name) => onBlame(`headers[${name}]`) : undefined}
         />
         <ImplicitHeaders collectionId={collectionId} path={path} draft={draft} />
       </TabsContent>
@@ -232,6 +253,7 @@ export function RequestTabs({
             collectionId={collectionId}
             scripts={draft.scripts}
             onChange={(scripts) => edit((d) => ({ ...d, scripts }))}
+            onBlame={onBlame}
           />
         </TabsContent>
       )}

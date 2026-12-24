@@ -9,6 +9,7 @@ import { Conflicts } from "./Conflicts";
 import { GitBranches } from "./GitBranches";
 import { GitChanges } from "./GitChanges";
 import { GitHistory } from "./GitHistory";
+import { GitRebase } from "./GitRebase";
 import { GitRemotes } from "./GitRemotes";
 import type { GitSnapshot } from "./GitShared";
 import { GitStash } from "./GitStash";
@@ -159,6 +160,7 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
             <TabsTrigger value="changes">{t("git-tab-changes")}</TabsTrigger>
             <TabsTrigger value="history">{t("git-tab-history")}</TabsTrigger>
             <TabsTrigger value="branches">{t("git-tab-branches")}</TabsTrigger>
+            <TabsTrigger value="rebase">{t("git-tab-rebase")}</TabsTrigger>
             <TabsTrigger value="remotes">{t("git-tab-remotes")}</TabsTrigger>
             <TabsTrigger value="stash">{t("git-tab-stash")}</TabsTrigger>
             <TabsTrigger value="tags">{t("git-tab-tags")}</TabsTrigger>
@@ -189,6 +191,16 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
           </TabsContent>
           <TabsContent value="branches" className="flex min-h-0 flex-col pt-2">
             <GitBranches
+              collectionId={collectionId}
+              snapshot={state}
+              busy={busy}
+              act={act}
+              run={run}
+              setError={setError}
+            />
+          </TabsContent>
+          <TabsContent value="rebase" className="flex min-h-0 flex-col pt-2">
+            <GitRebase
               collectionId={collectionId}
               snapshot={state}
               busy={busy}

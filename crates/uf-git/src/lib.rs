@@ -14,6 +14,7 @@ pub mod conventional;
 pub mod forge;
 pub mod graph;
 pub mod patch;
+pub mod rebase;
 pub mod rules;
 pub mod scan;
 
@@ -23,6 +24,10 @@ pub use forge::{
 };
 pub use graph::{Edge, LaneRow, Lanes, graph_lanes};
 pub use patch::{DiffHunk, DiffLine, DiffLineKind, FilePatch};
+pub use rebase::{
+    RebasePreview, RebasePreviewItem, TodoAction, TodoItem, rebase_interactive, rebase_plan,
+    rebase_preview,
+};
 pub use scan::{Finding, ScanFile, fingerprint, scan};
 
 /// Identité utilisée seulement si git n'en a aucune de configurée.
@@ -850,12 +855,13 @@ pub fn blobs(dir: &Path, names: &[String]) -> Result<Vec<Option<Vec<u8>>>, CoreE
 
 /// Poursuit le merge, le rebase ou le cherry-pick une fois les conflits résolus.
 pub fn proceed(dir: &Path, operation: &str) -> Result<(), CoreError> {
-    match operation {
+    let result = match operation {
         "merge" => run_committing(
             dir,
             &["commit", "--quiet", "--no-verify", "--cleanup=strip"],
         ),
-        "rebase" => run_committing(dir, &["rebase", "--continue"]),
+        // Le rebase interactif garde son éditeur de messages dans `<git-dir>/uf-rebase`.
+        "rebase" => return crate::rebase::continue_rebase(dir),
         // Rien à committer : tout vient de la branche courante.
         "cherry-pick"
             if output(dir, &["diff", "--cached", "--quiet"])?
@@ -867,15 +873,21 @@ pub fn proceed(dir: &Path, operation: &str) -> Result<(), CoreError> {
         "cherry-pick" => run_committing(dir, &["cherry-pick", "--continue"]),
         "revert" => run_committing(dir, &["revert", "--continue"]),
         _ => return Err(failed(&[operation, "--continue"], "unknown operation")),
-    }
-    .map(drop)
+    };
+    result.map(drop)
 }
 
 /// Abandonne l'opération en cours : retour à l'état d'avant.
 pub fn abort(dir: &Path) -> Result<(), CoreError> {
     match operation(dir).as_deref() {
         Some("merge") => run(dir, &["merge", "--abort"]),
-        Some("rebase") => run(dir, &["rebase", "--abort"]),
+        Some("rebase") => {
+            let result = run(dir, &["rebase", "--abort"]);
+            if result.is_ok() {
+                crate::rebase::cleanup(dir);
+            }
+            result
+        }
         Some("cherry-pick") => run(dir, &["cherry-pick", "--abort"]),
         Some("revert") => run(dir, &["revert", "--abort"]),
         _ => return Ok(()),
