@@ -5,6 +5,7 @@ mod convert;
 mod files;
 mod manage;
 mod mcp;
+mod mock;
 mod run;
 mod scan;
 mod secrets;
@@ -31,6 +32,7 @@ pub fn dispatch(ui: &Ui, parsed: Parsed) -> Result<(), Stop> {
         Action::Settings(action) => manage::settings(ui, action),
         Action::Collections(action) => manage::collections(ui, action),
         Action::Mcp(args) => mcp::mcp(ui, args, crate::language(parsed.cli.global.lang.as_deref())),
+        Action::Mock(args) => mock::mock(ui, args),
         Action::Scan(args) => scan::scan(ui, args),
         Action::Secrets(action) => secrets::secrets(ui, action),
         Action::Completions(args) => {

@@ -58,6 +58,14 @@ export const commands = {
 	themeSchema: (options?: InvokeOptions) => __TAURI_INVOKE<string>("theme_schema", undefined, options),
 	/** Reçoit la liste des schémas à chaque changement du dossier `<config>/themes`. */
 	themesWatch: (onChange: Channel<ThemeInfo_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<null>("themes_watch", { onChange }, options),
+	/** Démarre le mock de `collection_id` ; un serveur déjà lancé est arrêté. */
+	mockStart: (collectionId: string, port: number | null, host: string | null, record: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MockInfo_Serialize>("mock_start", { collectionId, port, host, record }, options),
+	/** Arrête le mock en marche, sans effet s'il n'y en a pas. */
+	mockStop: (options?: InvokeOptions) => __TAURI_INVOKE<null>("mock_stop", undefined, options),
+	/** État du mock, `None` s'il est arrêté. */
+	mockInfo: (options?: InvokeOptions) => __TAURI_INVOKE<MockInfo_Serialize | null>("mock_info", undefined, options),
+	/** Journal des requêtes reçues, le plus récent d'abord. */
+	mockRequests: (limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<MockRequest_Serialize[]>("mock_requests", { limit }, options),
 	/** Met le serveur en accord avec les paramètres : il démarre, change ou s'arrête. */
 	agentServerSync: (options?: InvokeOptions) => __TAURI_INVOKE<AgentServer | null>("agent_server_sync", undefined, options),
 	/** Abonne la fenêtre aux demandes d'accord. */
@@ -2247,6 +2255,72 @@ export type MatrixEvent_Serialize = {
 	envId: string,
 	index: number,
 	event: ExecEvent_Serialize,
+};
+
+/**  État du serveur, tel que l'UI et le CLI le montrent. */
+export type MockInfo = MockInfo_Serialize | MockInfo_Deserialize;
+
+/**  État du serveur, tel que l'UI et le CLI le montrent. */
+export type MockInfo_Deserialize = {
+	url: string,
+	host: string,
+	port: number,
+	record?: string | null,
+	routes: number,
+	rules: number,
+	realtime: number,
+	requests: number | null,
+};
+
+/**  État du serveur, tel que l'UI et le CLI le montrent. */
+export type MockInfo_Serialize = {
+	url: string,
+	host: string,
+	port: number,
+	record: string | null,
+	routes: number,
+	rules: number,
+	realtime: number,
+	requests: number | null,
+};
+
+/**  Ligne du journal des requêtes reçues. */
+export type MockRequest = MockRequest_Serialize | MockRequest_Deserialize;
+
+/**  Ligne du journal des requêtes reçues. */
+export type MockRequest_Deserialize = {
+	/**  Numéro de la requête reçue, à partir de 1. */
+	seq: number | null,
+	/**  Millisecondes depuis 1970. */
+	at: number | null,
+	method: string,
+	path: string,
+	query?: string | null,
+	status: number,
+	/**  Règle, exemple, spec ou temps réel qui a répondu. */
+	source: string,
+	durationMs: number | null,
+	bytes: number | null,
+	/**  Début du corps, tronqué. */
+	body?: string | null,
+};
+
+/**  Ligne du journal des requêtes reçues. */
+export type MockRequest_Serialize = {
+	/**  Numéro de la requête reçue, à partir de 1. */
+	seq: number | null,
+	/**  Millisecondes depuis 1970. */
+	at: number | null,
+	method: string,
+	path: string,
+	query: string | null,
+	status: number,
+	/**  Règle, exemple, spec ou temps réel qui a répondu. */
+	source: string,
+	durationMs: number | null,
+	bytes: number | null,
+	/**  Début du corps, tronqué. */
+	body: string | null,
 };
 
 /**  Étape d'une obtention interactive, pour l'UI. */

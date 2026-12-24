@@ -234,3 +234,12 @@ cli-mcp-listening =
     MCP server listening: { $url }
     Token (Authorization: Bearer): { $token }
     Ctrl+C to stop.
+
+
+# Mock server (plan 55)
+cli-command-mock = Serves a local mock from examples, specs and mock rules.
+cli-option-mock-collection = Collection to serve: a folder or a known name.
+cli-option-mock-port = Port of the mock server. 0 picks a free one.
+cli-option-mock-host = Interface to listen on. By default 127.0.0.1 (local only).
+cli-option-mock-record = Real API to proxy: each response is recorded as an example.
+cli-mock-listening = Mock server listening on { $url } (port { $port }).

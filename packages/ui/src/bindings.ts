@@ -942,6 +942,36 @@ export type MatrixEvent = {
 	event: ExecEvent,
 };
 
+/**  État du serveur, tel que l'UI et le CLI le montrent. */
+export type MockInfo = {
+	url: string,
+	host: string,
+	port: number,
+	record?: string | null,
+	routes: number,
+	rules: number,
+	realtime: number,
+	requests: number | null,
+};
+
+/**  Ligne du journal des requêtes reçues. */
+export type MockRequest = {
+	/**  Numéro de la requête reçue, à partir de 1. */
+	seq: number | null,
+	/**  Millisecondes depuis 1970. */
+	at: number | null,
+	method: string,
+	path: string,
+	query?: string | null,
+	status: number,
+	/**  Règle, exemple, spec ou temps réel qui a répondu. */
+	source: string,
+	durationMs: number | null,
+	bytes: number | null,
+	/**  Début du corps, tronqué. */
+	body?: string | null,
+};
+
 /**  Étape d'une obtention interactive, pour l'UI. */
 export type OAuthProgress = 
 /**  Le navigateur est ouvert ; on attend son retour. */

@@ -1,0 +1,29 @@
+format: 1
+id: 01JFMOCK000000000000000002
+name: Chat
+order: a1
+realtime:
+  path: /ws/chat
+  replies:
+    - match:
+        jsonpath: $.type
+      respond:
+        text: "{\"type\":\"pong\"}"
+        event: message
+      delayMs: 10
+    - match:
+        regex: ^ping
+      respond:
+        text: pong
+  tickers:
+    - intervalMs: 1000
+      text: "{\"type\":\"tick\"}"
+      count: 3
+  replay:
+    session: 42
+    speed: 2
+  faults:
+    disconnectAfter: 50
+    closeCode: 1000
+    latencyMs: 5
+  welcome: "{\"type\":\"welcome\"}"

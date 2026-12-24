@@ -2003,6 +2003,64 @@
       "additionalProperties": false
     },
     {
+      "title": "mock",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "mock"
+        },
+        "collection": {
+          "type": "string",
+          "description": "Collection to serve: a folder or a known name. [.]"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Port of the mock server. 0 picks a free one. [4011]"
+        },
+        "host": {
+          "type": "string",
+          "description": "Interface to listen on. By default 127.0.0.1 (local only). [127.0.0.1]"
+        },
+        "record": {
+          "type": "string",
+          "description": "Real API to proxy: each response is recorded as an example."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
       "title": "scan",
       "type": "object",
       "properties": {

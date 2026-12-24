@@ -15,10 +15,36 @@ pub const MAX_REGRESSION: f64 = 0.20;
 /// Mesures en dessous desquelles l'écart relatif n'a pas de sens (bruit).
 const MIN_COMPARABLE_NS: f64 = 1_000.0;
 
+/// Sens de comparaison d'une mesure : plus petit ou plus grand est meilleur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Better {
+    Lower,
+    Higher,
+}
+
+impl Better {
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "higher" => Some(Self::Higher),
+            "lower" => Some(Self::Lower),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lower => "lower",
+            Self::Higher => "higher",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Measure {
     pub value: f64,
     pub unit: String,
+    /// Sens du budget ; absent : plus petit est meilleur.
+    pub better: Option<Better>,
 }
 
 pub type Measures = BTreeMap<String, Measure>;
@@ -86,6 +112,7 @@ pub fn criterion_results(dir: &Path, filter: Option<&str>) -> Measures {
                         Measure {
                             value,
                             unit: "ns".into(),
+                            better: None,
                         },
                     );
                 }
@@ -107,6 +134,7 @@ pub fn parse_measure_lines(text: &str) -> Measures {
                 Measure {
                     value: v["value"].as_f64()?,
                     unit: v["unit"].as_str()?.to_owned(),
+                    better: v["better"].as_str().and_then(Better::parse),
                 },
             ))
         })
@@ -127,6 +155,7 @@ fn read_measures(path: &Path) -> Measures {
                 Measure {
                     value: v["value"].as_f64()?,
                     unit: v["unit"].as_str()?.to_owned(),
+                    better: v["better"].as_str().and_then(Better::parse),
                 },
             ))
         })
@@ -136,7 +165,13 @@ fn read_measures(path: &Path) -> Measures {
 fn write_measures(path: &Path, measures: &Measures) -> Result<(), String> {
     let map: serde_json::Map<String, Value> = measures
         .iter()
-        .map(|(k, m)| (k.clone(), json!({ "value": m.value, "unit": m.unit })))
+        .map(|(k, m)| {
+            let mut entry = json!({ "value": m.value, "unit": m.unit });
+            if let Some(better) = m.better {
+                entry["better"] = json!(better.as_str());
+            }
+            (k.clone(), entry)
+        })
         .collect();
     fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
     fs::write(
@@ -165,6 +200,7 @@ pub fn compare(current: &Measures, baseline: &Measures, budgets: &Measures) -> V
         .map(|(name, value)| {
             let base = baseline.get(name).map(|m| m.value);
             let budget = budgets.get(name).map(|m| m.value);
+            let higher = budgets.get(name).and_then(|m| m.better) == Some(Better::Higher);
             // Les écarts (`overhead`) peuvent être négatifs : seul le budget compte.
             let comparable = |b: f64| {
                 b > 0.0
@@ -174,20 +210,26 @@ pub fn compare(current: &Measures, baseline: &Measures, budgets: &Measures) -> V
             let delta = base
                 .filter(|b| comparable(*b))
                 .map(|b| value.value / b - 1.0);
-            let failure = if let Some(max) = budget.filter(|max| value.value > *max) {
-                Some(format!(
+            let failure = match budget {
+                Some(limit) if higher && value.value < limit => Some(format!(
+                    "budget non atteint ({} < {})",
+                    human(value.value, &value.unit),
+                    human(limit, &value.unit)
+                )),
+                Some(limit) if !higher && value.value > limit => Some(format!(
                     "budget dépassé ({} > {})",
                     human(value.value, &value.unit),
-                    human(max, &value.unit)
-                ))
-            } else {
-                delta.filter(|d| *d > MAX_REGRESSION).map(|d| {
-                    format!(
-                        "régression de {:.1} % (seuil {:.0} %)",
-                        d * 100.0,
-                        MAX_REGRESSION * 100.0
-                    )
-                })
+                    human(limit, &value.unit)
+                )),
+                _ => delta
+                    .filter(|d| if higher { *d < -MAX_REGRESSION } else { *d > MAX_REGRESSION })
+                    .map(|d| {
+                        format!(
+                            "régression de {:.1} % (seuil {:.0} %)",
+                            d.abs() * 100.0,
+                            MAX_REGRESSION * 100.0
+                        )
+                    }),
             };
             Row {
                 name: name.clone(),
@@ -330,6 +372,7 @@ mod tests {
                     Measure {
                         value: *v,
                         unit: "ns".into(),
+                        better: None,
                     },
                 )
             })
@@ -390,8 +433,36 @@ mod tests {
             parsed["x"],
             Measure {
                 value: 2.5,
-                unit: "ns".into()
+                unit: "ns".into(),
+                better: None,
             }
+        );
+        let higher = parse_measure_lines(
+            "{\"name\":\"t\",\"value\":12000,\"unit\":\"req/s\",\"better\":\"higher\"}\n",
+        );
+        assert_eq!(higher["t"].better, Some(Better::Higher));
+    }
+
+    #[test]
+    fn higher_is_better_throughput_budget() {
+        let mut budgets = m(&[("mock/throughput", 10_000.0)]);
+        budgets.get_mut("mock/throughput").unwrap().better = Some(Better::Higher);
+        let below = compare(&m(&[("mock/throughput", 9_000.0)]), &Measures::new(), &budgets);
+        assert!(
+            below[0]
+                .failure
+                .as_ref()
+                .unwrap()
+                .contains("budget non atteint"),
+            "{below:?}"
+        );
+        let reached = compare(&m(&[("mock/throughput", 12_000.0)]), &Measures::new(), &budgets);
+        assert!(reached[0].failure.is_none(), "{reached:?}");
+        let baseline = m(&[("mock/throughput", 20_000.0)]);
+        let slower = compare(&m(&[("mock/throughput", 15_000.0)]), &baseline, &budgets);
+        assert!(
+            slower[0].failure.as_ref().unwrap().contains("25.0 %"),
+            "{slower:?}"
         );
     }
 }

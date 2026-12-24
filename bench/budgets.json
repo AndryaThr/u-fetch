@@ -5,5 +5,6 @@
   "git/log_first_screen": { "value": 500000000, "unit": "ns" },
   "cli/binary_size": { "value": 30000000, "unit": "bytes" },
   "automation/export_1m_jsonl_rss": { "value": 100000000, "unit": "bytes" },
-  "automation/export_1m_csv_rss": { "value": 100000000, "unit": "bytes" }
+  "automation/export_1m_csv_rss": { "value": 100000000, "unit": "bytes" },
+  "mock/throughput": { "value": 10000, "unit": "req/s", "better": "higher" }
 }

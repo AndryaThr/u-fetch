@@ -1,0 +1,28 @@
+format: 1
+id: 01JFMOCK000000000000000001
+name: Utilisateur
+order: a0
+match:
+  method: POST
+  path: /users/:id
+  query:
+    - name: verbose
+      value: "1"
+  headers:
+    - name: X-Tenant
+      value: acme
+  body: $.name
+respond:
+  example: ok
+  status: 201
+  headers:
+    - name: Content-Type
+      value: application/json
+  body: "{\"id\": \"{{request.path.id}}\", \"name\": \"{{request.body.$.name}}\"}"
+delayMs: 25
+chaos:
+  delayMinMs: 5
+  delayMaxMs: 40
+  errorRate: 0.1
+  errorStatus: 503
+  dropRate: 0.02
