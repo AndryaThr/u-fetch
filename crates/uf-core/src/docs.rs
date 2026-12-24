@@ -29,8 +29,9 @@ pub struct DocsSummary {
     pub files: u32,
 }
 
-/// Fichiers produits par la documentation de la collection.
-pub fn build(tree: &Tree) -> Result<(Site, DocsSummary), CoreError> {
+/// Fichiers produits par la documentation de la collection. Les valeurs de
+/// `secrets` sont masquées partout, exemples de réponse compris.
+pub fn build(tree: &Tree, secrets: &[String]) -> Result<(Site, DocsSummary), CoreError> {
     let storage = tree.storage();
     let manifest = match read_file(storage, "ufetch.yaml")?.item {
         Item::Manifest(manifest) => manifest,
@@ -104,6 +105,10 @@ pub fn build(tree: &Tree) -> Result<(Site, DocsSummary), CoreError> {
         });
         requests += 1;
     }
+    for page in &mut pages {
+        page.title = uf_vars::mask(&page.title, secrets);
+        page.markdown = uf_vars::mask(&page.markdown, secrets);
+    }
     let site = Site {
         title: manifest.name.clone(),
         description: "API documentation".into(),
@@ -119,8 +124,8 @@ pub fn build(tree: &Tree) -> Result<(Site, DocsSummary), CoreError> {
 
 /// Écrit le site dans `dir` (créé au besoin) : un seul `index.html` autonome
 /// et `search-index.json`.
-pub fn export(tree: &Tree, dir: &Path) -> Result<DocsSummary, CoreError> {
-    let (site, summary) = build(tree)?;
+pub fn export(tree: &Tree, dir: &Path, secrets: &[String]) -> Result<DocsSummary, CoreError> {
+    let (site, summary) = build(tree, secrets)?;
     std::fs::create_dir_all(dir).map_err(|error| io(dir, &error))?;
     for (name, bytes) in uf_convert::docs::render(&site) {
         let path = dir.join(&name);

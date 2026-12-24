@@ -947,6 +947,44 @@ pub fn secret_entries(loaded: &LoadedVariables) -> Vec<(String, String)> {
     out
 }
 
+/// Toutes les valeurs secrètes de la collection, quel que soit l'environnement :
+/// trousseau, fichiers `.age`, variables globales, portées `extra` et jetons OAuth 2.
+pub fn collection_secrets(
+    tree: &crate::tree::Tree,
+    globals: &[GlobalVariable],
+    secrets: &dyn SecretStore,
+    collection_id: &str,
+    extra: &[Scope],
+) -> Result<std::collections::BTreeSet<String>, CoreError> {
+    // Fichier fictif : portées de la collection entière.
+    const ROOT_FILE: &str = "collection/secrets.req.yaml";
+    let storage = tree.storage();
+    let mut out = std::collections::BTreeSet::new();
+    let entries = environment_entries(storage);
+    let ids = entries.iter().map(|entry| Some(entry.env.id.as_str()));
+    for id in ids.chain([None]) {
+        let mut scopes: Vec<Scope> = ci_from_env().into_iter().collect();
+        scopes.extend(extra.iter().cloned());
+        let loaded = load_variables_in(
+            storage,
+            ROOT_FILE,
+            globals,
+            secrets,
+            collection_id,
+            scopes,
+            id,
+        )?;
+        out.extend(secret_values(&loaded));
+    }
+    // Sans base locale, aucun jeton : ne pas la créer pour le savoir.
+    let db = tree.root().join(".ufetch").join("local.db");
+    if db.exists() {
+        let db = crate::db::LocalDb::open(&db)?;
+        out.extend(crate::oauth_tokens::values(&db, secrets, collection_id)?);
+    }
+    Ok(out)
+}
+
 /// Valeurs secrètes connues du résolveur (pour le masquage et le lint).
 pub fn secret_values(loaded: &LoadedVariables) -> Vec<String> {
     let mut out: Vec<String> = secret_entries(loaded)

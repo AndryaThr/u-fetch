@@ -1,0 +1,23 @@
+# Serveur de mock (plan 55)
+mock-title = Servidor mock
+mock-intro = Sirve los ejemplos, las especificaciones y las reglas de la colección. El servidor sigue en marcha al cerrar esta ventana.
+mock-port = Puerto (0: uno libre)
+mock-host = Interfaz de escucha
+mock-exposed = Esta dirección hace que el mock sea accesible desde otras máquinas.
+mock-record = API real que grabar (opcional)
+mock-record-hint = Cada respuesta de esta API se guarda como ejemplo en la colección.
+mock-start = Iniciar
+mock-stop = Detener
+mock-running = En marcha en
+mock-recording = Graba las respuestas de { $url }
+mock-other = El mock de «{ $name }» está en marcha. Iniciar este lo detendrá.
+mock-counts = { $routes } ruta(s), { $rules } regla(s), { $realtime } en tiempo real
+mock-journal = Solicitudes recibidas
+mock-empty = Aún no se ha recibido ninguna solicitud.
+mock-time = Hora
+mock-method = Método
+mock-path = Ruta
+mock-status = Estado
+mock-source = Origen
+mock-duration = Duración
+mock-close = Cerrar

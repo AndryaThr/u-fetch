@@ -1005,6 +1005,12 @@ export type MockRequest = {
 	body?: string | null,
 };
 
+/**  Serveur en marche et la collection qu'il sert. */
+export type MockStatus = {
+	collectionId: string,
+	info: MockInfo,
+};
+
 /**  Étape d'une obtention interactive, pour l'UI. */
 export type OAuthProgress = 
 /**  Le navigateur est ouvert ; on attend son retour. */

@@ -40,6 +40,10 @@ export const tauriTransport: Transport = {
   },
   agentServerAnswer: commands.agentServerAnswer,
   agentCalls: commands.agentCalls,
+  mockStart: commands.mockStart,
+  mockStop: commands.mockStop,
+  mockInfo: commands.mockInfo,
+  mockRequests: commands.mockRequests,
   assistantStatus: commands.assistantStatus,
   assistantSend: commands.assistantSend,
   assistantApply: async (collectionId, path, content) => {
@@ -153,6 +157,7 @@ export const tauriTransport: Transport = {
   oauthTokensList: commands.oauthTokensList,
   oauthTokenDelete: commands.oauthTokenDelete,
   responseJsonpath: commands.responseJsonpath,
+  responseSchema: commands.responseSchema,
   responseTable: commands.responseTable,
   responseLines: commands.responseLines,
   responseGraphql: commands.responseGraphql,

@@ -209,3 +209,50 @@ async fn websocket_rules_tickers_and_faults() {
     assert!(pong_delay.is_some(), "{texts:?}");
     assert!(closed, "déconnexion après 3 messages : {texts:?}");
 }
+
+#[test]
+fn an_open_sse_stream_does_not_block_the_shutdown() {
+    use std::io::{Read, Write};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    base_collection(root);
+    write(
+        root,
+        "mocks/feed.mock.yaml",
+        concat!(
+            "format: 1\nid: FEED\nname: Feed\nrealtime:\n  path: /feed\n  protocol: sse\n",
+            "  tickers:\n    - intervalMs: 20\n      text: tick\n",
+        ),
+    );
+    let options = Options {
+        port: 0,
+        ..Options::default()
+    };
+    let mut running = MockServer::load(&tree(root), options)
+        .unwrap()
+        .start()
+        .unwrap();
+    let mut client = std::net::TcpStream::connect(("127.0.0.1", running.port())).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    client
+        .write_all(b"GET /feed HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .unwrap();
+    let mut received = String::new();
+    let mut buffer = [0u8; 1024];
+    while !received.contains("tick") {
+        let read = client.read(&mut buffer).unwrap();
+        assert!(read > 0, "flux coupé trop tôt : {received}");
+        received.push_str(&String::from_utf8_lossy(&buffer[..read]));
+    }
+    let (done, stopped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        running.stop();
+        let _ = done.send(());
+    });
+    assert!(
+        stopped.recv_timeout(Duration::from_secs(5)).is_ok(),
+        "arrêt bloqué par un flux ouvert"
+    );
+}

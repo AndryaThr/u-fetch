@@ -67,6 +67,13 @@ export interface ScriptsDraft {
   [key: string]: unknown;
 }
 
+/** Attentes vérifiées sans script (plans 27 et 54). */
+export interface ExpectDraft {
+  /** Schéma JSON de la réponse. */
+  schema?: unknown;
+  [key: string]: unknown;
+}
+
 export interface RequestDraft {
   format: number;
   id: string;
@@ -80,6 +87,7 @@ export interface RequestDraft {
   body?: BodyDraft;
   auth?: { type: string; [key: string]: unknown };
   scripts?: ScriptsDraft;
+  expect?: ExpectDraft;
   settings?: RequestSettingsDraft;
   docs?: string;
   [key: string]: unknown;
@@ -106,6 +114,7 @@ export interface SoapDraft {
   envelope: string;
   auth?: { type: string; [key: string]: unknown };
   scripts?: ScriptsDraft;
+  expect?: ExpectDraft;
   settings?: RequestSettingsDraft;
   docs?: string;
   [key: string]: unknown;
@@ -140,6 +149,7 @@ export interface GraphqlDraft {
   headers?: KeyValueDraft[];
   auth?: { type: string; [key: string]: unknown };
   scripts?: ScriptsDraft;
+  expect?: ExpectDraft;
   settings?: RequestSettingsDraft;
   docs?: string;
   [key: string]: unknown;

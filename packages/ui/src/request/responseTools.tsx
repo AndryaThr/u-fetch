@@ -42,6 +42,8 @@ export function PathTools({
   xml = false,
   start = xml ? "/*" : "$",
   onAssertion,
+  onSchema,
+  hasSchema,
 }: {
   execId: number;
   /** Réponse XML : le chemin est un XPath. */
@@ -50,6 +52,10 @@ export function PathTools({
   start?: string;
   /** Code JavaScript à ajouter au script post-réponse ; absent si la requête n'en a pas. */
   onAssertion?(code: string): void;
+  /** Schéma de la réponse entière à attendre ; absent si la requête n'a pas d'attentes. */
+  onSchema?(schema: JsonValue | undefined): void;
+  /** La requête attend déjà un schéma : on peut le retirer. */
+  hasSchema?: boolean;
 }) {
   const { i18n, transport } = useApp();
   const { t } = i18n;
@@ -118,6 +124,20 @@ export function PathTools({
                 {t(`assertion-menu-${kind}`)}
               </MenuItem>
             ))}
+            {!xml && onSchema && (
+              <MenuItem
+                onSelect={() =>
+                  void run(async () => onSchema(await transport.responseSchema(execId)))
+                }
+              >
+                {t("assertion-menu-schema")}
+              </MenuItem>
+            )}
+            {onSchema && hasSchema && (
+              <MenuItem onSelect={() => onSchema(undefined)}>
+                {t("assertion-menu-schema-remove")}
+              </MenuItem>
+            )}
           </Menu>
         )}
         {result && (

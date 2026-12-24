@@ -62,7 +62,7 @@ pub fn schedule(ui: &Ui, action: &ScheduleAction, profiles: &[String]) -> Result
             ui.data(&row);
             if !ui.quiet {
                 ui.line(&ui.text(
-                    "cli-schedule-added",
+                    "schedule-added",
                     &[("id", &row.id), ("target", &row.target)],
                 ));
             }
@@ -75,7 +75,7 @@ pub fn schedule(ui: &Ui, action: &ScheduleAction, profiles: &[String]) -> Result
                     let state = if row.enabled { "enabled" } else { "disabled" };
                     let when = schedule::describe(row);
                     ui.line(&ui.text(
-                        "cli-schedule-row",
+                        "schedule-row",
                         &[
                             ("id", &row.id),
                             ("target", &row.target),

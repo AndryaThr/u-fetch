@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type {
   CoreError,
   Event as RealtimeEvent,
+  JsonValue,
   LinesInfo,
   LlmReply,
   ResponseMeta,
@@ -63,6 +64,10 @@ function useThreshold(): number {
 interface ResponseActions {
   /** Ajoute une assertion au script post-réponse ; absent sans scripts. */
   onAssertion?(code: string): void;
+  /** Attend le schéma de cette réponse (`expect.schema`) ; absent sans attentes. */
+  onSchema?(schema: JsonValue | undefined): void;
+  /** La requête attend déjà un schéma : on peut le retirer. */
+  hasSchema?: boolean;
   /** Ajoute la réponse d'un modèle à la conversation. */
   onContinue?(reply: LlmReply): void;
   onSnapshot(execId: number, meta: ResponseMeta, name: string, ignore: string[]): Promise<string>;
@@ -74,6 +79,8 @@ export function ResponsePane({
   execId,
   reports,
   onAssertion,
+  onSchema,
+  hasSchema,
   onContinue,
   onSnapshot,
 }: ResponseActions & {
@@ -132,6 +139,8 @@ export function ResponsePane({
           execId={execId}
           reports={reports}
           onAssertion={onAssertion}
+          onSchema={onSchema}
+          hasSchema={hasSchema}
           onContinue={onContinue}
           onSnapshot={onSnapshot}
         />
@@ -177,6 +186,8 @@ function Done({
   execId,
   reports,
   onAssertion,
+  onSchema,
+  hasSchema,
   onContinue,
   onSnapshot,
 }: ResponseActions & {
@@ -355,6 +366,8 @@ function Done({
           xml={isXml}
           start={xpath}
           onAssertion={onAssertion}
+          onSchema={onSchema}
+          hasSchema={hasSchema}
         />
       )}
       {snapshotOpen && execId !== undefined && (

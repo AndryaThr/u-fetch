@@ -283,18 +283,13 @@ impl Workspace {
     /// Toutes les valeurs secrètes de la collection, quel que soit l'environnement :
     /// trousseau, fichiers `.age`, variables globales et jetons OAuth 2.
     pub(crate) fn secret_values(&self) -> Result<BTreeSet<String>, CoreError> {
-        let mut out = BTreeSet::new();
-        let entries = variables::environment_entries(self.tree.storage());
-        let ids = entries.iter().map(|entry| Some(entry.env.id.as_str()));
-        for id in ids.chain([None]) {
-            out.extend(variables::secret_values(&self.variables(ROOT_FILE, id)?));
-        }
-        out.extend(uf_core::oauth_tokens::values(
-            &self.db()?,
+        variables::collection_secrets(
+            &self.tree,
+            &self.collections.globals()?,
             self.secrets.as_ref(),
             &self.id,
-        )?);
-        Ok(out)
+            &self.overrides.scopes,
+        )
     }
 }
 

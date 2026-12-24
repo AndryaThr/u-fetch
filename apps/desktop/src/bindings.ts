@@ -59,11 +59,11 @@ export const commands = {
 	/** Reçoit la liste des schémas à chaque changement du dossier `<config>/themes`. */
 	themesWatch: (onChange: Channel<ThemeInfo_Serialize[]>, options?: InvokeOptions) => __TAURI_INVOKE<null>("themes_watch", { onChange }, options),
 	/** Démarre le mock de `collection_id` ; un serveur déjà lancé est arrêté. */
-	mockStart: (collectionId: string, port: number | null, host: string | null, record: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MockInfo_Serialize>("mock_start", { collectionId, port, host, record }, options),
+	mockStart: (collectionId: string, port: number | null, host: string | null, record: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MockStatus_Serialize>("mock_start", { collectionId, port, host, record }, options),
 	/** Arrête le mock en marche, sans effet s'il n'y en a pas. */
 	mockStop: (options?: InvokeOptions) => __TAURI_INVOKE<null>("mock_stop", undefined, options),
 	/** État du mock, `None` s'il est arrêté. */
-	mockInfo: (options?: InvokeOptions) => __TAURI_INVOKE<MockInfo_Serialize | null>("mock_info", undefined, options),
+	mockInfo: (options?: InvokeOptions) => __TAURI_INVOKE<MockStatus_Serialize | null>("mock_info", undefined, options),
 	/** Journal des requêtes reçues, le plus récent d'abord. */
 	mockRequests: (limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<MockRequest_Serialize[]>("mock_requests", { limit }, options),
 	/** Met le serveur en accord avec les paramètres : il démarre, change ou s'arrête. */
@@ -102,7 +102,7 @@ export const commands = {
 	/**
 	 * Exporte la collection (ou le dossier `folder`) au format `format` ; `None` si
 	 * l'utilisateur annule. Un export de plusieurs fichiers va dans un nouveau
-	 * dossier, à l'endroit choisi.
+	 * dossier, à l'endroit choisi. `html-docs` : site de documentation (plan 56).
 	 */
 	collectionExport: (collectionId: string, folder: string | null, format: string, options?: InvokeOptions) => __TAURI_INVOKE<ExportWritten | null>("collection_export", { collectionId, folder, format }, options),
 	/** Spécifications de la collection et leurs liens (plan 53). */
@@ -263,6 +263,8 @@ export const commands = {
 	oauthTokenDelete: (collectionId: string, key: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("oauth_token_delete", { collectionId, key }, options),
 	/** Filtre JSONPath sur le body d'une réponse (plan 17), hors du thread de l'UI. */
 	responseJsonpath: (execId: number, expression: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue[]>("response_jsonpath", { execId, expression }, options),
+	/** Schéma JSON déduit d'une réponse, pour l'attente `expect.schema` (plan 54). */
+	responseSchema: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue>("response_schema", { execId }, options),
 	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */
 	responseTable: (execId: number, path: string | null, offset: number | null, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("response_table", { execId, path, offset, limit }, options),
 	/**
@@ -2397,6 +2399,21 @@ export type MockRequest_Serialize = {
 	bytes: number | null,
 	/**  Début du corps, tronqué. */
 	body: string | null,
+};
+
+/**  Serveur en marche et la collection qu'il sert. */
+export type MockStatus = MockStatus_Serialize | MockStatus_Deserialize;
+
+/**  Serveur en marche et la collection qu'il sert. */
+export type MockStatus_Deserialize = {
+	collectionId: string,
+	info: MockInfo_Deserialize,
+};
+
+/**  Serveur en marche et la collection qu'il sert. */
+export type MockStatus_Serialize = {
+	collectionId: string,
+	info: MockInfo_Serialize,
 };
 
 /**  Étape d'une obtention interactive, pour l'UI. */

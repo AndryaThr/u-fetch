@@ -45,6 +45,12 @@ pub fn jsonpath(bytes: &[u8], expression: &str) -> Result<Vec<JsonValue>, CoreEr
         .collect())
 }
 
+/// Schéma JSON déduit d'une réponse, à écrire dans `expect.schema` (plan 54).
+pub fn schema(bytes: &[u8]) -> Result<JsonValue, CoreError> {
+    let value: Value = serde_json::from_slice(bytes).map_err(not_json)?;
+    Ok(JsonValue(uf_convert::contract::infer(&[value])))
+}
+
 /// Page d'un tableau d'objets (racine ou chemin JSONPath).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

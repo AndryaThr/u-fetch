@@ -21,6 +21,7 @@ const DIALOGS = {
   watch: WatchDialog,
   // Emporte l'éditeur YAML : chargé à l'ouverture.
   specs: lazy(() => import("../specs/SpecDialog")),
+  mock: lazy(() => import("../mock/MockDialog")),
   assistant: lazy(() => import("../assistant/AssistantDialog")),
 };
 export type Tool = keyof typeof DIALOGS;
@@ -35,6 +36,7 @@ export const TOOLS: readonly { id: Tool; icon: IconName; label: string }[] = [
   { id: "diagnostics", icon: "action.check", label: "diagnostics-title" },
   { id: "watch", icon: "action.watch", label: "watch-title" },
   { id: "specs", icon: "app.specs", label: "spec-title" },
+  { id: "mock", icon: "app.mock", label: "mock-title" },
   { id: "assistant", icon: "protocol.llm", label: "assistant-title" },
 ];
 

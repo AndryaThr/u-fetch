@@ -60,6 +60,8 @@ import type {
   LiveUpdate,
   Match,
   MatrixEvent,
+  MockRequest,
+  MockStatus,
   OAuthProgress,
   OAuthTokenInfo,
   RebasePreview,
@@ -153,6 +155,20 @@ export interface Transport {
   ): Promise<AssistantOutcome>;
   /** Applique une proposition après relecture et confirmation. */
   assistantApply(collectionId: string, path: string, content: string): Promise<void>;
+
+  // Serveur de mock (plan 55) : un seul à la fois, il survit à la fermeture du dialogue.
+  /** Démarre le mock de la collection ; celui d'une autre est arrêté. */
+  mockStart(
+    collectionId: string,
+    port: number | null,
+    host: string | null,
+    record: string | null,
+  ): Promise<MockStatus>;
+  mockStop(): Promise<unknown>;
+  /** Serveur en marche, `null` s'il est arrêté. */
+  mockInfo(): Promise<MockStatus | null>;
+  /** Requêtes reçues, la plus récente d'abord. */
+  mockRequests(limit: number | null): Promise<MockRequest[]>;
 
   // Schémas de couleurs (plan 10).
   /** Schémas intégrés et personnalisés, sans leurs couleurs. */
@@ -429,6 +445,8 @@ export interface Transport {
   /** Octets, trames, connexion et certificats d'un envoi ; `null` s'ils ne sont plus gardés. */
   responseInspection(execId: number): Promise<Inspection | null>;
   /** Page du tableau JSON d'une réponse ; `path` nul = racine. */
+  /** Schéma JSON déduit de la réponse, pour `expect.schema` (plan 54). */
+  responseSchema(execId: number): Promise<JsonValue>;
   responseTable(
     execId: number,
     path: string | null,

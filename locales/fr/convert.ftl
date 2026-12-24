@@ -103,4 +103,5 @@ import-fetch = Télécharger ces schémas
 convert-format-proto = Protocol Buffers (.proto)
 convert-proto-no-service = ce fichier .proto ne décrit aucun service
 convert-format-asyncapi-2 = AsyncAPI 2.6
+convert-format-html-docs = Documentation (site HTML)
 convert-duplicate-operation = une autre requête décrit déjà cette méthode et ce chemin : OpenAPI n’en garde qu’une

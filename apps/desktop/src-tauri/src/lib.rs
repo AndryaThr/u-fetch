@@ -2164,6 +2164,16 @@ async fn response_jsonpath(
     .await
 }
 
+/// Schéma JSON déduit d'une réponse, pour l'attente `expect.schema` (plan 54).
+#[tauri::command]
+async fn response_schema(app: tauri::AppHandle, exec_id: ExecId) -> Result<JsonValue, CoreError> {
+    blocking(move || {
+        let bytes = response_bytes(&app.state::<Http>(), exec_id)?;
+        uf_core::response::schema(&bytes)
+    })
+    .await
+}
+
 /// Page du tableau JSON d'une réponse (racine ou chemin JSONPath).
 #[tauri::command]
 async fn response_table(
@@ -4659,7 +4669,7 @@ async fn spec_update(
 
 /// Exporte la collection (ou le dossier `folder`) au format `format` ; `None` si
 /// l'utilisateur annule. Un export de plusieurs fichiers va dans un nouveau
-/// dossier, à l'endroit choisi.
+/// dossier, à l'endroit choisi. `html-docs` : site de documentation (plan 56).
 #[tauri::command]
 async fn collection_export(
     app: tauri::AppHandle,
@@ -4668,6 +4678,9 @@ async fn collection_export(
     format: String,
 ) -> Result<Option<ExportWritten>, CoreError> {
     blocking(move || {
+        if format == "html-docs" {
+            return docs_export(&app, &collection_id);
+        }
         let format = uf_core::import::export_format(&format)?;
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         let export = uf_core::import::export(&tree, folder.as_deref(), format)?;
@@ -4703,6 +4716,42 @@ async fn collection_export(
         }))
     })
     .await
+}
+
+/// Site de documentation de la collection, dans un nouveau dossier.
+fn docs_export(
+    app: &tauri::AppHandle,
+    collection_id: &str,
+) -> Result<Option<ExportWritten>, CoreError> {
+    let (tree, _) = open_tree(app, collection_id, None)?;
+    let secrets: Vec<String> = variables::collection_secrets(
+        &tree,
+        &app.state::<CollectionsState>().collections.globals()?,
+        app.state::<AppSecrets>().store.as_ref(),
+        collection_id,
+        &[],
+    )?
+    .into_iter()
+    .collect();
+    let Some(parent) = app
+        .dialog()
+        .file()
+        .blocking_pick_folder()
+        .and_then(|p| p.into_path().ok())
+    else {
+        return Ok(None);
+    };
+    let stem = tree
+        .root()
+        .file_name()
+        .map_or_else(|| "api".into(), |name| name.to_string_lossy());
+    let dir = uf_core::collections::free_dir(&parent, &format!("{stem}-docs"));
+    uf_core::docs::export(&tree, &dir, &secrets)?;
+    Ok(Some(ExportWritten {
+        path: dir.display().to_string(),
+        approximations: Vec::new(),
+        ignored: Vec::new(),
+    }))
 }
 
 /// Requête (brouillon JSON) d'une commande cURL collée dans la barre d'URL.
@@ -4860,6 +4909,7 @@ fn builder() -> Builder<tauri::Wry> {
                 oauth_tokens_list,
                 oauth_token_delete,
                 response_jsonpath,
+                response_schema,
                 response_table,
             response_lines,
             response_graphql,
@@ -5151,6 +5201,7 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<uf_core::watch_run::WatchTest>()
         .register::<uf_core::watch_run::WatchEvent>();
     let types = types
+        .register::<mock::MockStatus>()
         .register::<uf_mock::MockInfo>()
         .register::<uf_mock::MockRequest>()
         .register::<uf_core::specs::Specs>()

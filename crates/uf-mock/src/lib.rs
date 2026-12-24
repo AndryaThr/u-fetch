@@ -38,6 +38,9 @@ pub const DEFAULT_LOG_SIZE: usize = 200;
 /// Aperçu du corps dans le journal (octets).
 pub const MAX_BODY_PREVIEW: usize = 2048;
 
+/// Délai laissé aux réponses en cours quand le serveur s'arrête.
+const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// Options du serveur de mock.
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -267,16 +270,23 @@ impl MockServer {
                         return;
                     };
                     let app = server::router(serving);
-                    let _ = axum::serve(listener, app)
-                        .with_graceful_shutdown(async move {
-                            let mut rx = rx;
-                            while !*rx.borrow() {
-                                if rx.changed().await.is_err() {
-                                    break;
-                                }
+                    let stopped = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
+                        while !*rx.borrow() {
+                            if rx.changed().await.is_err() {
+                                break;
                             }
-                        })
-                        .await;
+                        }
+                    };
+                    let serve =
+                        axum::serve(listener, app).with_graceful_shutdown(stopped(rx.clone()));
+                    tokio::select! {
+                        _ = serve => {}
+                        // Un flux SSE ouvert ne finit jamais seul : on le coupe.
+                        () = async {
+                            stopped(rx).await;
+                            tokio::time::sleep(SHUTDOWN_GRACE).await;
+                        } => {}
+                    }
                 });
             })
             .map_err(|error| bind_error(error.to_string()))?;

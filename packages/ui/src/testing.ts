@@ -506,6 +506,7 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
         calls.push(["jsonpath", expression]);
         return [];
       },
+      responseSchema: async () => ({ type: "object" }),
       responseTable: async (_execId: number, path: string | null) => {
         calls.push(["table", path]);
         return { columns: [], rows: [], total: 0, offset: 0 };
@@ -767,6 +768,12 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
       stopped: "done",
     }),
     assistantApply: async () => {},
+    mockStart: async () => {
+      throw { code: "mock-bind-failed", args: { address: "127.0.0.1:4011", message: "" } };
+    },
+    mockStop: async () => {},
+    mockInfo: async () => null,
+    mockRequests: async () => [],
     ...fakeSettings().transport,
     ...fakeCollections().transport,
     ...fakeTrees().transport,

@@ -285,6 +285,18 @@ export function RequestView({
                       return { ...d, scripts: { ...d.scripts, postResponse } };
                     })
             }
+            onSchema={
+              isLlm(draft)
+                ? undefined
+                : (schema) =>
+                    edit((d) => {
+                      if (isLlm(d)) return d;
+                      const { schema: _, ...rest } = d.expect ?? {};
+                      if (schema !== undefined) return { ...d, expect: { ...rest, schema } };
+                      return { ...d, expect: Object.keys(rest).length ? rest : undefined };
+                    })
+            }
+            hasSchema={!isLlm(draft) && draft.expect?.schema !== undefined}
             onSnapshot={(id, meta, name, ignore) =>
               transport.snapshotSave(collectionId, path, name, id, meta as JsonValue, ignore)
             }

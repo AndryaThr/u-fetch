@@ -26,6 +26,21 @@ fn the_site_contains_every_request_and_no_remote_asset() {
     let root = temp("site");
     let import = import::preview_one(&Input::new("openapi.json", text)).unwrap();
     import::apply_new(&import, &root).unwrap();
+    // Un exemple de réponse qui contient la valeur d'un secret connu.
+    for (path, text) in [
+        (
+            "collection/leak.req.yaml",
+            "format: 1\nid: LEAK1\nname: Leak\nmethod: GET\nurl: https://api.example.test/leak\n",
+        ),
+        (
+            "collection/leak.examples/ok.yaml",
+            "format: 1\nid: LEAK2\nname: 200 OK\nresponse:\n  status: 200\n  body: '{\"echo\": \"valeur-du-trousseau\", \"visible\": \"reste-lisible\"}'\n",
+        ),
+    ] {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
     // Une requête avec un en-tête secret littéral et une documentation.
     std::fs::write(
         root.join("collection/secret.req.yaml"),
@@ -35,7 +50,7 @@ fn the_site_contains_every_request_and_no_remote_asset() {
     let tree = Tree::open(&root);
     tree.reconcile().unwrap();
     let site = root.join("site");
-    let summary = docs::export(&tree, &site).unwrap();
+    let summary = docs::export(&tree, &site, &["valeur-du-trousseau".to_owned()]).unwrap();
     let html = std::fs::read_to_string(site.join("index.html")).unwrap();
     let names: Vec<String> = tree
         .snapshot()
@@ -60,6 +75,12 @@ fn the_site_contains_every_request_and_no_remote_asset() {
     assert!(
         !html.contains("super-secret-token"),
         "secret littéral dans le site"
+    );
+    assert!(html.contains("reste-lisible"), "exemple attendu");
+    let written = std::fs::read_to_string(site.join("search-index.json")).unwrap() + &html;
+    assert!(
+        !written.contains("valeur-du-trousseau"),
+        "secret connu dans le site"
     );
     assert!(
         uf_convert::docs::remote_references(&html).is_empty(),

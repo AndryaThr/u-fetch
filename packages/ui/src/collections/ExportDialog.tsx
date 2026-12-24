@@ -19,6 +19,8 @@ const FORMATS = [
   "openapi",
   "asyncapi",
   "asyncapi-2",
+  // Site de documentation (plan 56), pas un format réimportable.
+  "html-docs",
 ] as const;
 
 /** Export d'une collection (plan 35) : format, puis ce que ce format ne garde pas. */
@@ -50,9 +52,11 @@ export function ExportDialog({ collectionId, onClose }: { collectionId: string; 
         <p role="status" className="break-words empty:hidden">
           {written && t("export-done", { path: written.path })}
         </p>
-        {written && written.approximations.length + written.ignored.length === 0 && (
-          <p className="text-fg-muted">{t("export-lossless")}</p>
-        )}
+        {written &&
+          format !== "html-docs" &&
+          written.approximations.length + written.ignored.length === 0 && (
+            <p className="text-fg-muted">{t("export-lossless")}</p>
+          )}
         {written && <ConvertNotes {...written} />}
       </div>
       <ErrorText error={error} />

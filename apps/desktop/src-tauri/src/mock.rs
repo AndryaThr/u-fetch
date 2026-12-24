@@ -5,14 +5,23 @@ use std::sync::Mutex;
 use uf_core::CoreError;
 use uf_mock::{MockInfo, MockRequest, MockServer, Options, Running};
 
+/// Serveur en marche et la collection qu'il sert.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MockStatus {
+    pub collection_id: String,
+    pub info: MockInfo,
+}
+
 /// Le serveur de mock en marche, s'il y en a un.
 #[derive(Default)]
 pub struct MockServerState {
-    running: Mutex<Option<Running>>,
+    /// Collection servie et son serveur.
+    running: Mutex<Option<(String, Running)>>,
 }
 
 impl MockServerState {
-    fn take(&self) -> Option<Running> {
+    fn take(&self) -> Option<(String, Running)> {
         self.running
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -28,16 +37,8 @@ pub async fn mock_start(
     port: Option<u16>,
     host: Option<String>,
     record: Option<String>,
-) -> Result<MockInfo, CoreError> {
+) -> Result<MockStatus, CoreError> {
     use tauri::Manager;
-    let previous = app.state::<MockServerState>().take();
-    if let Some(mut previous) = previous {
-        crate::blocking(move || {
-            previous.stop();
-            Ok(())
-        })
-        .await?;
-    }
     let (tree, _) = {
         let app = app.clone();
         let id = collection_id.clone();
@@ -49,12 +50,28 @@ pub async fn mock_start(
         record: record.filter(|url| !url.trim().is_empty()),
         ..Options::default()
     };
-    let running = crate::blocking(move || MockServer::load(&tree, options)?.start()).await?;
-    let info = running.info();
-    if let Ok(mut slot) = app.state::<MockServerState>().running.lock() {
-        *slot = Some(running);
-    }
-    Ok(info)
+    let handle = app.clone();
+    crate::blocking(move || {
+        // Une collection illisible laisse le serveur précédent en marche.
+        let server = MockServer::load(&tree, options)?;
+        let state = handle.state::<MockServerState>();
+        // Verrou gardé : deux démarrages simultanés n'en laissent qu'un.
+        let mut slot = state
+            .running
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((_, mut previous)) = slot.take() {
+            previous.stop();
+        }
+        let running = server.start()?;
+        let info = running.info();
+        *slot = Some((collection_id.clone(), running));
+        Ok(MockStatus {
+            collection_id,
+            info,
+        })
+    })
+    .await
 }
 
 /// Arrête le mock en marche, sans effet s'il n'y en a pas.
@@ -62,7 +79,7 @@ pub async fn mock_start(
 pub async fn mock_stop(app: tauri::AppHandle) -> Result<(), CoreError> {
     use tauri::Manager;
     let running = app.state::<MockServerState>().take();
-    if let Some(mut running) = running {
+    if let Some((_, mut running)) = running {
         crate::blocking(move || {
             running.stop();
             Ok(())
@@ -73,19 +90,22 @@ pub async fn mock_stop(app: tauri::AppHandle) -> Result<(), CoreError> {
 }
 
 /// État du mock, `None` s'il est arrêté.
-#[tauri::command]
-pub fn mock_info(app: tauri::AppHandle) -> Option<MockInfo> {
+#[tauri::command(async)]
+pub fn mock_info(app: tauri::AppHandle) -> Option<MockStatus> {
     use tauri::Manager;
     let state = app.state::<MockServerState>();
     let guard = state
         .running
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    guard.as_ref().map(|running| running.info())
+    guard.as_ref().map(|(collection_id, running)| MockStatus {
+        collection_id: collection_id.clone(),
+        info: running.info(),
+    })
 }
 
 /// Journal des requêtes reçues, le plus récent d'abord.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mock_requests(app: tauri::AppHandle, limit: Option<u32>) -> Vec<MockRequest> {
     use tauri::Manager;
     let state = app.state::<MockServerState>();
@@ -95,6 +115,6 @@ pub fn mock_requests(app: tauri::AppHandle, limit: Option<u32>) -> Vec<MockReque
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     guard
         .as_ref()
-        .map(|running| running.requests(limit.unwrap_or(100) as usize))
+        .map(|(_, running)| running.requests(limit.unwrap_or(100) as usize))
         .unwrap_or_default()
 }

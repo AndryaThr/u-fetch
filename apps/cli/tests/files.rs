@@ -260,3 +260,16 @@ fn an_account_export_creates_several_collections() {
     let refused = cli.run(&["convert", "dump.json", "-o", "x"]).expect(1);
     assert!(refused.err.contains("collections"), "{refused:?}");
 }
+
+#[test]
+fn docs_writes_the_site_and_says_where() {
+    let cli = Cli::new();
+    shop(&cli);
+    let done = cli.run(&["docs", "shop", "-o", "site"]).expect(0);
+    assert!(done.out.contains("site"), "{done:#?}");
+    assert!(
+        !done.out.contains("cli-"),
+        "message non traduit : {done:#?}"
+    );
+    assert!(cli.read("site/index.html").contains("Echo"));
+}
