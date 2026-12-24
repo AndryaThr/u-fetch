@@ -124,6 +124,20 @@ fn read_data(path: &Path) -> Result<RunData, CoreError> {
 
 /// Écrit les rapports demandés ; un chemin d'export suffit à demander le sien.
 fn reports(ui: &Ui, args: &RunArgs, report: &RunReport) -> Result<(), CoreError> {
+    if let Some(dir) = &args.report_dir {
+        let dir = expand_home(&dir.to_string_lossy());
+        std::fs::create_dir_all(&dir).map_err(|error| super::io_error(&dir, &error))?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|done| done.as_secs())
+            .unwrap_or(0);
+        for (reporter, extension) in [(Reporter::Json, "json"), (Reporter::Html, "html")] {
+            let text = runner::format_report(report, reporter.code(), &ui.words)?;
+            let path = dir.join(format!("report-{stamp}.{extension}"));
+            write(&path, text.as_bytes())?;
+            ui.note(&ui.text("report-written", &[("file", &path.display().to_string())]));
+        }
+    }
     let files: [(Reporter, &Option<PathBuf>, &str); 3] = [
         (
             Reporter::Json,

@@ -41,6 +41,7 @@ Exécute une collection, un dossier, une requête, une automatisation ou un fich
 - `--reporter-json-export <reporter-json-export>` : Fichier du rapport JSON.
 - `--reporter-junit-export <reporter-junit-export>` : Fichier du rapport JUnit.
 - `--reporter-html-export <reporter-html-export>` : Fichier du rapport HTML.
+- `--report-dir <report-dir>` : Dossier où écrire les rapports horodatés.
 - `--export-environment <export-environment>` : Écrit l’environnement après l’exécution dans un fichier Postman, sans valeur secrète.
 - `--input <input>` : Entrée de l’automatisation : nom=valeur. Répétable.
 - `--input-from-env <input-from-env>` : Entrée de l’automatisation lue dans une variable du système : nom=VARIABLE. Répétable.

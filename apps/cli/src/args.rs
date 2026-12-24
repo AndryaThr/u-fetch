@@ -134,6 +134,8 @@ pub enum Action {
     #[command(subcommand)]
     Secrets(SecretsAction),
     Mcp(McpArgs),
+    #[command(subcommand)]
+    Schedule(ScheduleAction),
     Scan(ScanArgs),
     Completions(CompletionsArgs),
 }
@@ -205,6 +207,9 @@ pub struct RunArgs {
     pub reporter_junit_export: Option<PathBuf>,
     #[arg(long, value_hint = ValueHint::FilePath)]
     pub reporter_html_export: Option<PathBuf>,
+    /// Dossier où écrire les rapports horodatés (planificateur).
+    #[arg(long, value_hint = ValueHint::DirPath)]
+    pub report_dir: Option<PathBuf>,
     #[arg(long, value_hint = ValueHint::FilePath)]
     pub export_environment: Option<PathBuf>,
     #[arg(long, value_parser = pair)]
@@ -312,6 +317,31 @@ pub struct DocsArgs {
     /// Dossier du site généré.
     #[arg(short, long, value_hint = ValueHint::DirPath, default_value = "docs")]
     pub output: PathBuf,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ScheduleAction {
+    Add(ScheduleAddArgs),
+    List,
+    Disable { id: String },
+    Enable { id: String },
+    Remove { id: String },
+    Runs { id: String },
+}
+
+#[derive(Debug, Args)]
+pub struct ScheduleAddArgs {
+    /// Cible : collection, dossier ou automatisation.
+    #[arg(value_hint = ValueHint::AnyPath)]
+    pub target: String,
+    /// Expression cron à 5 champs (minute heure jour mois jour-semaine).
+    #[arg(long, conflicts_with = "every")]
+    pub cron: Option<String>,
+    /// Intervalle : 15m, 1h…
+    #[arg(long, conflicts_with = "cron")]
+    pub every: Option<String>,
+    #[arg(short, long)]
+    pub environment: Option<String>,
 }
 
 #[derive(Debug, Args)]

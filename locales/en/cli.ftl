@@ -236,3 +236,16 @@ cli-mcp-listening =
     Ctrl+C to stop.
 cli-command-docs = Generates a standalone static HTML API documentation.
 cli-docs-done = Documentation written to { $path } ({ $requests } requests).
+cli-command-schedule = Schedules runs of a collection, folder or automation with the OS scheduler.
+cli-command-schedule-add = Adds a schedule and registers it with the operating system.
+cli-command-schedule-list = Lists the registered schedules.
+cli-command-schedule-disable = Disables a schedule.
+cli-command-schedule-enable = Enables a schedule.
+cli-command-schedule-remove = Removes a schedule and its OS task.
+cli-command-schedule-runs = Lists the reports of a schedule.
+cli-option-cron = Cron expression with five fields: minute hour day month weekday.
+cli-option-every = Interval: 15m, 1h…
+cli-option-id = Identifier of the schedule.
+cli-option-report-dir = Directory where timestamped reports are written.
+cli-schedule-added = Schedule { $id } created for { $target }.
+cli-schedule-row = { $id } { $state } { $schedule } { $target }

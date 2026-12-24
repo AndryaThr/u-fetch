@@ -29,6 +29,7 @@ pub mod realtime_run;
 pub mod request;
 pub mod response;
 pub mod runner;
+pub mod schedule;
 pub mod scripts;
 pub mod search;
 pub mod secret_scan;

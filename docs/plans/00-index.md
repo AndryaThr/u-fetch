@@ -201,7 +201,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [x] [54 Inférence de schéma et contrats](54-contrats-schemas.md) (Windows ; Linux à vérifier)
 - [ ] [55 Serveur de mock](55-serveur-mock.md)
 - [x] [56 Documentation d'API](56-documentation-api.md) (Windows ; Linux à vérifier)
-- [ ] [57 Planificateur](57-planificateur.md)
+- [ ] [57 Planificateur](57-planificateur.md) (Windows vérifié ; Linux à vérifier ; recettes CI à exécuter au plan 69)
 - [ ] [58 Flows](58-flows.md)
 - [x] [59 Visualizer](59-visualizer.md) (Windows ; Linux à vérifier)
 - [ ] [60 Git : rebase et blame](60-git-rebase-blame.md)

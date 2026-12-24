@@ -236,3 +236,16 @@ cli-mcp-listening =
     Ctrl+C pour arrêter.
 cli-command-docs = Génère une documentation d'API HTML statique et autonome.
 cli-docs-done = Documentation écrite dans { $path } ({ $requests } requêtes).
+cli-command-schedule = Planifie des exécutions de collection, dossier ou automatisation avec le planificateur de l’OS.
+cli-command-schedule-add = Ajoute une planification et l’enregistre auprès du système.
+cli-command-schedule-list = Liste les planifications enregistrées.
+cli-command-schedule-disable = Désactive une planification.
+cli-command-schedule-enable = Réactive une planification.
+cli-command-schedule-remove = Retire une planification et sa tâche système.
+cli-command-schedule-runs = Liste les rapports d’une planification.
+cli-option-cron = Expression cron à cinq champs : minute heure jour mois jour-semaine.
+cli-option-every = Intervalle : 15m, 1h…
+cli-option-id = Identifiant de la planification.
+cli-option-report-dir = Dossier où écrire les rapports horodatés.
+cli-schedule-added = Planification { $id } créée pour { $target }.
+cli-schedule-row = { $id } { $state } { $schedule } { $target }

@@ -41,6 +41,7 @@ Ejecuta una colección, una carpeta, una solicitud, una automatización o un arc
 - `--reporter-json-export <reporter-json-export>`: Archivo del informe JSON.
 - `--reporter-junit-export <reporter-junit-export>`: Archivo del informe JUnit.
 - `--reporter-html-export <reporter-html-export>`: Archivo del informe HTML.
+- `--report-dir <report-dir>`: Carpeta donde se escriben los informes con fecha y hora.
 - `--export-environment <export-environment>`: Escribe el entorno tras la ejecución en un archivo de Postman, sin valores secretos.
 - `--input <input>`: Entrada de la automatización: nombre=valor. Repetible.
 - `--input-from-env <input-from-env>`: Entrada de la automatización leída de una variable del sistema: nombre=VARIABLE. Repetible.

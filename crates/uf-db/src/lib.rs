@@ -63,6 +63,19 @@ const MIGRATIONS: &[&str] = &[
         path TEXT NOT NULL,
         approved_at INTEGER NOT NULL
     );",
+    // 3 : planifications (plan 57) : registre local des tâches planifiées.
+    "CREATE TABLE schedules (
+        id TEXT PRIMARY KEY,
+        target TEXT NOT NULL,
+        collection TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        spec TEXT NOT NULL,
+        environment TEXT,
+        profile TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        last_run INTEGER
+    );",
 ];
 
 /// Migrations de la base locale d'une collection.
@@ -676,6 +689,89 @@ impl Db {
             .map_err(db_error)
     }
 
+    /// Planifications enregistrées (plan 57).
+    pub fn schedules(&self) -> Result<Vec<ScheduleRow>, CoreError> {
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT id, target, collection, kind, spec, environment, profile, enabled, created_at, last_run
+                 FROM schedules ORDER BY created_at, id",
+            )
+            .map_err(db_error)?;
+        statement
+            .query_map([], |row| {
+                Ok(ScheduleRow {
+                    id: row.get(0)?,
+                    target: row.get(1)?,
+                    collection: row.get(2)?,
+                    kind: row.get(3)?,
+                    spec: row.get(4)?,
+                    environment: row.get(5)?,
+                    profile: row.get(6)?,
+                    enabled: row.get::<_, i64>(7)? != 0,
+                    created_at: row.get(8)?,
+                    last_run: row.get(9)?,
+                })
+            })
+            .and_then(Iterator::collect)
+            .map_err(db_error)
+    }
+
+    pub fn schedule(&self, id: &str) -> Result<Option<ScheduleRow>, CoreError> {
+        Ok(self.schedules()?.into_iter().find(|row| row.id == id))
+    }
+
+    pub fn add_schedule(&self, row: &ScheduleRow) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "INSERT INTO schedules (id, target, collection, kind, spec, environment, profile, enabled, created_at, last_run)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    row.id,
+                    row.target,
+                    row.collection,
+                    row.kind,
+                    row.spec,
+                    row.environment,
+                    row.profile,
+                    i64::from(row.enabled),
+                    row.created_at,
+                    row.last_run
+                ],
+            )
+            .map_err(db_error)
+            .map(drop)
+    }
+
+    pub fn set_schedule_enabled(&self, id: &str, enabled: bool) -> Result<bool, CoreError> {
+        Ok(self
+            .conn
+            .execute(
+                "UPDATE schedules SET enabled = ?2 WHERE id = ?1",
+                params![id, i64::from(enabled)],
+            )
+            .map_err(db_error)?
+            > 0)
+    }
+
+    pub fn remove_schedule(&self, id: &str) -> Result<bool, CoreError> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM schedules WHERE id = ?1", params![id])
+            .map_err(db_error)?
+            > 0)
+    }
+
+    pub fn touch_schedule(&self, id: &str, at: i64) -> Result<(), CoreError> {
+        self.conn
+            .execute(
+                "UPDATE schedules SET last_run = ?2 WHERE id = ?1",
+                params![id, at],
+            )
+            .map_err(db_error)
+            .map(drop)
+    }
+
     pub fn set_ui_state(&self, key: &str, value: &str) -> Result<(), CoreError> {
         self.conn
             .execute(
@@ -686,6 +782,29 @@ impl Db {
             .map_err(db_error)
             .map(drop)
     }
+}
+
+/// Planification locale (plan 57).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ScheduleRow {
+    pub id: String,
+    /// Cible : collection, dossier ou automatisation.
+    pub target: String,
+    /// Racine de la collection.
+    pub collection: String,
+    /// `cron` ou `every`.
+    pub kind: String,
+    /// Expression cron ou durée en secondes.
+    pub spec: String,
+    pub environment: Option<String>,
+    pub profile: Option<String>,
+    pub enabled: bool,
+    #[cfg_attr(feature = "specta", specta(type = f64))]
+    pub created_at: i64,
+    #[cfg_attr(feature = "specta", specta(type = Option<f64>))]
+    pub last_run: Option<i64>,
 }
 
 /// Ligne résumée de l'historique (plan 18).

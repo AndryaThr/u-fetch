@@ -41,6 +41,7 @@ Runs a collection, a folder, a request, an automation or a Postman file.
 - `--reporter-json-export <reporter-json-export>`: File of the JSON report.
 - `--reporter-junit-export <reporter-junit-export>`: File of the JUnit report.
 - `--reporter-html-export <reporter-html-export>`: File of the HTML report.
+- `--report-dir <report-dir>`: Directory where timestamped reports are written.
 - `--export-environment <export-environment>`: Writes the environment after the run to a Postman file, without secret values.
 - `--input <input>`: Input of the automation: name=value. Repeatable.
 - `--input-from-env <input-from-env>`: Input of the automation read from a system variable: name=VARIABLE. Repeatable.

@@ -8,6 +8,7 @@ mod manage;
 mod mcp;
 mod run;
 mod scan;
+mod schedule;
 mod secrets;
 mod send;
 
@@ -34,6 +35,7 @@ pub fn dispatch(ui: &Ui, parsed: Parsed) -> Result<(), Stop> {
         Action::Collections(action) => manage::collections(ui, action),
         Action::Mcp(args) => mcp::mcp(ui, args, crate::language(parsed.cli.global.lang.as_deref())),
         Action::Scan(args) => scan::scan(ui, args),
+        Action::Schedule(action) => schedule::schedule(ui, action, &parsed.cli.global.profile),
         Action::Secrets(action) => secrets::secrets(ui, action),
         Action::Completions(args) => {
             let mut command = crate::args::command(&ui.words);
