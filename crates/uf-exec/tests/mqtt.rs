@@ -55,6 +55,7 @@ fn client(server: &TestServer, transport: &str, v5: bool, id: &str) -> MqttConne
             proxy: None,
             graphql: None,
             decode: None,
+            inspect: None,
         },
         websocket: transport == "mqttws",
         v5,

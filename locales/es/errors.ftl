@@ -61,7 +61,7 @@ error-http-body-write = No se pudo guardar el cuerpo de la respuesta: { $message
 error-http-body-file = No se pudo leer el archivo «{ $path }»: { $message }
 error-http-body-outside = El archivo «{ $path }» debe estar dentro de la colección.
 error-http-url-missing = La URL de la solicitud está vacía.
-error-http-version-unsupported = La versión HTTP { $version } no es compatible con esta compilación.
+error-http3-unsupported = HTTP/3 no admite esto: { $feature }. Elija otra versión de HTTP para esta petición.
 error-vars-cycle = Ciclo de variables: «{ $name }» se referencia a sí misma en bucle (profundidad máxima alcanzada).
 error-vars-override-invalid = Sobrescritura no válida «{ $value }»: se espera nombre=valor.
 error-secret-missing = El secreto «{ $name }» no tiene valor para el entorno «{ $environment }».

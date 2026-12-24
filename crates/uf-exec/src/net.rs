@@ -268,6 +268,11 @@ impl Proxy {
     }
 }
 
+/// Vrai si `host` se joint par un proxy.
+pub(crate) async fn uses_proxy(request: &ResolvedRequest, host: &str) -> Result<bool, CoreError> {
+    Ok(proxy_of(request, host).await?.is_some())
+}
+
 /// Proxy à utiliser pour `host`, dans le même ordre de priorité que le moteur HTTP.
 async fn proxy_of(request: &ResolvedRequest, host: &str) -> Result<Option<Proxy>, CoreError> {
     let excluded = |list: &[String]| {

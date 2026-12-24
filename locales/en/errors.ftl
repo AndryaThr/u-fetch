@@ -61,7 +61,7 @@ error-http-body-write = Could not store the response body: { $message }
 error-http-body-file = Could not read the file “{ $path }”: { $message }
 error-http-body-outside = The file “{ $path }” must be inside the collection.
 error-http-url-missing = The request URL is empty.
-error-http-version-unsupported = HTTP version { $version } is not supported by this build.
+error-http3-unsupported = HTTP/3 does not support this: { $feature }. Choose another HTTP version for this request.
 error-vars-cycle = Variable cycle: “{ $name }” keeps referring to itself (maximum depth reached).
 error-vars-override-invalid = Invalid override “{ $value }”: expected name=value.
 error-secret-missing = The secret “{ $name }” has no value for environment “{ $environment }”.

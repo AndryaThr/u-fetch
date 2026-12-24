@@ -251,6 +251,8 @@ export const commands = {
 	xmlFormat: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("xml_format", { text }, options),
 	/** Fault, arbre et JSON d'une réponse XML ; `null` si elle n'en est pas une. */
 	responseXml: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<XmlResponse_Serialize | null>("response_xml", { execId }, options),
+	/** Octets, trames, connexion et certificats d'un envoi (plan 49). */
+	responseInspection: (execId: number, options?: InvokeOptions) => __TAURI_INVOKE<Inspection_Serialize | null>("response_inspection", { execId }, options),
 	/**
 	 * SDL du schéma d'une requête GraphQL : son fichier `schema:` s'il est donné,
 	 * sinon introspection envoyée avec l'URL, les headers et l'auth de la requête
@@ -723,6 +725,19 @@ export type BranchRow_Serialize = {
 	behind: number,
 };
 
+export type Certificate = {
+	subject: string,
+	issuer: string,
+	serial: string,
+	/**  Validité, en millisecondes depuis 1970. */
+	notBefore: number | null,
+	notAfter: number | null,
+	/**  Noms et adresses couverts (`subjectAltName`). */
+	names: string[],
+	/**  Empreinte SHA-256 en hexadécimal. */
+	sha256: string,
+};
+
 /**  Un champ qui change. */
 export type Change = Change_Serialize | Change_Deserialize;
 
@@ -918,6 +933,29 @@ export type ConflictFile_Serialize = {
 	fields: ConflictField_Serialize[] | null,
 	/**  Contenu actuel, marqueurs compris ; `None` : supprimé ou binaire. */
 	text: string | null,
+};
+
+/**  Dernière connexion utilisée par l'envoi. */
+export type ConnectionInfo = ConnectionInfo_Serialize | ConnectionInfo_Deserialize;
+
+/**  Dernière connexion utilisée par l'envoi. */
+export type ConnectionInfo_Deserialize = {
+	remoteIp?: string | null,
+	remotePort?: number | null,
+	localIp?: string | null,
+	localPort?: number | null,
+	/**  Aucune connexion n'a été ouverte pour cet envoi. */
+	reused: boolean,
+};
+
+/**  Dernière connexion utilisée par l'envoi. */
+export type ConnectionInfo_Serialize = {
+	remoteIp: string | null,
+	remotePort: number | null,
+	localIp: string | null,
+	localPort: number | null,
+	/**  Aucune connexion n'a été ouverte pour cet envoi. */
+	reused: boolean,
 };
 
 /**
@@ -1826,6 +1864,67 @@ export type IndexEntry_Serialize = {
 	parent: string | null,
 	method: string | null,
 	url: string | null,
+};
+
+export type InspectEntry = InspectEntry_Serialize | InspectEntry_Deserialize;
+
+export type InspectEntry_Deserialize = {
+	/**  Millisecondes depuis le début de l'envoi. */
+	at: number | null,
+	kind: InspectKind,
+	/**  Envoyé (vrai) ou reçu (faux) ; absent pour une remarque. */
+	sent?: boolean | null,
+	/**  Texte, ou base64 si `binary`. Pour une trame : ses champs. */
+	text: string,
+	binary: boolean,
+	/**  Taille réelle, même si le texte est coupé. */
+	size: number | null,
+	/**  Trame HTTP/2 : type et flux. */
+	frame?: string | null,
+	stream?: number | null,
+};
+
+export type InspectEntry_Serialize = {
+	/**  Millisecondes depuis le début de l'envoi. */
+	at: number | null,
+	kind: InspectKind,
+	/**  Envoyé (vrai) ou reçu (faux) ; absent pour une remarque. */
+	sent: boolean | null,
+	/**  Texte, ou base64 si `binary`. Pour une trame : ses champs. */
+	text: string,
+	binary: boolean,
+	/**  Taille réelle, même si le texte est coupé. */
+	size: number | null,
+	/**  Trame HTTP/2 : type et flux. */
+	frame: string | null,
+	stream: number | null,
+};
+
+export type InspectKind = 
+/**  Remarque de la bibliothèque réseau. */
+"info" | "headers" | "data" | 
+/**  Trame HTTP/2. */
+"frame";
+
+/**  Ce qui s'est passé sur le réseau pendant un envoi. */
+export type Inspection = Inspection_Serialize | Inspection_Deserialize;
+
+/**  Ce qui s'est passé sur le réseau pendant un envoi. */
+export type Inspection_Deserialize = {
+	connection: ConnectionInfo_Deserialize,
+	tls?: TlsInfo_Deserialize | null,
+	entries: InspectEntry_Deserialize[],
+	/**  Des entrées ou des octets ont été laissés de côté. */
+	truncated: boolean,
+};
+
+/**  Ce qui s'est passé sur le réseau pendant un envoi. */
+export type Inspection_Serialize = {
+	connection: ConnectionInfo_Serialize,
+	tls: TlsInfo_Serialize | null,
+	entries: InspectEntry_Serialize[],
+	/**  Des entrées ou des octets ont été laissés de côté. */
+	truncated: boolean,
 };
 
 /**  Un élément dans deux versions. */
@@ -2881,6 +2980,28 @@ export type Timings = {
 	pretransfer: number | null,
 	starttransfer: number | null,
 	total: number | null,
+};
+
+export type TlsInfo = TlsInfo_Serialize | TlsInfo_Deserialize;
+
+export type TlsInfo_Deserialize = {
+	/**  `TLSv1.3`… */
+	version?: string | null,
+	cipher?: string | null,
+	/**  Protocole négocié : `h2`, `http/1.1`, `h3`. */
+	alpn?: string | null,
+	/**  Chaîne présentée par le serveur, son certificat d'abord. */
+	certificates: Certificate[],
+};
+
+export type TlsInfo_Serialize = {
+	/**  `TLSv1.3`… */
+	version: string | null,
+	cipher: string | null,
+	/**  Protocole négocié : `h2`, `http/1.1`, `h3`. */
+	alpn: string | null,
+	/**  Chaîne présentée par le serveur, son certificat d'abord. */
+	certificates: Certificate[],
 };
 
 /**  Arbre complet envoyé à l'UI, nœuds en ordre d'affichage. */

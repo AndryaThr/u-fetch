@@ -51,6 +51,7 @@ fn request(s: &TestServer, method: &str, path: &str) -> ResolvedRequest {
         proxy: None,
         graphql: None,
         decode: None,
+        inspect: None,
     }
 }
 

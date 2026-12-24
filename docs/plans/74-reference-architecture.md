@@ -30,7 +30,7 @@ ufetch (CLI, binaire unique) : run, import, export, mock, docs, scan, mcp, load,
 | Polices | Inter, JetBrains Mono, IBM Plex Mono, Cascadia Code + autres OFL en WOFF2 ; `fontdb` | |
 | Async | Tokio | |
 | HTTP | libcurl via `curl` 0.4 (`static-curl static-ssl http2 ntlm`), Schannel sous Windows | HTTP/1.1, HTTP/2, auth, proxys, timings |
-| HTTP/3 | `quinn` + `h3` | plan 49 |
+| HTTP/3 | `quinn` + `h3` | ADR 14 |
 | WebSocket | RFC 6455 et 7692 maison, Tokio + rustls | plan 42, ADR 10 |
 | SSE | parser maison sur libcurl en streaming | plan 43 |
 | Socket.IO | Engine.IO 3/4 et Socket.IO maison | plan 44, ADR 10 |
@@ -123,6 +123,7 @@ Annulation : `cancel(exec_id)` retire le handle du multi, sans attendre le timeo
 | 11 | WSDL et XSD maison sur `quick-xml`, XPath par `sxd-xpath` | validé (25 WSDL réels, 175 opérations dont l'enveloppe est valide ; contrôle croisé avec .NET : 258 valides, 0 refusée ; mêmes 41 assertions que SoapUI 5.8.0) | aucune crate ne lit WSDL 1.1 et 2.0 avec leurs schémas. `sxd-xpath` : XPath 1.0 seulement. `crates/uf-soap/` |
 | 12 | gRPC sur `h2`, messages par `prost-reflect` et `protox` | validé sous Windows (quatre modes, `.proto` et reflection v1/v1alpha, TLS, proxy, délai) | `tonic` attend des types connus à la compilation et apporte sa propre connexion : le connecteur du moteur temps réel (TLS, proxy) aurait été doublé. `crates/uf-proto/`, `crates/uf-exec/src/realtime/grpc.rs` |
 | 13 | Client MQTT maison | validé sous Windows (3.1.1 et 5, trois QoS, TCP, TLS, WebSocket, last will) contre `aedes` | `rumqttc` sépare ses clients v4 et v5 et apporte sa propre connexion : TLS et proxy du moteur temps réel auraient été doublés. `crates/uf-exec/src/realtime/mqtt.rs` |
+| 14 | HTTP/3 par `quinn` et `h3`, trames HTTP/2 par les traces de libcurl | validé sous Windows (serveur local, Cloudflare, Google, nghttp2) | libcurl avec QUIC demanderait une autre bibliothèque TLS sur chaque système. `crates/uf-exec/src/http3.rs`, `inspect.rs` |
 
 Ajouter une ligne (ou compléter le statut) à chaque spike des plans 42, 44, 46, 49, 66.
 

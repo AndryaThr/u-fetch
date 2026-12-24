@@ -1392,6 +1392,7 @@ fn build(request: &EffectiveRequest, root: &Path) -> Result<ResolvedRequest, Cor
         proxy: None,
         graphql: None,
         decode: request.soap.as_ref().map(|_| crate::soap::decode as _),
+        inspect: None,
     };
     // Avant l'auth : une signature porte sur l'enveloppe envoyée.
     if let Some(soap) = &request.soap {

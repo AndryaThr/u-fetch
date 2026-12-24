@@ -14,6 +14,7 @@ const FIELDS: readonly [string, "number" | "text" | "boolean" | readonly string[
   ["tlsMinVersion", ["1.0", "1.1", "1.2", "1.3"]],
   ["tlsCiphers", "text"],
   ["httpVersion", ["auto", "1.1", "2", "3"]],
+  ["useAltSvc", "boolean"],
   ["userAgent", "text"],
   ["encodeUrl", "boolean"],
   ["cookieJar", "boolean"],

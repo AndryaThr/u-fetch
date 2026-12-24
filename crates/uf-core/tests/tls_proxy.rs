@@ -24,6 +24,7 @@ fn base(url: &str) -> ResolvedRequest {
         proxy: None,
         graphql: None,
         decode: None,
+        inspect: None,
     }
 }
 

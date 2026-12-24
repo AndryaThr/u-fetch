@@ -98,6 +98,7 @@ impl StoredRequest {
             proxy: None,
             graphql: None,
             decode: None,
+            inspect: None,
         })
     }
 }

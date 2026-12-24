@@ -51,6 +51,7 @@ fn request(url: String) -> ResolvedRequest {
         proxy: None,
         graphql: None,
         decode: None,
+        inspect: None,
     }
 }
 

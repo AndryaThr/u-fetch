@@ -20,6 +20,7 @@ fn request() -> ResolvedRequest {
         proxy: None,
         graphql: None,
         decode: None,
+        inspect: None,
     }
 }
 

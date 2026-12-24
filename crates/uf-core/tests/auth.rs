@@ -352,6 +352,7 @@ fn login_token_then_products_with_a_secret_variable() {
         proxy: None,
         graphql: None,
         decode: None,
+        inspect: None,
     };
     let engine = HttpEngine::start();
     let (status, body) = send_resolved(&engine, login);

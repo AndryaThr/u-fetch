@@ -171,7 +171,12 @@ impl Streams {
                     forward(ExecEvent::Cancelled);
                     return;
                 }
-                if let Some((resolved, token)) = renewed {
+                if let Some((mut resolved, token)) = renewed {
+                    if let Some(secrets) = &request.inspect {
+                        let mut secrets = secrets.clone();
+                        secrets.push(token.clone());
+                        resolved.inspect = Some(secrets);
+                    }
                     request = resolved.clone();
                     renewed_token = Some(token);
                     streams.engine.resend(exec_id, resolved, forward);

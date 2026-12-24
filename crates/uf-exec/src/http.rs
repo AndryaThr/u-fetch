@@ -12,7 +12,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use curl::easy::{
-    Auth as CurlAuth, Easy2, Form, Handler, HttpVersion as CurlHttp, IpResolve, List,
+    Auth as CurlAuth, Easy2, Form, Handler, HttpVersion as CurlHttp, InfoType, IpResolve, List,
     PostRedirections, ReadError, SslOpt, SslVersion, WriteError,
 };
 use curl::multi::{Easy2Handle, Multi, MultiWaker};
@@ -21,7 +21,11 @@ use uf_model::CoreError;
 use uf_model::settings::{HttpVersion, IpPreference, RequestDefaults, TlsVersion};
 
 use crate::body::{BodySink, BodyStore};
+use crate::http3::{Alternatives, Quic, Route};
 use crate::incremental::{self, Parts};
+use crate::inspect::{
+    Certificate, ConnectionInfo, InspectKind, Inspection, Inspections, Recorder, TlsInfo,
+};
 use crate::proxy::SystemProxy;
 use crate::realtime::sse::{self, SseEvent, SseParser};
 use crate::realtime::{DEFAULT_MAX_MESSAGE, Data, Direction, Event};
@@ -100,6 +104,9 @@ pub struct ResolvedRequest {
     pub graphql: Option<Box<GraphqlSend>>,
     /// Réécriture d'une réponse complète (enveloppe d'une réponse MTOM, plan 46).
     pub decode: Option<BodyDecoder>,
+    /// Garder les octets échangés ([`HttpEngine::inspection`]), sans ces valeurs
+    /// secrètes (plan 49).
+    pub inspect: Option<Vec<String>>,
 }
 
 /// `(Content-Type, body)` → body à garder à la place ; `None` : inchangé.
@@ -204,14 +211,14 @@ pub enum ExecEvent {
     Cancelled,
 }
 
-type Sink = Box<dyn Fn(ExecEvent) + Send>;
+pub(crate) type Sink = Box<dyn Fn(ExecEvent) + Send>;
 
 /// Reçoit un flux d'événements au fil de l'eau. `false` : appelant débordé, le
 /// morceau est refusé et la réception s'arrête jusqu'à [`HttpEngine::resume`].
 type Tap = Box<dyn FnMut(&[u8]) -> bool + Send>;
 
 /// Lecture en continu d'une réponse `text/event-stream`.
-struct Live {
+pub(crate) struct Live {
     tap: Tap,
     /// Garder aussi le body dans le [`BodyStore`].
     keep: bool,
@@ -252,6 +259,8 @@ pub struct HttpEngine {
     waker: MultiWaker,
     next: AtomicU32,
     store: BodyStore,
+    inspections: Inspections,
+    quic: Quic,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -267,13 +276,20 @@ impl HttpEngine {
         let (tx, rx) = mpsc::channel();
         let (waker_tx, waker_rx) = mpsc::channel();
         let store = BodyStore::default();
-        let thread_store = store.clone();
+        let inspections = Inspections::default();
+        let alternatives = Alternatives::default();
+        let shared = Shared {
+            store: store.clone(),
+            inspections: inspections.clone(),
+            alternatives: alternatives.clone(),
+        };
+        crate::curl_info::trace_frames();
         let thread = std::thread::Builder::new()
             .name("uf-http".into())
             .spawn(move || {
                 let multi = Multi::new();
                 let _ = waker_tx.send(multi.waker());
-                run(multi, rx, thread_store);
+                run(multi, rx, shared);
             })
             .expect("thread du moteur HTTP");
         let waker = waker_rx.recv().expect("réveil du moteur HTTP");
@@ -281,7 +297,9 @@ impl HttpEngine {
             tx,
             waker,
             next: AtomicU32::new(1),
+            quic: Quic::new(store.clone(), inspections.clone(), alternatives),
             store,
+            inspections,
             thread: Some(thread),
         }
     }
@@ -291,10 +309,39 @@ impl HttpEngine {
         &self.store
     }
 
+    /// Ce qui s'est passé sur le réseau pendant l'envoi `id`, s'il l'avait demandé.
+    pub fn inspection(&self, id: ExecId) -> Option<Inspection> {
+        self.inspections.get(id)
+    }
+
     fn command(&self, command: Command) {
         if self.tx.send(command).is_ok() {
             let _ = self.waker.wakeup();
         }
+    }
+
+    /// Confie l'envoi à libcurl ou à HTTP/3.
+    fn start_transfer(&self, id: ExecId, request: ResolvedRequest, sink: Sink, live: Option<Live>) {
+        let offered = match self.quic.route(&request) {
+            Route::Quic => None,
+            Route::Offered(alternative) => {
+                let (tx, waker) = (self.tx.clone(), self.waker.clone());
+                let back = move |request: ResolvedRequest, sink: Sink, live: Option<Live>| {
+                    let proxy = system_proxy(&request);
+                    let command = Command::Send(id, Box::new(request), proxy, sink, live);
+                    if tx.send(command).is_ok() {
+                        let _ = waker.wakeup();
+                    }
+                };
+                Some((alternative, Box::new(back) as crate::http3::Fallback))
+            }
+            Route::Curl => {
+                // Ici et non dans le moteur : un script PAC lent retarderait les autres envois.
+                let proxy = system_proxy(&request);
+                return self.command(Command::Send(id, Box::new(request), proxy, sink, live));
+            }
+        };
+        self.quic.send(id, request, sink, live, offered);
     }
 
     /// Lance l'envoi et rend la main aussitôt ; les événements arrivent sur `sink`
@@ -305,15 +352,7 @@ impl HttpEngine {
         sink: impl Fn(ExecEvent) + Send + 'static,
     ) -> ExecId {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        // Ici et non dans le moteur : un script PAC lent retarderait les autres envois.
-        let proxy = system_proxy(&request);
-        self.command(Command::Send(
-            id,
-            Box::new(request),
-            proxy,
-            Box::new(sink),
-            None,
-        ));
+        self.start_transfer(id, request, Box::new(sink), None);
         id
     }
 
@@ -326,14 +365,7 @@ impl HttpEngine {
         sink: impl Fn(ExecEvent) + Send + 'static,
     ) {
         self.store.remove(id);
-        let proxy = system_proxy(&request);
-        self.command(Command::Send(
-            id,
-            Box::new(request),
-            proxy,
-            Box::new(sink),
-            None,
-        ));
+        self.start_transfer(id, request, Box::new(sink), None);
     }
 
     /// Comme [`send`](Self::send) ; si la réponse est un flux d'événements, ses
@@ -347,30 +379,27 @@ impl HttpEngine {
         tap: impl FnMut(&[u8]) -> bool + Send + 'static,
     ) -> ExecId {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let proxy = system_proxy(&request);
         let live = Live {
             tap: Box::new(tap),
             keep,
             active: false,
         };
-        self.command(Command::Send(
-            id,
-            Box::new(request),
-            proxy,
-            Box::new(sink),
-            Some(live),
-        ));
+        self.start_transfer(id, request, Box::new(sink), Some(live));
         id
     }
 
     /// Reprend une réception que `tap` avait suspendue.
     pub fn resume(&self, id: ExecId) {
-        self.command(Command::Resume(id));
+        if !self.quic.resume(id) {
+            self.command(Command::Resume(id));
+        }
     }
 
     /// Interrompt l'envoi `id` (sans effet s'il est terminé).
     pub fn cancel(&self, id: ExecId) {
-        self.command(Command::Cancel(id));
+        if !self.quic.cancel(id) {
+            self.command(Command::Cancel(id));
+        }
     }
 }
 
@@ -479,8 +508,8 @@ fn incremental_boundary(headers: &[Header]) -> Option<String> {
 
 /// Requête complète d'une requête persistée, et le proxy du premier envoi.
 #[derive(Default)]
-struct GraphqlTransfer {
-    fallback: Option<(ResolvedRequest, Option<SystemProxy>)>,
+pub(crate) struct GraphqlTransfer {
+    pub fallback: Option<(ResolvedRequest, Option<SystemProxy>)>,
 }
 
 /// Envoi à refaire sous le même identifiant.
@@ -492,17 +521,24 @@ struct Again {
     set_cookies: Vec<Header>,
 }
 
-/// État d'un transfert, possédé par sa poignée curl.
-struct Transfer {
-    sink: Sink,
-    live: Option<Live>,
+/// État d'un transfert, possédé par sa poignée curl ou sa tâche HTTP/3.
+pub(crate) struct Transfer {
+    pub sink: Sink,
+    pub live: Option<Live>,
     /// Lecture d'un flux d'événements reçu par un envoi ordinaire.
     events: Option<StreamReader>,
-    graphql: Option<GraphqlTransfer>,
+    pub graphql: Option<GraphqlTransfer>,
     decode: Option<BodyDecoder>,
     body: Option<BodySink>,
     upload: Option<File>,
-    status: u16,
+    pub recorder: Option<Recorder>,
+    /// Session Schannel, lisible seulement tant que la connexion est attachée au
+    /// transfert : au premier en-tête reçu.
+    tls: Option<TlsInfo>,
+    /// Poignée qui possède ce transfert ; nulle hors de libcurl.
+    #[cfg(windows)]
+    handle: crate::curl_info::Handle,
+    pub status: u16,
     reason: String,
     version: String,
     headers: Vec<Header>,
@@ -515,13 +551,79 @@ struct Transfer {
     verify: bool,
     decompress: bool,
     limit: u64,
-    set_cookies: Vec<Header>,
+    pub set_cookies: Vec<Header>,
     /// Certificat client, supprimé de Windows à la fin de l'envoi.
     #[cfg(windows)]
     identity: Option<crate::identity::Identity>,
 }
 
+impl Transfer {
+    pub fn new(
+        id: ExecId,
+        req: &mut ResolvedRequest,
+        proxy: Option<SystemProxy>,
+        sink: Sink,
+        live: Option<Live>,
+    ) -> Self {
+        let graphql = req.graphql.take().map(|graphql| GraphqlTransfer {
+            fallback: graphql.fallback.map(|full| (full, proxy)),
+        });
+        let limit = u64::from(
+            req.settings
+                .max_response_in_memory_mb
+                .unwrap_or(DEFAULT_MEMORY_MB),
+        ) * 1024
+            * 1024;
+        Self {
+            sink,
+            live,
+            events: None,
+            graphql,
+            decode: req.decode,
+            body: Some(BodySink::new(id, limit)),
+            upload: None,
+            recorder: req.inspect.clone().map(Recorder::new),
+            tls: None,
+            #[cfg(windows)]
+            handle: Default::default(),
+            status: 0,
+            reason: String::new(),
+            version: String::new(),
+            headers: Vec::new(),
+            redirects: 0,
+            write_error: None,
+            last_progress: Instant::now(),
+            phase: 0,
+            https: req
+                .url
+                .get(..8)
+                .is_some_and(|p| p.eq_ignore_ascii_case("https://")),
+            verify: req.settings.verify_tls.unwrap_or(true),
+            decompress: req.settings.decompress.unwrap_or(true),
+            limit,
+            set_cookies: Vec::new(),
+            #[cfg(windows)]
+            identity: None,
+        }
+    }
+}
+
 impl Handler for Transfer {
+    fn debug(&mut self, kind: InfoType, data: &[u8]) {
+        let Some(recorder) = self.recorder.as_mut() else {
+            return;
+        };
+        match kind {
+            InfoType::Text => recorder.info(&String::from_utf8_lossy(data)),
+            InfoType::HeaderIn => recorder.bytes(InspectKind::Headers, false, data),
+            InfoType::HeaderOut => recorder.bytes(InspectKind::Headers, true, data),
+            InfoType::DataIn => recorder.bytes(InspectKind::Data, false, data),
+            InfoType::DataOut => recorder.bytes(InspectKind::Data, true, data),
+            // Les octets chiffrés n'apprennent rien de plus.
+            _ => {}
+        }
+    }
+
     fn write(&mut self, data: &[u8]) -> Result<usize, WriteError> {
         if let Some(live) = self.live.as_mut().filter(|live| live.active) {
             if !(live.tap)(data) {
@@ -561,6 +663,10 @@ impl Handler for Transfer {
         let line = String::from_utf8_lossy(data);
         let line = line.trim_end_matches(['\r', '\n']);
         if let Some(rest) = line.strip_prefix("HTTP/") {
+            #[cfg(windows)]
+            if self.https && self.tls.is_none() {
+                self.tls = crate::curl_info::schannel(&self.handle);
+            }
             let mut parts = rest.splitn(3, ' ');
             let version = parts.next().unwrap_or_default();
             if !self.version.is_empty() && (300..400).contains(&self.status) {
@@ -687,7 +793,7 @@ fn curl_error(e: curl::Error) -> CoreError {
     map_error(&e)
 }
 
-fn body_file_error(path: &std::path::Path, e: &std::io::Error) -> CoreError {
+pub(crate) fn body_file_error(path: &std::path::Path, e: &std::io::Error) -> CoreError {
     CoreError::new("http-body-file")
         .arg("path", path.display().to_string())
         .arg("message", e.to_string())
@@ -723,6 +829,8 @@ fn recycle(mut easy: Easy2<Transfer>, pool: &mut Vec<Easy2<Transfer>>) {
     transfer.graphql = None;
     transfer.body = None;
     transfer.upload = None;
+    transfer.recorder = None;
+    transfer.tls = None;
     transfer.headers.clear();
     transfer.set_cookies.clear();
     #[cfg(windows)]
@@ -744,42 +852,7 @@ fn configure(
     live: Option<Live>,
     pool: &mut Vec<Easy2<Transfer>>,
 ) -> Result<Easy2<Transfer>, (CoreError, Sink)> {
-    let graphql = req.graphql.take().map(|graphql| GraphqlTransfer {
-        fallback: graphql.fallback.map(|full| (full, proxy.clone())),
-    });
-    let limit = u64::from(
-        req.settings
-            .max_response_in_memory_mb
-            .unwrap_or(DEFAULT_MEMORY_MB),
-    ) * 1024
-        * 1024;
-    let transfer = Transfer {
-        sink,
-        live,
-        events: None,
-        graphql,
-        decode: req.decode,
-        body: Some(BodySink::new(id, limit)),
-        upload: None,
-        status: 0,
-        reason: String::new(),
-        version: String::new(),
-        headers: Vec::new(),
-        redirects: 0,
-        write_error: None,
-        last_progress: Instant::now(),
-        phase: 0,
-        https: req
-            .url
-            .get(..8)
-            .is_some_and(|p| p.eq_ignore_ascii_case("https://")),
-        verify: req.settings.verify_tls.unwrap_or(true),
-        decompress: req.settings.decompress.unwrap_or(true),
-        limit,
-        set_cookies: Vec::new(),
-        #[cfg(windows)]
-        identity: None,
-    };
+    let transfer = Transfer::new(id, &mut req, proxy.clone(), sink, live);
     let mut easy = match pool.pop() {
         Some(mut easy) => {
             easy.reset();
@@ -788,6 +861,10 @@ fn configure(
         }
         None => Easy2::new(transfer),
     };
+    #[cfg(windows)]
+    {
+        easy.get_mut().handle = crate::curl_info::Handle::of(&easy);
+    }
     match apply(&mut easy, req, proxy) {
         Ok(()) => Ok(easy),
         Err(error) => {
@@ -826,6 +903,9 @@ fn apply(
     easy.signal(false).map_err(curl_error)?;
     easy.url(&req.url).map_err(curl_error)?;
     easy.progress(true).map_err(curl_error)?;
+    easy.verbose(req.inspect.is_some()).map_err(curl_error)?;
+    // Toujours : la connexion peut resservir à un envoi inspecté.
+    easy.certinfo(true).map_err(curl_error)?;
 
     let mut headers = List::new();
     let mut has_expect = false;
@@ -973,8 +1053,9 @@ fn apply(
         HttpVersion::Auto => CurlHttp::V2TLS,
         HttpVersion::V1_1 => CurlHttp::V11,
         HttpVersion::V2 => CurlHttp::V2,
+        // Parti par `http3.rs` ; arriver ici serait une erreur de routage.
         HttpVersion::V3 => {
-            return Err(CoreError::new("http-version-unsupported").arg("version", "3"));
+            return Err(CoreError::new("http3-unsupported").arg("feature", "libcurl"));
         }
     };
     easy.http_version(version).map_err(curl_error)?;
@@ -1036,8 +1117,18 @@ fn system_proxy(request: &ResolvedRequest) -> Option<SystemProxy> {
         .flatten()
 }
 
+/// Ce que le thread du moteur partage avec l'API et avec HTTP/3.
+struct Shared {
+    store: BodyStore,
+    inspections: Inspections,
+    alternatives: Alternatives,
+}
+
 /// Boucle du thread moteur.
-fn run(multi: Multi, rx: mpsc::Receiver<Command>, store: BodyStore) {
+fn run(multi: Multi, rx: mpsc::Receiver<Command>, shared: Shared) {
+    // TLS de chaque connexion ouverte, par son numéro : une connexion qui
+    // ressert ne refait pas sa négociation.
+    let mut wires: HashMap<i64, TlsInfo> = HashMap::new();
     let mut active: HashMap<ExecId, Easy2Handle<Transfer>> = HashMap::new();
     let mut pool: Vec<Easy2<Transfer>> = Vec::new();
     loop {
@@ -1105,7 +1196,7 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, store: BodyStore) {
             if let Some(handle) = active.remove(&id)
                 && let Ok(easy) = multi.remove2(handle)
             {
-                let Some(again) = finish(id, easy, result, &store, &mut pool) else {
+                let Some(again) = finish(id, easy, result, &shared, &mut wires, &mut pool) else {
                     continue;
                 };
                 match configure(
@@ -1151,7 +1242,7 @@ fn persisted_unknown(store: &BodyStore, id: ExecId) -> bool {
 }
 
 /// Signale DNS, connexion et TLS dès que libcurl les a mesurés.
-fn report_phases(transfer: &mut Transfer, steps: [Option<Duration>; 3]) {
+pub(crate) fn report_phases(transfer: &mut Transfer, steps: [Option<Duration>; 3]) {
     for (i, time) in steps.into_iter().enumerate() {
         let step = i as u8 + 1;
         if transfer.phase >= step || (step == 3 && !transfer.https) {
@@ -1179,11 +1270,23 @@ fn phases(handle: &mut Easy2Handle<Transfer>) {
     report_phases(handle.get_mut(), steps);
 }
 
+/// Mesures d'un échange, quel que soit le moteur.
+#[derive(Debug, Default)]
+pub(crate) struct Measured {
+    pub timings: Timings,
+    pub remote_ip: Option<String>,
+    pub url: String,
+    pub redirects: u32,
+    pub connection: ConnectionInfo,
+    pub tls: Option<TlsInfo>,
+}
+
 fn finish(
     id: ExecId,
     mut easy: Easy2<Transfer>,
     result: Result<(), curl::Error>,
-    store: &BodyStore,
+    shared: &Shared,
+    wires: &mut HashMap<i64, TlsInfo>,
     pool: &mut Vec<Easy2<Transfer>>,
 ) -> Option<Again> {
     // Dernières phases d'un transfert trop rapide pour la boucle.
@@ -1209,12 +1312,98 @@ fn finish(
         .unwrap_or_default()
         .to_owned();
     let redirects = easy.redirect_count().unwrap_or_default();
+    let reused = crate::curl_info::connections(easy.raw()) == Some(0);
+    let measured = Measured {
+        connection: ConnectionInfo {
+            remote_ip: remote_ip.clone(),
+            remote_port: easy.primary_port().ok().filter(|port| *port > 0),
+            local_ip: easy.local_ip().ok().flatten().map(str::to_owned),
+            local_port: easy.local_port().ok().filter(|port| *port > 0),
+            reused,
+        },
+        tls: tls_of(&mut easy, wires),
+        timings,
+        remote_ip,
+        url,
+        redirects,
+    };
     let transfer = easy.get_mut();
+    if let Some(recorder) = transfer.recorder.take() {
+        let inspection = recorder.finish(measured.connection.clone(), measured.tls.clone());
+        shared.inspections.insert(id, inspection);
+    }
+    let result = result.map_err(curl_error);
+    let (event, again) = conclude(id, transfer, result, measured, &shared.store);
+    if let Some((request, proxy)) = again {
+        let again = Again {
+            request,
+            proxy,
+            sink: std::mem::replace(&mut transfer.sink, Box::new(|_| {})),
+            live: transfer.live.take(),
+            set_cookies: std::mem::take(&mut transfer.set_cookies),
+        };
+        recycle(easy, pool);
+        return Some(again);
+    }
+    if let ExecEvent::Done { meta } = &event {
+        shared.alternatives.learn(&meta.url, &meta.headers);
+    }
+    (transfer.sink)(event);
+    recycle(easy, pool);
+    None
+}
+
+/// TLS de la connexion utilisée ; `None` en clair.
+fn tls_of(easy: &mut Easy2<Transfer>, wires: &mut HashMap<i64, TlsInfo>) -> Option<TlsInfo> {
+    /// Au-delà, les plus anciennes connexions sont closes depuis longtemps.
+    const MAX_WIRES: i64 = 256;
+    let raw = easy.raw();
+    let connection = crate::curl_info::connection_id(raw)?;
+    let certificates: Vec<_> = crate::curl_info::certificates(raw)
+        .iter()
+        .filter_map(|der| Certificate::parse(der))
+        .collect();
+    let transfer = easy.get_mut();
+    if !certificates.is_empty() {
+        let read = transfer.recorder.as_ref().map(|r| r.tls.clone());
+        let read = read.unwrap_or_default();
+        let native = transfer.tls.take().unwrap_or_default();
+        wires.retain(|id, _| connection - *id < MAX_WIRES);
+        wires.insert(
+            connection,
+            TlsInfo {
+                version: native.version.or(read.version),
+                cipher: native.cipher.or(read.cipher),
+                alpn: native.alpn.or(read.alpn),
+                certificates,
+            },
+        );
+    }
+    wires.get(&connection).cloned()
+}
+
+/// Requête complète à renvoyer, et le proxy du premier envoi.
+pub(crate) type Resend = (ResolvedRequest, Option<SystemProxy>);
+
+/// Fin d'un échange : range le body et compose le dernier événement. Avec une
+/// requête à renvoyer, l'événement est à ignorer.
+pub(crate) fn conclude(
+    id: ExecId,
+    transfer: &mut Transfer,
+    result: Result<(), CoreError>,
+    measured: Measured,
+    store: &BodyStore,
+) -> (ExecEvent, Option<Resend>) {
+    let Measured {
+        timings,
+        remote_ip,
+        url,
+        redirects,
+        ..
+    } = measured;
     let event = match (result, transfer.write_error.take()) {
         (_, Some(error)) => ExecEvent::Failed { error },
-        (Err(e), None) => ExecEvent::Failed {
-            error: map_error(&e),
-        },
+        (Err(error), None) => ExecEvent::Failed { error },
         (Ok(()), None) => {
             let body = transfer.body.take().expect("body");
             let raw_size = body.len();
@@ -1279,23 +1468,14 @@ fn finish(
     };
     let fallback = transfer.graphql.take().and_then(|graphql| graphql.fallback);
     if let ExecEvent::Done { meta } = &event
-        && let Some((request, proxy)) = fallback
+        && let Some(full) = fallback
         && persisted_unknown(store, id)
     {
         store.remove(id);
-        let again = Again {
-            request,
-            proxy,
-            sink: std::mem::replace(&mut transfer.sink, Box::new(|_| {})),
-            live: transfer.live.take(),
-            set_cookies: meta.set_cookies.clone(),
-        };
-        recycle(easy, pool);
-        return Some(again);
+        transfer.set_cookies.clone_from(&meta.set_cookies);
+        return (event, Some(full));
     }
-    (transfer.sink)(event);
-    recycle(easy, pool);
-    None
+    (event, None)
 }
 
 /// Remplace le body reçu par `bytes` ; vrai s'il est sur disque.

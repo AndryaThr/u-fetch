@@ -574,6 +574,7 @@ impl ScriptHost for Host {
             proxy: None,
             graphql: None,
             decode: None,
+            inspect: None,
         };
         self.network
             .apply(&mut resolved, &self.root)

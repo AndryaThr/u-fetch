@@ -60,6 +60,7 @@ fn call(url: &str, method: &str, message: &str) -> GrpcConnection {
             proxy: None,
             graphql: None,
             decode: None,
+            inspect: None,
         },
         schema: Some(schema()),
         service: SERVICE.into(),

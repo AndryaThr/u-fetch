@@ -31,6 +31,7 @@ import { VirtualViewer } from "./VirtualViewer";
 import { FaultView, XmlTree } from "./XmlResponse";
 
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
+const InspectionView = lazy(() => import("./InspectionView"));
 
 /** Octets lus d'un body affiché en entier ; au-delà du seuil, visualiseur virtuel. */
 const MAX_PREVIEW = 1_000_000;
@@ -247,6 +248,9 @@ function Done({
             <TabsTrigger value="cookies">{t("viewer-tab-cookies")}</TabsTrigger>
           )}
           <TabsTrigger value="timings">{t("viewer-tab-timings")}</TabsTrigger>
+          {execId !== undefined && (
+            <TabsTrigger value="inspection">{t("viewer-tab-inspection")}</TabsTrigger>
+          )}
           {(tests.length > 0 || errors.length > 0) && (
             <TabsTrigger value="tests">
               {t("viewer-tab-tests")}
@@ -382,6 +386,13 @@ function Done({
       <TabsContent value="timings" className="p-3">
         <Timings meta={meta} />
       </TabsContent>
+      {execId !== undefined && (
+        <TabsContent value="inspection" className="p-3">
+          <Suspense fallback={null}>
+            <InspectionView execId={execId} />
+          </Suspense>
+        </TabsContent>
+      )}
       <TabsContent value="tests" className="flex flex-col gap-1.5 p-3">
         {errors.map((failure, index) => (
           <p key={index} className="text-danger">

@@ -137,6 +137,8 @@ record! {
         /// Liste de chiffrements au format OpenSSL ; absent : ceux de libcurl.
         opt tls_ciphers: Option<String> = "tlsCiphers",
         opt http_version: Option<HttpVersion> = "httpVersion",
+        /// Passer en HTTP/3 si le serveur l'annonce (`Alt-Svc`), avec `httpVersion: auto`.
+        opt use_alt_svc: Option<bool> = "useAltSvc",
         opt user_agent: Option<String> = "userAgent",
         #[schemars(default)]
         list default_headers: Vec<KeyValue> = "defaultHeaders",
@@ -367,6 +369,7 @@ pub fn builtin(version: &str) -> AppSettings {
             tls_min_version: Some(TlsVersion::V1_2),
             tls_ciphers: None,
             http_version: Some(HttpVersion::Auto),
+            use_alt_svc: Some(false),
             user_agent: Some(format!("u-fetch/{version}")),
             default_headers: Vec::new(),
             encode_url: Some(true),

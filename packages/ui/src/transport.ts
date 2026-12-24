@@ -91,6 +91,7 @@ import type {
   WatchRecord,
   WatchRun,
   WatchTarget,
+  Inspection,
   XmlResponse,
 } from "./bindings";
 
@@ -376,6 +377,8 @@ export interface Transport {
   xmlFormat(text: string): Promise<string>;
   /** Fault, arbre et JSON d'une réponse XML, ou `null`. */
   responseXml(execId: number): Promise<XmlResponse | null>;
+  /** Octets, trames, connexion et certificats d'un envoi ; `null` s'ils ne sont plus gardés. */
+  responseInspection(execId: number): Promise<Inspection | null>;
   /** Page du tableau JSON d'une réponse ; `path` nul = racine. */
   responseTable(
     execId: number,

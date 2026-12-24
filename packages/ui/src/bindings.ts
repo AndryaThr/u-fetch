@@ -91,6 +91,19 @@ export type BranchRow = {
 	behind: number,
 };
 
+export type Certificate = {
+	subject: string,
+	issuer: string,
+	serial: string,
+	/**  Validité, en millisecondes depuis 1970. */
+	notBefore: number | null,
+	notAfter: number | null,
+	/**  Noms et adresses couverts (`subjectAltName`). */
+	names: string[],
+	/**  Empreinte SHA-256 en hexadécimal. */
+	sha256: string,
+};
+
 /**  Un champ qui change. */
 export type Change = {
 	/**  `headers[X-Trace].value` */
@@ -192,6 +205,16 @@ export type ConflictFile = {
 	fields?: ConflictField[] | null,
 	/**  Contenu actuel, marqueurs compris ; `None` : supprimé ou binaire. */
 	text?: string | null,
+};
+
+/**  Dernière connexion utilisée par l'envoi. */
+export type ConnectionInfo = {
+	remoteIp?: string | null,
+	remotePort?: number | null,
+	localIp?: string | null,
+	localPort?: number | null,
+	/**  Aucune connexion n'a été ouverte pour cet envoi. */
+	reused: boolean,
 };
 
 /**
@@ -718,6 +741,37 @@ export type IndexEntry = {
 	parent?: string | null,
 	method?: string | null,
 	url?: string | null,
+};
+
+export type InspectEntry = {
+	/**  Millisecondes depuis le début de l'envoi. */
+	at: number | null,
+	kind: InspectKind,
+	/**  Envoyé (vrai) ou reçu (faux) ; absent pour une remarque. */
+	sent?: boolean | null,
+	/**  Texte, ou base64 si `binary`. Pour une trame : ses champs. */
+	text: string,
+	binary: boolean,
+	/**  Taille réelle, même si le texte est coupé. */
+	size: number | null,
+	/**  Trame HTTP/2 : type et flux. */
+	frame?: string | null,
+	stream?: number | null,
+};
+
+export type InspectKind = 
+/**  Remarque de la bibliothèque réseau. */
+"info" | "headers" | "data" | 
+/**  Trame HTTP/2. */
+"frame";
+
+/**  Ce qui s'est passé sur le réseau pendant un envoi. */
+export type Inspection = {
+	connection: ConnectionInfo,
+	tls?: TlsInfo | null,
+	entries: InspectEntry[],
+	/**  Des entrées ou des octets ont été laissés de côté. */
+	truncated: boolean,
 };
 
 /**  Un élément dans deux versions. */
@@ -1346,6 +1400,16 @@ export type Timings = {
 	pretransfer: number | null,
 	starttransfer: number | null,
 	total: number | null,
+};
+
+export type TlsInfo = {
+	/**  `TLSv1.3`… */
+	version?: string | null,
+	cipher?: string | null,
+	/**  Protocole négocié : `h2`, `http/1.1`, `h3`. */
+	alpn?: string | null,
+	/**  Chaîne présentée par le serveur, son certificat d'abord. */
+	certificates: Certificate[],
 };
 
 /**  Arbre complet envoyé à l'UI, nœuds en ordre d'affichage. */

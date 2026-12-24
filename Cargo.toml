@@ -27,6 +27,7 @@ uf-runner = { path = "crates/uf-runner" }
 uf-testkit = { path = "crates/uf-testkit" }
 
 curl = { version = "0.4", features = ["static-curl", "static-ssl", "http2", "ntlm", "poll_7_68_0"] }
+curl-sys = "0.4"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 memchr = "2"
 oxc_allocator = "0.164"

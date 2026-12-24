@@ -459,6 +459,10 @@
         "httpVersion": {
           "$ref": "#/$defs/HttpVersion"
         },
+        "useAltSvc": {
+          "description": "Passer en HTTP/3 si le serveur l'annonce (`Alt-Svc`), avec `httpVersion: auto`.",
+          "type": "boolean"
+        },
         "userAgent": {
           "type": "string"
         },

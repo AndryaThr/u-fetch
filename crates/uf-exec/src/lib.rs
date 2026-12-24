@@ -5,10 +5,13 @@
 pub mod auth;
 pub mod body;
 pub mod cookies;
+mod curl_info;
 pub mod http;
+mod http3;
 #[cfg(windows)]
 mod identity;
 mod incremental;
+pub mod inspect;
 mod keys;
 pub(crate) mod net;
 mod proxy;
@@ -20,3 +23,4 @@ pub use http::{
     BodyDecoder, ClientCert, ExecEvent, ExecId, FormPart, GraphqlSend, Header, HttpEngine,
     PartValue, RequestBody, ResolvedRequest, ResponseMeta, Timings,
 };
+pub use inspect::Inspection;

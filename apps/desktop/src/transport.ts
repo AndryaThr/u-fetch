@@ -134,6 +134,7 @@ export const tauriTransport: Transport = {
   responseLines: commands.responseLines,
   responseGraphql: commands.responseGraphql,
   responseXml: commands.responseXml,
+  responseInspection: commands.responseInspection,
   soapDescribe: commands.soapDescribe,
   soapGenerate: commands.soapGenerate,
   soapValidate: commands.soapValidate,

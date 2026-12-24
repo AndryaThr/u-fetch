@@ -800,7 +800,7 @@ fn dispatch_to(
     tree: &Tree,
     collection_id: String,
     item_id: String,
-    prepared: Prepared,
+    mut prepared: Prepared,
     channel: Option<Channel<ScriptReport>>,
     on_event: impl Fn(ExecEvent) + Clone + Send + 'static,
 ) -> ExecId {
@@ -810,6 +810,7 @@ fn dispatch_to(
     };
     let root = tree.root().to_path_buf();
     let mut tail = prepared.tail;
+    prepared.resolved.inspect = Some(tail.secret_values.clone());
     let http = app.state::<Http>();
     let store = http.engine.store().clone();
     let handle = app.clone();
@@ -1891,6 +1892,15 @@ async fn response_xml(
         Ok(uf_core::soap::response_xml(&bytes))
     })
     .await
+}
+
+/// Octets, trames, connexion et certificats d'un envoi (plan 49).
+#[tauri::command]
+fn response_inspection(
+    http: State<'_, Http>,
+    exec_id: ExecId,
+) -> Option<uf_core::exec::Inspection> {
+    http.engine.inspection(exec_id)
 }
 
 /// Interrompt un envoi.
@@ -4646,6 +4656,7 @@ fn builder() -> Builder<tauri::Wry> {
             soap_hints,
             xml_format,
             response_xml,
+            response_inspection,
             graphql_schema,
             graphql_validate,
             graphql_selection,
@@ -4883,6 +4894,7 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<SoapDiagnostic>()
         .register::<SoapHint>()
         .register::<XmlResponse>()
+        .register::<uf_core::exec::Inspection>()
         .register::<GraphqlEdit>()
         .register::<GraphqlSelection>()
         .register::<GlobalVariable>()

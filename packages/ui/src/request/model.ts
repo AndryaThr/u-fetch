@@ -49,6 +49,7 @@ export interface RequestSettingsDraft {
   tlsMinVersion?: string | null;
   tlsCiphers?: string | null;
   httpVersion?: string | null;
+  useAltSvc?: boolean | null;
   cookieJar?: boolean | null;
   removeReferer?: boolean | null;
   encodeUrl?: boolean | null;
