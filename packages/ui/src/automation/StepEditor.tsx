@@ -398,7 +398,7 @@ function BranchEditor({ automation, step, onChange, onRename, onSelect }: StepEd
                   <Input
                     className="min-w-40 flex-1 font-editor"
                     aria-label={t("automation-branch-when")}
-                    placeholder="{{ steps.login.status == 200 }}"
+                    placeholder={"{{ steps.login.status == 200 }}"}
                     spellCheck={false}
                     value={branch.when ?? ""}
                     onChange={(event) => setWhen(at, event.target.value)}
