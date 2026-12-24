@@ -43,6 +43,10 @@
       "additionalProperties": {
         "$ref": "#/$defs/LintLevel"
       }
+    },
+    "visualizer": {
+      "description": "Visualiseur : origines distantes autorisées par la collection.",
+      "$ref": "#/$defs/VisualizerSettings"
     }
   },
   "required": [
@@ -441,6 +445,20 @@
         "warning",
         "error"
       ]
+    },
+    "VisualizerSettings": {
+      "description": "Rendus personnalisés (`pm.visualizer`, plan 59).",
+      "type": "object",
+      "properties": {
+        "allowedOrigins": {
+          "description": "Origines autorisées pour les ressources distantes du gabarit.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      }
     }
   }
 }

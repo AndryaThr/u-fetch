@@ -114,6 +114,7 @@ scripts-convert-line = line { $line }: { $code }
 scripts-convert-unread = line { $line }: syntax error, nothing was converted
 scripts-blocked = Scripts were skipped: this collection is not approved.
 viewer-tab-tests = Tests
+viewer-tab-visualizer = Visualization
 viewer-tab-console = Console
 viewer-tests-empty = The scripts did not run any tests.
 viewer-test-pass = PASS

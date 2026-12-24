@@ -1232,6 +1232,8 @@ export type ScriptReport = {
 	skipped: boolean,
 	/**  Scripts présents mais ignorés : collection non approuvée. */
 	blocked: boolean,
+	/**  `pm.visualizer.set(template, data)` de la phase post-response (plan 59). */
+	visualizer?: Visualizer | null,
 };
 
 /**  Occurrence trouvée dans un fichier de collection. */
@@ -1580,6 +1582,20 @@ export type VariableView = {
 	overridden: boolean,
 	/**  Vraie si une valeur est disponible (trousseau compris pour un secret). */
 	defined: boolean,
+};
+
+/**
+ *  Rendu personnalisé d'une réponse (`pm.visualizer.set(template, data)`,
+ *  plan 59). Le rendu a lieu dans une iframe isolée, pas dans le cœur.
+ */
+export type Visualizer = {
+	template: string,
+	data?: unknown,
+	/**
+	 *  Origines distantes autorisées par la collection (`ufetch.yaml >
+	 *  visualizer.allowedOrigins`) ; posé par le cœur, vide par défaut.
+	 */
+	allowedOrigins?: string[],
 };
 
 /**  Raison d'une attente. */

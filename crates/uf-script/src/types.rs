@@ -367,6 +367,22 @@ fn script_error() -> String {
     "script-error".into()
 }
 
+/// Rendu personnalisé d'une réponse (`pm.visualizer.set(template, data)`,
+/// plan 59). Le rendu a lieu dans une iframe isolée, pas dans le cœur.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Visualizer {
+    pub template: String,
+    #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Unknown))]
+    pub data: serde_json::Value,
+    /// Origines distantes autorisées par la collection (`ufetch.yaml >
+    /// visualizer.allowedOrigins`) ; posé par le cœur, vide par défaut.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed_origins: Vec<String>,
+}
+
 /// Résultat d'une exécution.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -400,6 +416,9 @@ pub struct ScriptResult {
     /// Variables locales (`pm.variables.set`) à la fin : reprises par la phase suivante.
     #[serde(default)]
     pub locals: Vec<(String, String)>,
+    /// Rendu personnalisé posé par `pm.visualizer.set` (plan 59).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visualizer: Option<Visualizer>,
 }
 
 fn next_request<'de, D: Deserializer<'de>>(
@@ -430,6 +449,9 @@ impl ScriptResult {
             self.request = other.request;
         }
         self.locals = other.locals;
+        if other.visualizer.is_some() {
+            self.visualizer = other.visualizer;
+        }
     }
 }
 

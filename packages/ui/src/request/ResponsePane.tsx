@@ -6,6 +6,7 @@ import type {
   LlmReply,
   ResponseMeta,
   ScriptReport,
+  Visualizer,
   XmlResponse,
 } from "../bindings";
 import { useApp } from "../context";
@@ -29,6 +30,7 @@ import {
 import { PathTools, SnapshotDialog } from "./responseTools";
 import { ScriptConsole } from "./ScriptConsole";
 import { VirtualViewer } from "./VirtualViewer";
+import { VisualizerView } from "./VisualizerView";
 import { FaultView, XmlTree } from "./XmlResponse";
 
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
@@ -209,6 +211,10 @@ function Done({
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const tests = reports.flatMap((report) => report.tests);
   const errors = reports.flatMap((report) => report.errors);
+  const visualizer = reports.reduceRight<Visualizer | undefined>(
+    (found, report) => found ?? report.visualizer ?? undefined,
+    undefined,
+  );
   const messages = reports.reduce(
     (sum, { logs, sent, errors: failures }) => sum + logs.length + sent.length + failures.length,
     0,
@@ -245,6 +251,7 @@ function Done({
               <span className="text-[0.85em] text-accent">{events.length}</span>
             </TabsTrigger>
           )}
+          {visualizer && <TabsTrigger value="visualizer">{t("viewer-tab-visualizer")}</TabsTrigger>}
           <TabsTrigger value="pretty">{t("viewer-tab-pretty")}</TabsTrigger>
           {xml?.fault && (
             <TabsTrigger value="fault">
@@ -439,6 +446,15 @@ function Done({
           </p>
         ))}
       </TabsContent>
+      {visualizer && (
+        <TabsContent value="visualizer" className="p-3">
+          <VisualizerView
+            visualizer={visualizer}
+            title={t("viewer-tab-visualizer")}
+            allowedOrigins={visualizer.allowedOrigins ?? []}
+          />
+        </TabsContent>
+      )}
       <TabsContent value="console" className="p-3">
         <ScriptConsole reports={reports} />
       </TabsContent>

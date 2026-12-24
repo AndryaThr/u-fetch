@@ -379,3 +379,22 @@ fn lint_reports_the_edited_line() {
         assert_eq!(diagnostics[0].line, Some(line), "{code}");
     }
 }
+
+#[test]
+fn visualizer_set_keeps_the_template_and_its_data() {
+    let result = run(&job(
+        Phase::PostResponse,
+        r#"pm.visualizer.set("<p>{{name}}</p>", { name: "Ada", items: [1, 2] });
+        pm.test("ok", () => {});"#,
+    ));
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let visualizer = result.visualizer.unwrap();
+    assert_eq!(visualizer.template, "<p>{{name}}</p>");
+    assert_eq!(visualizer.data["name"], "Ada");
+    assert_eq!(visualizer.data["items"], serde_json::json!([1, 2]));
+    let cleared = run(&job(
+        Phase::PostResponse,
+        "pm.visualizer.set('<p>x</p>', {}); pm.visualizer.clear();",
+    ));
+    assert!(cleared.visualizer.is_none());
+}

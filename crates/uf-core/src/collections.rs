@@ -196,6 +196,7 @@ pub fn scaffold(dir: &Path, name: &str) -> Result<(), CoreError> {
             settings: None,
             spec: None,
             spec_lint: Default::default(),
+            visualizer: None,
             extra: Map::new(),
         }),
     )?;

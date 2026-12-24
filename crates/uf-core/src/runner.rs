@@ -680,6 +680,26 @@ pub struct Completed {
     pub history: Option<f64>,
 }
 
+/// Origines que la collection autorise au visualiseur (`ufetch.yaml > visualizer`).
+fn allowed_origins(root: &std::path::Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(root.join("ufetch.yaml")) else {
+        return Vec::new();
+    };
+    let Ok(document) = uf_store::yaml::parse(&text) else {
+        return Vec::new();
+    };
+    let Ok(manifest) = <uf_model::collection::Manifest as uf_model::record::FromNode>::from_node(
+        document.root,
+        "",
+    ) else {
+        return Vec::new();
+    };
+    manifest
+        .visualizer
+        .map(|visualizer| visualizer.allowed_origins)
+        .unwrap_or_default()
+}
+
 /// Validations sans script d'une réponse : `expect:` puis snapshot.
 pub(crate) fn validations(
     root: &std::path::Path,
@@ -753,6 +773,9 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
         let response = crate::scripts::response_view(meta, body);
         if let Some(result) = post.run.post(pool, response, &mut post.loaded) {
             let mut bilan = ScriptReport::from_result(Phase::PostResponse, &result);
+            if let Some(visualizer) = &mut bilan.visualizer {
+                visualizer.allowed_origins = allowed_origins(root);
+            }
             if let Some(kept) = &post.kept {
                 kept.keep(&result.changes);
             }

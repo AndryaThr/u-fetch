@@ -93,6 +93,15 @@ string_enum! {
 }
 
 record! {
+    /// Rendus personnalisés (`pm.visualizer`, plan 59).
+    pub struct VisualizerSettings {
+        /// Origines autorisées pour les ressources distantes du gabarit.
+        #[schemars(default)]
+        list allowed_origins: Vec<String> = "allowedOrigins",
+    }
+}
+
+record! {
     /// Manifeste `ufetch.yaml`.
     pub struct Manifest {
         req format: u32 = "format",
@@ -109,6 +118,8 @@ record! {
         /// Règles de relecture des spécifications : gravité par règle.
         #[schemars(default)]
         def(Named::default()) spec_lint: Named<LintLevel> = "specLint",
+        /// Visualiseur : origines distantes autorisées par la collection.
+        opt visualizer: Option<VisualizerSettings> = "visualizer",
     }
 }
 

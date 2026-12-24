@@ -7,7 +7,7 @@ publish.workspace = true
 description = "Scripts pre-request / post-response : QuickJS sandboxé, API pm.*, dialectes (plan 26)"
 
 [features]
-specta = ["dep:specta"]
+specta = ["dep:specta", "dep:specta-typescript"]
 
 [dependencies]
 uf-soap.workspace = true
@@ -15,6 +15,7 @@ rquickjs = "0.15"
 serde.workspace = true
 serde_json.workspace = true
 specta = { workspace = true, optional = true }
+specta-typescript = { workspace = true, optional = true }
 
 [dev-dependencies]
 uf-store.workspace = true

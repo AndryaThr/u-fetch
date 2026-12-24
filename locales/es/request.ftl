@@ -114,6 +114,7 @@ scripts-convert-line = línea { $line }: { $code }
 scripts-convert-unread = línea { $line }: error de sintaxis, no se ha convertido nada
 scripts-blocked = Scripts omitidos: esta colección no está aprobada.
 viewer-tab-tests = Pruebas
+viewer-tab-visualizer = Visualización
 viewer-tab-console = Consola
 viewer-tests-empty = Los scripts no ejecutaron ninguna prueba.
 viewer-test-pass = SUPERADA

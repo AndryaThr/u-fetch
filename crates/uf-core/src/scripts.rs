@@ -740,6 +740,9 @@ pub struct ScriptReport {
     pub skipped: bool,
     /// Scripts présents mais ignorés : collection non approuvée.
     pub blocked: bool,
+    /// `pm.visualizer.set(template, data)` de la phase post-response (plan 59).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visualizer: Option<uf_script::Visualizer>,
 }
 
 impl ScriptReport {
@@ -752,6 +755,7 @@ impl ScriptReport {
             sent: result.sent.clone(),
             skipped: result.skip,
             blocked: false,
+            visualizer: result.visualizer.clone(),
         }
     }
 

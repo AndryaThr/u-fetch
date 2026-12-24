@@ -9304,6 +9304,7 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
+ "specta-typescript",
  "uf-model",
  "uf-soap",
  "uf-store",

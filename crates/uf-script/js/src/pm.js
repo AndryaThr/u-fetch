@@ -74,6 +74,7 @@ const state = {
   skip: false,
   pendingTests: 0,
   source: 0,
+  visualizer: null,
 };
 
 // ---------------------------------------------------------------- bibliothèques
@@ -1464,7 +1465,23 @@ function buildPm(context) {
       set: () => Promise.reject(new Error("pm.vault is not supported")),
       unset: () => Promise.reject(new Error("pm.vault is not supported")),
     },
-    visualizer: { set() {}, clear() {} },
+    visualizer: {
+      set(template, data) {
+        if (typeof template !== "string") {
+          throw new TypeError("pm.visualizer.set: template must be a string");
+        }
+        let plain = data === undefined || data === null ? {} : data;
+        try {
+          plain = JSON.parse(JSON.stringify(plain));
+        } catch {
+          plain = {};
+        }
+        state.visualizer = { template, data: plain };
+      },
+      clear() {
+        state.visualizer = null;
+      },
+    },
     _all: all,
   };
   Object.defineProperty(out, "expect", { get: () => library("chai").expect, enumerable: true });
@@ -1901,6 +1918,7 @@ globalThis.__uf = {
       pendingTests: state.pendingTests,
       locals: [...pm._all.local._values].map(([k, v]) => [k, persisted(v)]),
     };
+    if (state.visualizer) out.visualizer = state.visualizer;
     if (state.nextRequest !== undefined) out.nextRequest = state.nextRequest;
     if (state.context && state.context.info && state.context.info.eventName === "prerequest") {
       out.request = pm.request.toJSON();
