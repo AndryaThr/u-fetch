@@ -278,7 +278,15 @@ fn mock(binary: &str) {
         std::thread::sleep(Duration::from_millis(20));
     }
     let output = Command::new("oha")
-        .args(["--no-tui", "-z", "3s", "-c", "50", "--output-format", "json"])
+        .args([
+            "--no-tui",
+            "-z",
+            "3s",
+            "-c",
+            "50",
+            "--output-format",
+            "json",
+        ])
         .arg(format!("http://127.0.0.1:{port}/users/42"))
         .output()
         .expect("oha");

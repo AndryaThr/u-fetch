@@ -9,6 +9,19 @@ const FIELDS: readonly FieldSpec[] = (
     ["security.password", "text"],
     ["security.passwordType", ["text", "digest"]],
     ["security.timestamp", "boolean"],
+    ["security.signature.privateKey", "text"],
+    ["security.signature.certificate", "text"],
+    ["security.signature.algorithm", ["rsa-sha256", "rsa-pss-sha256"]],
+    ["security.signature.timestamp", "boolean"],
+    ["security.encryption.certificate", "text"],
+    ["security.saml.issuer", "text"],
+    ["security.saml.audience", "text"],
+    ["security.saml.subject", "text"],
+    ["security.saml.recipient", "text"],
+    ["security.saml.nameIdFormat", "text"],
+    ["security.saml.validitySeconds", "number"],
+    ["security.saml.sign", "boolean"],
+    ["security.saml.attributes", "json"],
     ["addressing.action", "text"],
     ["addressing.messageId", "text"],
     ["addressing.to", "text"],
@@ -20,7 +33,7 @@ const FIELDS: readonly FieldSpec[] = (
 ).map(([path, kind]) => ({
   path: `soap.${path}`,
   kind,
-  label: `soap-option-${path.replace(".", "-")}`,
+  label: `soap-option-${path.replaceAll(".", "-")}`,
 }));
 
 /** Réglages d'envoi d'une requête SOAP, et ses pièces jointes. */

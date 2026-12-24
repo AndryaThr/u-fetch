@@ -41,17 +41,42 @@ pub fn password_digest(nonce: &[u8], created: &str, password: &str) -> String {
 
 /// Bloc `wsse:Security` à placer dans le Header.
 pub fn security(version: Version, token: &UsernameToken<'_>) -> String {
+    security_block(
+        version,
+        token.expires.map(|expires| (token.created, expires)),
+        Some(token),
+        "",
+    )
+}
+
+/// Bloc `wsse:Security` : `Timestamp` facultatif, `UsernameToken` facultatif
+/// et blocs supplémentaires (assertion SAML 2.0, par exemple). Le Timestamp
+/// porte toujours `wsu:Id="TS-1"` pour être référencé par une signature.
+pub fn security_block(
+    version: Version,
+    timestamp: Option<(&str, &str)>,
+    token: Option<&UsernameToken<'_>>,
+    extra: &str,
+) -> String {
     let envelope = match version {
         Version::V11 => ENV11,
         Version::V12 => ENV12,
     };
-    let created = escape(token.created);
-    let timestamp = token.expires.map_or_else(String::new, |expires| {
+    let timestamp = timestamp.map_or_else(String::new, |(created, expires)| {
         format!(
-            "<wsu:Timestamp wsu:Id=\"TS-1\"><wsu:Created>{created}</wsu:Created><wsu:Expires>{}</wsu:Expires></wsu:Timestamp>",
+            "<wsu:Timestamp wsu:Id=\"TS-1\"><wsu:Created>{}</wsu:Created><wsu:Expires>{}</wsu:Expires></wsu:Timestamp>",
+            escape(created),
             escape(expires)
         )
     });
+    let username = token.map_or_else(String::new, username_token);
+    format!(
+        "<wsse:Security xmlns:wsse=\"{WSSE}\" xmlns:wsu=\"{WSU}\" xmlns:env=\"{envelope}\" env:mustUnderstand=\"1\">{timestamp}{username}{extra}</wsse:Security>"
+    )
+}
+
+fn username_token(token: &UsernameToken<'_>) -> String {
+    let created = escape(token.created);
     let password = if token.digest {
         format!(
             "<wsse:Password Type=\"{PROFILE}#PasswordDigest\">{}</wsse:Password><wsse:Nonce EncodingType=\"{BASE64}\">{}</wsse:Nonce><wsu:Created>{created}</wsu:Created>",
@@ -65,7 +90,7 @@ pub fn security(version: Version, token: &UsernameToken<'_>) -> String {
         )
     };
     format!(
-        "<wsse:Security xmlns:wsse=\"{WSSE}\" xmlns:wsu=\"{WSU}\" xmlns:env=\"{envelope}\" env:mustUnderstand=\"1\">{timestamp}<wsse:UsernameToken wsu:Id=\"UsernameToken-1\"><wsse:Username>{}</wsse:Username>{password}</wsse:UsernameToken></wsse:Security>",
+        "<wsse:UsernameToken wsu:Id=\"UsernameToken-1\"><wsse:Username>{}</wsse:Username>{password}</wsse:UsernameToken>",
         escape(token.username)
     )
 }

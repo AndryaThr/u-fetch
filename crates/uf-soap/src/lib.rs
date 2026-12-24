@@ -9,6 +9,7 @@ pub mod security;
 mod simple;
 mod validate;
 pub mod wsdl;
+pub mod wssec;
 pub mod xml;
 pub mod xpath;
 pub mod xsd;

@@ -124,7 +124,7 @@
       ]
     },
     "SoapSecurity": {
-      "description": "WS-Security : `UsernameToken`, avec un `Timestamp` au besoin.",
+      "description": "WS-Security : `UsernameToken`, `Timestamp`, signature X.509, chiffrement\nXML-Enc et assertion SAML 2.0. Tous les blocs avancés sont facultatifs.",
       "type": "object",
       "properties": {
         "username": {
@@ -139,6 +139,15 @@
         "timestamp": {
           "type": "boolean",
           "default": false
+        },
+        "signature": {
+          "$ref": "#/$defs/SoapSignature"
+        },
+        "encryption": {
+          "$ref": "#/$defs/SoapEncryption"
+        },
+        "saml": {
+          "$ref": "#/$defs/SoapSaml"
         }
       },
       "required": [
@@ -152,6 +161,140 @@
       "enum": [
         "text",
         "digest"
+      ]
+    },
+    "SoapSignature": {
+      "description": "Clé et certificat d'une signature XML-DSig enveloppée (lot P5).\nUn champ peut être un chemin relatif à la collection ou un PEM inline.",
+      "type": "object",
+      "properties": {
+        "privateKey": {
+          "description": "Clé privée RSA au format PEM (PKCS#8 ou PKCS#1).",
+          "type": "string"
+        },
+        "certificate": {
+          "description": "Certificat X.509 PEM, envoyé avec la requête (`wsse:BinarySecurityToken`).",
+          "type": "string"
+        },
+        "algorithm": {
+          "$ref": "#/$defs/SoapSignatureAlgorithm"
+        },
+        "timestamp": {
+          "description": "Signe aussi le `Timestamp` présent, ou en ajoute un s'il manque.",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "privateKey",
+        "certificate",
+        "algorithm",
+        "timestamp"
+      ]
+    },
+    "SoapSignatureAlgorithm": {
+      "description": "Algorithme de signature XML-DSig d'une requête SOAP (lot P5).",
+      "oneOf": [
+        {
+          "description": "RSA-SHA256 (PKCS#1 v1.5), le plus courant.",
+          "type": "string",
+          "const": "rsa-sha256"
+        },
+        {
+          "description": "RSA-PSS avec SHA-256 et un sel de 32 octets.",
+          "type": "string",
+          "const": "rsa-pss-sha256"
+        }
+      ]
+    },
+    "SoapEncryption": {
+      "description": "Chiffrement XML-Enc du contenu du Body par une clé AES jetable, elle-même\nchiffrée en RSA-OAEP avec le certificat X.509 du destinataire (lot P5).",
+      "type": "object",
+      "properties": {
+        "certificate": {
+          "description": "Certificat X.509 PEM du destinataire : une clé RSA-OAEP SHA-256.",
+          "type": "string"
+        },
+        "algorithm": {
+          "$ref": "#/$defs/SoapEncryptionAlgorithm"
+        }
+      },
+      "required": [
+        "certificate",
+        "algorithm"
+      ]
+    },
+    "SoapEncryptionAlgorithm": {
+      "description": "Algorithme de chiffrement XML-Enc d'une requête SOAP (lot P5).",
+      "oneOf": [
+        {
+          "description": "AES-256-GCM (nonce de 12 octets et marque d'authentification de 16 octets).",
+          "type": "string",
+          "const": "aes-256-gcm"
+        }
+      ]
+    },
+    "SoapSaml": {
+      "description": "Assertion SAML 2.0 émise dans le header `wsse:Security` (lot P5).",
+      "type": "object",
+      "properties": {
+        "issuer": {
+          "description": "Émetteur de l'assertion (`saml:Issuer`).",
+          "type": "string"
+        },
+        "audience": {
+          "description": "Audience (`saml:Audience`).",
+          "type": "string"
+        },
+        "subject": {
+          "description": "Sujet (`saml:NameID`).",
+          "type": "string"
+        },
+        "recipient": {
+          "description": "Destinataire de l'assertion ; absent : l'URL de la requête.",
+          "type": "string"
+        },
+        "nameIdFormat": {
+          "description": "Format du `NameID` ; absent : `urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified`.",
+          "type": "string"
+        },
+        "validitySeconds": {
+          "description": "Durée de validité (NotOnOrAfter) ; défaut : 300 secondes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "sign": {
+          "description": "Signature de l'assertion avec la clé du bloc `signature`.",
+          "type": "boolean",
+          "default": false
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoapSamlAttribute"
+          }
+        }
+      },
+      "required": [
+        "issuer",
+        "audience",
+        "sign"
+      ]
+    },
+    "SoapSamlAttribute": {
+      "description": "Attribut d'une assertion SAML 2.0.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
       ]
     },
     "SoapAddressing": {

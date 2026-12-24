@@ -114,6 +114,18 @@ impl ToNode for f64 {
     }
 }
 
+impl<T: FromNode> FromNode for Box<T> {
+    fn from_node(node: Node, field: &str) -> Result<Self, CoreError> {
+        T::from_node(node, field).map(Box::new)
+    }
+}
+
+impl<T: ToNode> ToNode for Box<T> {
+    fn to_node(&self) -> Node {
+        (**self).to_node()
+    }
+}
+
 impl<T: FromNode> FromNode for Vec<T> {
     fn from_node(node: Node, field: &str) -> Result<Self, CoreError> {
         match node {

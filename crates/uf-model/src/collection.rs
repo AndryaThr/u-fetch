@@ -246,14 +246,92 @@ string_enum! {
     }
 }
 
+string_enum! {
+    /// Algorithme de signature XML-DSig d'une requête SOAP (lot P5).
+    pub enum SoapSignatureAlgorithm {
+        /// RSA-SHA256 (PKCS#1 v1.5), le plus courant.
+        RsaSha256 = "rsa-sha256",
+        /// RSA-PSS avec SHA-256 et un sel de 32 octets.
+        RsaPssSha256 = "rsa-pss-sha256",
+    }
+}
+
+string_enum! {
+    /// Algorithme de chiffrement XML-Enc d'une requête SOAP (lot P5).
+    pub enum SoapEncryptionAlgorithm {
+        /// AES-256-GCM (nonce de 12 octets et marque d'authentification de 16 octets).
+        Aes256Gcm = "aes-256-gcm",
+    }
+}
+
 record! {
-    /// WS-Security : `UsernameToken`, avec un `Timestamp` au besoin.
+    /// Clé et certificat d'une signature XML-DSig enveloppée (lot P5).
+    /// Un champ peut être un chemin relatif à la collection ou un PEM inline.
+    pub struct SoapSignature {
+        /// Clé privée RSA au format PEM (PKCS#8 ou PKCS#1).
+        req private_key: String = "privateKey",
+        /// Certificat X.509 PEM, envoyé avec la requête (`wsse:BinarySecurityToken`).
+        req certificate: String = "certificate",
+        def(SoapSignatureAlgorithm::RsaSha256) algorithm: SoapSignatureAlgorithm = "algorithm",
+        /// Signe aussi le `Timestamp` présent, ou en ajoute un s'il manque.
+        #[schemars(extend("default" = true))]
+        def(true) timestamp: bool = "timestamp",
+    }
+}
+
+record! {
+    /// Chiffrement XML-Enc du contenu du Body par une clé AES jetable, elle-même
+    /// chiffrée en RSA-OAEP avec le certificat X.509 du destinataire (lot P5).
+    pub struct SoapEncryption {
+        /// Certificat X.509 PEM du destinataire : une clé RSA-OAEP SHA-256.
+        req certificate: String = "certificate",
+        def(SoapEncryptionAlgorithm::Aes256Gcm) algorithm: SoapEncryptionAlgorithm = "algorithm",
+    }
+}
+
+record! {
+    /// Attribut d'une assertion SAML 2.0.
+    pub struct SoapSamlAttribute {
+        req name: String = "name",
+        req value: String = "value",
+    }
+}
+
+record! {
+    /// Assertion SAML 2.0 émise dans le header `wsse:Security` (lot P5).
+    pub struct SoapSaml {
+        /// Émetteur de l'assertion (`saml:Issuer`).
+        req issuer: String = "issuer",
+        /// Audience (`saml:Audience`).
+        req audience: String = "audience",
+        /// Sujet (`saml:NameID`).
+        opt subject: Option<String> = "subject",
+        /// Destinataire de l'assertion ; absent : l'URL de la requête.
+        opt recipient: Option<String> = "recipient",
+        /// Format du `NameID` ; absent : `urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified`.
+        opt name_id_format: Option<String> = "nameIdFormat",
+        /// Durée de validité (NotOnOrAfter) ; défaut : 300 secondes.
+        opt validity_seconds: Option<u32> = "validitySeconds",
+        /// Signature de l'assertion avec la clé du bloc `signature`.
+        #[schemars(extend("default" = false))]
+        def(false) sign: bool = "sign",
+        #[schemars(default)]
+        list attributes: Vec<SoapSamlAttribute> = "attributes",
+    }
+}
+
+record! {
+    /// WS-Security : `UsernameToken`, `Timestamp`, signature X.509, chiffrement
+    /// XML-Enc et assertion SAML 2.0. Tous les blocs avancés sont facultatifs.
     pub struct SoapSecurity {
         opt username: Option<String> = "username",
         opt password: Option<String> = "password",
         def(PasswordType::Text) password_type: PasswordType = "passwordType",
         #[schemars(extend("default" = false))]
         def(false) timestamp: bool = "timestamp",
+        opt signature: Option<SoapSignature> = "signature",
+        opt encryption: Option<SoapEncryption> = "encryption",
+        opt saml: Option<SoapSaml> = "saml",
     }
 }
 
@@ -282,7 +360,7 @@ record! {
         opt service: Option<String> = "service",
         opt port: Option<String> = "port",
         opt operation: Option<String> = "operation",
-        opt security: Option<SoapSecurity> = "security",
+        opt security: Option<Box<SoapSecurity>> = "security",
         opt addressing: Option<SoapAddressing> = "addressing",
         /// Une Fault ne fait plus échouer l'envoi.
         #[schemars(extend("default" = false))]

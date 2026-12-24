@@ -57,6 +57,13 @@
     "settings": {
       "$ref": "#/$defs/RequestDefaults"
     },
+    "messages": {
+      "description": "Événements enregistrés, venus d'un HAR ou du proxy de capture.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RealtimeMessage"
+      }
+    },
     "docs": {
       "type": "string"
     }
@@ -568,6 +575,60 @@
         "auto",
         "ipv4",
         "ipv6"
+      ]
+    },
+    "RealtimeMessage": {
+      "description": "Message enregistré.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/MessageType"
+        },
+        "encoding": {
+          "$ref": "#/$defs/BinaryEncoding"
+        },
+        "content": {
+          "type": "string"
+        },
+        "src": {
+          "description": "Fichier de la collection envoyé tel quel.",
+          "type": "string"
+        },
+        "destination": {
+          "description": "Destination STOMP.",
+          "type": "string"
+        },
+        "headers": {
+          "description": "Headers de la trame STOMP.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyValue"
+          }
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "MessageType": {
+      "description": "Type d'un message enregistré.",
+      "type": "string",
+      "enum": [
+        "text",
+        "json",
+        "xml",
+        "binary"
+      ]
+    },
+    "BinaryEncoding": {
+      "description": "Écriture d'un contenu binaire dans le fichier.",
+      "type": "string",
+      "enum": [
+        "base64",
+        "hex"
       ]
     }
   }

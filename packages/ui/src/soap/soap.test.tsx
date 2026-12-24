@@ -137,6 +137,8 @@ describe("SOAP (plan 46)", () => {
     const { panel, user, requests, container } = await openSoap({});
     await user.click(within(panel).getByRole("button", { name: "Options" }));
     await user.type(within(panel).getByLabelText("WS-Security: user name"), "ana");
+    const certificate = "WS-Security, signature: certificate (PEM)";
+    await user.type(within(panel).getByLabelText(certificate), "client.crt");
     await user.click(within(panel).getByRole("button", { name: "Add an attachment" }));
     await user.type(
       within(panel).getByRole("textbox", { name: "File of the collection" }),
@@ -145,7 +147,11 @@ describe("SOAP (plan 46)", () => {
     expect(await axeViolations(container)).toEqual([]);
     await waitFor(() =>
       expect(requests.files.get(health.path)).toMatchObject({
-        soap: { security: { username: "ana" }, attachments: [{ id: "file", src: "a.png" }] },
+        soap: {
+          // Le format exige les deux chemins dès que la signature existe.
+          security: { username: "ana", signature: { privateKey: "", certificate: "client.crt" } },
+          attachments: [{ id: "file", src: "a.png" }],
+        },
       }),
     );
   });

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { parseMultipart } from "../content.js";
 import { HttpError } from "../http.js";
+import { secureRequest } from "../soap-security.js";
 import { product } from "./auth.js";
 
 /**
@@ -258,8 +259,20 @@ function reply(ctx) {
     ctx.res
       .writeHead(status, { "content-type": contentType, "content-length": Buffer.byteLength(body) })
       .end(body);
-  const operation = /Body[^>]*>\s*<(?:[\w.-]+:)?(\w+?)Request[\s/>]/.exec(xml)?.[1] ?? "?";
   try {
+    // WS-Security avancé : signature, SAML, puis déchiffrement du Body.
+    try {
+      xml = secureRequest(xml, {
+        recipient: `http://${ctx.req.headers.host}${ctx.url.pathname}`,
+      });
+    } catch (error) {
+      throw new Fault(
+        "Client",
+        `Sécurité WS-Security refusée : ${error.message}`,
+        "<c:error>InvalidSecurity</c:error>",
+      );
+    }
+    const operation = /Body[^>]*>\s*<(?:[\w.-]+:)?(\w+?)Request[\s/>]/.exec(xml)?.[1] ?? "?";
     const { body, photo } = answer(ctx, operation, xml, parts);
     let text = envelope(version, `<c:${operation}Response>${body}</c:${operation}Response>`);
     if (ctx.url.searchParams.get("invalid") === "1") {

@@ -222,6 +222,9 @@ export const STOMP_OPTIONS: readonly FieldSpec[] = [
 const REQUIRED: Record<string, Record<string, unknown>> = {
   correlation: { request: "$.id", response: "$.id" },
   will: { topic: "" },
+  signature: { privateKey: "", certificate: "" },
+  encryption: { certificate: "" },
+  saml: { issuer: "", audience: "" },
 };
 
 type Tree = Record<string, unknown>;
@@ -244,7 +247,9 @@ export function writePath<T extends Tree>(draft: T, path: string, value: unknown
   const group = isTree(next[head]) ? next[head] : {};
   const changed = writePath(group, rest.join("."), value);
   const required = REQUIRED[head];
-  const kept = Object.keys(changed).filter((key) => !(required && key in required));
+  const kept = Object.keys(changed).filter(
+    (key) => !(required && key in required && changed[key] === required[key]),
+  );
   // `stomp` vide a un sens : il ne s'éteint que par sa case.
   if (head === "stomp") next[head] = changed;
   else if (Object.keys(changed).length === 0 || (required && value === undefined && !kept.length)) {

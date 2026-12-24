@@ -288,3 +288,214 @@ fn xml_responses_are_read_as_fault_tree_and_json() {
     );
     assert_eq!(soap::response_xml(b"{}"), None);
 }
+
+// ---------------------------------------------------------------------------
+// Lot P5 : WS-Security avancé (signature X.509, chiffrement XML-Enc, SAML)
+// ---------------------------------------------------------------------------
+
+const CLIENT_KEY_PEM: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/server/certs/client.key"
+));
+const CLIENT_CERT_PEM: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/server/certs/client.crt"
+));
+const SERVER_KEY_PEM: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/server/certs/server.key"
+));
+const SERVER_CERT_PEM: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/server/certs/server.crt"
+));
+
+/// Dépose les certificats de test (factices, versionnés) dans la collection.
+fn install_certificates(fixture: &Fixture) {
+    for (path, bytes) in [
+        ("certs/client.key", CLIENT_KEY_PEM.as_bytes()),
+        ("certs/client.crt", CLIENT_CERT_PEM.as_bytes()),
+        ("certs/server.key", SERVER_KEY_PEM.as_bytes()),
+        ("certs/server.crt", SERVER_CERT_PEM.as_bytes()),
+    ] {
+        fixture.storage.write(path, bytes).unwrap();
+    }
+}
+
+fn signing_key(
+    algorithm: uf_soap::wssec::SignatureAlgorithm,
+) -> uf_soap::wssec::SigningKey<'static> {
+    uf_soap::wssec::SigningKey {
+        private_key_pem: CLIENT_KEY_PEM,
+        certificate_pem: CLIENT_CERT_PEM,
+        algorithm,
+    }
+}
+
+/// Enveloppe d'une requête directe avec un bloc Security et un Timestamp.
+fn with_security(envelope: &str, extra: &str) -> String {
+    let block = uf_soap::security::security_block(
+        uf_soap::wsdl::Version::V11,
+        Some(("2026-01-15T09:30:00Z", "2026-01-15T09:35:00Z")),
+        None,
+        extra,
+    );
+    uf_soap::envelope::add_headers(envelope, &block).unwrap()
+}
+
+/// Envoie l'enveloppe telle quelle, sans réappliquer les options SOAP.
+fn send_raw(
+    fixture: &Fixture,
+    mut request: SoapRequest,
+    envelope: String,
+) -> uf_core::send::Exchange {
+    request.envelope = envelope;
+    request.soap = None;
+    fixture.send(&request)
+}
+
+#[test]
+fn ws_security_advanced_is_validated_by_the_backend() {
+    let fixture = fixture("p5-wssec");
+    install_certificates(&fixture);
+
+    // Signature RSA-SHA256 et RSA-PSS : le backend vérifie la signature.
+    for algorithm in ["rsa-sha256", "rsa-pss-sha256"] {
+        let options = format!(
+            "  security:\n    timestamp: true\n    signature:\n      privateKey: certs/client.key\n      certificate: certs/client.crt\n      algorithm: {algorithm}\n"
+        );
+        let answer = fixture.send(&fixture.request("1.1", "GetProduct", &options));
+        assert_eq!(answer.meta.status, 200, "{algorithm} {}", text(&answer));
+        assert!(
+            text(&answer).contains("<c:id>1</c:id>"),
+            "{}",
+            text(&answer)
+        );
+    }
+
+    // Enveloppe signée par uf-soap : acceptée telle quelle, refusée si le Body change.
+    let raw = fixture.request("1.1", "GetProduct", "");
+    let signed = uf_soap::wssec::sign_envelope(
+        &with_security(&raw.envelope, ""),
+        &signing_key(uf_soap::wssec::SignatureAlgorithm::RsaSha256),
+        true,
+    )
+    .unwrap();
+    let accepted = send_raw(&fixture, raw.clone(), signed.clone());
+    assert_eq!(accepted.meta.status, 200, "{}", text(&accepted));
+    let tampered = signed.replace("<cat:id>1<", "<cat:id>2<");
+    let refused = send_raw(&fixture, raw, tampered);
+    assert_eq!(refused.meta.status, 500, "{}", text(&refused));
+    assert!(
+        text(&refused).contains("InvalidSecurity"),
+        "{}",
+        text(&refused)
+    );
+    assert!(
+        text(&refused).contains("condensat XML-DSig invalide"),
+        "{}",
+        text(&refused)
+    );
+
+    // Chiffrement XML-Enc : le backend déchiffre le Body avant de lire l'opération.
+    let options = "  security:\n    encryption:\n      certificate: certs/server.crt\n      algorithm: aes-256-gcm\n";
+    let answer = fixture.send(&fixture.request("1.1", "GetProduct", options));
+    assert_eq!(answer.meta.status, 200, "{}", text(&answer));
+    assert!(
+        text(&answer).contains("<c:id>1</c:id>"),
+        "{}",
+        text(&answer)
+    );
+    let raw = fixture.request("1.1", "GetProduct", "");
+    let encrypted = uf_soap::wssec::encrypt_body(
+        &raw.envelope,
+        SERVER_CERT_PEM,
+        uf_soap::wssec::EncryptionAlgorithm::Aes256Gcm,
+    )
+    .unwrap();
+    assert!(!encrypted.contains("GetProductRequest"));
+    let accepted = send_raw(&fixture, raw.clone(), encrypted.clone());
+    assert_eq!(accepted.meta.status, 200, "{}", text(&accepted));
+    let start = encrypted.rfind("<xenc:CipherValue>").unwrap() + "<xenc:CipherValue>".len();
+    let mut bytes = encrypted.clone().into_bytes();
+    bytes[start] = if bytes[start] == b'A' { b'B' } else { b'A' };
+    let tampered = String::from_utf8(bytes).unwrap();
+    let refused = send_raw(&fixture, raw, tampered);
+    assert_eq!(refused.meta.status, 500, "{}", text(&refused));
+    assert!(text(&refused).contains("AES-GCM"), "{}", text(&refused));
+
+    // SAML 2.0 : assertion acceptée, audience étrangère refusée, assertion signée acceptée.
+    let recipient = format!("{}/soap", fixture.server.url());
+    let saml_options = |audience: &str, sign: bool| {
+        format!(
+            "  security:\n    saml:\n      issuer: https://client.example/idp\n      audience: {audience}\n      subject: demo\n      recipient: \"{recipient}\"\n      sign: {sign}\n      attributes:\n        - name: role\n          value: admin\n"
+        )
+    };
+    let accepted =
+        fixture.send(&fixture.request("1.1", "GetProduct", &saml_options("urn:catalog", false)));
+    assert_eq!(accepted.meta.status, 200, "{}", text(&accepted));
+    assert!(
+        text(&accepted).contains("<c:id>1</c:id>"),
+        "{}",
+        text(&accepted)
+    );
+    let wrong =
+        fixture.send(&fixture.request("1.1", "GetProduct", &saml_options("urn:autre", false)));
+    assert_eq!(wrong.meta.status, 500, "{}", text(&wrong));
+    assert!(
+        text(&wrong).contains("audience SAML refusée"),
+        "{}",
+        text(&wrong)
+    );
+    let signed_options = format!(
+        "  security:\n    signature:\n      privateKey: certs/client.key\n      certificate: certs/client.crt\n    saml:\n      issuer: https://client.example/idp\n      audience: urn:catalog\n      subject: demo\n      recipient: \"{recipient}\"\n      sign: true\n"
+    );
+    let signed = fixture.send(&fixture.request("1.1", "GetProduct", &signed_options));
+    assert_eq!(signed.meta.status, 200, "{}", text(&signed));
+    assert!(
+        text(&signed).contains("<c:id>1</c:id>"),
+        "{}",
+        text(&signed)
+    );
+
+    // Les trois couches ensemble, en SOAP 1.2 : chiffrement, signature, SAML signée.
+    let options = format!(
+        "  security:\n    timestamp: true\n    signature:\n      privateKey: certs/client.key\n      certificate: certs/client.crt\n    encryption:\n      certificate: certs/server.crt\n    saml:\n      issuer: https://client.example/idp\n      audience: urn:catalog\n      subject: demo\n      recipient: \"{recipient}\"\n      sign: true\n"
+    );
+    let answer = fixture.send(&fixture.request("1.2", "GetProduct", &options));
+    assert_eq!(answer.meta.status, 200, "{}", text(&answer));
+    assert!(
+        text(&answer).contains("<c:id>1</c:id>"),
+        "{}",
+        text(&answer)
+    );
+
+    // Chiffrement puis signature directs, en SOAP 1.2 : la signature couvre le Body chiffré.
+    let raw = fixture.request("1.2", "GetProduct", "");
+    let block = uf_soap::security::security_block(
+        uf_soap::wsdl::Version::V12,
+        Some(("2026-01-15T09:30:00Z", "2026-01-15T09:35:00Z")),
+        None,
+        "",
+    );
+    let seeded = uf_soap::envelope::add_headers(&raw.envelope, &block).unwrap();
+    let encrypted = uf_soap::wssec::encrypt_body(
+        &seeded,
+        SERVER_CERT_PEM,
+        uf_soap::wssec::EncryptionAlgorithm::Aes256Gcm,
+    )
+    .unwrap();
+    let signed = uf_soap::wssec::sign_envelope(
+        &encrypted,
+        &signing_key(uf_soap::wssec::SignatureAlgorithm::RsaSha256),
+        true,
+    )
+    .unwrap();
+    let accepted = send_raw(&fixture, raw, signed);
+    assert_eq!(accepted.meta.status, 200, "{}", text(&accepted));
+    assert!(
+        text(&accepted).contains("<c:id>1</c:id>"),
+        "{}",
+        text(&accepted)
+    );
+}

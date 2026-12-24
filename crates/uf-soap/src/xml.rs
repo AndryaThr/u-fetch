@@ -47,6 +47,8 @@ type Scope = Arc<BTreeMap<String, String>>;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Attribute {
     pub name: QName,
+    /// Préfixe écrit dans le texte ; la canonisation doit le conserver.
+    pub prefix: String,
     pub value: String,
 }
 
@@ -60,6 +62,8 @@ pub enum Child {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Element {
     pub name: QName,
+    /// Préfixe écrit dans le texte ; la canonisation doit le conserver.
+    pub prefix: String,
     pub attributes: Vec<Attribute>,
     pub children: Vec<Child>,
     scope: Scope,
@@ -280,6 +284,11 @@ fn push_text(parent: &mut Element, text: &str) {
     }
 }
 
+fn prefix_of(name: &str) -> String {
+    name.split_once(':')
+        .map_or_else(String::new, |(prefix, _)| prefix.to_owned())
+}
+
 fn open(
     tag: &BytesStart<'_>,
     parent: Option<&Element>,
@@ -327,11 +336,13 @@ fn open(
         }
         attributes.push(Attribute {
             name: resolve(name, true)?,
+            prefix: prefix_of(name),
             value: value.clone(),
         });
     }
     Ok(Element {
         name,
+        prefix: prefix_of(tag.name().as_ref()),
         attributes,
         children: Vec::new(),
         scope,

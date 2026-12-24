@@ -239,6 +239,9 @@ record! {
         opt sse: Option<SseOptions> = "sse",
         opt scripts: Option<RealtimeScripts> = "scripts",
         opt settings: Option<RequestDefaults> = "settings",
+        /// Événements enregistrés, venus d'un HAR ou du proxy de capture.
+        #[schemars(default)]
+        list messages: Vec<RealtimeMessage> = "messages",
         opt docs: Option<String> = "docs",
     }
 }

@@ -169,7 +169,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [x] [32 Automatisations : boucles](32-automatisations-boucles.md)
 - [x] [33 Automatisations : pagination, sorties](33-automatisations-pagination-sorties.md) (export vérifié sous Newman au plan 35)
 - [x] [34 CLI `ufetch` et profils](34-cli-profils.md) (images Docker et installeurs du bureau à reconstruire)
-- [x] [35 Import / export étendu](35-import-export-etendu.md) (Linux à vérifier ; Paw et RAML : lot P5)
+- [x] [35 Import / export étendu](35-import-export-etendu.md) (Linux à vérifier)
 - [x] [36 Diff et merge sémantiques](36-diff-merge-semantiques.md) (Linux à vérifier)
 - [x] [37 Gestionnaire git avancé](37-git-gestionnaire-avance.md) (Windows ; Linux et app lancée à vérifier ; scan de secrets branché)
 - [x] [38 Scan de secrets](38-scan-secrets.md) (Windows ; Linux et app lancée à vérifier)
@@ -216,8 +216,8 @@ Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'appli
 - [ ] [62 Moteur de charge](62-moteur-charge.md)
 - [x] [63 Assistant IA local](63-assistant-ia.md) (désactivé par défaut ; outils MCP, masquage, diffs relus)
 - [ ] [64 Plugins WASM](64-plugins-wasm.md)
-- [ ] [46 SOAP : WS-Security avancé](46-soap-complet.md#lot-p5--ws-security-avancé)
-- [ ] [35 Import Paw et RAML](35-import-export-etendu.md#lot-p5)
+- [x] [46 SOAP : WS-Security avancé](46-soap-complet.md#lot-p5--ws-security-avancé)
+- [x] [35 Import Paw et RAML](35-import-export-etendu.md#lot-p5)
 
 ### P6 : stabilisation
 - [ ] [65 Stabilisation 1.0](65-stabilisation.md)

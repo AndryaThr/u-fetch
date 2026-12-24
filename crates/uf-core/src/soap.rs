@@ -12,7 +12,7 @@ use uf_model::collection::{PasswordType, SoapOptions, SoapVersion};
 use uf_model::{CoreError, ErrorArg};
 use uf_script::TestResult;
 use uf_soap::wsdl::{Operation, Version, Wsdl};
-use uf_soap::{complete, envelope, mtom, security, wsdl, xml};
+use uf_soap::{complete, envelope, mtom, security, wsdl, wssec, xml};
 use uf_store::storage::Storage;
 
 /// Durée de validité d'un `Timestamp`, en secondes.
@@ -44,35 +44,50 @@ impl SoapWire {
         }
     }
 
-    /// Remplace les `{{variables}}` des options.
+    /// Remplace les `{{variables}}` des options, y compris les chemins de
+    /// certificats et les champs de l'assertion SAML.
     pub(crate) fn render(
         &mut self,
         render: &dyn Fn(&str) -> Result<String, CoreError>,
     ) -> Result<(), CoreError> {
         self.action = render(&self.action)?;
-        let mut texts: Vec<&mut Option<String>> = Vec::new();
         if let Some(security) = &mut self.options.security {
-            texts.extend([&mut security.username, &mut security.password]);
+            render_option(render, &mut security.username)?;
+            render_option(render, &mut security.password)?;
+            if let Some(signature) = &mut security.signature {
+                signature.private_key = render(&signature.private_key)?;
+                signature.certificate = render(&signature.certificate)?;
+            }
+            if let Some(encryption) = &mut security.encryption {
+                encryption.certificate = render(&encryption.certificate)?;
+            }
+            if let Some(saml) = &mut security.saml {
+                saml.issuer = render(&saml.issuer)?;
+                saml.audience = render(&saml.audience)?;
+                render_option(render, &mut saml.subject)?;
+                render_option(render, &mut saml.recipient)?;
+                render_option(render, &mut saml.name_id_format)?;
+                for attribute in &mut saml.attributes {
+                    attribute.name = render(&attribute.name)?;
+                    attribute.value = render(&attribute.value)?;
+                }
+            }
         }
         if let Some(addressing) = &mut self.options.addressing {
-            texts.extend([
-                &mut addressing.action,
-                &mut addressing.message_id,
-                &mut addressing.to,
-                &mut addressing.reply_to,
-            ]);
+            render_option(render, &mut addressing.action)?;
+            render_option(render, &mut addressing.message_id)?;
+            render_option(render, &mut addressing.to)?;
+            render_option(render, &mut addressing.reply_to)?;
         }
         for attachment in &mut self.options.attachments {
             attachment.src = render(&attachment.src)?;
-            texts.push(&mut attachment.content_type);
-        }
-        for text in texts.into_iter().flatten() {
-            *text = render(text)?;
+            render_option(render, &mut attachment.content_type)?;
         }
         Ok(())
     }
 
-    /// Ajoute les headers SOAP à l'enveloppe, puis les pièces jointes.
+    /// Ajoute les headers SOAP à l'enveloppe, applique la sécurité avancée
+    /// (SAML, chiffrement, signature), puis les pièces jointes.
     pub(crate) fn apply(
         &self,
         resolved: &mut ResolvedRequest,
@@ -81,11 +96,20 @@ impl SoapWire {
         let RequestBody::Bytes(bytes) = &mut resolved.body else {
             return Ok(());
         };
-        let blocks = self.blocks(&resolved.url)?;
-        if !blocks.is_empty() {
-            let text = String::from_utf8_lossy(bytes);
-            *bytes = envelope::add_headers(&text, &blocks)?.into_bytes();
+        // Un identifiant d'assertion ne doit jamais resservir : un destinataire qui
+        // refuse les rejeux le mémorise.
+        let saml_id = format!("_{}", uuid()?);
+        let blocks = self.blocks(&resolved.url, &saml_id)?;
+        let text = String::from_utf8_lossy(bytes).into_owned();
+        let mut text = if blocks.is_empty() {
+            text
+        } else {
+            envelope::add_headers(&text, &blocks)?
+        };
+        if let Some(security) = &self.options.security {
+            text = self.secure(text, root, security, &saml_id)?;
         }
+        *bytes = text.into_bytes();
         if self.options.attachments.is_empty() {
             return Ok(());
         }
@@ -130,7 +154,70 @@ impl SoapWire {
         Ok(())
     }
 
-    fn blocks(&self, url: &str) -> Result<String, CoreError> {
+    /// Signature, chiffrement et assertion SAML, dans cet ordre : chiffrement du
+    /// Body, signature de l'assertion SAML, puis signature enveloppée du Body
+    /// chiffré et du Timestamp. La signature porte sur ce qui est envoyé.
+    fn secure(
+        &self,
+        mut text: String,
+        root: &Path,
+        security: &uf_model::collection::SoapSecurity,
+        saml_id: &str,
+    ) -> Result<String, CoreError> {
+        let signing = security
+            .signature
+            .as_ref()
+            .map(|signature| -> Result<_, CoreError> {
+                Ok((
+                    load_material(root, &signature.private_key)?,
+                    load_material(root, &signature.certificate)?,
+                    signature.algorithm,
+                ))
+            })
+            .transpose()?;
+        if let Some(saml) = &security.saml
+            && saml.sign
+        {
+            let (private_key, certificate, algorithm) = signing
+                .as_ref()
+                .ok_or_else(|| CoreError::new("soap-security-saml-sign-key"))?;
+            text = wssec::sign_saml_assertion(
+                &text,
+                saml_id,
+                &wssec::SigningKey {
+                    private_key_pem: private_key,
+                    certificate_pem: certificate,
+                    algorithm: signature_algorithm(*algorithm),
+                },
+            )?;
+        }
+        if let Some(encryption) = &security.encryption {
+            let certificate = load_material(root, &encryption.certificate)?;
+            text = wssec::encrypt_body(
+                &text,
+                &certificate,
+                encryption_algorithm(encryption.algorithm),
+            )?;
+        }
+        if let Some((private_key, certificate, algorithm)) = &signing {
+            let timestamp = security
+                .signature
+                .as_ref()
+                .is_some_and(|signature| signature.timestamp);
+            text = wssec::sign_envelope(
+                &text,
+                &wssec::SigningKey {
+                    private_key_pem: private_key,
+                    certificate_pem: certificate,
+                    algorithm: signature_algorithm(*algorithm),
+                },
+                timestamp,
+            )?;
+        }
+        Ok(text)
+    }
+
+    fn blocks(&self, url: &str, saml_id: &str) -> Result<String, CoreError> {
         let mut out = String::new();
         if let Some(own) = &self.options.addressing {
             let fresh;
@@ -154,17 +241,100 @@ impl SoapWire {
                 .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
             let created = uf_vars::dynamic::iso_timestamp(now);
             let expires = uf_vars::dynamic::iso_timestamp(now + VALIDITY);
-            let token = security::UsernameToken {
+            // La signature ajoute et signe un Timestamp si son option le demande.
+            let wants_timestamp = own.timestamp
+                || own
+                    .signature
+                    .as_ref()
+                    .is_some_and(|signature| signature.timestamp);
+            let has_username = own.username.is_some() || own.password.is_some();
+            let nonce = uf_auth::random_bytes::<16>()?;
+            let token = has_username.then(|| security::UsernameToken {
                 username: own.username.as_deref().unwrap_or_default(),
                 password: own.password.as_deref().unwrap_or_default(),
                 digest: own.password_type == PasswordType::Digest,
-                nonce: &uf_auth::random_bytes::<16>()?,
+                nonce: &nonce,
                 created: &created,
-                expires: own.timestamp.then_some(expires.as_str()),
-            };
-            out.push_str(&security::security(version(self.version), &token));
+                expires: wants_timestamp.then_some(expires.as_str()),
+            });
+            let mut extra = String::new();
+            if let Some(saml) = &own.saml {
+                let validity = i64::from(saml.validity_seconds.unwrap_or(300)).max(1);
+                let not_on_or_after = uf_vars::dynamic::iso_timestamp(now + validity);
+                let recipient = saml.recipient.as_deref().unwrap_or(url);
+                let attributes: Vec<(String, String)> = saml
+                    .attributes
+                    .iter()
+                    .map(|attribute| (attribute.name.clone(), attribute.value.clone()))
+                    .collect();
+                extra = wssec::saml_assertion(&wssec::SamlAssertion {
+                    id: saml_id,
+                    issuer: &saml.issuer,
+                    audience: &saml.audience,
+                    subject: saml.subject.as_deref(),
+                    recipient: Some(recipient),
+                    name_id_format: saml.name_id_format.as_deref(),
+                    issue_instant: &created,
+                    not_before: &created,
+                    not_on_or_after: &not_on_or_after,
+                    attributes: &attributes,
+                });
+            }
+            out.push_str(&security::security_block(
+                version(self.version),
+                wants_timestamp.then_some((created.as_str(), expires.as_str())),
+                token.as_ref(),
+                &extra,
+            ));
         }
         Ok(out)
+    }
+}
+
+/// Un champ texte d'option peut être absent ; rendu seulement s'il est présent.
+fn render_option(
+    render: &dyn Fn(&str) -> Result<String, CoreError>,
+    text: &mut Option<String>,
+) -> Result<(), CoreError> {
+    if let Some(value) = text {
+        *value = render(value)?;
+    }
+    Ok(())
+}
+
+/// Lit une clé ou un certificat : PEM inline, ou chemin relatif à la collection.
+fn load_material(root: &Path, value: &str) -> Result<String, CoreError> {
+    if value.contains("-----BEGIN") {
+        return Ok(value.to_owned());
+    }
+    let path = crate::request::collection_file(root, value)?;
+    std::fs::read_to_string(&path).map_err(|e| {
+        CoreError::new("soap-security-material")
+            .arg("path", value)
+            .arg("message", e.to_string())
+    })
+}
+
+fn signature_algorithm(
+    algorithm: uf_model::collection::SoapSignatureAlgorithm,
+) -> wssec::SignatureAlgorithm {
+    match algorithm {
+        uf_model::collection::SoapSignatureAlgorithm::RsaSha256 => {
+            wssec::SignatureAlgorithm::RsaSha256
+        }
+        uf_model::collection::SoapSignatureAlgorithm::RsaPssSha256 => {
+            wssec::SignatureAlgorithm::RsaPssSha256
+        }
+    }
+}
+
+fn encryption_algorithm(
+    algorithm: uf_model::collection::SoapEncryptionAlgorithm,
+) -> wssec::EncryptionAlgorithm {
+    match algorithm {
+        uf_model::collection::SoapEncryptionAlgorithm::Aes256Gcm => {
+            wssec::EncryptionAlgorithm::Aes256Gcm
+        }
     }
 }
 

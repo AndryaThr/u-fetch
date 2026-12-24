@@ -357,7 +357,7 @@ impl Reader<'_> {
         let (username, password) = (credential("username"), credential("password"));
         let kind = source.attr("wssPasswordType").unwrap_or_default();
         if !matches!(kind, "" | "None") && !username.is_empty() {
-            soap.security = Some(SoapSecurity {
+            soap.security = Some(Box::new(SoapSecurity {
                 username: Some(username),
                 password: Some(password),
                 password_type: if kind.ends_with("Digest") {
@@ -366,8 +366,11 @@ impl Reader<'_> {
                     PasswordType::Text
                 },
                 timestamp,
+                signature: None,
+                encryption: None,
+                saml: None,
                 extra: Map::new(),
-            });
+            }));
         } else if !username.is_empty() {
             match credential("authType").as_str() {
                 "No Authorization" => {}

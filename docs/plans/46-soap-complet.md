@@ -1,6 +1,6 @@
 # 46 : SOAP complet
 
-**Phase** P3 + lot P5 · **Statut** fait (P3, Windows ; Linux à vérifier) ; lot P5 à faire · **Dépend de** 13 (SOAP brut, `.soap.yaml` minimal), 31
+**Phase** P3 + lot P5 · **Statut** fait (P3, Windows ; Linux à vérifier) ; lot P5 fait · **Dépend de** 13 (SOAP brut, `.soap.yaml` minimal), 31
 
 ## But
 SOAP guidé par le WSDL : import WSDL/XSD, génération d'enveloppe, éditeur XML guidé par le XSD, vue Fault, WS-Security (bases), WS-Addressing, MTOM, XPath, import SoapUI. Lot P5 : WS-Security avancé.
@@ -70,7 +70,7 @@ SOAP 1.1 et 1.2 : `GET /soap?wsdl` (XSD importés), `GetProduct`, `ListProducts`
 - [x] Les parsers XML, WSDL et XSD résistent au fuzzing et refusent XXE et « billion laughs ».
 
 ### Lot P5 : WS-Security avancé
-- [ ] Signature et chiffrement X.509 et SAML validés contre le backend de test. *(case ajoutée pour suivre le lot P5 de l'index)*
+- [x] Signature et chiffrement X.509 et SAML validés contre le backend de test. *(case ajoutée pour suivre le lot P5 de l'index ; signatures et chiffrement vérifiés aussi avec `xmlsec` 1.3)*
 
 ## Réalisé
 - `crates/uf-soap` (portable) : XML sans DTD (profondeur et taille bornées), XSD, WSDL 1.1 et 2.0, enveloppes d'exemple, comparaison au schéma, XPath 1.0, MTOM/XOP et SwA, `UsernameToken`, `Timestamp`, WS-Addressing.
@@ -81,7 +81,11 @@ SOAP 1.1 et 1.2 : `GET /soap?wsdl` (XSD importés), `GetProduct`, `ListProducts`
 - Code généré : zeep, JAX-WS, WCF, `SoapClient`, et les générateurs HTTP. Les trois premiers sont exécutés contre le backend en SOAP 1.1 et 1.2 ; PHP n'est pas installé sur le poste, son code n'a pas été exécuté.
 - UI : `packages/ui/src/soap/` (services, options, écarts, complétion depuis le schéma, mise en forme) ; réponse XML : Fault, arbre dont chaque nœud donne son XPath, JSON, assertion en un clic.
 
+- Lot P5 : `uf-soap/src/wssec.rs` et `security.signature`, `security.encryption`, `security.saml` dans `.soap.yaml`. Ordre : assertion SAML signée, Body chiffré, puis Body et Timestamp signés ; clés et certificats en fichiers PEM de la collection ou en texte.
+
 ## Décisions et écarts
+- Lot P5 : implémentation ciblée en Rust, sans la liaison C `xmlsec`. RSA-SHA256 ou RSA-PSS, AES-256-GCM, RSA-OAEP SHA-256, canonisation exclusive ; pas de SHA-1 pour signer, de 3DES, ni de clé elliptique.
+- Lot P5 : selon le profil X.509, le certificat est un `BinarySecurityToken` et la clé chiffrée est dans `wsse:Security`. Non essayé contre un vrai serveur WCF ou CXF. Les réponses signées ou chiffrées ne sont ni vérifiées ni déchiffrées.
 - Comparaison au schéma jamais bloquante, et une valeur qui contient `{{…}}` est admise.
 - SoapUI : interfaces REST, mocks, tests de charge et scripts Groovy ne sont pas importés, et chacun est signalé.
 - Envoyer l'enveloppe telle quelle, même dans le code généré : les clients typés demanderaient de reconstruire les objets du WSDL.

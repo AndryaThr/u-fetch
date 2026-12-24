@@ -16,6 +16,16 @@ serde_json = { workspace = true, features = ["preserve_order"] }
 sha1 = "0.10"
 sxd-document = "0.3"
 sxd-xpath = "0.4"
+# WS-Security avancé (plan 46, lot P5) : crypto purement Rust, sans xmlsec C.
+aes-gcm = "0.10"
+getrandom = "0.2"
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+sha2 = "0.10"
+x509-parser = "0.18"
+
+# Le hasard vient du navigateur en WebAssembly.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
 
 [lints]
 workspace = true

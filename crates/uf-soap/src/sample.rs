@@ -263,6 +263,10 @@ fn text(out: &mut Element, value: String) {
 
 pub(crate) fn attribute(out: &mut Element, name: QName, value: String) {
     if !out.attributes.iter().any(|a| a.name == name) {
-        out.attributes.push(Attribute { name, value });
+        out.attributes.push(Attribute {
+            name,
+            value,
+            ..Attribute::default()
+        });
     }
 }
