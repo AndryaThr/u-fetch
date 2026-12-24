@@ -197,16 +197,19 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [x] [52 Serveur MCP](52-serveur-mcp.md) (Windows ; Linux et Claude Desktop à vérifier)
 
 ### P4 : cycle de vie des API
-- [x] [53 OpenAPI/AsyncAPI](53-openapi-spec.md) (Windows ; Linux à vérifier)
-- [x] [54 Inférence de schéma et contrats](54-contrats-schemas.md) (Windows ; Linux à vérifier)
-- [x] [55 Serveur de mock](55-serveur-mock.md) (Windows ; Linux à vérifier ; UI dans l'app à finir ; perf : plan 65)
-- [x] [56 Documentation d'API](56-documentation-api.md) (Windows ; Linux à vérifier)
-- [x] [57 Planificateur](57-planificateur.md) (Windows vérifié ; Linux à vérifier ; runner CI réel : plan 69)
-- [x] [58 Flows](58-flows.md) (Windows ; Linux à vérifier ; graphe à disposition calculée, pas de dagre/ELK)
-- [x] [59 Visualizer](59-visualizer.md) (Windows ; Linux à vérifier)
-- [x] [60 Git : rebase et blame](60-git-rebase-blame.md) (Windows ; Linux à vérifier)
-- [x] [42 WebSocket : STOMP](42-websocket.md#lot-p4--stomp) (Windows ; Linux et brokers réels à vérifier)
-- [x] [44 Socket.IO : msgpack](44-socketio.md#lot-p4) (Windows ; Linux à vérifier)
+
+Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'application elle-même n'y a pas été lancée (WebKitGTK absent).
+
+- [x] [53 OpenAPI/AsyncAPI](53-openapi-spec.md) (Windows et Linux)
+- [x] [54 Inférence de schéma et contrats](54-contrats-schemas.md) (Windows et Linux)
+- [x] [55 Serveur de mock](55-serveur-mock.md) (Windows et Linux ; 28 000 req/s ou plus)
+- [x] [56 Documentation d'API](56-documentation-api.md) (Windows et Linux)
+- [x] [57 Planificateur](57-planificateur.md) (Windows et Linux ; runner CI réel : plan 69)
+- [x] [58 Flows](58-flows.md) (Windows et Linux ; graphe à disposition calculée, pas de dagre/ELK)
+- [x] [59 Visualizer](59-visualizer.md) (Windows et Linux)
+- [x] [60 Git : rebase et blame](60-git-rebase-blame.md) (Windows et Linux)
+- [x] [42 WebSocket : STOMP](42-websocket.md#lot-p4--stomp) (Windows et Linux ; brokers réels à vérifier)
+- [x] [44 Socket.IO : msgpack](44-socketio.md#lot-p4) (Windows et Linux)
 
 ### P5 : innovations avancées
 - [ ] [61 Proxy de capture](61-proxy-capture.md)

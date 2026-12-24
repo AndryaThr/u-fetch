@@ -1,6 +1,6 @@
 # 54 : Inférence de schéma et contrôle des contrats
 
-**Phase** P4 · **Statut** fait (Windows ; Linux à vérifier) · **Dépend de** 27, 45, 46, 53
+**Phase** P4 · **Statut** fait (Windows et Linux) · **Dépend de** 27, 45, 46, 53
 
 ## But
 Inférer un JSON Schema depuis des réponses réelles ; valider chaque réponse contre la spec liée (OpenAPI, schéma GraphQL, XSD) et signaler les écarts ; diff de schémas GraphQL classé cassant / dangereux / sûr.
@@ -15,7 +15,7 @@ Inférer un JSON Schema depuis des réponses réelles ; valider chaque réponse 
 `/v2/…` qui s'écarte volontairement de `openapi.json` (une route par type d'écart) ; schéma GraphQL v2 avec changements cassants (`POST /graphql/v2`) ; réponses SOAP hors XSD (`?invalid=1`).
 
 ## Critères d'acceptation
-- [x] Chaque écart volontaire de `/v2/…` est détecté, sans faux positif sur `/…`. *(`crates/uf-core/tests/contracts.rs` : `field-missing`, `type`, `status-undocumented`, `property-extra` ; `/health` passe ; Windows ; Linux à vérifier)*
+- [x] Chaque écart volontaire de `/v2/…` est détecté, sans faux positif sur `/…`. *(`crates/uf-core/tests/contracts.rs` : `field-missing`, `type`, `status-undocumented`, `property-extra` ; `/health` passe ; Windows et Linux)*
 - [x] Le diff des schémas GraphQL v1/v2 classe correctement chaque changement. *(même test, par introspection des deux points GraphQL)*
 - [x] Un schéma inféré de 10 réponses valide ces 10 réponses. *(`contract::tests::the_inferred_schema_validates_its_samples`)*
 
@@ -26,4 +26,4 @@ Inférer un JSON Schema depuis des réponses réelles ; valider chaque réponse 
 - `uf-core::graphql_diff::graphql_schema_diff` : types, champs, arguments, enums, input objects, unions, gravités.
 - Modèle : `contracts.failOnMismatch` dans les paramètres et dans `ufetch.yaml > settings`.
 - Backend : `/v2/missing`, `/v2/type`, `/v2/status`, `/v2/extra` documentés avec `operationId` ; `/health` a un `operationId` ; `/graphql/v2` (introspection du schéma modifié) ; `POST /soap?invalid=1` (id non entier).
-- Reste hors critères : l'action « en faire une assertion » n'a pas encore de bouton dédié dans l'interface (le modèle et le contrôle natif sont prêts).
+- Action « en faire une assertion » : menu des assertions de la réponse, « Schéma de la réponse entière » (`response_schema` → `expect.schema`), et son retrait.

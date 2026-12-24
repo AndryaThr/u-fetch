@@ -1,6 +1,6 @@
 # 59 : Visualizer (`pm.visualizer`)
 
-**Phase** P4 · **Statut** fait (Windows ; Linux à vérifier) · **Dépend de** 26
+**Phase** P4 · **Statut** fait (Windows et Linux) · **Dépend de** 26
 
 ## But
 Rendu personnalisé d'une réponse par un gabarit Handlebars, compatible `pm.visualizer.set(template, data, options)` de Postman, dans une iframe isolée.
@@ -14,7 +14,7 @@ Rendu personnalisé d'une réponse par un gabarit Handlebars, compatible `pm.vis
 - Bibliothèques de graphiques embarquées proposées : non faites (pas de Chart.js embarqué) ; un gabarit peut exécuter ses propres `<script>` en ligne.
 
 ## Critères d'acceptation
-- [x] Les visualisations des collections publiques de Postman du corpus s'affichent. *(`packages/ui/src/request/visualizer.test.tsx` exécute le document dans jsdom : Handlebars rend le gabarit ; gabarit du corpus Postman compilé ; Windows ; Linux à vérifier ; l'app lancée reste à vérifier)*
+- [x] Les visualisations des collections publiques de Postman du corpus s'affichent. *(`packages/ui/src/request/visualizer.test.tsx` exécute le document dans jsdom : Handlebars rend le gabarit ; gabarit du corpus Postman compilé ; Windows et Linux ; l'app lancée reste à vérifier)*
 - [x] Un gabarit malveillant ne peut ni appeler l'IPC ni lire les données d'une autre réponse (test de sécurité). *(`visualizer.test.tsx` : sandbox sans `allow-same-origin`, CSP `default-src 'none'`, échappement de `</script>`, filtre `event.source` + `pm.getData` de cette réponse seulement)*
 
 ## Réalisé

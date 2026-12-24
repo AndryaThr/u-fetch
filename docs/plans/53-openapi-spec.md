@@ -1,6 +1,6 @@
 # 53 : Éditeur OpenAPI/AsyncAPI et synchronisation
 
-**Phase** P4 · **Statut** fait (Windows ; Linux à vérifier) · **Dépend de** 22, 36
+**Phase** P4 · **Statut** fait (Windows et Linux) · **Dépend de** 22, 36
 
 ## But
 La collection reste liée à sa spec (`specs/`) : éditeur avec validation et linting, synchronisation dans les deux sens sans écraser scripts ni exemples, export OpenAPI 3.1 et AsyncAPI.
@@ -25,8 +25,8 @@ Outils `validate_against_spec`, `sync_from_spec`, `infer_schema` (plan 52).
 `/openapi.json` (plan 22) modifiable via l'admin : `PATCH /__admin/openapi` (ajouter/supprimer des endpoints), `POST /__admin/reset` restaure.
 
 ## Critères d'acceptation
-- [x] Spec → collection → modification de la spec : la synchronisation n'applique que le diff et préserve scripts et exemples. *(`crates/uf-core/tests/specs.rs`, avec `PATCH /__admin/openapi` ; Windows ; Linux à vérifier)*
-- [x] Export OpenAPI de la collection du backend : spec valide, réimportable sans perte. *(mêmes tests ; validée aussi par `openapi-spec-validator`, et les exports AsyncAPI du corpus par les schémas officiels 2.6 et 3.0 ; Windows ; Linux à vérifier)*
+- [x] Spec → collection → modification de la spec : la synchronisation n'applique que le diff et préserve scripts et exemples. *(`crates/uf-core/tests/specs.rs`, avec `PATCH /__admin/openapi` ; Windows et Linux)*
+- [x] Export OpenAPI de la collection du backend : spec valide, réimportable sans perte. *(mêmes tests ; validée aussi par `openapi-spec-validator`, et les exports AsyncAPI du corpus par les schémas officiels 2.6 et 3.0 ; Windows et Linux)*
 
 ## Réalisé
 - `crates/uf-convert` : `openapi/` découpé en import, grammaire (`grammar`), relecture (`check`), synchronisation (`sync`) et export (`export`) ; `asyncapi` lit et écrit 2.6 et 3.0 ; `infer` déduit un schéma des exemples.

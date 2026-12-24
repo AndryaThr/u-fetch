@@ -1,6 +1,6 @@
 # 60 : Git : rebase interactif et blame sémantique
 
-**Phase** P4 · **Statut** fait (Windows ; Linux à vérifier) · **Dépend de** 36, 37
+**Phase** P4 · **Statut** fait (Windows et Linux) · **Dépend de** 36, 37
 
 ## But
 Réorganiser des commits dans une liste (rebase interactif) ; savoir qui a modifié un champ en dernier (blame sémantique).
@@ -63,6 +63,6 @@ Réorganiser des commits dans une liste (rebase interactif) ; savoir qui a modif
 - Pas de commandes CLI ajoutées (le plan les disait facultatives) ; l'API est exposée dans `uf-core::git_semantic`, `uf-git`, l'IPC et l'UI.
 
 ## Reste
-- Vérification Linux (scripts `sh`, tests) non faite : seuls Windows et les tests automatiques ont tourné.
+- Rien : les tests passent aussi sous Linux (scripts `sh` compris).
 - Le clic sur une assertion individuelle n'existe pas : le blâme porte sur `scripts.postResponse` (le script qui contient les assertions).
 - `yarn workspace @u-fetch/ui test` conserve un échec préexistant hors plan (`setting-contracts-failOnMismatch` sans libellé).

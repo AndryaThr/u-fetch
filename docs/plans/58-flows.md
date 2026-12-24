@@ -1,6 +1,6 @@
 # 58 : Flows (éditeur visuel des automatisations)
 
-**Phase** P4 · **Statut** fait · **Dépend de** 31, 32, 33
+**Phase** P4 · **Statut** fait (Windows et Linux) · **Dépend de** 31, 32, 33
 
 ## But
 Le même `.auto.yaml` vu comme un graphe, avec branches conditionnelles et étapes parallèles ; toujours textuel, diffable, exécutable par `ufetch run`.
@@ -56,4 +56,4 @@ Aucune coordonnée de nœud dans le fichier : la disposition est calculée.
 - **UI** (`packages/ui/src/automation/`) : bascule liste ↔ graphe (`FlowGraph.tsx`, `flow.ts`, disposition calculée en TypeScript sans dépendance) ; nœuds étapes, groupes, boucles, branches, parallèles et choix ; flèches d'ordre et de branche ; cliquer un nœud sélectionne la même étape qu'en liste ; état en direct des nœuds (agrégé pour les nœuds structurels). Éditeurs de branches et de parallèles avec ajout, retrait et réordonnancement des étapes imbriquées, choix du `join`, champ `concurrency` dans les boucles, entrées d'ajout au menu. Textes dans les trois `automation.ftl`.
 - **Backend de test** : `GET /__admin/inflight-max` rend `{ inflight, max }` (requêtes hors admin en cours et maximum observé) puis remet le maximum à zéro ; comptage dans `server.js`, test `node:test` dans `admin.test.js` ; `/delay/:ms` servait déjà aux tests de délai.
 - **Tests** : `cargo test -p uf-runner` (31 tests : validation des branches/parallèles, ordre, `join any`, bornes de la boucle concurrente), 3 tests d'acceptation dans `crates/uf-core/tests/automation.rs`, `node --test test/admin.test.js` (10 tests), `vitest` `src/automation/{model,flow,automation}.test.*` (25 tests), `tsc -p .`.
-- **Non couvert / limites** : la reprise de pagination dans une branche parallèle ou une boucle concurrente n'est pas testée ; `delayMs` entre itérations est ignoré quand `concurrency > 1` ; Linux non vérifié.
+- **Non couvert / limites** : la reprise de pagination dans une branche parallèle ou une boucle concurrente n'est pas testée ; `delayMs` entre itérations est ignoré quand `concurrency > 1`.

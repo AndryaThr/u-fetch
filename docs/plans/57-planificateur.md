@@ -1,6 +1,6 @@
 # 57 : Planificateur et recettes CI
 
-**Phase** P4 · **Statut** fait (Windows vérifié ; Linux à vérifier ; dépôt d'exemple ajouté) · **Dépend de** 30, 34
+**Phase** P4 · **Statut** fait (Windows et Linux ; dépôt d'exemple ajouté) · **Dépend de** 30, 34
 
 ## But
 Remplacer les Monitors de Postman : exécutions planifiées par le planificateur de l'OS (aucun démon), et recettes CI testées.
@@ -17,7 +17,7 @@ Remplacer les Monitors de Postman : exécutions planifiées par le planificateur
 
 ## Tests
 - Conversion de planification (table de cas) : `uf-core::schedule::tests`.
-- Intégration Windows : planification « dans 1 minute » créée par `ufetch schedule add`, attente, rapport JSON `1/1` vérifié, `ufetch schedule remove` puis tâche supprimée (vérifié à la main le 24/12/2026 ; non automatisé car il faut attendre une minute). Linux : à vérifier.
+- Intégration Windows : planification « dans 1 minute » créée par `ufetch schedule add`, attente, rapport JSON `1/1` vérifié, `ufetch schedule remove` puis tâche supprimée (vérifié à la main le 24/12/2026 ; non automatisé car il faut attendre une minute). Linux (Ubuntu 24.04, WSL, systemd utilisateur) : même scénario vérifié le 24/12/2026, chemin avec espace, `%` et `$` compris ; `remove` retire les unités.
 
 ## Critères d'acceptation
 - [x] Une planification créée par `ufetch schedule` s'exécute sous Windows et sous Linux et produit son rapport. *(Windows : tâche réelle `schtasks` exécutée, rapport `report-*.json`/`html` dans `<données>/schedules/<id>/` ; Linux : code systemd écrit, non exécuté ici)*

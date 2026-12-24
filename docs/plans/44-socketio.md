@@ -1,6 +1,6 @@
 # 44 : Socket.IO
 
-**Phase** P3 + lot P4 (msgpack) · **Statut** P3 fait (Windows ; Linux à vérifier), lot P4 à faire · **Dépend de** 41, 42
+**Phase** P3 + lot P4 (msgpack) · **Statut** fait, lot P4 compris (Windows et Linux) · **Dépend de** 41, 42
 
 ## But
 Socket.IO v2, v3, v4 (Engine.IO 3 et 4), WebSocket et long-polling avec repli, namespaces, émissions à plusieurs arguments, acquittements avec latence. Lot P4 : parser msgpack.

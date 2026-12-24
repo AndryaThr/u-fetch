@@ -1,6 +1,6 @@
 # 42 : WebSocket
 
-**Phase** P3 + lot P4 (STOMP) · **Statut** P3 fait (Windows ; Linux à vérifier), lot P4 à faire · **Dépend de** 41
+**Phase** P3 + lot P4 (STOMP) · **Statut** fait, lot P4 compris (Windows et Linux) · **Dépend de** 41
 
 ## But
 Adaptateur WebSocket du moteur temps réel : handshake visible (upgrade refusé compris), messages enregistrés, ping/pong + RTT, reconnexion, compression, sessions multiples. Lot P4 : STOMP.
@@ -58,7 +58,7 @@ Mode assisté : trames CONNECT, SUBSCRIBE, SEND, ACK ; abonnements listés (Spri
 - [x] `/ws/large` (messages fragmentés) et `/ws/binary` sont reçus intacts.
 
 ### Lot P4 : STOMP
-- [x] Lot P4 : abonnement et envoi STOMP contre le broker de test. (Windows ; Linux à vérifier)
+- [x] Lot P4 : abonnement et envoi STOMP contre le broker de test. (Windows et Linux)
 
 ## Décisions et écarts
 - STOMP (lot P4) : `uf-exec/src/realtime/stomp.rs`, versions 1.0 à 1.2, battements, reçus (temps de réponse), accusés automatiques ou à la main. Champ `stomp:` (`host`, `login`, `passcode`, `heartBeatMs`, `headers`, `subscriptions`) ; un message y gagne `destination` et `headers`. Le broker de test (`/ws/stomp`) est lui-même vérifié par le client officiel `@stomp/stompjs`. Pas de transactions (`BEGIN`/`COMMIT`), pas de génération de code. RabbitMQ et Spring réels : non essayés.

@@ -1,6 +1,6 @@
 # 56 : Documentation d'API générée
 
-**Phase** P4 · **Statut** fait (Windows ; Linux à vérifier) · **Dépend de** 53
+**Phase** P4 · **Statut** fait (Windows et Linux) · **Dépend de** 53
 
 ## But
 Site HTML statique et autonome généré depuis une collection (requêtes, exemples, snippets, auth, GraphQL, SOAP, temps réel), sans aucune ressource distante.
@@ -18,11 +18,13 @@ Site HTML statique et autonome généré depuis une collection (requêtes, exemp
 - Hors ligne : ouvrir le site dans Playwright avec le réseau bloqué (route interceptée) : zéro requête sortante ; ou analyse statique des fichiers (aucune ressource distante).
 
 ## Critères d'acceptation
-- [x] Le site généré pour la collection du backend s'ouvre hors ligne et contient toutes les requêtes. *(`crates/uf-core/tests/docs.rs` : toutes les requêtes importées + une requête manuelle, docs, snippets et exemples présents ; Windows ; Linux à vérifier)*
+- [x] Le site généré pour la collection du backend s'ouvre hors ligne et contient toutes les requêtes. *(`crates/uf-core/tests/docs.rs` : toutes les requêtes importées + une requête manuelle, docs, snippets et exemples présents ; Windows et Linux)*
 - [x] Aucune requête réseau à l'ouverture du site (vérifié). *(`uf_convert::docs::remote_references` vide + CSP `default-src 'none'` dans la page ; l'ouverture réelle dans Playwright n'est pas faite)*
 
 ## Réalisé
 - `uf-convert::docs` : `Site`/`Page`, `render` (index.html autonome + search-index.json), Markdown `pulldown-cmark` + `ammonia`, assets `include_str!` (site.html, style.css, search.js), CSP stricte, recherche JS sur index embarqué.
 - `uf-core::docs` : pages collection, dossiers documentés, requêtes (méthode, URL, en-têtes, paramètres, corps, docs), auth par type, extraits de code `curl`/`fetch`/`python-requests` avec variables conservées, exemples de réponse, GraphQL (requête, variables, SDL), SOAP (opérations du WSDL, enveloppe), WebSocket (messages), en-têtes sensibles masqués (`Authorization`, cookies, clés…).
 - CLI : `ufetch docs [cible] [-o dossier]` + aide en/fr/es et pages `apps/docs/content/*/docs/cli/docs.md`.
-- Reste : export depuis l'UI non câblé ; pas de vérification Playwright (analyse statique seulement) ; pas de masquage par valeurs de secrets chargées (masquage par nom d'en-tête et variables `{{…}}` conservées).
+- Export depuis l'UI : format « Documentation (site HTML) » du dialogue d'export, dans un nouveau dossier.
+- Secrets : en-têtes sensibles masqués par nom, et toute valeur secrète connue (tous environnements, variables globales, jetons OAuth 2) masquée partout, exemples compris (`variables::collection_secrets`, partagé avec le serveur MCP).
+- Reste : pas de vérification Playwright (analyse statique seulement).
