@@ -42,8 +42,10 @@ export function FlowGraph({
     () => new Map(flatten(steps).map((placed) => [placed.step.id, placed.step])),
     [steps],
   );
-  const results =
-    state.running || state.results.length ? state.results : (state.past[0]?.steps ?? []);
+  const results = useMemo(
+    () => (state.running || state.results.length ? state.results : (state.past[0]?.steps ?? [])),
+    [state.running, state.results, state.past],
+  );
   const last = useMemo(() => {
     const found = new Map<string, StepResult>();
     for (const result of results) found.set(result.step, result);

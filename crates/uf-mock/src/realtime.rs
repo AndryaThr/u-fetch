@@ -212,7 +212,7 @@ fn producers(
                 {
                     return;
                 }
-                let mut rng = Rng::new(u64::from(emitted as u32) ^ u64::from(interval));
+                let mut rng = Rng::new(u64::from(emitted) ^ u64::from(interval));
                 let rendered = template(&path, &params).render(&text, &mut rng);
                 if tx
                     .send(Out::Message(wrap(protocol, event.as_deref(), &rendered)))

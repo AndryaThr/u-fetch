@@ -6,7 +6,9 @@ import { sendJson } from "../http.js";
  */
 export function contractRoutes(router) {
   router
-    .add("GET", "/v2/missing", "Contrat : champ `name` manquant", (ctx) => sendJson(ctx.res, 200, { id: 1 }))
+    .add("GET", "/v2/missing", "Contrat : champ `name` manquant", (ctx) =>
+      sendJson(ctx.res, 200, { id: 1 }),
+    )
     .add("GET", "/v2/type", "Contrat : `id` texte au lieu d'entier", (ctx) =>
       sendJson(ctx.res, 200, { id: "un" }),
     )

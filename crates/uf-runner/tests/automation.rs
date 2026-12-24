@@ -1667,7 +1667,7 @@ fn concurrent_loop_bounds_iterations_and_keeps_source_order() {
     assert_eq!(summary(&report, "lot"), (6, 0, Some(6)));
     let sent = fake.sent.lock().unwrap();
     let lot: Vec<_> = sent.iter().filter(|(id, ..)| id == "lot").collect();
-    let mut rank_of = vec![usize::MAX; 6];
+    let mut rank_of = [usize::MAX; 6];
     for (rank, (_, _, values)) in lot.iter().enumerate() {
         let index: usize = values[0].parse().unwrap();
         rank_of[index] = rank;

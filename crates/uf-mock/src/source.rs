@@ -149,7 +149,9 @@ fn graphql_generator(tree: &Tree, item: &Item) -> Option<Generator> {
     };
     let schema = request.schema.as_deref()?;
     let sdl = read_sdl(tree, schema)?;
-    GraphqlMock::parse(&sdl).ok().map(Generator::Graphql)
+    GraphqlMock::parse(&sdl)
+        .ok()
+        .map(|mock| Generator::Graphql(Box::new(mock)))
 }
 
 /// Lit les specs de la collection : OpenAPI, WSDL.
@@ -180,11 +182,11 @@ fn read_specs(tree: &Tree, built: &mut Built) -> Result<(), CoreError> {
             for service in &wsdl.services {
                 for port in &service.ports {
                     let route_path = url_path(&port.address);
-                    let generator = Generator::Soap(SoapMock {
+                    let generator = Generator::Soap(Box::new(SoapMock {
                         wsdl: wsdl.clone(),
                         version: port.version,
                         operations: port.operations.clone(),
-                    });
+                    }));
                     if let Some(existing) = built
                         .routes
                         .iter_mut()
@@ -399,12 +401,12 @@ pub fn resolve(root: &Value, value: &Value, depth: usize) -> Value {
         && let Some(target) = pointer(root, reference)
     {
         let mut resolved = resolve(root, target, depth + 1);
-        if let Value::Object(extra) = value {
-            if let Value::Object(map) = &mut resolved {
-                for (key, item) in extra {
-                    if key != "$ref" && !map.contains_key(key) {
-                        map.insert(key.clone(), resolve(root, item, depth + 1));
-                    }
+        if let Value::Object(extra) = value
+            && let Value::Object(map) = &mut resolved
+        {
+            for (key, item) in extra {
+                if key != "$ref" && !map.contains_key(key) {
+                    map.insert(key.clone(), resolve(root, item, depth + 1));
                 }
             }
         }
@@ -491,10 +493,9 @@ fn read_rules(tree: &Tree, built: &mut Built) -> Result<(), CoreError> {
             ),
             None => None,
         };
-        let pattern = match matched.and_then(|m| m.path.as_deref()) {
-            Some(pattern) => Some(PathPattern::compile(pattern)),
-            None => None,
-        };
+        let pattern = matched
+            .and_then(|m| m.path.as_deref())
+            .map(PathPattern::compile);
         let chaos = Chaos::from_rule(rule.delay_ms, rule.chaos.as_ref());
         let rule_id = rule.id.clone();
         let respond = rule.respond.clone();

@@ -106,9 +106,7 @@ function fields(body, sdl = SCHEMA_SDL) {
 
 function introspection(sdl = SCHEMA_SDL) {
   const types = [];
-  for (const [, keyword, name, body] of sdl.matchAll(
-    /^(enum|type|input) (\w+) \{(.*)\}$/gm,
-  )) {
+  for (const [, keyword, name, body] of sdl.matchAll(/^(enum|type|input) (\w+) \{(.*)\}$/gm)) {
     const base = {
       kind: "OBJECT",
       name,

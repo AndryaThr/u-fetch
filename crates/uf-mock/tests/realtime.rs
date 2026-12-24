@@ -73,9 +73,7 @@ async fn archived_session_is_replayed_with_its_rhythm() {
     write(
         root,
         "mocks/replay.mock.yaml",
-        &format!(
-            "format: 1\nid: REPLAY\nname: Replay\nrealtime:\n  path: /ws/replay\n  protocol: ws\n  replay:\n    session: 1\n    speed: 1\n"
-        ),
+        "format: 1\nid: REPLAY\nname: Replay\nrealtime:\n  path: /ws/replay\n  protocol: ws\n  replay:\n    session: 1\n    speed: 1\n",
     );
 
     // Identifiant de session réel (la valeur ci-dessus est remplacée).
@@ -108,8 +106,8 @@ async fn archived_session_is_replayed_with_its_rhythm() {
             arrivals.push((start.elapsed().as_secs_f64() * 1000.0, text.to_string()));
         }
     }
-    for index in 0..4 {
-        assert_eq!(arrivals[index].1, format!("{{\"tick\":{index}}}"));
+    for (index, arrival) in arrivals.iter().enumerate() {
+        assert_eq!(arrival.1, format!("{{\"tick\":{index}}}"));
     }
     for pair in arrivals.windows(2) {
         let delta = pair[1].0 - pair[0].0;

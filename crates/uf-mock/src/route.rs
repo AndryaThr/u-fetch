@@ -32,8 +32,8 @@ pub struct Variant {
 /// Générateur d'une route sans exemple figé.
 #[derive(Debug)]
 pub enum Generator {
-    Graphql(GraphqlMock),
-    Soap(SoapMock),
+    Graphql(Box<GraphqlMock>),
+    Soap(Box<SoapMock>),
 }
 
 /// WSDL et opérations d'un port SOAP à simuler.
@@ -375,6 +375,9 @@ fn route_reply(route: &Route, params: &HashMap<String, String>, req: &Request<'_
     Reply::json(200, "{}", route.source.clone())
 }
 
+/// Statut, en-têtes et body d'une réponse avant chaos.
+type BaseReply = (u16, Vec<(String, String)>, Option<String>);
+
 fn rule_reply(
     state: &State,
     rule: &Rule,
@@ -383,7 +386,7 @@ fn rule_reply(
     params: &HashMap<String, String>,
     req: &Request<'_>,
 ) -> Reply {
-    let mut base: Option<(u16, Vec<(String, String)>, Option<String>)> = None;
+    let mut base: Option<BaseReply> = None;
     if let Some(name) = &respond.example {
         let variant = route
             .and_then(|route| find_variant(&route.variants, name))

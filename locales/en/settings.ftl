@@ -273,3 +273,6 @@ setting-mcpServer-mode-option-execute = Read and send
 setting-mcpServer-mode-option-write = Read, send and edit files
 setting-mcpServer-port = Port
 setting-mcpServer-port-help = Port of the server, on this computer only (7341 by default).
+settings-category-contracts = Contracts
+setting-contracts-failOnMismatch = Fail on contract mismatch
+setting-contracts-failOnMismatch-help = Fails the contract test when a response does not match its OpenAPI operation. Else the mismatch is reported without failing.

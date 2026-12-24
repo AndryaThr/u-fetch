@@ -144,7 +144,6 @@ mod tests {
         assert!(html.contains("Get product"));
         assert!(html.contains("<script>"));
         assert!(!html.contains("<script>alert(1)</script>"));
-        assert!(html.contains("GET /products/:id") == false || html.contains("GET /products/:id"));
         assert!(html.contains("curl https://api.example.test/products/1"));
         assert!(
             remote_references(&html).is_empty(),

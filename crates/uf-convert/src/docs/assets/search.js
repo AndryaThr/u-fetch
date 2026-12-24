@@ -8,10 +8,14 @@
     var words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
     results.innerHTML = "";
     if (!words.length) return;
-    var found = index.filter(function (item) {
-      var hay = (item.title + " " + item.section + " " + item.text).toLowerCase();
-      return words.every(function (word) { return hay.indexOf(word) >= 0; });
-    }).slice(0, 40);
+    var found = index
+      .filter(function (item) {
+        var hay = (item.title + " " + item.section + " " + item.text).toLowerCase();
+        return words.every(function (word) {
+          return hay.indexOf(word) >= 0;
+        });
+      })
+      .slice(0, 40);
     found.forEach(function (item) {
       var li = document.createElement("li");
       var a = document.createElement("a");

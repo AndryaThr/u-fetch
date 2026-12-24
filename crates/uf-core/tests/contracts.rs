@@ -98,7 +98,7 @@ fn play(fixture: &Fixture, paths: &[String]) -> Vec<ItemResult> {
     .results
 }
 
-fn contract_of<'a>(result: &'a ItemResult) -> &'a uf_core::runner::RunnerTest {
+fn contract_of(result: &ItemResult) -> &uf_core::runner::RunnerTest {
     result
         .tests
         .iter()

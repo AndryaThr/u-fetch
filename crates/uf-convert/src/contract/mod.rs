@@ -76,7 +76,7 @@ pub fn operation(root: &Value, operation_id: &str) -> Option<Operation> {
 }
 
 /// Statut documenté → définition de réponse (exact, `2XX`, puis `default`).
-fn response_for<'a>(responses: &'a Value, status: u16) -> Option<&'a Value> {
+fn response_for(responses: &Value, status: u16) -> Option<&Value> {
     let map = responses.as_object()?;
     map.get(&status.to_string())
         .or_else(|| map.get(&format!("{}XX", status / 100)))

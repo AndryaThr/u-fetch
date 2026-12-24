@@ -103,10 +103,10 @@ pub fn url_path(url: &str) -> String {
     if let Some(at) = raw.find("://") {
         let after = &raw[at + 3..];
         rest = after.find('/').map_or("/", |slash| &after[slash..]);
-    } else if raw.starts_with("{{") {
-        if let Some(end) = raw.find("}}") {
-            rest = &raw[end + 2..];
-        }
+    } else if raw.starts_with("{{")
+        && let Some(end) = raw.find("}}")
+    {
+        rest = &raw[end + 2..];
     }
     normalize(&mustache_to_param(rest))
 }

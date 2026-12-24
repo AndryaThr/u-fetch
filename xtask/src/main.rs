@@ -587,15 +587,6 @@ fn fuzz(seconds: Option<&str>) -> Result {
 
 const PRE_COMMIT: &str = "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo fmt --all --check\nyarn lint\n# Le corpus de secrets doit rester juste (plan 38).\ncargo run --quiet -p ufetch -- scan tests/corpus/secrets/negatives >/dev/null\nif cargo run --quiet -p ufetch -- scan tests/corpus/secrets/positives >/dev/null; then\n  echo 'scan des secrets : le corpus positif n’est pas détecté' >&2\n  exit 1\nfi\n";
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn translations_pass_the_check() {
-        let (errors, _warnings) = super::i18n::check(&super::root());
-        assert!(errors.is_empty(), "{}", errors.join("\n"));
-    }
-}
-
 const PRE_PUSH: &str = "#!/bin/sh\n# Installé par `cargo xtask hooks`.\nset -e\ncargo xtask check\ncargo xtask bench\n";
 
 fn hooks() -> Result {
@@ -628,4 +619,12 @@ fn make_executable(path: &Path) -> Result {
 #[cfg(not(unix))]
 fn make_executable(_: &Path) -> Result {
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn translations_pass_the_check() {
+        let (errors, _warnings) = super::i18n::check(&super::root());
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
+    }
 }

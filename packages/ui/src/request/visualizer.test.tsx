@@ -2,9 +2,13 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import Handlebars from "handlebars";
 import type { Visualizer } from "../bindings";
-import { VisualizerView, visualizerDocument } from "./VisualizerView";
+import { VisualizerView } from "./VisualizerView";
+import { visualizerDocument } from "./visualizerDocument";
 
-const visualizer: Visualizer = { template: "<p>{{name}} — {{#each items}}{{this}}{{/each}}</p>", data: { name: "Ada", items: [1, 2] } };
+const visualizer: Visualizer = {
+  template: "<p>{{name}} — {{#each items}}{{this}}{{/each}}</p>",
+  data: { name: "Ada", items: [1, 2] },
+};
 
 describe("visualiseur (plan 59)", () => {
   it("le document de l'iframe est isolé et porte la CSP stricte", () => {

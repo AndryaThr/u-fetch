@@ -322,7 +322,7 @@ fn find_rps(value: &serde_json::Value) -> Option<f64> {
 fn text_rate(text: &str) -> Option<f64> {
     text.lines().find_map(|line| {
         let rest = line.trim().strip_prefix("Requests/sec:")?;
-        rest.trim().split_whitespace().next()?.parse().ok()
+        rest.split_whitespace().next()?.parse().ok()
     })
 }
 fn main() {
