@@ -1,0 +1,16 @@
+name: ufetch
+on: [push, pull_request]
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ufetch
+        run: cargo build --locked --profile release-cli -p ufetch
+      - name: Run the collection
+        run: ./target/release-cli/ufetch run ./examples/ci-example/shop -e ci --reporter-junit-export junit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ufetch-report
+          path: junit.xml

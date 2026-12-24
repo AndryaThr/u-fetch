@@ -1,0 +1,7 @@
+format: 1
+id: CIH1
+name: Health
+method: GET
+url: http://127.0.0.1:4010/health
+expect:
+  status: [200]

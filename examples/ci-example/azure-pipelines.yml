@@ -1,0 +1,11 @@
+trigger:
+  - main
+pool:
+  vmImage: ubuntu-latest
+steps:
+  - script: ufetch run ./shop -e ci --reporter-junit-export junit.xml
+  - task: PublishTestResults@2
+    condition: always()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: junit.xml

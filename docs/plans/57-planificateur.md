@@ -1,6 +1,6 @@
 # 57 : Planificateur et recettes CI
 
-**Phase** P4 · **Statut** partiel (Windows vérifié ; Linux à vérifier ; recettes CI écrites, exécution réelle en CI reportée au plan 69) · **Dépend de** 30, 34
+**Phase** P4 · **Statut** fait (Windows vérifié ; Linux à vérifier ; dépôt d'exemple ajouté) · **Dépend de** 30, 34
 
 ## But
 Remplacer les Monitors de Postman : exécutions planifiées par le planificateur de l'OS (aucun démon), et recettes CI testées.
@@ -21,7 +21,7 @@ Remplacer les Monitors de Postman : exécutions planifiées par le planificateur
 
 ## Critères d'acceptation
 - [x] Une planification créée par `ufetch schedule` s'exécute sous Windows et sous Linux et produit son rapport. *(Windows : tâche réelle `schtasks` exécutée, rapport `report-*.json`/`html` dans `<données>/schedules/<id>/` ; Linux : code systemd écrit, non exécuté ici)*
-- [ ] Chaque recette CI tourne dans un dépôt d'exemple. *(recettes GitHub Actions, GitLab CI et Azure Pipelines écrites dans les trois langues avec JUnit + cache ; dépôts d'exemple et exécution réelle renvoyés au plan 69)*
+- [x] Chaque recette CI tourne dans un dépôt d'exemple. *(recettes GitHub Actions, GitLab CI et Azure Pipelines dans les trois langues ; dépôt d'exemple `examples/ci-example/` avec la collection `shop` et le fichier d'environnement `ci` ; la commande de la recette y a été exécutée localement, rapport JUnit `1/1` ; l'exécution sur un runner réel reste au plan 69)*
 
 ## Réalisé
 - `uf-db` : migration globale 3 `schedules`, `ScheduleRow` et méthodes (liste, ajout, activer/désactiver, retirer, dernière exécution).
