@@ -294,3 +294,124 @@ fn history_follows_an_item_by_its_id() {
     assert_eq!(escape.unwrap_err().code, "file-unsupported");
     drop_repo(&root);
 }
+
+#[test]
+fn blame_d_un_header_suit_les_renommages_par_ulid() {
+    let root = repo("blame");
+    let with_header = |token: &str| {
+        format!(
+            "{}headers:\n  - name: Authorization\n    value: {token}\n",
+            request("GET", "/v1")
+        )
+    };
+    write(&root, PATH, &with_header("Bearer one"));
+    ok(&root, &["add", "--all"]);
+    let out = git(
+        &root,
+        &["-c", "user.name=Alice", "commit", "-qm", "header one"],
+    );
+    assert!(out.status.success());
+    let header_one = git(&root, &["rev-parse", "HEAD"]);
+    let header_one = String::from_utf8_lossy(&header_one.stdout)
+        .trim()
+        .to_owned();
+
+    // Déplacé et réécrit : git n'y voit pas un renommage, l'ancien chemin est repris.
+    let moved = "collection/users/get.req.yaml";
+    let long = format!(
+        "{}docs: |\n{}",
+        with_header("Bearer one"),
+        "  a line of documentation\n".repeat(60)
+    );
+    write(&root, moved, &long);
+    write(&root, PATH, &request("GET", "/other").replace("R1", "R2"));
+    commit(&root, "move and rewrite");
+    write(&root, moved, &long.replace("/v1", "/v2"));
+    commit(&root, "url v2");
+    write(
+        &root,
+        moved,
+        &long
+            .replace("/v1", "/v2")
+            .replace("Bearer one", "Bearer two"),
+    );
+    ok(&root, &["add", "--all"]);
+    let out = git(
+        &root,
+        &[
+            "-c",
+            "user.name=Charlie",
+            "-c",
+            "user.email=c@example.test",
+            "commit",
+            "-qm",
+            "header two",
+        ],
+    );
+    assert!(out.status.success());
+    let two = String::from_utf8_lossy(&git(&root, &["rev-parse", "HEAD"]).stdout)
+        .trim()
+        .to_owned();
+
+    let versions = semantic::field_blame(&root, "R1", "headers[Authorization].value").unwrap();
+    assert_eq!(versions.len(), 2, "{versions:?}");
+    assert_eq!(versions[0].commit, two);
+    assert_eq!(versions[0].author, "Charlie");
+    assert_eq!(versions[0].message, "header two");
+    assert_eq!(versions[0].value, "Bearer two");
+    assert_eq!(versions[1].commit, header_one);
+    assert_eq!(versions[1].author, "Alice");
+    assert_eq!(versions[1].message, "header one");
+    assert_eq!(versions[1].value, "Bearer one");
+    assert!(versions[0].date >= versions[1].date);
+
+    // L'élément entier : même historique, valeur plus large.
+    let whole = semantic::field_blame(&root, "R1", "headers[Authorization]").unwrap();
+    assert_eq!(whole.len(), 2);
+    assert!(whole[0].value.contains("Bearer two"), "{}", whole[0].value);
+    // L'URL n'a changé qu'une fois après sa création, dans un autre fichier.
+    let url = semantic::field_blame(&root, "R1", "url").unwrap();
+    assert_eq!(url.len(), 2, "{url:?}");
+    assert_eq!(url[0].message, "url v2");
+    assert_eq!(url[0].value, "/v2");
+    assert_eq!(url[1].value, "/v1");
+    // Un champ inconnu n'a pas d'historique ; un identifiant inconnu est une erreur.
+    assert!(
+        semantic::field_blame(&root, "R1", "doesNotExist")
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        semantic::field_blame(&root, "NOPE", "url")
+            .unwrap_err()
+            .code,
+        "version-not-found"
+    );
+    drop_repo(&root);
+}
+
+#[test]
+fn rebase_interactif_semantique_continue_avec_un_reword() {
+    let root = repo("irebase");
+    diverge(&root, &request("GET", "/v2"), &request("POST", "/v1"));
+    write(&root, PATH, &request("GET", "/v3"));
+    commit(&root, "mine again");
+    let plan = git::rebase_plan(&root, "other").unwrap();
+    assert_eq!(plan.len(), 2);
+    let todo = vec![
+        git::TodoItem {
+            commit: plan[0].commit.clone(),
+            action: git::TodoAction::Reword("feat: vers v2".into()),
+        },
+        plan[1].clone(),
+    ];
+    semantic::operate(&root, || git::rebase_interactive(&root, "other", &todo)).unwrap();
+    assert_eq!(read(&root, PATH), request("POST", "/v3"));
+    assert!(clean(&root));
+    let subjects = git(&root, &["log", "--format=%s", "-4"]);
+    let subjects = String::from_utf8_lossy(&subjects.stdout)
+        .trim_end()
+        .to_owned();
+    assert_eq!(subjects, "mine again\nfeat: vers v2\ntheirs\nbase");
+    drop_repo(&root);
+}

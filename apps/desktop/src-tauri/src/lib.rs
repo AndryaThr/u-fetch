@@ -29,9 +29,10 @@ use uf_core::exec::realtime::{Event as RealtimeEvent, RealtimeEngine};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
 use uf_core::git::{
     BranchRow, CommitRow, FileDiff, FilePatch, FileStat, FileStatus, FileVersion, GitOverview,
-    GraphPage, ReflogEntry, RemoteRow, RepoExtras, ResetMode, RestorePreview, StashRow, TagRow,
+    GraphPage, RebasePreview, ReflogEntry, RemoteRow, RepoExtras, ResetMode, RestorePreview,
+    StashRow, TagRow, TodoItem,
 };
-use uf_core::git_semantic::{ConflictFile, ItemComparison, ItemDiff, Resolution};
+use uf_core::git_semantic::{ConflictFile, FieldVersion, ItemComparison, ItemDiff, Resolution};
 use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
 use uf_core::graphql_builder::{GraphqlEdit, GraphqlSelection};
 use uf_core::grpc::{GrpcMessage, GrpcRequest, GrpcService, Reflected};
@@ -3727,6 +3728,68 @@ async fn item_restore(
     .await
 }
 
+/// Plan initial d'un rebase interactif : commits de `base..HEAD`, du plus ancien au plus récent.
+#[tauri::command]
+async fn git_rebase_plan(
+    app: tauri::AppHandle,
+    collection_id: String,
+    base: String,
+) -> Result<Vec<TodoItem>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::rebase_plan(tree.root(), &base)
+    })
+    .await
+}
+
+/// Aperçu du résultat d'un rebase interactif, sans l'exécuter.
+#[tauri::command]
+async fn git_rebase_preview(
+    app: tauri::AppHandle,
+    collection_id: String,
+    base: String,
+    todo: Vec<TodoItem>,
+) -> Result<RebasePreview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git::rebase_preview(tree.root(), &base, &todo)
+    })
+    .await
+}
+
+/// Exécute le rebase interactif ; un conflit est résolu champ par champ (plan 36).
+#[tauri::command]
+async fn git_rebase_interactive(
+    app: tauri::AppHandle,
+    collection_id: String,
+    base: String,
+    todo: Vec<TodoItem>,
+) -> Result<GitOverview, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::operate(tree.root(), || {
+            uf_core::git::rebase_interactive(tree.root(), &base, &todo)
+        })?;
+        uf_core::git::overview(tree.root())
+    })
+    .await
+}
+
+/// Historique d'un champ d'un élément, suivi par son identifiant (blame sémantique).
+#[tauri::command]
+async fn field_blame(
+    app: tauri::AppHandle,
+    collection_id: String,
+    item_id: String,
+    path: String,
+) -> Result<Vec<FieldVersion>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::git_semantic::field_blame(tree.root(), &item_id, &path)
+    })
+    .await
+}
+
 /// Moteur HTTP de l'application.
 struct Http {
     engine: Arc<HttpEngine>,
@@ -4878,6 +4941,9 @@ fn builder() -> Builder<tauri::Wry> {
                 git_branch_delete_remote,
                 git_set_upstream,
                 git_rebase,
+                git_rebase_plan,
+                git_rebase_preview,
+                git_rebase_interactive,
                 git_remote_branches,
                 git_remotes,
                 git_remote_add,
@@ -4896,6 +4962,7 @@ fn builder() -> Builder<tauri::Wry> {
                 item_history,
                 item_compare,
                 item_restore,
+                field_blame,
                 resolve_preview,
                 environments_list,
                 environment_activate,
@@ -5019,6 +5086,11 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<ConflictFile>()
         .register::<Resolution>()
         .register::<FileVersion>()
+        .register::<uf_core::git_semantic::FieldVersion>()
+        .register::<TodoItem>()
+        .register::<uf_core::git::TodoAction>()
+        .register::<RebasePreview>()
+        .register::<uf_core::git::RebasePreviewItem>()
         .register::<ItemComparison>()
         .register::<FilePatch>()
         .register::<FileStat>()

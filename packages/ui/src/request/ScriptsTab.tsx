@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { CoreError, ScriptNote } from "../bindings";
 import { useApp } from "../context";
+import { Icon } from "../icons";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
 import { Select } from "../ui/field";
@@ -21,11 +22,14 @@ export function ScriptsTab({
   collectionId,
   scripts = {},
   onChange,
+  onBlame,
 }: {
   collectionId: string;
   scripts?: ScriptsDraft;
   /** `undefined` : plus aucun script ni dialecte à écrire. */
   onChange(scripts: ScriptsDraft | undefined): void;
+  /** Historique du champ `scripts.<phase>` (assertions et scripts). */
+  onBlame?(path: string): void;
 }) {
   const { i18n, transport, collections } = useApp();
   const { t } = i18n;
@@ -101,9 +105,22 @@ export function ScriptsTab({
       </div>
       {PHASES.map(([key, title, hint]) => (
         <section key={key} className="flex min-h-24 flex-1 flex-col">
-          <h2 className="px-3 py-1.5 text-fg-muted" title={t(hint)}>
-            {t(title)}
-          </h2>
+          <div className="flex items-center gap-1 px-3">
+            <h2 className="flex-1 py-1.5 text-fg-muted" title={t(hint)}>
+              {t(title)}
+            </h2>
+            {onBlame && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`${t("git-blame-field")} ${t(title)}`}
+                title={t("git-blame-field")}
+                onClick={() => onBlame(`scripts.${key}`)}
+              >
+                <Icon name="app.history" />
+              </Button>
+            )}
+          </div>
           <div className="min-h-0 flex-1 border-y border-border">
             <CodeEditor
               // Les aides se lisent à la création : un autre dialecte, un autre éditeur.

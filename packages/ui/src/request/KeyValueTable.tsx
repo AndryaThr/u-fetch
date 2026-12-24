@@ -32,12 +32,15 @@ export function KeyValueTable({
   suggestions,
   fixed = false,
   label,
+  onBlame,
 }: {
   rows: readonly KeyValueDraft[];
   onChange(rows: KeyValueDraft[]): void;
   suggestions?: readonly string[];
   fixed?: boolean;
   label: string;
+  /** Ouvre l'historique du champ nommé par `name`. */
+  onBlame?(name: string): void;
 }) {
   const { t } = useApp().i18n;
   const listId = useId();
@@ -119,7 +122,18 @@ export function KeyValueTable({
                       />
                     </td>
                   ))}
-                  <td className="text-center">
+                  <td className="text-center whitespace-nowrap">
+                    {real && onBlame && row.name !== "" && (
+                      <button
+                        type="button"
+                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-fg-muted hover:text-accent"
+                        aria-label={`${t("git-blame-field")} ${row.name}`}
+                        title={t("git-blame-field")}
+                        onClick={() => onBlame(row.name)}
+                      >
+                        <Icon name="app.history" className="size-3.5" />
+                      </button>
+                    )}
                     {real && !fixed && (
                       <button
                         type="button"
