@@ -260,3 +260,96 @@ fn runtime() -> Result<tokio::runtime::Runtime, CoreError> {
         .build()
         .map_err(failed)
 }
+
+// ---------------------------------------------------------------- assistant (plan 63)
+
+impl uf_core::assistant::Host for Server {
+    fn tools(
+        &self,
+        collection: Option<&str>,
+    ) -> Result<Vec<uf_core::assistant::ToolSpec>, CoreError> {
+        let workspace = self.shared.workspace(collection)?;
+        let policy = workspace.policy(&self.shared.options)?;
+        Ok(tools::assistant_tools(&policy))
+    }
+
+    fn call(
+        &self,
+        collection: Option<&str>,
+        name: &str,
+        arguments: &Value,
+    ) -> Result<Value, CoreError> {
+        let workspace = self.shared.workspace(collection)?;
+        let policy = workspace.policy(&self.shared.options)?;
+        let def = tools::find(name)
+            .ok_or_else(|| CoreError::new("mcp-tool-unknown").arg("name", name))?;
+        if !def.allowed(&policy) {
+            return Err(CoreError::new("mcp-mode")
+                .arg("tool", def.name)
+                .arg("mode", def.level.as_str()));
+        }
+        if def.level == McpMode::Write {
+            return Err(CoreError::new("assistant-write-tool").arg("tool", def.name));
+        }
+        let mut args = arguments
+            .as_object()
+            .cloned()
+            .ok_or_else(|| CoreError::new("mcp-arguments").arg("message", "object"))?;
+        args.remove("collection");
+        if let Some(confirm) = &def.confirm
+            && policy.confirm.contains(confirm)
+        {
+            return Err(CoreError::new("assistant-confirm-required").arg("tool", def.name));
+        }
+        if def.sends {
+            let wanted = args.get("environment").and_then(Value::as_str);
+            let access = workspace.access(&policy, wanted)?;
+            if access.protected
+                && policy
+                    .confirm
+                    .contains(&uf_model::collection::McpConfirm::Protected)
+            {
+                return Err(CoreError::new("assistant-confirm-required").arg("tool", def.name));
+            }
+            if let Some(environment) = access.name {
+                args.insert("environment".into(), environment.into());
+            }
+        }
+        let call = tools::Call {
+            shared: self.shared.clone(),
+            ws: workspace,
+            policy,
+            origin: "assistant".to_owned(),
+            session: "assistant".to_owned(),
+            cancelled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            progress: Box::new(|_, _, _| {}),
+        };
+        let value = (def.run)(&call, Value::Object(args))?;
+        self.shared.shown(value)
+    }
+
+    fn read(&self, collection: Option<&str>, path: &str) -> Result<Option<String>, CoreError> {
+        let workspace = self.shared.workspace(collection)?;
+        let storage = workspace.tree.storage();
+        if !storage.exists(path) {
+            return Ok(None);
+        }
+        let bytes = storage.read(path).map_err(|error| {
+            CoreError::new("io")
+                .arg("path", path)
+                .arg("message", error.to_string())
+        })?;
+        String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| CoreError::new("file-not-utf8").arg("path", path))
+    }
+
+    fn check(
+        &self,
+        _collection: Option<&str>,
+        path: &str,
+        content: &str,
+    ) -> Result<Vec<String>, CoreError> {
+        uf_core::assistant::check_draft(path, content)
+    }
+}

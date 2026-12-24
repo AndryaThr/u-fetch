@@ -34,6 +34,9 @@
     "mcpServer": {
       "$ref": "#/$defs/McpServerSettings"
     },
+    "assistant": {
+      "$ref": "#/$defs/AssistantSettings"
+    },
     "contracts": {
       "$ref": "#/$defs/ContractSettings"
     },
@@ -537,6 +540,59 @@
         "read-only",
         "execute",
         "write"
+      ]
+    },
+    "AssistantSettings": {
+      "description": "Assistant IA local (plan 63) : désactivé par défaut, aucun appel sans\nconfiguration explicite. `keySecret` est le nom d'une variable secrète.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "provider": {
+          "$ref": "#/$defs/LlmProvider",
+          "default": "ollama"
+        },
+        "url": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "keySecret": {
+          "type": "string"
+        },
+        "maxSteps": {
+          "description": "Nombre maximal d'allers-retours avec le modèle (garde-fou).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 8
+        }
+      },
+      "required": [
+        "enabled",
+        "provider",
+        "maxSteps"
+      ]
+    },
+    "LlmProvider": {
+      "description": "Forme de l'API d'un modèle de langage.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic",
+            "ollama"
+          ]
+        },
+        {
+          "description": "API d'un autre fournisseur, compatible avec celle d'OpenAI.",
+          "type": "string",
+          "const": "compatible"
+        }
       ]
     },
     "ContractSettings": {

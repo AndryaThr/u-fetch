@@ -295,3 +295,24 @@ fn page<T>(items: impl IntoIterator<Item = T>, cursor: Option<&str>) -> Result<P
 pub(crate) fn value(from: impl Serialize) -> Value {
     serde_json::to_value(from).unwrap_or_default()
 }
+
+/// Définition des outils MCP offerts à l'assistant interne (plan 63).
+/// Même politique que pour un client MCP ; le niveau d'écriture est signalé
+/// pour que la boucle remplace ces outils par une proposition.
+pub(crate) fn assistant_tools(policy: &Policy) -> Vec<uf_core::assistant::ToolSpec> {
+    all()
+        .iter()
+        .filter(|def| def.allowed(policy))
+        .map(|def| uf_core::assistant::ToolSpec {
+            definition: uf_model::protocol::LlmTool {
+                name: def.name.to_owned(),
+                description: Some(def.description.to_owned()),
+                input_schema: Some(uf_model::protocol::Any(uf_core::convert::ir::json_to_node(
+                    &Value::Object(def.input.clone()),
+                ))),
+                extra: Default::default(),
+            },
+            write: def.level == McpMode::Write,
+        })
+        .collect()
+}

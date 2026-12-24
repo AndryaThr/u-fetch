@@ -3,6 +3,7 @@
 //! Toute la logique vit dans `uf-core` ; ici on ne fait qu'exposer l'API à l'UI.
 
 mod agents;
+mod assistant;
 mod mock;
 #[cfg(feature = "spike")]
 mod spike;
@@ -4781,6 +4782,9 @@ fn builder() -> Builder<tauri::Wry> {
                 agents::agent_server_watch,
                 agents::agent_server_answer,
                 agents::agent_calls,
+                assistant::assistant_status,
+                assistant::assistant_send,
+                assistant::assistant_apply,
                 collections_list,
                 collection_create,
                 import_pick_file,
@@ -5158,6 +5162,9 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<agents::AgentEvent>()
         .register::<agents::AgentServer>()
         .register::<uf_core::db::AgentCall>()
+        .register::<uf_core::assistant::AssistantOutcome>()
+        .register::<uf_core::assistant::Proposal>()
+        .register::<assistant::AssistantStatus>()
         .register::<Theme>()
         .register::<ThemeInfo>()
         .register::<uf_core::theme::ThemeSource>();

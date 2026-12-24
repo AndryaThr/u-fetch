@@ -74,6 +74,14 @@ export const commands = {
 	agentServerAnswer: (id: string, allow: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("agent_server_answer", { id, allow }, options),
 	/** Derniers appels des agents sur une collection. */
 	agentCalls: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<AgentCall_Serialize[]>("agent_calls", { collectionId }, options),
+	assistantStatus: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<AssistantStatus_Serialize>("assistant_status", { collectionId }, options),
+	/**
+	 * Envoie un tour de conversation à l'assistant. Synchrone : un tour peut faire
+	 * plusieurs appels au modèle et durer ; la commande s'exécute hors du fil UI.
+	 */
+	assistantSend: (collectionId: string, prompt: string, context: string | null, options?: InvokeOptions) => __TAURI_INVOKE<AssistantOutcome_Serialize>("assistant_send", { collectionId, prompt, context }, options),
+	/** Applique une proposition **après confirmation** de l'utilisateur. */
+	assistantApply: (collectionId: string, path: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("assistant_apply", { collectionId, path, content }, options),
 	/** Collections connues, avec branche et état sur disque. */
 	collectionsList: (options?: InvokeOptions) => __TAURI_INVOKE<CollectionInfo_Serialize[]>("collections_list", undefined, options),
 	/** Crée une collection `name` dans `parent` (défaut : `general.collections.defaultFolder`). */
@@ -685,6 +693,54 @@ export type ArchivedSession_Serialize = {
 	sent: number,
 	received: number,
 	handshake: JsonValue | null,
+};
+
+/**  Bilan d'un tour : réponse finale et propositions non appliquées. */
+export type AssistantOutcome = AssistantOutcome_Serialize | AssistantOutcome_Deserialize;
+
+/**  Bilan d'un tour : réponse finale et propositions non appliquées. */
+export type AssistantOutcome_Deserialize = {
+	text: string,
+	proposals: Proposal_Deserialize[],
+	steps: number,
+	inputTokens: number,
+	outputTokens: number,
+	/**  `done` ou `maxSteps`. */
+	stopped: string,
+};
+
+/**  Bilan d'un tour : réponse finale et propositions non appliquées. */
+export type AssistantOutcome_Serialize = {
+	text: string,
+	proposals: Proposal_Serialize[],
+	steps: number,
+	inputTokens: number,
+	outputTokens: number,
+	/**  `done` ou `maxSteps`. */
+	stopped: string,
+};
+
+/**  État de l'assistant pour la page de réglages et le panneau. */
+export type AssistantStatus = AssistantStatus_Serialize | AssistantStatus_Deserialize;
+
+/**  État de l'assistant pour la page de réglages et le panneau. */
+export type AssistantStatus_Deserialize = {
+	enabled: boolean,
+	/**  Tous les champs obligatoires sont là (modèle, et clé si un secret est nommé). */
+	configured: boolean,
+	provider?: string | null,
+	model?: string | null,
+	hasKey: boolean,
+};
+
+/**  État de l'assistant pour la page de réglages et le panneau. */
+export type AssistantStatus_Serialize = {
+	enabled: boolean,
+	/**  Tous les champs obligatoires sont là (modèle, et clé si un secret est nommé). */
+	configured: boolean,
+	provider: string | null,
+	model: string | null,
+	hasKey: boolean,
 };
 
 /**  Provenance de l'authentification effective. */
@@ -2412,6 +2468,43 @@ export type OutputResult_Serialize = {
 
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
+
+/**  Brouillon proposé par le modèle, à relire puis confirmer. */
+export type Proposal = Proposal_Serialize | Proposal_Deserialize;
+
+/**  Brouillon proposé par le modèle, à relire puis confirmer. */
+export type Proposal_Deserialize = {
+	id: string,
+	path: string,
+	/**  `request`, `automation`, `graphql`… */
+	kind: string,
+	/**  Contenu actuel, absent s'il s'agit d'un nouveau fichier. */
+	before?: string | null,
+	after: string,
+	/**  Diff sémantique par champ (plan 36). */
+	changes: Change_Deserialize[],
+	/**  Patch textuel, pour l'affichage et la relecture. */
+	patch: string,
+	/**  Avertissements du dryRun (structure, références…), vides si tout va bien. */
+	validation: string[],
+};
+
+/**  Brouillon proposé par le modèle, à relire puis confirmer. */
+export type Proposal_Serialize = {
+	id: string,
+	path: string,
+	/**  `request`, `automation`, `graphql`… */
+	kind: string,
+	/**  Contenu actuel, absent s'il s'agit d'un nouveau fichier. */
+	before: string | null,
+	after: string,
+	/**  Diff sémantique par champ (plan 36). */
+	changes: Change_Serialize[],
+	/**  Patch textuel, pour l'affichage et la relecture. */
+	patch: string,
+	/**  Avertissements du dryRun (structure, références…), vides si tout va bien. */
+	validation: string[],
+};
 
 /**  Aperçu du résultat d'un rebase interactif, sans rien exécuter. */
 export type RebasePreview = {

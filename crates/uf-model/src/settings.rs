@@ -5,6 +5,7 @@
 //! vivent dans [`builtin`], pas dans le type.
 
 use crate::collection::{KeyValue, McpMode};
+use crate::protocol::LlmProvider;
 use crate::{record, string_enum};
 
 string_enum! {
@@ -280,6 +281,23 @@ record! {
 }
 
 record! {
+    /// Assistant IA local (plan 63) : désactivé par défaut, aucun appel sans
+    /// configuration explicite. `keySecret` est le nom d'une variable secrète.
+    pub struct AssistantSettings {
+        #[schemars(extend("default" = false))]
+        def(false) enabled: bool = "enabled",
+        #[schemars(extend("default" = "ollama"))]
+        def(LlmProvider::Ollama) provider: LlmProvider = "provider",
+        opt url: Option<String> = "url",
+        opt model: Option<String> = "model",
+        opt key_secret: Option<String> = "keySecret",
+        /// Nombre maximal d'allers-retours avec le modèle (garde-fou).
+        #[schemars(extend("default" = 8))]
+        def(8u32) max_steps: u32 = "maxSteps",
+    }
+}
+
+record! {
     /// Contrôle des contrats de réponse (plan 54, `contracts`).
     pub struct ContractSettings {
         /// Faire échouer le test quand une réponse s'écarte de son contrat.
@@ -300,6 +318,7 @@ record! {
         opt security: Option<SecuritySettings> = "security",
         opt scripts: Option<ScriptSettings> = "scripts",
         opt mcp_server: Option<McpServerSettings> = "mcpServer",
+        opt assistant: Option<AssistantSettings> = "assistant",
         opt contracts: Option<ContractSettings> = "contracts",
         #[schemars(default)]
         list ca_certificates: Vec<CaCertificate> = "caCertificates",
@@ -451,6 +470,15 @@ pub fn builtin(version: &str) -> AppSettings {
             enabled: Some(false),
             mode: None,
             port: Some(7341),
+            extra: Default::default(),
+        }),
+        assistant: Some(AssistantSettings {
+            enabled: false,
+            provider: LlmProvider::Ollama,
+            url: None,
+            model: None,
+            key_secret: None,
+            max_steps: 8,
             extra: Default::default(),
         }),
         contracts: Some(ContractSettings {

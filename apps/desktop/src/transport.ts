@@ -40,6 +40,11 @@ export const tauriTransport: Transport = {
   },
   agentServerAnswer: commands.agentServerAnswer,
   agentCalls: commands.agentCalls,
+  assistantStatus: commands.assistantStatus,
+  assistantSend: commands.assistantSend,
+  assistantApply: async (collectionId, path, content) => {
+    await commands.assistantApply(collectionId, path, content);
+  },
   themesList: commands.themesList,
   themeGet: commands.themeGet,
   themeSave: commands.themeSave,

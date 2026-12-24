@@ -106,7 +106,7 @@ pub(crate) struct AgentServer {
 }
 
 /// Collections ouvertes et toujours connues, avec les moteurs de l'application.
-fn exposed(app: &tauri::AppHandle) -> Vec<Workspace> {
+pub(crate) fn exposed(app: &tauri::AppHandle) -> Vec<Workspace> {
     let collections = &app.state::<CollectionsState>().inner().collections;
     let http = app.state::<Http>();
     let trees = app.state::<Trees>();

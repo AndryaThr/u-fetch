@@ -7,6 +7,8 @@ import type {
   Added,
   AppInfo,
   ArchivedSession,
+  AssistantOutcome,
+  AssistantStatus,
   AutoEvent,
   AutomationAction,
   AutomationReport,
@@ -139,6 +141,18 @@ export interface Transport {
   onAgentEvent(listener: (event: AgentEvent) => void): Promise<void>;
   agentServerAnswer(id: string, allow: boolean): Promise<null | void>;
   agentCalls(collectionId: string): Promise<AgentCall[]>;
+
+  // Assistant IA local (plan 63). Désactivé par défaut (assistant.enabled).
+  /** État lu sans appel réseau : activation, modèle, présence de la clé. */
+  assistantStatus(collectionId: string): Promise<AssistantStatus>;
+  /** Envoie un tour ; les propositions d'écriture ne sont pas encore appliquées. */
+  assistantSend(
+    collectionId: string,
+    prompt: string,
+    context: string | null,
+  ): Promise<AssistantOutcome>;
+  /** Applique une proposition après relecture et confirmation. */
+  assistantApply(collectionId: string, path: string, content: string): Promise<void>;
 
   // Schémas de couleurs (plan 10).
   /** Schémas intégrés et personnalisés, sans leurs couleurs. */

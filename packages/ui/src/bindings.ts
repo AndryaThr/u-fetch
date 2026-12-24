@@ -57,6 +57,27 @@ export type ArchivedSession = {
 	handshake?: JsonValue | null,
 };
 
+/**  Bilan d'un tour : réponse finale et propositions non appliquées. */
+export type AssistantOutcome = {
+	text: string,
+	proposals: Proposal[],
+	steps: number,
+	inputTokens: number,
+	outputTokens: number,
+	/**  `done` ou `maxSteps`. */
+	stopped: string,
+};
+
+/**  État de l'assistant pour la page de réglages et le panneau. */
+export type AssistantStatus = {
+	enabled: boolean,
+	/**  Tous les champs obligatoires sont là (modèle, et clé si un secret est nommé). */
+	configured: boolean,
+	provider?: string | null,
+	model?: string | null,
+	hasKey: boolean,
+};
+
 /**  Provenance de l'authentification effective. */
 export type AuthProvenance = {
 	itemId: string,
@@ -1023,6 +1044,23 @@ export type OutputResult = {
 
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
+
+/**  Brouillon proposé par le modèle, à relire puis confirmer. */
+export type Proposal = {
+	id: string,
+	path: string,
+	/**  `request`, `automation`, `graphql`… */
+	kind: string,
+	/**  Contenu actuel, absent s'il s'agit d'un nouveau fichier. */
+	before?: string | null,
+	after: string,
+	/**  Diff sémantique par champ (plan 36). */
+	changes: Change[],
+	/**  Patch textuel, pour l'affichage et la relecture. */
+	patch: string,
+	/**  Avertissements du dryRun (structure, références…), vides si tout va bien. */
+	validation: string[],
+};
 
 /**  Aperçu du résultat d'un rebase interactif, sans rien exécuter. */
 export type RebasePreview = {

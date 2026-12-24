@@ -1168,3 +1168,47 @@ fn http_asks_for_the_token_and_refuses_web_pages() {
     assert!(std::net::TcpStream::connect(address).is_err());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// L'assistant interne (plan 63) voit exactement les outils autorisés par la
+/// politique MCP de la collection, et lit par le même arbre.
+#[test]
+fn assistant_host_reuses_the_mcp_policy() {
+    use uf_core::assistant::Host as _;
+
+    let root = dir("assistant-host");
+    let backend = backend();
+    let workspace = workspace(&backend, &root, "mcp:\n  mode: read-only\n", true);
+    let server = Server::new(vec![workspace], Options::default());
+    let tools = server.tools(None).unwrap();
+    assert!(!tools.is_empty());
+    assert!(tools.iter().all(|tool| !tool.write));
+    assert!(
+        tools
+            .iter()
+            .any(|tool| tool.definition.name == "get_request")
+    );
+    assert!(
+        tools
+            .iter()
+            .all(|tool| tool.definition.name != "create_request")
+    );
+    assert!(
+        server
+            .read(None, "collection/echo.req.yaml")
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        server
+            .read(None, "collection/absente.req.yaml")
+            .unwrap()
+            .is_none()
+    );
+    // Un appel refusé par le mode de la collection l'est aussi pour l'assistant.
+    let refused = server.call(None, "create_request", &json!({})).unwrap_err();
+    assert!(matches!(
+        refused.code.as_str(),
+        "mcp-mode" | "mcp-tool-unknown"
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -211,7 +211,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 ### P5 : innovations avancées
 - [ ] [61 Proxy de capture](61-proxy-capture.md)
 - [ ] [62 Moteur de charge](62-moteur-charge.md)
-- [ ] [63 Assistant IA local](63-assistant-ia.md)
+- [x] [63 Assistant IA local](63-assistant-ia.md) (désactivé par défaut ; outils MCP, masquage, diffs relus)
 - [ ] [64 Plugins WASM](64-plugins-wasm.md)
 - [ ] [46 SOAP : WS-Security avancé](46-soap-complet.md#lot-p5--ws-security-avancé)
 - [ ] [35 Import Paw et RAML](35-import-export-etendu.md#lot-p5)

@@ -2,6 +2,7 @@
 //! n'utilisent que cette API, ce qui garantit un comportement identique.
 
 pub mod assertion;
+pub mod assistant;
 pub mod automation;
 pub mod automation_export;
 pub mod body;
