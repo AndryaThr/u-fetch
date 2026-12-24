@@ -202,7 +202,7 @@ Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus 
 - [ ] [55 Serveur de mock](55-serveur-mock.md)
 - [ ] [56 Documentation d'API](56-documentation-api.md)
 - [ ] [57 Planificateur](57-planificateur.md)
-- [ ] [58 Flows](58-flows.md)
+- [x] [58 Flows](58-flows.md) (Windows ; Linux à vérifier ; graphe à disposition calculée, pas de dagre/ELK)
 - [ ] [59 Visualizer](59-visualizer.md)
 - [ ] [60 Git : rebase et blame](60-git-rebase-blame.md)
 - [x] [42 WebSocket : STOMP](42-websocket.md#lot-p4--stomp) (Windows ; Linux et brokers réels à vérifier)

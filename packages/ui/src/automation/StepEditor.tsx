@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import type { ReactNode } from "react";
 import type { CoreError, EntryKind, IndexEntry } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
@@ -33,8 +34,11 @@ import {
   inlineOf,
   ownForm,
   requestOf,
+  uniqueId,
   withFields,
   type AutomationDraft,
+  type BranchDraft,
+  type ParallelBranchDraft,
   type ExtractFrom,
   type ExtractorDraft,
   type RetryDraft,
@@ -53,12 +57,16 @@ interface StepEditorProps {
   entry?: IndexEntry;
   onChange(step: StepDraft): void;
   onRename(id: string): void;
+  /** Sélectionne une autre étape, par exemple une étape imbriquée dans une branche. */
+  onSelect?(id: string | undefined): void;
 }
 
-/** Étape : un groupe, ou une requête. */
+/** Étape : un groupe, des branches, un parallèle, ou une requête. */
 export function StepEditor(props: StepEditorProps) {
   const { step, entry } = props;
   if (step.group) return <GroupEditor {...props} />;
+  if (step.branch) return <BranchEditor {...props} />;
+  if (step.parallel) return <ParallelEditor {...props} />;
   const session =
     SESSIONS.some((kind) => step[kind]) ||
     (entry && (SESSIONS as readonly EntryKind[]).includes(entry.kind)) ||
@@ -213,6 +221,292 @@ function GroupEditor({ collectionId, automation, step, onChange, onRename }: Ste
           </div>
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+/** Étapes d'une branche : on peut les choisir, les retirer ou en ajouter une. */
+function NestedSteps({
+  automation,
+  steps,
+  onChange,
+  onSelect,
+}: {
+  automation: AutomationDraft;
+  steps: readonly StepDraft[];
+  onChange(steps: StepDraft[]): void;
+  onSelect?(id: string | undefined): void;
+}) {
+  const { t } = useApp().i18n;
+  const taken = flatten(automation.steps).map((placed) => placed.step.id);
+  const add = () => {
+    const id = uniqueId(t("automation-step"), taken, "step");
+    onChange([...steps, { id, http: { method: "GET", url: "" } }]);
+    onSelect?.(id);
+  };
+  const move = (at: number, by: -1 | 1) => {
+    const target = at + by;
+    if (target < 0 || target >= steps.length) return;
+    const next = [...steps];
+    [next[at], next[target]] = [next[target]!, next[at]!];
+    onChange(next);
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      {steps.length === 0 && (
+        <p className="px-2 text-fg-muted">{t("automation-branch-no-steps")}</p>
+      )}
+      {steps.map((child, at) => (
+        <div key={child.id} className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label={t("automation-branch-open", { step: child.id })}
+            className="min-h-row min-w-0 flex-1 cursor-pointer truncate rounded-sm px-2 text-left hover:bg-bg-hover"
+            onClick={() => onSelect?.(child.id)}
+          >
+            {child.id}
+          </button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("automation-branch-up", { step: child.id })}
+            disabled={at === 0}
+            onClick={() => move(at, -1)}
+          >
+            <Icon name="action.up" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("automation-branch-down", { step: child.id })}
+            disabled={at === steps.length - 1}
+            onClick={() => move(at, 1)}
+          >
+            <Icon name="action.down" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("automation-branch-remove-step", { step: child.id })}
+            onClick={() => onChange(steps.filter((other) => other.id !== child.id))}
+          >
+            <Icon name="action.delete" />
+          </Button>
+        </div>
+      ))}
+      <div>
+        <Button variant="ghost" onClick={add}>
+          <Icon name="action.new" />
+          {t("automation-branch-add-step")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Réglages communs d'une étape qui porte des branches. */
+function FlowTabs({
+  automation,
+  step,
+  patch,
+  children,
+}: {
+  automation: AutomationDraft;
+  step: StepDraft;
+  patch: Patch;
+  children: ReactNode;
+}) {
+  const { t } = useApp().i18n;
+  return (
+    <Tabs defaultValue="flow">
+      <TabsList aria-label={t("automation-branch")} className="border-b border-border px-1">
+        <TabsTrigger value="flow">{t("automation-branch")}</TabsTrigger>
+        <TabsTrigger value="loop">{t("automation-tab-loop")}</TabsTrigger>
+        <TabsTrigger value="timing">{t("automation-tab-timing")}</TabsTrigger>
+        <TabsTrigger value="errors">{t("automation-tab-errors")}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="flow">{children}</TabsContent>
+      <TabsContent value="loop">
+        <LoopFields step={step} patch={patch} />
+      </TabsContent>
+      <TabsContent value="timing">
+        <div className="flex max-w-2xl flex-col gap-2 p-3">
+          <DelayBefore step={step} patch={patch} />
+          <DelayField
+            label={t("automation-delay")}
+            placeholder={formatDelay(automation.defaults?.delayMs) || t("automation-none")}
+            value={step.delayMs}
+            onChange={(delayMs) => patch({ delayMs })}
+          />
+        </div>
+      </TabsContent>
+      <TabsContent value="errors">
+        <div className="flex max-w-2xl flex-col gap-2 p-3">
+          <FlowFields automation={automation} step={step} patch={patch} />
+        </div>
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+/** Branches conditionnelles : la première condition vraie, sinon `else`. */
+function BranchEditor({ automation, step, onChange, onRename, onSelect }: StepEditorProps) {
+  const { t } = useApp().i18n;
+  const patch = (fields: Partial<StepDraft>) => onChange(withFields(step, fields));
+  const branches = step.branch ?? [];
+  const setBranches = (next: BranchDraft[]) => patch({ branch: next.length ? next : undefined });
+  const setWhen = (at: number, when: string) =>
+    setBranches(branches.map((branch, i) => (i === at ? { ...branch, when } : branch)));
+  const setElse = (at: number, yes: boolean) => {
+    let next = branches.map((branch, i) => {
+      if (i === at) {
+        return yes
+          ? { ...branch, when: undefined, else: true }
+          : { ...branch, else: undefined, when: branch.when ?? "" };
+      }
+      return yes && branch.else ? { ...branch, else: undefined, when: branch.when ?? "" } : branch;
+    });
+    if (yes) {
+      const chosen = next[at]!;
+      next = [...next.filter((_, i) => i !== at), chosen];
+    }
+    setBranches(next);
+  };
+  const addBranch = () => {
+    const at = branches.at(-1)?.else ? branches.length - 1 : branches.length;
+    const next = [...branches];
+    next.splice(at, 0, { when: "", steps: [] });
+    setBranches(next);
+  };
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-2 p-3">
+        <StepId key={step.id} id={step.id} onRename={onRename} />
+        <span className="text-fg-muted">{t("automation-branch")}</span>
+      </div>
+      <FlowTabs automation={automation} step={step} patch={patch}>
+        <div className="flex max-w-2xl flex-col gap-3 p-3">
+          {branches.map((branch, at) => (
+            <section key={at} className="flex flex-col gap-2 rounded-md border border-border p-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">
+                  {t("automation-branch-rank", { index: at + 1 })}
+                </span>
+                {branch.else ? (
+                  <span className="flex-1 text-fg-muted">{t("automation-branch-else")}</span>
+                ) : (
+                  <Input
+                    className="min-w-40 flex-1 font-editor"
+                    aria-label={t("automation-branch-when")}
+                    placeholder="{{ steps.login.status == 200 }}"
+                    spellCheck={false}
+                    value={branch.when ?? ""}
+                    onChange={(event) => setWhen(at, event.target.value)}
+                  />
+                )}
+                <label className="flex items-center gap-1.5 text-fg-muted">
+                  <input
+                    type="checkbox"
+                    checked={branch.else === true}
+                    onChange={(event) => setElse(at, event.target.checked)}
+                  />
+                  {t("automation-branch-else")}
+                </label>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("automation-branch-remove", { index: at + 1 })}
+                  onClick={() => setBranches(branches.filter((_, i) => i !== at))}
+                >
+                  <Icon name="action.delete" />
+                </Button>
+              </div>
+              <NestedSteps
+                automation={automation}
+                steps={branch.steps ?? []}
+                onSelect={onSelect}
+                onChange={(steps) =>
+                  setBranches(branches.map((other, i) => (i === at ? { ...other, steps } : other)))
+                }
+              />
+            </section>
+          ))}
+          {branches.length === 0 && <p className="text-fg-muted">{t("automation-branch-empty")}</p>}
+          <div>
+            <Button variant="ghost" onClick={addBranch}>
+              <Icon name="action.new" />
+              {t("automation-branch-add")}
+            </Button>
+          </div>
+        </div>
+      </FlowTabs>
+    </div>
+  );
+}
+
+/** Branches lancées ensemble, réunies par `join`. */
+function ParallelEditor({ automation, step, onChange, onRename, onSelect }: StepEditorProps) {
+  const { t } = useApp().i18n;
+  const patch = (fields: Partial<StepDraft>) => onChange(withFields(step, fields));
+  const branches = step.parallel ?? [];
+  const setBranches = (next: ParallelBranchDraft[]) =>
+    patch({ parallel: next.length ? next : undefined });
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-2 p-3">
+        <StepId key={step.id} id={step.id} onRename={onRename} />
+        <span className="text-fg-muted">{t("automation-parallel")}</span>
+      </div>
+      <FlowTabs automation={automation} step={step} patch={patch}>
+        <div className="flex max-w-2xl flex-col gap-3 p-3">
+          <Field label={t("automation-parallel-join")}>
+            <Select
+              value={step.join ?? "all"}
+              onChange={(event) =>
+                patch({ join: event.target.value === "any" ? "any" : undefined })
+              }
+            >
+              <option value="all">{t("automation-parallel-join-all")}</option>
+              <option value="any">{t("automation-parallel-join-any")}</option>
+            </Select>
+          </Field>
+          {branches.map((branch, at) => (
+            <section key={at} className="flex flex-col gap-2 rounded-md border border-border p-2">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold">
+                  {t("automation-branch-rank", { index: at + 1 })}
+                </span>
+                <span className="flex-1" />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("automation-branch-remove", { index: at + 1 })}
+                  onClick={() => setBranches(branches.filter((_, i) => i !== at))}
+                >
+                  <Icon name="action.delete" />
+                </Button>
+              </div>
+              <NestedSteps
+                automation={automation}
+                steps={branch.steps ?? []}
+                onSelect={onSelect}
+                onChange={(steps) =>
+                  setBranches(branches.map((other, i) => (i === at ? { ...other, steps } : other)))
+                }
+              />
+            </section>
+          ))}
+          {branches.length === 0 && (
+            <p className="text-fg-muted">{t("automation-parallel-empty")}</p>
+          )}
+          <div>
+            <Button variant="ghost" onClick={() => setBranches([...branches, { steps: [] }])}>
+              <Icon name="action.new" />
+              {t("automation-parallel-add")}
+            </Button>
+          </div>
+        </div>
+      </FlowTabs>
     </div>
   );
 }

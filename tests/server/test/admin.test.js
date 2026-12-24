@@ -98,6 +98,22 @@ describe("/__admin/log", () => {
   });
 });
 
+describe("/__admin/inflight-max", () => {
+  it("compte les requêtes en cours et remet le maximum à zéro", async () => {
+    const before = (await t.admin("/inflight-max")).body;
+    assert.equal(before.inflight, 0);
+    assert.equal(before.max, 0);
+    const runs = [1, 2, 3].map((n) => t.fetch(`/delay/120?n=${n}`));
+    await Promise.all(runs);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const peak = (await t.admin("/inflight-max")).body;
+    assert.ok(peak.max >= 3, JSON.stringify(peak));
+    assert.equal(peak.inflight, 0);
+    const again = (await t.admin("/inflight-max")).body;
+    assert.equal(again.max, 0);
+  });
+});
+
 describe("limites", () => {
   it("refuse un body de plus de 50 Mo avec un 413", async () => {
     const res = await t.fetch("/anything", {

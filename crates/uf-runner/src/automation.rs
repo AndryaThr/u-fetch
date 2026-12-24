@@ -8,14 +8,16 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::Read;
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uf_model::automation::{
-    Automation, Delay, ExtractFrom, Input, Loop, LoopError, LoopSource, OnError, RateLimit, Reauth,
-    SaveTo, Step, is_xpath,
+    Automation, Branch, Delay, ExtractFrom, Input, Join, Loop, LoopError, LoopSource, OnError,
+    ParallelBranch, RateLimit, Reauth, SaveTo, Step, is_xpath,
 };
 use uf_model::node::Node;
 use uf_model::{CoreError, ErrorArg};
@@ -28,7 +30,7 @@ use crate::items::{self, Format, Items};
 use crate::output::{Opening, OutputFile, Partial};
 use crate::paginate::Position;
 pub use crate::validate::check;
-use crate::validate::{DEFAULT_ITEM, RESERVED, fail, find};
+use crate::validate::{DEFAULT_ITEM, RESERVED, children, fail, find};
 use crate::{ItemResult, IterationSummary, RunReport, RunSummary, RunnerTest};
 
 mod files;
@@ -133,6 +135,16 @@ fn push(list: &mut Option<Value>, items: impl IntoIterator<Item = Value>) {
     }
 }
 
+/// Identifiants d'étapes d'une liste, groupes et branches compris.
+fn collect_ids(steps: &[Step], out: &mut Vec<String>) {
+    for step in steps {
+        out.push(step.id.clone());
+        for inner in children(step) {
+            collect_ids(inner, out);
+        }
+    }
+}
+
 /// Itération en cours d'une boucle.
 #[derive(Debug, Clone)]
 struct Frame {
@@ -194,8 +206,10 @@ impl RunContext {
     /// Oublie les sorties d'une étape et de ses sous-étapes.
     fn forget(&mut self, step: &Step) {
         self.steps.retain(|(key, _)| key != &step.id);
-        for inner in step.group.iter().flat_map(|group| &group.steps) {
-            self.forget(inner);
+        for inner in children(step) {
+            for child in inner {
+                self.forget(child);
+            }
         }
     }
 
@@ -204,9 +218,26 @@ impl RunContext {
         let output = self.output(&step.id);
         output.response = None;
         output.extracts.clear();
-        for inner in step.group.iter().flat_map(|group| &group.steps) {
-            self.forget(inner);
+        for inner in children(step) {
+            for child in inner {
+                self.forget(child);
+            }
         }
+    }
+
+    /// Rassemble les sorties d'une branche : seules les étapes qu'elle a
+    /// exécutées sont reprises, pour ne pas écraser celles des autres.
+    fn absorb(&mut self, other: RunContext, ids: &[String]) {
+        for (id, output) in other.steps {
+            if !ids.contains(&id) {
+                continue;
+            }
+            match self.steps.iter_mut().find(|(key, _)| key == &id) {
+                Some((_, slot)) => *slot = output,
+                None => self.steps.push((id, output)),
+            }
+        }
+        self.add_secrets(other.secrets);
     }
 
     /// Sorties des étapes d'un groupe, par identifiant.
@@ -447,8 +478,9 @@ pub struct Attempt {
     pub error: Option<CoreError>,
 }
 
-/// Hôte d'une automatisation : envoi complet, scripts et environnement.
-pub trait StepExecutor {
+/// Hôte d'une automatisation : envoi complet, scripts et environnement. Il est
+/// partagé par les branches parallèles et les itérations concurrentes.
+pub trait StepExecutor: Sync {
     /// Nom lisible de l'étape (celui de sa requête).
     fn name(&self, step: &Step) -> String;
 
@@ -844,15 +876,34 @@ struct Ended {
     own: Option<Delay>,
 }
 
+/// État d'une branche parallèle, rendu à la jonction.
+struct BranchOutcome {
+    ran: Result<bool, Halt>,
+    context: RunContext,
+    results: Vec<StepResult>,
+    files: files::Files,
+    next_at: Option<Instant>,
+}
+
+/// État d'une itération de boucle concurrente, à ranger dans l'ordre source.
+struct IterationOutcome {
+    ran: Result<bool, Halt>,
+    context: RunContext,
+    results: Vec<StepResult>,
+    files: files::Files,
+}
+
 struct Runner<'a> {
     automation: &'a Automation,
     executor: &'a dyn StepExecutor,
     control: &'a Control,
-    on_event: &'a mut dyn FnMut(&AutoEvent),
+    /// Reçoit chaque événement : l'appelant directement, ou un canal pour les
+    /// branches exécutées dans d'autres threads.
+    events: &'a dyn Fn(&AutoEvent),
     context: RunContext,
     expires: Option<Instant>,
     /// Départs récents, par limite (étape, ou `""` pour celle par défaut).
-    sent: HashMap<String, VecDeque<Instant>>,
+    sent: Arc<Mutex<HashMap<String, VecDeque<Instant>>>>,
     /// Départ au plus tôt de l'étape suivante.
     next_at: Option<Instant>,
     /// Arrivée de la réponse en cours de traitement.
@@ -864,6 +915,8 @@ struct Runner<'a> {
     rng: Rng,
     results: Vec<StepResult>,
     files: files::Files,
+    /// Étape dont les fichiers sont écrits à la jonction (itération parallèle).
+    defer_outputs: Option<String>,
 }
 
 /// Exécute `automation` (déjà vérifiée par [`check`]) et rend son rapport et le
@@ -904,16 +957,20 @@ pub fn run(
 
     let started_at = unix_ms();
     let start = Instant::now();
+    let hub = std::cell::RefCell::new(on_event);
+    let emit = |event: &AutoEvent| {
+        (hub.borrow_mut())(event);
+    };
     let mut runner = Runner {
         automation,
         executor,
         control,
-        on_event,
+        events: &emit,
         context,
         expires: automation
             .max_duration_ms
             .map(|ms| start + Duration::from_millis(ms)),
-        sent: HashMap::new(),
+        sent: Arc::new(Mutex::new(HashMap::new())),
         next_at: None,
         received_at: None,
         ended: None,
@@ -921,6 +978,7 @@ pub fn run(
         rng: Rng::new(started_at.to_bits()),
         results: Vec::new(),
         files: files::Files::new(automation, executor, resume)?,
+        defer_outputs: None,
     };
     let halted = runner.steps(&automation.steps[first..]);
     let outputs = runner.close_outputs(matches!(halted, Ok(false)));
@@ -942,7 +1000,7 @@ pub fn run(
         outputs,
     };
     runner.write_report(&mut report);
-    (runner.on_event)(&AutoEvent::Finished {
+    runner.emit(AutoEvent::Finished {
         report: report.clone(),
     });
     Ok((report, runner.context))
@@ -950,7 +1008,7 @@ pub fn run(
 
 impl Runner<'_> {
     fn emit(&mut self, event: AutoEvent) {
-        (self.on_event)(&event);
+        (self.events)(&event);
     }
 
     fn halted(&self) -> Result<(), Halt> {
@@ -1005,12 +1063,43 @@ impl Runner<'_> {
             let failed = self.steps(&group.steps)?;
             self.close(step);
             failed
+        } else if let Some(branches) = &step.branch {
+            self.ended = None;
+            let failed = self.branched(step, branches)?;
+            self.close(step);
+            failed
+        } else if let Some(branches) = &step.parallel {
+            self.ended = None;
+            let failed = self.parallel(branches, step.join.unwrap_or(Join::All))?;
+            // Chaque branche a son propre départ suivant : l'étape attend le plus
+            // tardif, puis son `delayMs` s'ajoute à partir de la jonction.
+            let branch_next = self.next_at;
+            if step.delay_ms.is_some() {
+                let ended = Ended {
+                    at: Instant::now(),
+                    asked: Duration::ZERO,
+                    own: None,
+                };
+                self.delay(ended, step.delay_ms);
+                if let Some(next) = branch_next {
+                    self.next_at = Some(self.next_at.map_or(next, |own| own.max(next)));
+                }
+            }
+            self.ended = Some(Ended {
+                at: Instant::now(),
+                asked: Duration::ZERO,
+                own: None,
+            });
+            failed
         } else if let Some(paginate) = &step.paginate {
             self.paginated(step, paginate)?
         } else {
             self.request(step)?
         };
-        if failed || step.outputs.is_empty() {
+        if failed
+            || step.outputs.is_empty()
+            || self.defer_outputs.as_deref() == Some(step.id.as_str())
+        {
             return Ok(failed);
         }
         let Err(error) = self.write_step(step) else {
@@ -1020,6 +1109,147 @@ impl Runner<'_> {
         result.error = Some(error);
         self.done(result);
         Ok(true)
+    }
+
+    /// Exécute la suite de la première branche dont la condition est vraie, sinon
+    /// celle de `else`. Une condition illisible fait échouer l'étape.
+    fn branched(&mut self, step: &Step, branches: &[Branch]) -> Result<bool, Halt> {
+        for branch in branches {
+            if let Some(condition) = &branch.when {
+                match self.test(condition) {
+                    Ok(false) => continue,
+                    Ok(true) => return self.steps(&branch.steps),
+                    Err(error) => {
+                        let mut result = self.result(step, StepState::Failed, false);
+                        result.error = Some(error);
+                        self.done(result);
+                        return Ok(true);
+                    }
+                }
+            } else if branch.else_ == Some(true) {
+                return self.steps(&branch.steps);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Lance les branches en même temps, attend la jonction, puis rassemble
+    /// contextes, résultats et fichiers dans l'ordre des branches.
+    fn parallel(&mut self, branches: &[ParallelBranch], join: Join) -> Result<bool, Halt> {
+        let automation = self.automation;
+        let executor = self.executor;
+        let control = self.control;
+        let expires = self.expires;
+        let loop_delays = self.loop_delays.clone();
+        let next_at = self.next_at;
+        let sent = Arc::clone(&self.sent);
+        let base = self.context.clone();
+        let seed = self.rng.state();
+        let reads_collected = self.files.reads_collected;
+        let resume = self.files.resume.take();
+        let branch_ids: Vec<Vec<String>> = branches
+            .iter()
+            .map(|branch| {
+                let mut ids = Vec::new();
+                collect_ids(&branch.steps, &mut ids);
+                ids
+            })
+            .collect();
+        let (tx, rx) = mpsc::channel::<AutoEvent>();
+        let outcomes = std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for (rank, branch) in branches.iter().enumerate() {
+                let tx = tx.clone();
+                let context = base.clone();
+                let mut files = files::Files::fork(reads_collected);
+                files.resume.clone_from(&resume);
+                let sent = Arc::clone(&sent);
+                let loop_delays = loop_delays.clone();
+                let rng = Rng::new(seed.wrapping_add(rank as u64 + 1));
+                let handle = scope.spawn(move || -> BranchOutcome {
+                    let events = |event: &AutoEvent| {
+                        let _ = tx.send(event.clone());
+                    };
+                    let mut runner = Runner {
+                        automation,
+                        executor,
+                        control,
+                        events: &events,
+                        context,
+                        expires,
+                        sent,
+                        next_at,
+                        received_at: None,
+                        ended: None,
+                        loop_delays,
+                        rng,
+                        results: Vec::new(),
+                        files,
+                        defer_outputs: None,
+                    };
+                    let ran = runner.steps(&branch.steps);
+                    BranchOutcome {
+                        ran,
+                        context: runner.context,
+                        results: runner.results,
+                        files: runner.files,
+                        next_at: runner.next_at,
+                    }
+                });
+                handles.push(handle);
+            }
+            drop(tx);
+            while let Ok(event) = rx.recv() {
+                self.emit(event);
+            }
+            handles
+                .into_iter()
+                .map(|handle| match handle.join() {
+                    Ok(outcome) => outcome,
+                    Err(panic) => std::panic::resume_unwind(panic),
+                })
+                .collect::<Vec<_>>()
+        });
+        let mut halt: Option<Halt> = None;
+        let mut failed_flags = Vec::with_capacity(outcomes.len());
+        let mut max_next = next_at;
+        for (rank, outcome) in outcomes.into_iter().enumerate() {
+            let BranchOutcome {
+                ran,
+                context,
+                results,
+                files,
+                next_at,
+            } = outcome;
+            match ran {
+                Ok(failed) => failed_flags.push(failed),
+                Err(Halt::Stopped) => {
+                    halt = Some(Halt::Stopped);
+                    failed_flags.push(true);
+                }
+                Err(Halt::Expired) => {
+                    if !matches!(halt, Some(Halt::Stopped)) {
+                        halt = Some(Halt::Expired);
+                    }
+                    failed_flags.push(true);
+                }
+            }
+            self.context.absorb(context, &branch_ids[rank]);
+            self.results.extend(results);
+            self.files.absorb(files);
+            if let Some(at) = next_at {
+                max_next = Some(max_next.map_or(at, |known| known.max(at)));
+            }
+        }
+        self.next_at = max_next;
+        self.received_at = None;
+        if let Some(halt) = halt {
+            return Err(halt);
+        }
+        Ok(match join {
+            Join::All => failed_flags.iter().any(|failed| *failed),
+            Join::Any => failed_flags.iter().all(|failed| *failed),
+        })
     }
 
     /// Attend son tour, puis envoie la requête de l'étape ; vrai si elle échoue.
@@ -1043,9 +1273,20 @@ impl Runner<'_> {
         self.ended = None;
         let (loops, delays) = (self.context.loops.len(), self.loop_delays.len());
         self.loop_delays.extend(looping.delay_ms);
-        let mut ran = match self.open_streams(step, None) {
-            Ok(()) => self.iterate(step, looping, &mut summary),
-            Err(error) => Err(error.into()),
+        let mut ran = if looping.concurrency.is_some_and(|count| count > 1) {
+            // Les itérations sont réunies dans l'ordre source : le cumul reste en
+            // mémoire et le fichier est écrit d'un seul coup à la fin.
+            if step.collect.is_some() {
+                let output = self.context.output(&step.id);
+                output.collected = Some(Value::Array(Vec::new()));
+                output.count = Some(0);
+            }
+            self.iterate(step, looping, &mut summary)
+        } else {
+            match self.open_streams(step, None) {
+                Ok(()) => self.iterate(step, looping, &mut summary),
+                Err(error) => Err(error.into()),
+            }
         };
         self.context.loops.truncate(loops);
         self.loop_delays.truncate(delays);
@@ -1093,6 +1334,9 @@ impl Runner<'_> {
         looping: &Loop,
         summary: &mut LoopSummary,
     ) -> Result<(), Broken> {
+        if let Some(concurrency) = looping.concurrency.filter(|count| *count > 1) {
+            return self.iterate_concurrently(step, looping, summary, concurrency);
+        }
         let (mut items, count) = self.items(looping)?;
         let conditional = looping.while_.is_some() || looping.until.is_some();
         let max = looping.max_iterations.unwrap_or(u32::MAX);
@@ -1142,6 +1386,207 @@ impl Runner<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Boucle dont les itérations se recouvrent : un petit pool de threads tire
+    /// les éléments dans l'ordre source, puis contextes, résultats et éléments
+    /// cumulés sont rassemblés dans cet ordre.
+    fn iterate_concurrently(
+        &mut self,
+        step: &Step,
+        looping: &Loop,
+        summary: &mut LoopSummary,
+        concurrency: u32,
+    ) -> Result<(), Broken> {
+        let (items, count) = self.items(looping)?;
+        let max = looping.max_iterations.unwrap_or(u32::MAX);
+        let count = count.map(|count| count.min(max));
+        let total = count.unwrap_or(max) as usize;
+        let mut all: Vec<Value> = Vec::new();
+        for item in items.take(total) {
+            all.push(item?);
+        }
+        let length = all.len();
+        if length == 0 {
+            return Ok(());
+        }
+        let name = looping.name.as_deref().unwrap_or(DEFAULT_ITEM);
+        let frame_name = looping.for_each.as_ref().map(|_| name.to_owned());
+        let workers = (concurrency as usize).min(length);
+        let automation = self.automation;
+        let executor = self.executor;
+        let control = self.control;
+        let expires = self.expires;
+        let base_next = self.next_at;
+        let base = self.context.clone();
+        let seed = self.rng.state();
+        let sent = Arc::clone(&self.sent);
+        let loop_delays = self.loop_delays.clone();
+        let reads_collected = self.files.reads_collected;
+        let next = AtomicUsize::new(0);
+        let stop = AtomicBool::new(false);
+        let slots: Vec<Mutex<Option<IterationOutcome>>> =
+            (0..length).map(|_| Mutex::new(None)).collect();
+        let (tx, rx) = mpsc::channel::<AutoEvent>();
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let tx = tx.clone();
+                let slots = &slots;
+                let next = &next;
+                let stop = &stop;
+                let all = &all;
+                let base = &base;
+                let sent = Arc::clone(&sent);
+                let loop_delays = &loop_delays;
+                let frame_name = frame_name.clone();
+                scope.spawn(move || {
+                    let events = |event: &AutoEvent| {
+                        let _ = tx.send(event.clone());
+                    };
+                    loop {
+                        if stop.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        let index = next.fetch_add(1, Ordering::SeqCst);
+                        if index >= length {
+                            break;
+                        }
+                        let mut context = base.clone();
+                        context.loops.push(Frame {
+                            name: frame_name.clone(),
+                            item: all[index].clone(),
+                            index: index as u32,
+                            count: Some(length as u32),
+                        });
+                        let mut runner = Runner {
+                            automation,
+                            executor,
+                            control,
+                            events: &events,
+                            context,
+                            expires,
+                            sent: Arc::clone(&sent),
+                            next_at: base_next,
+                            received_at: None,
+                            ended: None,
+                            loop_delays: loop_delays.clone(),
+                            rng: Rng::new(seed.wrapping_add(index as u64 + 1)),
+                            results: Vec::new(),
+                            files: files::Files::fork(reads_collected),
+                            defer_outputs: Some(step.id.clone()),
+                        };
+                        let ran =
+                            runner.iteration(step, looping, index as u32, Some(length as u32));
+                        if matches!(ran, Ok(true)) && looping.on_error != Some(LoopError::Skip) {
+                            stop.store(true, Ordering::SeqCst);
+                        }
+                        let outcome = IterationOutcome {
+                            ran,
+                            context: runner.context,
+                            results: runner.results,
+                            files: runner.files,
+                        };
+                        *slots[index].lock().unwrap_or_else(|e| e.into_inner()) = Some(outcome);
+                    }
+                });
+            }
+            drop(tx);
+            while let Ok(event) = rx.recv() {
+                self.emit(event);
+            }
+        });
+        let mut ids = vec![step.id.clone()];
+        for inner in children(step) {
+            collect_ids(inner, &mut ids);
+        }
+        let mut halt: Option<Halt> = None;
+        let mut failure = false;
+        for slot in slots {
+            let Some(outcome) = slot.into_inner().unwrap_or_else(|e| e.into_inner()) else {
+                continue;
+            };
+            let IterationOutcome {
+                ran,
+                context,
+                results,
+                files,
+            } = outcome;
+            self.merge_iteration(step, &ids, context);
+            self.results.extend(results);
+            self.files.absorb(files);
+            match ran {
+                Ok(failed) => {
+                    summary.iterations += 1;
+                    if failed {
+                        summary.failed += 1;
+                        if looping.on_error != Some(LoopError::Skip) {
+                            failure = true;
+                        }
+                    }
+                }
+                Err(Halt::Stopped) => halt = Some(Halt::Stopped),
+                Err(Halt::Expired) => {
+                    if !matches!(halt, Some(Halt::Stopped)) {
+                        halt = Some(Halt::Expired);
+                    }
+                }
+            }
+        }
+        if let Some(halt) = halt {
+            return Err(Broken::Halt(halt));
+        }
+        if failure {
+            return Err(Broken::Iteration);
+        }
+        // Les fichiers de l'étape, retenus pendant les itérations, partent une
+        // fois le cumul ordonné.
+        if !step.outputs.is_empty()
+            && let Err(error) = self
+                .write_step(step)
+                .and_then(|()| self.write_collected_step(step))
+        {
+            let mut result = self.result(step, StepState::Failed, false);
+            result.error = Some(error);
+            self.done(result);
+            return Err(Broken::Iteration);
+        }
+        Ok(())
+    }
+
+    /// Rassemble le contexte d'une itération dans celui de la boucle, dans
+    /// l'ordre des éléments source : `collected` et `iterations` s'allongent,
+    /// le reste vient de la dernière itération.
+    fn merge_iteration(&mut self, step: &Step, ids: &[String], other: RunContext) {
+        let RunContext { steps, secrets, .. } = other;
+        let mut mine = None;
+        for (id, output) in steps {
+            if id == step.id {
+                mine = Some(output);
+            } else if ids.contains(&id) {
+                match self.context.steps.iter_mut().find(|(key, _)| key == &id) {
+                    Some((_, slot)) => *slot = output,
+                    None => self.context.steps.push((id, output)),
+                }
+            }
+        }
+        if let Some(mut output) = mine {
+            let slot = self.context.output(&step.id);
+            if let (Some(Value::Array(mine)), Some(Value::Array(theirs))) =
+                (&mut slot.collected, &mut output.collected)
+            {
+                mine.append(theirs);
+            }
+            if output.count.is_some() {
+                slot.count = Some(slot.count.unwrap_or(0) + output.count.unwrap_or(0));
+            }
+            if let Some(Value::Array(mut theirs)) = output.iterations.take() {
+                push(&mut slot.iterations, theirs.drain(..));
+            }
+            slot.response = output.response;
+            slot.extracts = output.extracts;
+            slot.page = output.page;
+        }
+        self.context.add_secrets(secrets);
     }
 
     /// Une itération, rejouée une fois avec `onError: retry` ; vrai si elle échoue.
@@ -1230,11 +1675,11 @@ impl Runner<'_> {
     }
 
     fn gate(&mut self, step: &Step) -> Result<Gate, Halt> {
-        let on_event = &mut *self.on_event;
+        let events = self.events;
         let paused = AutoEvent::Paused {
             step: step.id.clone(),
         };
-        match self.control.gate(&mut || on_event(&paused)) {
+        match self.control.gate(&mut || events(&paused)) {
             Gate::Stopped => Err(Halt::Stopped),
             gate => Ok(gate),
         }
@@ -1266,20 +1711,25 @@ impl Runner<'_> {
             return Ok(());
         };
         let window = Duration::try_from_secs_f64(limit.per_seconds).unwrap_or_default();
-        let sent = self.sent.entry(key.to_owned()).or_default();
-        let ready = sent
-            .len()
-            .checked_sub(limit.requests as usize)
-            .and_then(|index| sent.get(index))
-            .map(|&oldest| oldest + window);
+        let ready = {
+            let sent = self.sent.lock().unwrap_or_else(|e| e.into_inner());
+            sent.get(key).and_then(|queue| {
+                queue
+                    .len()
+                    .checked_sub(limit.requests as usize)
+                    .and_then(|index| queue.get(index))
+                    .map(|&oldest| oldest + window)
+            })
+        };
         if let Some(at) = ready {
             self.wait(step, at, WaitReason::RateLimit)?;
         }
-        let sent = self.sent.entry(key.to_owned()).or_default();
-        while sent.len() >= limit.requests as usize {
-            sent.pop_front();
+        let mut sent = self.sent.lock().unwrap_or_else(|e| e.into_inner());
+        let queue = sent.entry(key.to_owned()).or_default();
+        while queue.len() >= limit.requests as usize {
+            queue.pop_front();
         }
-        sent.push_back(Instant::now());
+        queue.push_back(Instant::now());
         Ok(())
     }
 

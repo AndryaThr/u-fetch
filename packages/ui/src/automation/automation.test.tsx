@@ -421,4 +421,88 @@ describe("éditeur d'automatisation", () => {
       ]),
     );
   });
+
+  it("bascule entre liste et graphe sans perdre le brouillon", async () => {
+    const flow = draft([
+      { id: "start", request: health.id },
+      {
+        id: "choix",
+        branch: [
+          { when: "{{ steps.start.status == 200 }}", steps: [{ id: "oui", request: health.id }] },
+          { else: true, steps: [{ id: "non", request: health.id }] },
+        ],
+      },
+      {
+        id: "deux",
+        parallel: [
+          { steps: [{ id: "a", request: health.id }] },
+          { steps: [{ id: "b", request: getUser.id }] },
+        ],
+        join: "any",
+      },
+    ]);
+    const { user, saved, container } = await openAutomation(flow, {
+      automationRuns: async () => [report([result("start")])],
+    });
+    await user.click(screen.getByRole("button", { name: "Graph view" }));
+    const graph = await screen.findByRole("group", { name: "Flow graph" });
+    // Un nœud par étape et un par choix de branche.
+    expect(within(graph).getAllByRole("button")).toHaveLength(11);
+    expect(within(graph).getByRole("button", { name: "Step start" })).toBeDefined();
+    expect(within(graph).getByRole("button", { name: "Step oui" })).toBeDefined();
+    // L'état d'une exécution précédente se voit sur les nœuds.
+    expect(within(graph).getByRole("button", { name: "Step start" }).textContent).toContain(
+      "Passed",
+    );
+
+    // Un clic sur un nœud choisit la même étape qu'en liste.
+    await user.click(within(graph).getByRole("button", { name: "Step oui" }));
+    expect(await screen.findByRole("textbox", { name: /Step ID/ })).toHaveProperty("value", "oui");
+    // Bascule aller-retour : le brouillon n'a pas bougé.
+    const before = saved();
+    await user.click(screen.getByRole("button", { name: "List view" }));
+    await user.click(screen.getByRole("button", { name: "Graph view" }));
+    expect(saved()).toEqual(before);
+    expect(
+      within(await screen.findByRole("group", { name: "Flow graph" })).getAllByRole("button"),
+    ).toHaveLength(11);
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("ajoute des branches et des parallèles et leurs étapes", async () => {
+    const { user, saved } = await openAutomation(draft([]));
+    await user.click(screen.getByRole("button", { name: "Add a step" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Add a conditional step" }));
+    await waitFor(() =>
+      expect(saved().steps[0]).toEqual({
+        id: "Conditional-branches",
+        branch: [
+          { when: "", steps: [] },
+          { else: true, steps: [] },
+        ],
+      }),
+    );
+    fireEvent.change(await screen.findByRole("textbox", { name: "Condition" }), {
+      target: { value: "{{ true }}" },
+    });
+    await waitFor(() => expect(saved().steps[0]?.branch?.[0]?.when).toBe("{{ true }}"));
+    await user.click(screen.getAllByRole("button", { name: "Add a step to this branch" })[0]!);
+    await waitFor(() =>
+      expect(saved().steps[0]?.branch?.[0]?.steps?.map((s) => s.id)).toEqual(["Step"]),
+    );
+    expect(await screen.findByRole("textbox", { name: /Step ID/ })).toHaveProperty("value", "Step");
+    // Sans étape choisie, la nouvelle étape va à la fin de l’automatisation.
+    await user.click(screen.getByRole("button", { name: "Inputs and defaults" }));
+
+    await user.click(screen.getByRole("button", { name: "Add a step" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Add a parallel step" }));
+    await waitFor(() =>
+      expect(saved().steps[1]).toEqual({
+        id: "Parallel-branches",
+        parallel: [{ steps: [] }, { steps: [] }],
+      }),
+    );
+    await user.selectOptions(await screen.findByRole("combobox", { name: "At the join" }), "any");
+    await waitFor(() => expect(saved().steps[1]?.join).toBe("any"));
+  });
 });

@@ -1,10 +1,8 @@
 //! Exécuteur d'automatisations avec un hôte simulé : ordre, sorties, temps,
 //! erreurs, reconnexion, secrets et pilotage (plan 31), boucles et groupes (plan 32).
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
-use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -26,28 +24,36 @@ fn automation(steps: &str) -> Automation {
     }
 }
 
-type Reply = Box<dyn Fn(usize) -> Result<Response, CoreError>>;
+/// Les tests qui mesurent des délais passent seuls : le travail des autres les
+/// retarderait.
+static TIMING: Mutex<()> = Mutex::new(());
+
+fn timing() -> std::sync::MutexGuard<'static, ()> {
+    TIMING.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+type Reply = Box<dyn Fn(usize) -> Result<Response, CoreError> + Send + Sync>;
 
 /// Hôte simulé : une réponse par étape, selon le rang de l'envoi.
 #[derive(Default)]
 struct Fake {
     replies: HashMap<String, Reply>,
     /// Étape, instant de départ et valeurs injectées.
-    sent: RefCell<Vec<(String, Instant, Vec<String>)>>,
-    saved: RefCell<Vec<(String, String, bool)>>,
+    sent: Mutex<Vec<(String, Instant, Vec<String>)>>,
+    saved: Mutex<Vec<(String, String, bool)>>,
     /// Secrets annoncés par `on_response`, par envoi.
-    announced: RefCell<Vec<Vec<String>>>,
+    announced: Mutex<Vec<Vec<String>>>,
     outputs: Vec<(String, String)>,
     files: HashMap<String, String>,
     written: Written,
-    checkpoints: RefCell<Vec<Option<Checkpoint>>>,
+    checkpoints: Mutex<Vec<Option<Checkpoint>>>,
     /// Page demandée à chaque envoi d'une étape paginée.
-    pages: RefCell<Vec<String>>,
+    pages: Mutex<Vec<String>>,
     scripts_read: bool,
 }
 
 /// Fichiers écrits : contenu, et vrai une fois en place.
-type Written = Rc<RefCell<BTreeMap<String, (String, bool)>>>;
+type Written = Arc<Mutex<BTreeMap<String, (String, bool)>>>;
 
 struct Memory {
     files: Written,
@@ -59,7 +65,8 @@ impl Memory {
     fn store(&self, done: bool) {
         let text = String::from_utf8(self.text.clone()).unwrap();
         self.files
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .insert(self.name.clone(), (text, done));
     }
 }
@@ -87,7 +94,7 @@ impl OutputFile for Memory {
 
     fn abandon(self: Box<Self>, keep: bool) {
         if !keep {
-            self.files.borrow_mut().remove(&self.name);
+            self.files.lock().unwrap().remove(&self.name);
         }
     }
 }
@@ -96,7 +103,7 @@ impl Fake {
     fn reply(
         mut self,
         step: &str,
-        reply: impl Fn(usize) -> Result<Response, CoreError> + 'static,
+        reply: impl Fn(usize) -> Result<Response, CoreError> + Send + Sync + 'static,
     ) -> Self {
         self.replies.insert(step.into(), Box::new(reply));
         self
@@ -104,14 +111,15 @@ impl Fake {
 
     fn order(&self) -> Vec<String> {
         self.sent
-            .borrow()
+            .lock()
+            .unwrap()
             .iter()
             .map(|(id, ..)| id.clone())
             .collect()
     }
 
     fn gap(&self, index: usize) -> u128 {
-        let sent = self.sent.borrow();
+        let sent = self.sent.lock().unwrap();
         (sent[index + 1].1 - sent[index].1).as_millis()
     }
 }
@@ -136,7 +144,6 @@ impl StepExecutor for Fake {
         on_response: &mut dyn FnMut(&Response) -> Vec<String>,
     ) -> Attempt {
         let id = call.step.id.clone();
-        let rank = self.order().iter().filter(|sent| **sent == id).count();
         let mut values = Vec::new();
         for (_, template) in &call.step.with.0 {
             for token in references(template) {
@@ -151,16 +158,22 @@ impl StepExecutor for Fake {
                 }
             }
         }
-        self.sent
-            .borrow_mut()
-            .push((id.clone(), Instant::now(), values));
+        // Le rang est attribué sous le même verrou que l'envoi : deux itérations
+        // concurrentes de la même étape ne peuvent pas recevoir le même.
+        let rank = {
+            let mut sent = self.sent.lock().unwrap();
+            let rank = sent.iter().filter(|(step, ..)| step == &id).count();
+            sent.push((id.clone(), Instant::now(), values));
+            rank
+        };
         if call.step.paginate.is_some() {
             let shown = |name: &str| {
                 let token = format!("steps.{id}.page.{name}");
                 call.context.render(&token).map_or("-".into(), |v| v.0)
             };
             self.pages
-                .borrow_mut()
+                .lock()
+                .unwrap()
                 .push(["number", "offset", "cursor", "url"].map(shown).join(" "));
         }
         let reply = self
@@ -169,7 +182,7 @@ impl StepExecutor for Fake {
             .map_or_else(|| Ok(answer(200, json!({}))), |reply| reply(rank));
         match reply {
             Ok(response) => {
-                self.announced.borrow_mut().push(on_response(&response));
+                self.announced.lock().unwrap().push(on_response(&response));
                 Attempt {
                     outputs: self.outputs.clone(),
                     ..Attempt::default()
@@ -200,7 +213,8 @@ impl StepExecutor for Fake {
 
     fn save(&self, name: &str, value: &str, secret: bool) -> Result<(), CoreError> {
         self.saved
-            .borrow_mut()
+            .lock()
+            .unwrap()
             .push((name.into(), value.into(), secret));
         Ok(())
     }
@@ -212,7 +226,10 @@ impl StepExecutor for Fake {
     fn create(&self, opening: &Opening<'_>) -> Result<(String, Box<dyn OutputFile>), CoreError> {
         let mut text = Vec::new();
         if let Some(partial) = opening.resume {
-            text = self.written.borrow()[opening.file].0.clone().into_bytes();
+            text = self.written.lock().unwrap()[opening.file]
+                .0
+                .clone()
+                .into_bytes();
             text.truncate(partial.bytes as usize);
         }
         let file = Memory {
@@ -228,7 +245,7 @@ impl StepExecutor for Fake {
     }
 
     fn checkpoint(&self, state: Option<&Checkpoint>) -> Result<(), CoreError> {
-        self.checkpoints.borrow_mut().push(state.cloned());
+        self.checkpoints.lock().unwrap().push(state.cloned());
         Ok(())
     }
 }
@@ -270,15 +287,15 @@ fn outputs_reach_the_next_step_and_secrets_stay_masked() {
     fake.outputs = vec![("count".into(), "3".into())];
     let (report, context, events) = play(&auto, &fake);
     assert_eq!(report.outcome, Outcome::Passed, "{report:?}");
-    assert_eq!(fake.sent.borrow()[1].2, ["s3cret"]);
+    assert_eq!(fake.sent.lock().unwrap()[1].2, ["s3cret"]);
     // L'hôte connaît le secret avant d'écrire l'historique de l'étape de login.
-    assert_eq!(fake.announced.borrow()[0], ["s3cret"]);
+    assert_eq!(fake.announced.lock().unwrap()[0], ["s3cret"]);
     let text = serde_json::to_string(&events).unwrap();
     assert!(!text.contains("s3cret"), "{text}");
     let list = &report.steps[1];
     assert_eq!(list.extracts[0].value, "vu ••••");
     assert_eq!(
-        *fake.saved.borrow(),
+        *fake.saved.lock().unwrap(),
         [("made".to_owned(), "script:x".to_owned(), false)]
     );
     let count = list.extracts.iter().find(|e| e.name == "count").unwrap();
@@ -294,6 +311,7 @@ fn outputs_reach_the_next_step_and_secrets_stay_masked() {
 
 #[test]
 fn delays_run_from_the_end_of_a_response_and_yield_to_retry_after() {
+    let _timing = timing();
     let auto = automation(
         "defaults: { delayMs: 80, onError: continue }
 steps:
@@ -328,6 +346,7 @@ steps:
 
 #[test]
 fn retries_back_off_then_fail_on_a_refused_status() {
+    let _timing = timing();
     let steps = |max: u32| {
         automation(&format!(
             "steps:
@@ -374,7 +393,7 @@ fn reauth_replays_the_login_once_per_request() {
     assert_eq!(report.outcome, Outcome::Passed, "{report:?}");
     assert_eq!(fake.order(), ["login", "list", "login", "list"]);
     // La requête rejouée porte le nouveau jeton.
-    assert_eq!(fake.sent.borrow()[3].2, ["t1"]);
+    assert_eq!(fake.sent.lock().unwrap()[3].2, ["t1"]);
     assert!(report.steps[1].rerun);
 
     let fake = Fake::default()
@@ -413,6 +432,7 @@ fn failures_stop_or_continue_and_conditions_skip() {
 
 #[test]
 fn rate_limit_and_max_duration_bound_the_run() {
+    let _timing = timing();
     let auto = automation(
         "defaults: { rateLimit: { requests: 2, perSeconds: 0.2 } }
 steps:
@@ -444,6 +464,7 @@ steps:
 
 #[test]
 fn pause_single_step_and_stop_drive_the_run() {
+    let _timing = timing();
     let auto = automation(
         "steps:
   - { id: a, http: { method: GET, url: /a } }
@@ -502,7 +523,7 @@ fn relaunches_from_a_step_with_remembered_outputs() {
     let (report, _) = go(launch(Some("list"), context)).unwrap();
     assert_eq!(report.steps.len(), 1);
     assert_eq!(fake.order(), ["login", "list", "list"]);
-    assert_eq!(fake.sent.borrow()[2].2, ["t", "5", "k1"]);
+    assert_eq!(fake.sent.lock().unwrap()[2].2, ["t", "5", "k1"]);
 
     // Sans sorties mémorisées, la référence manque : l'étape échoue sans partir.
     let (report, _) = go(launch(Some("list"), RunContext::default())).unwrap();
@@ -565,7 +586,7 @@ fn refuses_invalid_automations() {
 
 /// Valeurs injectées par `with` à chaque envoi, jointes par `|`.
 fn injected(fake: &Fake) -> Vec<String> {
-    let sent = fake.sent.borrow();
+    let sent = fake.sent.lock().unwrap();
     sent.iter().map(|(_, _, values)| values.join("|")).collect()
 }
 
@@ -743,6 +764,7 @@ fn groups_nest_and_keep_the_detail_of_each_iteration() {
 
 #[test]
 fn loop_delays_apply_inside_the_loop_only() {
+    let _timing = timing();
     let auto = automation(
         "defaults: { delayMs: 10 }
 steps:
@@ -1071,7 +1093,7 @@ fn every_pagination_type_finds_its_next_page() {
         let fake = Fake::default().reply("p", four_pages);
         let (report, context, _) = play(&auto, &fake);
         assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
-        assert_eq!(*fake.pages.borrow(), pages, "{paginate}");
+        assert_eq!(*fake.pages.lock().unwrap(), pages, "{paginate}");
         assert_eq!(summary(&report, "p"), (4, 0, Some(7)));
         assert_eq!(
             value(&context, "steps.p.page.number"),
@@ -1086,7 +1108,7 @@ fn stop_when_max_pages_and_faulty_servers_end_a_pagination() {
     let run_with = |paginate: &str, reply: fn(usize) -> Result<Response, CoreError>| {
         let fake = Fake::default().reply("p", reply);
         let (report, ..) = play(&paged(paginate, ""), &fake);
-        (fake.pages.borrow().len(), report)
+        (fake.pages.lock().unwrap().len(), report)
     };
     let stop = "type: page, param: page, stopWhen: \"{{ steps.p.page.body.$.next == null }}\"";
     assert_eq!(run_with(stop, four_pages).0, 4);
@@ -1127,7 +1149,7 @@ fn collected_items_go_straight_to_their_files() {
     let fake = Fake::default().reply("p", four_pages);
     let (report, context, _) = play(&paged("type: page, param: page, limit: 2", CSV), &fake);
     assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
-    let written = fake.written.borrow();
+    let written = fake.written.lock().unwrap();
     assert!(written.values().all(|(_, done)| *done));
     assert_eq!(
         written["sorties/p.csv"].0,
@@ -1162,7 +1184,7 @@ fn an_interrupted_pagination_resumes_with_the_same_files() {
     let auto = paged("type: cursor, param: c, nextFrom: $.next", CSV);
     let whole = Fake::default().reply("p", four_pages);
     play(&auto, &whole);
-    assert!(whole.checkpoints.borrow().last().unwrap().is_none());
+    assert!(whole.checkpoints.lock().unwrap().last().unwrap().is_none());
 
     for failing in 1..4 {
         let first = Fake::default().reply("p", move |rank| {
@@ -1174,12 +1196,26 @@ fn an_interrupted_pagination_resumes_with_the_same_files() {
         });
         let (report, ..) = play(&auto, &first);
         assert_eq!(report.outcome, Outcome::Failed);
-        assert!(first.written.borrow().values().all(|(_, done)| !done));
-        let checkpoint = first.checkpoints.borrow().last().unwrap().clone().unwrap();
+        assert!(
+            first
+                .written
+                .lock()
+                .unwrap()
+                .values()
+                .all(|(_, done)| !done)
+        );
+        let checkpoint = first
+            .checkpoints
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone()
+            .unwrap();
         assert_eq!(checkpoint.pages as usize, failing);
 
         // L'arrêt brutal a pu laisser une page à moitié écrite.
-        for (text, _) in first.written.borrow_mut().values_mut() {
+        for (text, _) in first.written.lock().unwrap().values_mut() {
             text.push_str("à moitié");
         }
         let second = Fake {
@@ -1192,7 +1228,10 @@ fn an_interrupted_pagination_resumes_with_the_same_files() {
         };
         let (report, _) = run(&auto, launch, &second, &Control::new(), &mut |_| {}).unwrap();
         assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
-        assert_eq!(*second.written.borrow(), *whole.written.borrow());
+        assert_eq!(
+            *second.written.lock().unwrap(),
+            *whole.written.lock().unwrap()
+        );
         assert_eq!(summary(&report, "p"), (4, 0, Some(7)));
     }
 }
@@ -1213,7 +1252,7 @@ fn a_resume_point_never_holds_a_secret() {
             _ => Err(CoreError::new("http-connect")),
         });
     play(&auto, &fake);
-    let checkpoints = fake.checkpoints.borrow();
+    let checkpoints = fake.checkpoints.lock().unwrap();
     let cursors: Vec<_> = checkpoints
         .iter()
         .map(|state| state.as_ref().and_then(|s| s.position.cursor.clone()))
@@ -1255,7 +1294,7 @@ outputs:
         .reply("echo", |_| Ok(answer(200, json!({"who": "s3cret"}))));
     let (report, ..) = play(&auto, &fake);
     assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
-    let written = fake.written.borrow();
+    let written = fake.written.lock().unwrap();
     let names: Vec<&str> = written.keys().map(String::as_str).collect();
     assert_eq!(
         names,
@@ -1301,7 +1340,7 @@ outputs:
     let (report, ..) = play(&auto, &fake);
     assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
     assert_eq!(
-        fake.written.borrow()["p.csv"].0,
+        fake.written.lock().unwrap()["p.csv"].0,
         "value\n5\n6\n7\n5\n6\n7\n"
     );
 }
@@ -1385,4 +1424,271 @@ fn invalid_paginations_and_outputs_are_refused() {
             "{output}"
         );
     }
+}
+
+// --- Branches et parallèle (plan 58) ---
+
+#[test]
+fn branch_takes_the_first_true_condition_else() {
+    let text = r#"steps:
+  - id: start
+    http: { method: GET, url: /s }
+    extract: { v: { from: body, path: $.v } }
+  - id: choix
+    branch:
+      - when: '{{ steps.start.v == "a" }}'
+        steps:
+          - { id: un, request: X }
+      - when: '{{ steps.start.v == "b" }}'
+        steps:
+          - { id: deux, request: X }
+      - else: true
+        steps:
+          - { id: autre, request: X }
+  - { id: fin, request: X }
+"#;
+    for (value, wanted) in [("a", "un"), ("b", "deux"), ("c", "autre")] {
+        let auto = automation(text);
+        let fake = Fake::default().reply("start", move |_| Ok(answer(200, json!({ "v": value }))));
+        let (report, _, _) = play(&auto, &fake);
+        assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+        assert_eq!(fake.order(), ["start", wanted, "fin"], "{value}");
+    }
+}
+
+#[test]
+fn a_branch_without_a_true_condition_runs_nothing() {
+    let auto = automation(
+        r#"steps:
+  - id: choix
+    branch:
+      - when: '{{ false }}'
+        steps:
+          - { id: never, request: X }
+  - { id: after, request: X }
+"#,
+    );
+    let fake = Fake::default();
+    let (report, _, _) = play(&auto, &fake);
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    assert_eq!(fake.order(), ["after"]);
+}
+
+#[test]
+fn refuses_invalid_branches_and_parallel_steps() {
+    let cases = [
+        ("steps: [{ id: b, branch: [] }]", "automation-branch-form"),
+        (
+            "steps: [{ id: b, branch: [{ steps: [{ id: a, request: X }] }] }]",
+            "automation-branch-form",
+        ),
+        (
+            "steps: [{ id: b, branch: [{ when: '{{ true }}', else: true, steps: [{ id: a, request: X }] }] }]",
+            "automation-branch-form",
+        ),
+        (
+            "steps: [{ id: b, branch: [{ else: true, steps: [{ id: a, request: X }] }, { when: '{{ true }}', steps: [{ id: c, request: X }] }] }]",
+            "automation-branch-form",
+        ),
+        (
+            "steps: [{ id: b, branch: [{ else: false, steps: [{ id: a, request: X }] }] }]",
+            "automation-branch-form",
+        ),
+        (
+            "steps: [{ id: b, branch: [{ when: '{{ true }}', steps: [] }] }]",
+            "automation-branch-empty",
+        ),
+        (
+            "steps: [{ id: b, parallel: [] }]",
+            "automation-parallel-empty",
+        ),
+        (
+            "steps: [{ id: b, parallel: [{ steps: [] }] }]",
+            "automation-parallel-branch-empty",
+        ),
+        (
+            "steps: [{ id: b, group: { steps: [{ id: a, request: X }] }, join: any }]",
+            "automation-join-orphan",
+        ),
+        (
+            "steps: [{ id: b, parallel: [{ steps: [{ id: a, request: X }] }], join: any, retry: { max: 1 } }]",
+            "automation-flow-field",
+        ),
+        (
+            "steps: [{ id: b, branch: [{ when: '{{ true }}', steps: [{ id: a, request: X }] }, { when: '{{ false }}', steps: [{ id: a, request: X }] }] }]",
+            "automation-step-duplicate",
+        ),
+        (
+            "steps: [{ id: b, parallel: [{ steps: [{ id: a, request: X }] }, { steps: [{ id: c, request: X, with: { v: '{{steps.a.status}}' } }] }] }]",
+            "automation-reference-later",
+        ),
+        (
+            "steps: [{ id: a, request: X, loop: { times: 2, concurrency: 0 } }]",
+            "automation-loop-concurrency",
+        ),
+        (
+            "steps: [{ id: a, request: X, loop: { while: '{{ true }}', maxIterations: 2, concurrency: 2 } }]",
+            "automation-loop-concurrency",
+        ),
+        (
+            "steps: [{ id: a, request: X, loop: { forEach: [a], concurrency: 2, breakWhen: '{{ false }}' } }]",
+            "automation-loop-concurrency",
+        ),
+    ];
+    for (steps, code) in cases {
+        assert_eq!(check(&automation(steps)).unwrap_err().code, code, "{steps}");
+    }
+    // Les étapes d’une branche sont connues après la jonction.
+    let joined = automation(
+        "steps: [{ id: b, branch: [{ when: '{{ true }}', steps: [{ id: a, request: X }] }] }, { id: c, request: X, with: { v: '{{steps.a.status}}' } }]",
+    );
+    check(&joined).unwrap();
+}
+
+#[test]
+fn parallel_branches_run_together_and_merge_contexts_in_order() {
+    let auto = automation(
+        r#"steps:
+  - id: before
+    http: { method: GET, url: /s }
+    extract: { n: { from: body, path: $.n } }
+  - id: deux
+    parallel:
+      - steps:
+          - { id: a, request: X, with: { v: "{{steps.before.n}}" }, extract: { only: { from: body, path: $.a } } }
+      - steps:
+          - { id: b, request: X }
+  - { id: after, request: X, with: { v: "{{steps.a.only}}{{steps.b.status}}" } }
+"#,
+    );
+    let _timing = timing();
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let active = Arc::new(AtomicUsize::new(0));
+    let overlapped = Arc::new(AtomicBool::new(false));
+    let tracked = |active: Arc<AtomicUsize>, overlapped: Arc<AtomicBool>| {
+        move |_: usize| {
+            active.fetch_add(1, Ordering::SeqCst);
+            if active.load(Ordering::SeqCst) >= 2 {
+                overlapped.store(true, Ordering::SeqCst);
+            }
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !overlapped.load(Ordering::SeqCst) && Instant::now() < deadline {
+                std::thread::yield_now();
+            }
+            active.fetch_sub(1, Ordering::SeqCst);
+            Ok(answer(200, json!({ "a": "vu" })))
+        }
+    };
+    let fake = Fake::default()
+        .reply("before", |_| Ok(answer(200, json!({ "n": 3 }))))
+        .reply("a", tracked(Arc::clone(&active), Arc::clone(&overlapped)))
+        .reply("b", tracked(Arc::clone(&active), Arc::clone(&overlapped)));
+    let (report, context, _) = play(&auto, &fake);
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    assert!(
+        overlapped.load(Ordering::SeqCst),
+        "branches non recouvertes"
+    );
+    let order = fake.order();
+    assert_eq!(order.len(), 4, "{order:?}");
+    assert_eq!(order.first().map(String::as_str), Some("before"));
+    assert_eq!(order.last().map(String::as_str), Some("after"));
+    assert!(order[1..3].iter().any(|id| id == "a"));
+    assert!(order[1..3].iter().any(|id| id == "b"));
+    assert_eq!(value(&context, "steps.a.only"), "vu");
+    assert_eq!(value(&context, "steps.b.status"), "200");
+    assert_eq!(injected(&fake).last().unwrap(), "vu|200");
+    let a = report.steps.iter().position(|r| r.step == "a").unwrap();
+    let b = report.steps.iter().position(|r| r.step == "b").unwrap();
+    assert!(a < b);
+    assert_eq!(report.steps.last().map(|r| r.step.as_str()), Some("after"));
+}
+
+#[test]
+fn join_all_needs_every_branch_and_any_needs_one() {
+    let text = |join: &str| {
+        format!(
+            r#"steps:
+  - id: choix
+    parallel:
+      - steps:
+          - {{ id: ok, request: X }}
+      - steps:
+          - {{ id: ko, request: X }}
+    join: {join}
+  - {{ id: after, request: X }}
+"#
+        )
+    };
+    let make = || Fake::default().reply("ko", |_| Err(CoreError::new("http-timeout")));
+    let fake = make();
+    let (report, ..) = play(&automation(&text("any")), &fake);
+    let order = fake.order();
+    assert_eq!(order.len(), 3, "{report:#?}");
+    assert_eq!(order.last().map(String::as_str), Some("after"));
+    assert!(order.contains(&"ok".to_owned()) && order.contains(&"ko".to_owned()));
+    let fake = make();
+    let (report, ..) = play(&automation(&text("all")), &fake);
+    let order = fake.order();
+    assert_eq!(order.len(), 2, "{report:#?}");
+    assert!(order.contains(&"ok".to_owned()) && order.contains(&"ko".to_owned()));
+    assert_eq!(report.outcome, Outcome::Failed);
+    assert!(report.steps.iter().all(|r| r.step != "after"));
+}
+
+#[test]
+fn concurrent_loop_bounds_iterations_and_keeps_source_order() {
+    let _timing = timing();
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let auto = automation(
+        r#"steps:
+  - id: lot
+    loop: { forEach: [a, b, c, d, e, f], as: v, concurrency: 3 }
+    http: { method: GET, url: /x }
+    with: { v: "{{loop.index}}" }
+    collect: $.items[*]
+  - { id: fin, request: X, with: { v: "{{len(steps.lot.collected)}}" } }
+"#,
+    );
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let (a, p) = (Arc::clone(&active), Arc::clone(&peak));
+    let fake = Fake::default().reply("lot", move |rank| {
+        let now = a.fetch_add(1, Ordering::SeqCst) + 1;
+        p.fetch_max(now, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(25));
+        a.fetch_sub(1, Ordering::SeqCst);
+        Ok(answer(200, json!({ "items": [rank] })))
+    });
+    let (report, context, _) = play(&auto, &fake);
+    assert_eq!(report.outcome, Outcome::Passed, "{report:#?}");
+    let peak = peak.load(Ordering::SeqCst);
+    assert!((2..=3).contains(&peak), "{peak}");
+    assert_eq!(summary(&report, "lot"), (6, 0, Some(6)));
+    let sent = fake.sent.lock().unwrap();
+    let lot: Vec<_> = sent.iter().filter(|(id, ..)| id == "lot").collect();
+    let mut rank_of = vec![usize::MAX; 6];
+    for (rank, (_, _, values)) in lot.iter().enumerate() {
+        let index: usize = values[0].parse().unwrap();
+        rank_of[index] = rank;
+    }
+    drop(sent);
+    let expected = format!(
+        "[{}]",
+        rank_of
+            .iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    assert_eq!(value(&context, "steps.lot.collected"), expected);
+    assert_eq!(value(&context, "len(steps.lot.collected)"), "6");
+    assert_eq!(
+        report
+            .steps
+            .iter()
+            .filter(|r| r.step == "lot" && r.summary.is_none())
+            .count(),
+        6
+    );
 }

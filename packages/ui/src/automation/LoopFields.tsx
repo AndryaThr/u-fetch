@@ -128,6 +128,16 @@ export function LoopFields({ step, patch }: LoopFieldsProps) {
             onChange={(delayMs) => set({ delayMs })}
           />
           {expression("breakWhen", "automation-loop-break", "{{ steps.list.status == 404 }}")}
+          {(mode === "forEach" || mode === "times") && (
+            <NumberField
+              label={t("automation-loop-concurrency")}
+              placeholder="1"
+              value={loop?.concurrency}
+              onChange={(concurrency) =>
+                set({ concurrency: concurrency && concurrency > 1 ? concurrency : undefined })
+              }
+            />
+          )}
           <Field label={t("automation-loop-on-error")}>
             <Select
               value={loop?.onError ?? "stop"}

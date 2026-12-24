@@ -158,6 +158,42 @@ describe("automatisation", () => {
     expect(parseStatuses("401, 403 x")).toEqual([401, 403]);
   });
 
+  it("voit les étapes des branches et des parallèles", () => {
+    const flow: StepDraft[] = [
+      { id: "a", request: "R" },
+      {
+        id: "b",
+        branch: [
+          { when: "{{ true }}", steps: [{ id: "c", request: "R" }] },
+          { else: true, steps: [{ id: "d", request: "R" }] },
+        ],
+      },
+      {
+        id: "e",
+        parallel: [{ steps: [{ id: "f", request: "R" }] }, { steps: [{ id: "g", request: "R" }] }],
+        join: "any",
+      },
+    ];
+    expect(flatten(flow).map((p) => [p.step.id, p.parent])).toEqual([
+      ["a", undefined],
+      ["b", undefined],
+      ["c", "b#branch0"],
+      ["d", "b#branch1"],
+      ["e", undefined],
+      ["f", "e#parallel0"],
+      ["g", "e#parallel1"],
+    ]);
+    const draft: AutomationDraft = { format: 1, id: "A", name: "A", steps: flow };
+    expect(renameStep(draft, "c", "z").steps[1]?.branch?.[0]?.steps?.[0]?.id).toBe("z");
+    const moved = moveStep(flow, "a", "b#branch0", 0);
+    expect(moved.find((s) => s.id === "b")?.branch?.[0]?.steps?.map((s) => s.id)).toEqual([
+      "a",
+      "c",
+    ]);
+    // Une branche n'entre pas dans sa propre branche.
+    expect(moveStep(flow, "b", "b#branch0", 0)).toEqual(flow);
+  });
+
   it("donne le JSONPath de chaque valeur", () => {
     expect(leavesOf({ items: [{ id: 1 }], "x-y": { "it's": null } })).toEqual([
       { path: "$.items[0].id", key: "id", value: "1" },

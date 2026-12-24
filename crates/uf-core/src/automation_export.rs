@@ -286,6 +286,26 @@ impl Writer<'_> {
             if step.looping.is_some() {
                 self.lost(&step.id, "loop");
             }
+            if let Some(branches) = &step.branch {
+                if step.condition.is_some() {
+                    self.lost(&step.id, "if");
+                }
+                self.lost(&step.id, "branch");
+                for branch in branches {
+                    self.flatten(&branch.steps, out);
+                }
+                continue;
+            }
+            if let Some(branches) = &step.parallel {
+                if step.condition.is_some() {
+                    self.lost(&step.id, "if");
+                }
+                self.lost(&step.id, "parallel");
+                for branch in branches {
+                    self.flatten(&branch.steps, out);
+                }
+                continue;
+            }
             match &step.group {
                 Some(group) => {
                     if step.condition.is_some() {

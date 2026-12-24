@@ -72,6 +72,8 @@ export interface LoopDraft {
   delayMs?: DelayDraft;
   breakWhen?: string;
   onError?: LoopError;
+  /** Itérations simultanées (plan 58) ; ignoré au-delà de 1 avec `breakWhen`/`until`. */
+  concurrency?: number;
   [key: string]: unknown;
 }
 
@@ -131,6 +133,23 @@ export function outputFormat({ file, format }: OutputDraft): OutputFormat | unde
   return OUTPUT_FORMATS.find((name) => name === extension);
 }
 
+export type Join = "all" | "any";
+export const JOINS = ["all", "any"] as const;
+
+/** Branche conditionnelle : un `when`, ou `else: true`, et ses étapes. */
+export interface BranchDraft {
+  when?: string;
+  else?: boolean;
+  steps?: StepDraft[];
+  [key: string]: unknown;
+}
+
+/** Branche d'une étape parallèle. */
+export interface ParallelBranchDraft {
+  steps?: StepDraft[];
+  [key: string]: unknown;
+}
+
 export interface StepDraft extends TimingDraft {
   id: string;
   if?: string;
@@ -153,6 +172,12 @@ export interface StepDraft extends TimingDraft {
   actions?: Record<string, unknown>[];
   /** …ou étapes exécutées ensemble. */
   group?: { steps?: StepDraft[] };
+  /** Première condition vraie, sinon `else`. */
+  branch?: BranchDraft[];
+  /** Branches exécutées simultanément. */
+  parallel?: ParallelBranchDraft[];
+  /** Jonction des branches parallèles : `all` (défaut) ou `any`. */
+  join?: Join;
   loop?: LoopDraft;
   /** JSONPath des éléments cumulés dans `steps.<id>.collected`. */
   collect?: string;
@@ -348,6 +373,18 @@ export function renameStep(draft: AutomationDraft, from: string, to: string): Au
     if (next.id === from) next.id = to;
     if (next.reauth?.rerun === from) next.reauth = { ...next.reauth, rerun: to };
     if (next.group) next.group = { ...next.group, steps: next.group.steps?.map(rename) };
+    if (next.branch) {
+      next.branch = next.branch.map((branch) => ({
+        ...branch,
+        steps: branch.steps?.map(rename),
+      }));
+    }
+    if (next.parallel) {
+      next.parallel = next.parallel.map((branch) => ({
+        ...branch,
+        steps: branch.steps?.map(rename),
+      }));
+    }
     return next;
   };
   const next = { ...draft, steps: (visit(draft.steps) as StepDraft[]).map(rename) };
@@ -362,26 +399,85 @@ export interface Placed {
   index: number;
 }
 
-/** Étapes dans l'ordre d'exécution, celles des groupes juste après leur groupe. */
+/** Identifiant de la liste d'étapes d'une branche, pour `flatten` et `changeList`. */
+export const branchParent = (id: string, kind: "branch" | "parallel", index: number) =>
+  `${id}#${kind}${index}`;
+
+function branchSlot(parent: string) {
+  const match = /^(.*)#(branch|parallel)(\d+)$/.exec(parent);
+  if (!match) return undefined;
+  return {
+    id: match[1]!,
+    kind: match[2] as "branch" | "parallel",
+    index: Number(match[3]),
+  };
+}
+
+/** Étapes dans l'ordre d'exécution, celles des groupes et branches juste après leur parent. */
 export function flatten(steps: readonly StepDraft[], parent?: string): Placed[] {
   return steps.flatMap((step, index) => [
     { step, parent, index },
     ...flatten(step.group?.steps ?? [], step.id),
+    ...(step.branch ?? []).flatMap((branch, at) =>
+      flatten(branch.steps ?? [], branchParent(step.id, "branch", at)),
+    ),
+    ...(step.parallel ?? []).flatMap((branch, at) =>
+      flatten(branch.steps ?? [], branchParent(step.id, "parallel", at)),
+    ),
   ]);
 }
 
-/** Remplace la liste de premier niveau, ou celle du groupe `parent`. */
+/** Remplace la liste de premier niveau, celle d'un groupe ou d'une branche `parent`. */
 function changeList(
   steps: readonly StepDraft[],
   parent: string | undefined,
   change: (list: StepDraft[]) => StepDraft[],
 ): StepDraft[] {
   if (parent === undefined) return change([...steps]);
+  const slot = branchSlot(parent);
   return steps.map((step) => {
-    if (!step.group) return step;
-    const inner = step.group.steps ?? [];
-    const next = step.id === parent ? change([...inner]) : changeList(inner, parent, change);
-    return { ...step, group: { ...step.group, steps: next } };
+    if (slot) {
+      if (step.id !== slot.id) return step;
+      const list = step[slot.kind];
+      if (!list?.[slot.index]) return step;
+      const branches = list.map((branch, at) =>
+        at === slot.index ? { ...branch, steps: change([...(branch.steps ?? [])]) } : branch,
+      );
+      return { ...step, [slot.kind]: branches };
+    }
+    if (step.id === parent) {
+      if (!step.group) return step;
+      return {
+        ...step,
+        group: { ...step.group, steps: change([...(step.group.steps ?? [])]) },
+      };
+    }
+    let next: StepDraft = step;
+    if (step.group) {
+      next = {
+        ...next,
+        group: { ...step.group, steps: changeList(step.group.steps ?? [], parent, change) },
+      };
+    }
+    if (step.branch) {
+      next = {
+        ...next,
+        branch: step.branch.map((branch) => ({
+          ...branch,
+          steps: changeList(branch.steps ?? [], parent, change),
+        })),
+      };
+    }
+    if (step.parallel) {
+      next = {
+        ...next,
+        parallel: step.parallel.map((branch) => ({
+          ...branch,
+          steps: changeList(branch.steps ?? [], parent, change),
+        })),
+      };
+    }
+    return next;
   });
 }
 
@@ -413,11 +509,14 @@ export function moveStep(
   at: number,
 ): StepDraft[] {
   const place = flatten(steps).find((p) => p.step.id === id);
-  const inside = place && [
-    place.step,
-    ...flatten(place.step.group?.steps ?? []).map((p) => p.step),
-  ];
-  if (!place || inside?.some((step) => step.id === parent)) return [...steps];
+  const inside = place && flatten([place.step]).map((p) => p.step);
+  if (
+    !place ||
+    inside?.some((step) => step.id === parent) ||
+    (parent !== undefined && parent.startsWith(`${place.step.id}#`))
+  ) {
+    return [...steps];
+  }
   const shift = place.parent === parent && place.index < at ? 1 : 0;
   return insertStep(removeStep(steps, id), place.step, parent, at - shift);
 }
