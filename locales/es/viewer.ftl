@@ -45,6 +45,7 @@ inspection-local = Este equipo
 inspection-reused = Conexión
 inspection-reused-yes = Reutilizada
 inspection-reused-no = Abierta para esta petición
+inspection-tls = TLS
 inspection-tls-version = Versión
 inspection-tls-cipher = Cifrado
 inspection-certificate = Certificado: { $subject }

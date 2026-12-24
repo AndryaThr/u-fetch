@@ -78,8 +78,8 @@ export default function InspectionView({ execId }: { execId: number }) {
         />
       </section>
       {tls && (
-        <section aria-label="TLS" className="flex flex-col gap-1">
-          <h3 className="font-semibold">TLS</h3>
+        <section aria-label={t("inspection-tls")} className="flex flex-col gap-1">
+          <h3 className="font-semibold">{t("inspection-tls")}</h3>
           <Facts
             rows={[
               [t("inspection-tls-version"), tls.version],

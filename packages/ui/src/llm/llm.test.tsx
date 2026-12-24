@@ -59,7 +59,7 @@ describe("requêtes LLM (plan 50)", () => {
         messages: [{ role: "user", content: "Hi" }],
       },
     });
-    let emit: (event: ExecEvent) => void = () => {};
+    let emit: ((event: ExecEvent) => void) | undefined;
     const openExternal = vi.fn(async () => null);
     const { user } = setup({
       ...fakeCollections([collectionInfo("C1", "Shop")]).transport,
@@ -76,7 +76,12 @@ describe("requêtes LLM (plan 50)", () => {
     await user.click(within(tree).getByRole("treeitem", { name: /Chat/ }));
     await screen.findByRole("textbox", { name: "Text of message 1" });
     const saved = () => requests.files.get(chat.path) as Record<string, unknown>;
-    return { user, saved, openExternal, send: (event: ExecEvent) => act(() => emit(event)) };
+    // L'envoi part après l'enregistrement : pas d'événement avant.
+    const send = async (event: ExecEvent) => {
+      await vi.waitFor(() => expect(emit).toBeDefined());
+      act(() => emit!(event));
+    };
+    return { user, saved, openExternal, send };
   }
 
   it("édite la conversation et les paramètres", async () => {
@@ -103,12 +108,12 @@ describe("requêtes LLM (plan 50)", () => {
   it("montre la réponse au fil de l'eau, puis tokens, coût et outils", async () => {
     const { user, saved, openExternal, send } = await open();
     await user.click(screen.getByRole("button", { name: /^Send/ }));
-    send({ event: "stream", events: [], text: "**gr" });
+    await send({ event: "stream", events: [], text: "**gr" });
     await screen.findByText("**gr");
-    send({ event: "stream", events: [], text: "as**" });
+    await send({ event: "stream", events: [], text: "as**" });
     expect((await screen.findByText("gras")).tagName).toBe("STRONG");
 
-    send({ event: "done", meta: META });
+    await send({ event: "done", meta: META });
     const facts = await screen.findByRole("group", { name: "Model, tokens and cost" });
     expect(facts.textContent).toContain("12 tokens sent, 3 received");
     expect(facts.textContent).toContain("0.00123");
