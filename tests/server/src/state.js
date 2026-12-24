@@ -71,6 +71,9 @@ export class State {
     this.faults = [];
     this.faultSeq = 0;
     this.rateWindow = { start: 0, count: 0 };
+    // Requêtes hors admin en cours et maximum observé (plan 58).
+    this.inflight = 0;
+    this.inflightMax = 0;
     this.tokens = new Map();
     this.tokenSeq = 0;
     this.oauthSeq = 0;
@@ -92,6 +95,17 @@ export class State {
   patchConfig(patch) {
     Object.assign(this.config, validateConfigPatch(patch));
     this.rateWindow = { start: 0, count: 0 };
+  }
+
+  /** Une requête (hors admin) entre dans le serveur. */
+  enter() {
+    this.inflight += 1;
+    if (this.inflight > this.inflightMax) this.inflightMax = this.inflight;
+  }
+
+  /** Elle en sort, terminée ou abandonnée. */
+  leave() {
+    this.inflight = Math.max(0, this.inflight - 1);
   }
 
   record(entry) {

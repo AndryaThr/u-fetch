@@ -15,7 +15,7 @@ use crate::expr::{Expr, text_of};
 
 /// Fichier ouvert par l'hôte. Rien n'est visible à sa place définitive avant
 /// `commit`, sauf en ajout (`append`).
-pub trait OutputFile {
+pub trait OutputFile: Send {
     fn write(&mut self, bytes: &[u8]) -> Result<(), CoreError>;
 
     /// Écrit réellement ce qui attend et rend la taille du fichier.

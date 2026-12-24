@@ -35,6 +35,16 @@ export function adminRoutes(router, state) {
         sendJson(ctx.res, 200, { reset: true });
       },
     )
+    .add(
+      "GET",
+      "/__admin/inflight-max",
+      "Requêtes hors admin en cours et maximum observé ; le maximum est remis à zéro",
+      (ctx) => {
+        const max = state.inflightMax;
+        state.inflightMax = state.inflight;
+        sendJson(ctx.res, 200, { inflight: state.inflight, max });
+      },
+    )
     .add("GET", "/__admin/log", "Journal des requêtes (?path=&since=&limit=)", (ctx) => {
       const q = ctx.url.searchParams;
       const since = q.has("since")

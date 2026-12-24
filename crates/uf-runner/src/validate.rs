@@ -6,7 +6,8 @@ use std::collections::HashSet;
 
 use uf_model::CoreError;
 use uf_model::automation::{
-    Automation, Loop, LoopSource, Output, OutputFormat, OutputMode, Step, is_xpath,
+    Automation, Branch, Loop, LoopSource, Output, OutputFormat, OutputMode, ParallelBranch, Step,
+    is_xpath,
 };
 use uf_model::node::Node;
 use uf_model::record::ToNode;
@@ -45,22 +46,39 @@ fn is_name(text: &str) -> bool {
     !text.is_empty() && text.chars().all(named)
 }
 
-/// Étape `id`, où qu'elle soit dans les groupes.
+/// Listes d'étapes portées par une étape : groupe, branches, branches parallèles.
+pub fn children<'a>(step: &'a Step) -> impl Iterator<Item = &'a [Step]> + 'a {
+    step.group
+        .iter()
+        .map(|group| group.steps.as_slice())
+        .chain(
+            step.branch
+                .iter()
+                .flat_map(|branches| branches.iter().map(|b| b.steps.as_slice())),
+        )
+        .chain(
+            step.parallel
+                .iter()
+                .flat_map(|branches| branches.iter().map(|b| b.steps.as_slice())),
+        )
+}
+
+/// Étape `id`, où qu'elle soit dans les groupes et les branches.
 pub(crate) fn find<'a>(steps: &'a [Step], id: &str) -> Option<&'a Step> {
     steps.iter().find_map(|step| {
         if step.id == id {
             return Some(step);
         }
-        find(&step.group.as_ref()?.steps, id)
+        children(step).find_map(|inner| find(inner, id))
     })
 }
 
-/// Identifiants des étapes, groupes compris.
+/// Identifiants des étapes, groupes et branches compris.
 fn ids<'a>(steps: &'a [Step], out: &mut Vec<&'a str>) {
     for step in steps {
         out.push(&step.id);
-        if let Some(group) = &step.group {
-            ids(&group.steps, out);
+        for inner in children(step) {
+            ids(inner, out);
         }
     }
 }
@@ -147,6 +165,8 @@ impl<'a> Checker<'a> {
             step.mqtt.is_some(),
             step.mcp.is_some(),
             step.group.is_some(),
+            step.branch.is_some(),
+            step.parallel.is_some(),
         ];
         let forms = forms.into_iter().filter(|form| *form).count();
         // Sans requête, l'étape reprend une connexion déjà ouverte.
@@ -159,17 +179,29 @@ impl<'a> Checker<'a> {
         if let Some(looping) = &step.looping {
             self.open(looping, id)?;
         }
-        match &step.group {
-            Some(group) => {
-                if group.steps.is_empty() {
-                    return Err(fail("automation-group-empty", id));
-                }
-                if let Some(field) = request_field(step) {
-                    return Err(fail("automation-group-field", id).arg("field", field));
-                }
-                self.steps(&group.steps)?;
+        if step.join.is_some() && step.parallel.is_none() {
+            return Err(fail("automation-join-orphan", id));
+        }
+        if let Some(group) = &step.group {
+            if group.steps.is_empty() {
+                return Err(fail("automation-group-empty", id));
             }
-            None => self.request(step)?,
+            if let Some(field) = request_field(step) {
+                return Err(fail("automation-group-field", id).arg("field", field));
+            }
+            self.steps(&group.steps)?;
+        } else if let Some(branches) = &step.branch {
+            if let Some(field) = request_field(step) {
+                return Err(fail("automation-flow-field", id).arg("field", field));
+            }
+            self.branches(branches, id)?;
+        } else if let Some(branches) = &step.parallel {
+            if let Some(field) = request_field(step) {
+                return Err(fail("automation-flow-field", id).arg("field", field));
+            }
+            self.parallel(branches, id)?;
+        } else {
+            self.request(step)?;
         }
         self.outputs(step)?;
         if let Some(looping) = &step.looping {
@@ -181,6 +213,52 @@ impl<'a> Checker<'a> {
             }
             self.loops.pop();
         }
+        Ok(())
+    }
+
+    /// Chaque branche part du même contexte : elle ne voit que les étapes d'avant
+    /// l'embranchement et les siennes. Toutes ses étapes sont connues après.
+    fn branches(&mut self, branches: &'a [Branch], id: &str) -> Result<(), CoreError> {
+        if branches.is_empty() {
+            return Err(fail("automation-branch-form", id));
+        }
+        let before = self.known.clone();
+        let mut after = before.clone();
+        let mut done = false;
+        for (rank, branch) in branches.iter().enumerate() {
+            match (&branch.when, branch.else_) {
+                (Some(when), None) if !done => self.expression(when, id)?,
+                (None, Some(true)) if !done && rank + 1 == branches.len() => done = true,
+                _ => return Err(fail("automation-branch-form", id)),
+            }
+            if branch.steps.is_empty() {
+                return Err(fail("automation-branch-empty", id));
+            }
+            self.known = before.clone();
+            self.steps(&branch.steps)?;
+            after.extend(self.known.iter().copied());
+        }
+        self.known = after;
+        Ok(())
+    }
+
+    /// Les branches parallèles ne se voient pas entre elles ; après la jonction,
+    /// leurs étapes sont toutes connues.
+    fn parallel(&mut self, branches: &'a [ParallelBranch], id: &str) -> Result<(), CoreError> {
+        if branches.is_empty() {
+            return Err(fail("automation-parallel-empty", id));
+        }
+        let before = self.known.clone();
+        let mut after = before.clone();
+        for branch in branches {
+            if branch.steps.is_empty() {
+                return Err(fail("automation-parallel-branch-empty", id));
+            }
+            self.known = before.clone();
+            self.steps(&branch.steps)?;
+            after.extend(self.known.iter().copied());
+        }
+        self.known = after;
         Ok(())
     }
 
@@ -215,6 +293,16 @@ impl<'a> Checker<'a> {
             _ => {}
         }
         self.loops.push(looping.for_each.as_ref().map(|_| name));
+        if let Some(concurrency) = looping.concurrency {
+            if concurrency == 0 {
+                return Err(fail("automation-loop-concurrency", id));
+            }
+            let listed = looping.for_each.is_some() || looping.times.is_some();
+            let stops = looping.break_when.is_some() || looping.until.is_some();
+            if concurrency > 1 && (!listed || stops) {
+                return Err(fail("automation-loop-concurrency", id));
+            }
+        }
         Ok(())
     }
 
@@ -282,7 +370,11 @@ impl<'a> Checker<'a> {
             let rerun = reauth.rerun.as_str();
             let target = find(&self.automation.steps, rerun);
             let single = target.is_some_and(|step| {
-                step.group.is_none() && step.looping.is_none() && step.paginate.is_none()
+                step.group.is_none()
+                    && step.branch.is_none()
+                    && step.parallel.is_none()
+                    && step.looping.is_none()
+                    && step.paginate.is_none()
             });
             if !self.known.contains(rerun) || !single {
                 return Err(fail("automation-reauth-step", id).arg("rerun", rerun));

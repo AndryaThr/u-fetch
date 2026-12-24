@@ -36,6 +36,7 @@ import {
 import { Countdown, RunPane, stateColor, useDuration, useIteration } from "./RunPane";
 import type { AutomationRun, RunOptions } from "./runs";
 import { OutputsFields } from "./CollectFields";
+import { FlowGraph } from "./FlowGraph";
 import { StepEditor } from "./StepEditor";
 
 const STEP_MIME = "application/x-ufetch-step";
@@ -72,6 +73,8 @@ export function AutomationView({
   const [confirming, setConfirming] = useState<RunOptions>();
   const [error, setError] = useState<CoreError>();
   const [problem, setProblem] = useState<CoreError>();
+  /** Liste ou graphe : les deux édient le même brouillon. */
+  const [view, setView] = useState<"list" | "graph">("list");
 
   useEffect(() => void run.load().catch(() => {}), [run]);
 
@@ -177,6 +180,28 @@ export function AutomationView({
                   : "request-saving",
             )}
           </span>
+          <div role="group" aria-label={t("automation-view")} className="flex items-center">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("automation-view-list")}
+              title={t("automation-view-list")}
+              aria-pressed={view === "list"}
+              onClick={() => setView("list")}
+            >
+              <Icon name="layout.stacked" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("automation-view-graph")}
+              title={t("automation-view-graph")}
+              aria-pressed={view === "graph"}
+              onClick={() => setView("graph")}
+            >
+              <Icon name="layout.columns" />
+            </Button>
+          </div>
           <EnvironmentSelect collectionId={collectionId} onError={setError} />
           <RunControls run={run} disabled={steps.length === 0} onStart={tryStart} />
         </div>
@@ -200,36 +225,55 @@ export function AutomationView({
           minSize={180}
           groupResizeBehavior="preserve-pixel-size"
         >
-          <StepList
-            steps={steps}
-            entries={entries}
-            run={run}
-            selected={step?.id}
-            onSelect={setSelected}
-            onChange={setSteps}
-            onDropRequest={(id, place) => {
-              const entry = entries.find((e) => e.id === id);
-              if (entry) addRequest(entry, place);
-            }}
-            onPick={() => setPicking(true)}
-            onNew={() =>
-              insert({
-                id: uniqueId(t("automation-step"), ids, "step"),
-                http: { method: "GET", url: "" },
-              })
-            }
-            onNewSession={() =>
-              insert({
-                id: uniqueId(t("automation-connection"), ids, "session"),
-                ws: { url: "" },
-                actions: [],
-              })
-            }
-            onNewGroup={() =>
-              insert({ id: uniqueId(t("automation-group"), ids, "group"), group: { steps: [] } })
-            }
-            onRunFrom={(fromStep) => tryStart({ fromStep })}
-          />
+          {view === "graph" ? (
+            <FlowGraph steps={steps} selected={step?.id} onSelect={setSelected} run={run} />
+          ) : (
+            <StepList
+              steps={steps}
+              entries={entries}
+              run={run}
+              selected={step?.id}
+              onSelect={setSelected}
+              onChange={setSteps}
+              onDropRequest={(id, place) => {
+                const entry = entries.find((e) => e.id === id);
+                if (entry) addRequest(entry, place);
+              }}
+              onPick={() => setPicking(true)}
+              onNew={() =>
+                insert({
+                  id: uniqueId(t("automation-step"), ids, "step"),
+                  http: { method: "GET", url: "" },
+                })
+              }
+              onNewSession={() =>
+                insert({
+                  id: uniqueId(t("automation-connection"), ids, "session"),
+                  ws: { url: "" },
+                  actions: [],
+                })
+              }
+              onNewGroup={() =>
+                insert({ id: uniqueId(t("automation-group"), ids, "group"), group: { steps: [] } })
+              }
+              onNewBranch={() =>
+                insert({
+                  id: uniqueId(t("automation-branch"), ids, "branch"),
+                  branch: [
+                    { when: "", steps: [] },
+                    { else: true, steps: [] },
+                  ],
+                })
+              }
+              onNewParallel={() =>
+                insert({
+                  id: uniqueId(t("automation-parallel"), ids, "parallel"),
+                  parallel: [{ steps: [] }, { steps: [] }],
+                })
+              }
+              onRunFrom={(fromStep) => tryStart({ fromStep })}
+            />
+          )}
         </Panel>
         <PanelHandle orientation="horizontal" aria-label={t("automation-steps-resize")} />
         <Panel id="editor" minSize={320} className="flex">
@@ -239,13 +283,14 @@ export function AutomationView({
                 {step ? (
                   <StepEditor
                     // L'étape renommée garde son éditeur ; une autre étape en a un neuf.
-                    key={`${step.request ?? (step.group ? "group" : "http")}:${ids.indexOf(step.id)}:${ids.length}`}
+                    key={`${step.request ?? (step.group ? "group" : step.branch ? "branch" : step.parallel ? "parallel" : "http")}:${ids.indexOf(step.id)}:${ids.length}`}
                     collectionId={collectionId}
                     automation={draft}
                     step={step}
                     entry={entries.find((e) => e.id === step.request)}
                     onChange={(next) => setSteps((list) => replaceStep(list, step.id, next))}
                     onRename={(id) => rename(step.id, id)}
+                    onSelect={setSelected}
                   />
                 ) : (
                   <AutomationSettings
@@ -421,6 +466,8 @@ function StepList({
   onPick,
   onNew,
   onNewGroup,
+  onNewBranch,
+  onNewParallel,
   onNewSession,
   onRunFrom,
 }: {
@@ -434,6 +481,8 @@ function StepList({
   onPick(): void;
   onNew(): void;
   onNewGroup(): void;
+  onNewBranch(): void;
+  onNewParallel(): void;
   onNewSession(): void;
   onRunFrom(step: string): void;
 }) {
@@ -568,7 +617,11 @@ function StepList({
               }}
             >
               <span className="w-4 shrink-0 text-right text-fg-muted">{index + 1}</span>
-              {step.group ? (
+              {step.branch || step.parallel ? (
+                <span className="flex w-10 shrink-0 text-fg-muted">
+                  <Icon name={step.branch ? "git.branch" : "layout.columns"} className="size-4" />
+                </span>
+              ) : step.group ? (
                 <span className="flex w-10 shrink-0 text-fg-muted">
                   <Icon name="automation.group" className="size-4" />
                 </span>
@@ -705,6 +758,14 @@ function StepList({
           <MenuItem onSelect={onNewGroup}>
             <Icon name="automation.group" />
             {t("automation-add-group")}
+          </MenuItem>
+          <MenuItem onSelect={onNewBranch}>
+            <Icon name="git.branch" />
+            {t("automation-add-branch")}
+          </MenuItem>
+          <MenuItem onSelect={onNewParallel}>
+            <Icon name="layout.columns" />
+            {t("automation-add-parallel")}
           </MenuItem>
         </Menu>
       </PaneHeader>

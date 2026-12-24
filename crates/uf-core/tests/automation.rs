@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use uf_core::automation::{
-    AutoEvent, AutomationReport, Control, Launch, Outcome, RunContext, StepState, execute,
+    AutoEvent, AutomationReport, Control, Launch, Outcome, RunContext, StepState, check, execute,
     from_draft, past_runs, resumable, resume_point, step_response, to_draft,
 };
 use uf_core::collections::Collections;
@@ -1384,4 +1384,150 @@ fn soapui_projects_give_the_same_assertion_results() {
         }
     }
     assert_eq!(seen, 41);
+}
+
+// --- Flows : branches, parallèle et concurrence (plan 58) ---
+
+/// Aller-retour par le brouillon de l’éditeur (graphe puis liste) : le fichier
+/// canonique ne bouge pas d’un octet.
+#[test]
+fn branches_parallels_and_concurrency_round_trip_byte_for_byte() {
+    let fixture = fixture("flow-roundtrip");
+    let automation = fixture.automation(
+        r#"steps:
+  - { id: start, request: R2 }
+  - id: choix
+    branch:
+      - when: "{{ steps.start.status == 200 }}"
+        steps:
+          - id: groupe
+            group:
+              steps:
+                - { id: dedans, request: R2 }
+      - else: true
+        steps:
+          - { id: autre, request: R2, override: { method: GET } }
+  - id: enParallele
+    parallel:
+      - steps:
+          - { id: a, request: R2 }
+      - steps:
+          - { id: b, request: R2 }
+    join: any
+  - id: parCategorie
+    loop: { forEach: [a, b, c], as: c, concurrency: 4 }
+    request: R2
+    collect: $.delayMs
+"#,
+    );
+    let path = "automations/auto.auto.yaml";
+    fixture
+        .tree
+        .save_item(path, uf_core::Item::Automation(automation.clone()))
+        .unwrap();
+    let storage = FsStorage::new(&fixture.root);
+    let before = storage.read(path).unwrap();
+    let text = String::from_utf8(before.clone()).unwrap();
+    assert!(text.contains("branch:"), "{text}");
+    assert!(text.contains("concurrency: 4"), "{text}");
+    // « Graphe » : le brouillon JSON de l’éditeur, puis le modèle.
+    let graph = from_draft(&to_draft(&automation)).unwrap();
+    fixture
+        .tree
+        .save_item(path, uf_core::Item::Automation(graph))
+        .unwrap();
+    let graph_bytes = storage.read(path).unwrap();
+    // « Liste » : même brouillon, mêmes octets.
+    let listed = from_draft(&to_draft(&fixture.tree.read_automation(path).unwrap())).unwrap();
+    fixture
+        .tree
+        .save_item(path, uf_core::Item::Automation(listed))
+        .unwrap();
+    let list_bytes = storage.read(path).unwrap();
+    assert_eq!(list_bytes, graph_bytes);
+    assert_eq!(list_bytes, before);
+    // La forme produite est valide.
+    check(&fixture.tree.read_automation(path).unwrap()).unwrap();
+}
+
+/// Deux branches parallèles se recouvrent vraiment côté serveur.
+#[test]
+fn parallel_branches_really_overlap_on_the_server() {
+    let fixture = timed_fixture("flow-parallel");
+    let played = fixture.play(
+        r#"steps:
+  - id: enParallele
+    parallel:
+      - steps:
+          - { id: a, http: { method: GET, url: "{{baseUrl}}/delay/500" } }
+      - steps:
+          - { id: b, http: { method: GET, url: "{{baseUrl}}/delay/500" } }
+    join: all
+"#,
+        "PARALLEL",
+    );
+    assert_eq!(
+        played.report.outcome,
+        Outcome::Passed,
+        "{:#?}",
+        played.report
+    );
+    let log = fixture.log();
+    let delays: Vec<&Value> = log.iter().filter(|e| e["path"] == "/delay/500").collect();
+    assert_eq!(delays.len(), 2);
+    let start = |entry: &Value| entry["receivedAt"].as_f64().unwrap();
+    let end = |entry: &Value| start(entry) + entry["durationMs"].as_f64().unwrap();
+    assert!(
+        start(delays[0]) < end(delays[1]) && start(delays[1]) < end(delays[0]),
+        "les délais ne se recouvrent pas : {delays:?}"
+    );
+}
+
+/// `concurrency: 4` plafonne les requêtes simultanées, et `collected` garde
+/// l’ordre des éléments source malgré des fins dans le désordre.
+#[test]
+fn concurrency_bounds_simultaneous_requests_and_keeps_source_order() {
+    let fixture = timed_fixture("flow-concurrency");
+    // Le maximum est remis à zéro par la lecture.
+    let before = fixture.server.admin("GET", "/inflight-max", None).unwrap();
+    assert_eq!(before.status, 200, "{}", before.body);
+    let played = fixture.play(
+        r#"steps:
+  - id: parCategorie
+    loop: { forEach: [250, 100, 50, 30, 200, 80, 40, 20], as: c, concurrency: 4 }
+    http: { method: GET, url: "{{baseUrl}}/delay/{{loop.c}}" }
+    collect: $.delayMs
+"#,
+        "CONCURRENCY",
+    );
+    assert_eq!(
+        played.report.outcome,
+        Outcome::Passed,
+        "{:#?}",
+        played.report
+    );
+    let after = fixture.server.admin("GET", "/inflight-max", None).unwrap();
+    let stats: Value = serde_json::from_str(&after.body).unwrap();
+    let max = stats["max"].as_u64().unwrap();
+    assert!(max <= 4, "plus de 4 requêtes simultanées : {stats}");
+    assert_eq!(
+        max, 4,
+        "la concurrence demandée n’a pas été atteinte : {stats}"
+    );
+    let collected = played
+        .context
+        .render("steps.parCategorie.collected")
+        .unwrap()
+        .0;
+    assert_eq!(collected, "[250,100,50,30,200,80,40,20]");
+    let sent = fixture
+        .log()
+        .iter()
+        .filter(|e| {
+            e["path"]
+                .as_str()
+                .is_some_and(|path| path.starts_with("/delay/"))
+        })
+        .count();
+    assert_eq!(sent, 8);
 }

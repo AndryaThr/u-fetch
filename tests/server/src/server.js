@@ -101,6 +101,8 @@ export function createTestServer(options = {}) {
     const receivedAt = now();
     const url = new URL(req.url, "http://localhost");
     const admin = url.pathname.startsWith("/__admin");
+    const counted = !admin;
+    if (counted) state.enter();
     const controller = new AbortController();
     const ctx = {
       req,
@@ -116,6 +118,7 @@ export function createTestServer(options = {}) {
       const aborted = !(res.writableFinished ?? res.writableEnded);
       if (aborted) controller.abort();
       if (admin) return;
+      state.leave();
       const { body, bodyEncoding } = describeBody(ctx.body.subarray(0, LOG_BODY_BYTES));
       state.record({
         receivedAt,

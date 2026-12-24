@@ -179,6 +179,31 @@ record! {
 }
 
 record! {
+    /// Branche conditionnelle d'une étape `branch` : la première condition vraie
+    /// l'emporte, sinon `else: true`.
+    pub struct Branch {
+        opt when: Option<String> = "when",
+        /// Repli quand aucune condition n'est vraie ; doit valoir `true` et venir en dernier.
+        opt else_: Option<bool> = "else",
+        #[schemars(default)]
+        list steps: Vec<Step> = "steps",
+    }
+}
+
+record! {
+    /// Branche d'une étape `parallel`.
+    pub struct ParallelBranch {
+        #[schemars(default)]
+        list steps: Vec<Step> = "steps",
+    }
+}
+
+string_enum! {
+    /// Condition de réussite d'une jonction de branches parallèles.
+    pub enum Join { All = "all", Any = "any" }
+}
+
+record! {
     /// Message attendu : le premier, après le dernier déjà lu, qui remplit
     /// toutes les conditions.
     pub struct RealtimeExpect {
@@ -264,6 +289,12 @@ record! {
         /// Répétition de l'étape ou du groupe.
         opt looping: Option<Loop> = "loop",
         opt group: Option<Group> = "group",
+        /// Choix conditionnel : la première condition vraie, sinon `else`.
+        opt branch: Option<Vec<Branch>> = "branch",
+        /// Branches exécutées simultanément, puis réunies.
+        opt parallel: Option<Vec<ParallelBranch>> = "parallel",
+        /// Jonction des branches parallèles : `all` (défaut) ou `any`.
+        opt join: Option<Join> = "join",
         /// Identifiant d'une requête de la collection.
         opt request: Option<String> = "request",
         /// Champs remplacés dans la requête référencée ; les listes sont

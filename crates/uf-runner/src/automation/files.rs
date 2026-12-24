@@ -35,11 +35,11 @@ struct Stream {
 pub(super) struct Files {
     streams: Vec<Stream>,
     /// `collected` est relu ailleurs que par un fichier alimenté en flux.
-    reads_collected: bool,
+    pub(super) reads_collected: bool,
     /// Rang de la page en cours.
     pub page: Option<u32>,
     page_items: Vec<Value>,
-    resume: Option<Checkpoint>,
+    pub(super) resume: Option<Checkpoint>,
     /// Étape dont la reprise est enregistrée.
     saved: Option<String>,
     interrupted: bool,
@@ -103,6 +103,32 @@ impl Files {
             resume,
             ..Self::default()
         })
+    }
+
+    /// Fichiers propres à une branche parallèle ou à une itération concurrente :
+    /// aucun flux n'est ouvert, seuls les réglages communs sont repris.
+    pub(super) fn fork(reads_collected: bool) -> Self {
+        Self {
+            reads_collected,
+            ..Self::default()
+        }
+    }
+
+    /// Rassemble les fichiers d'une branche après la jonction.
+    pub(super) fn absorb(&mut self, mut other: Files) {
+        self.streams.append(&mut other.streams);
+        self.written.append(&mut other.written);
+        self.interrupted |= other.interrupted;
+        if self.saved.is_none() {
+            self.saved = other.saved;
+        }
+        if self.resume.is_none() {
+            self.resume = other.resume;
+        }
+        if self.page.is_none() {
+            self.page = other.page;
+        }
+        self.page_items.append(&mut other.page_items);
     }
 }
 
@@ -441,6 +467,17 @@ impl Runner<'_> {
     pub(super) fn write_step(&mut self, step: &Step) -> Result<(), CoreError> {
         for output in &step.outputs {
             if !output.per_page && !streams(output, &step.id) {
+                self.write_output(output, None)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Fichiers alimentés par `collect`, écrits d'un coup depuis le contexte
+    /// (boucle dont les itérations concurrentes sont réunies après coup).
+    pub(super) fn write_collected_step(&mut self, step: &Step) -> Result<(), CoreError> {
+        for output in &step.outputs {
+            if !output.per_page && streams(output, &step.id) {
                 self.write_output(output, None)?;
             }
         }

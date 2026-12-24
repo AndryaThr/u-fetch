@@ -27,7 +27,7 @@ pub use uf_runner::automation::{
 use uf_runner::automation::{Attempt, StepExecutor, references};
 use uf_runner::extract::Response;
 use uf_runner::output::{Opening, OutputFile};
-use uf_runner::validate::node_references;
+use uf_runner::validate::{children, node_references};
 
 use crate::history::HistoryPolicy;
 use crate::realtime_run::Conversation;
@@ -62,6 +62,15 @@ fn take_overrides(steps: &mut Value, out: &mut Vec<Option<Value>>) {
         if let Some(inner) = step.pointer_mut("/group/steps") {
             take_overrides(inner, out);
         }
+        for key in ["branch", "parallel"] {
+            if let Some(branches) = step.get_mut(key).and_then(Value::as_array_mut) {
+                for branch in branches {
+                    if let Some(inner) = branch.get_mut("steps") {
+                        take_overrides(inner, out);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -73,6 +82,16 @@ fn put_overrides(steps: &mut [Step], overrides: &mut impl Iterator<Item = Option
         };
         if let Some(group) = &mut step.group {
             put_overrides(&mut group.steps, overrides);
+        }
+        if let Some(branches) = &mut step.branch {
+            for branch in branches {
+                put_overrides(&mut branch.steps, overrides);
+            }
+        }
+        if let Some(branches) = &mut step.parallel {
+            for branch in branches {
+                put_overrides(&mut branch.steps, overrides);
+            }
         }
     }
 }
@@ -91,6 +110,12 @@ fn show_overrides(steps: &[Step], draft: &mut Value) {
         }
         if let Some(group) = &step.group {
             show_overrides(&group.steps, &mut draft[index]["group"]["steps"]);
+        }
+        for (rank, branch) in step.branch.iter().flatten().enumerate() {
+            show_overrides(&branch.steps, &mut draft[index]["branch"][rank]["steps"]);
+        }
+        for (rank, branch) in step.parallel.iter().flatten().enumerate() {
+            show_overrides(&branch.steps, &mut draft[index]["parallel"][rank]["steps"]);
         }
     }
 }
@@ -420,7 +445,7 @@ struct Host<'a> {
     /// Empreinte de ce qui est exécuté : une reprise l'exige identique.
     fingerprint: String,
     automation_id: String,
-    db: Option<LocalDb>,
+    db: Mutex<Option<LocalDb>>,
     control: &'a Control,
     /// Connexions nommées encore ouvertes.
     connections: Mutex<HashMap<String, Conversation>>,
@@ -671,24 +696,27 @@ impl Host<'_> {
             attempt.secrets.clone_from(&prepared.tail.secret_values);
             prepared.tail.secret_values.extend(on_response(&response));
             let (item_id, _) = identity(&request.item);
-            let completed = complete(
-                Completion {
-                    root: self.pipeline.tree.root(),
-                    db: self.db.as_ref(),
-                    collections: self.pipeline.collections,
-                    pool: self.pipeline.pool,
-                    policy: self.policy,
-                    collection_id: &self.pipeline.collection_id,
-                    item_id: &item_id,
-                    run_id: Some(&self.run_id),
-                    exec_id: 0,
-                    request: &prepared.resolved,
-                    meta: &exchange.meta,
-                    body: &response.body,
-                    tail: prepared.tail,
-                },
-                &mut collect,
-            );
+            let completed = {
+                let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+                complete(
+                    Completion {
+                        root: self.pipeline.tree.root(),
+                        db: db.as_ref(),
+                        collections: self.pipeline.collections,
+                        pool: self.pipeline.pool,
+                        policy: self.policy,
+                        collection_id: &self.pipeline.collection_id,
+                        item_id: &item_id,
+                        run_id: Some(&self.run_id),
+                        exec_id: 0,
+                        request: &prepared.resolved,
+                        meta: &exchange.meta,
+                        body: &response.body,
+                        tail: prepared.tail,
+                    },
+                    &mut collect,
+                )
+            };
             outputs.extend(completed.outputs);
         }
         attempt.outputs = outputs.into_iter().map(|o| (o.name, o.value)).collect();
@@ -838,9 +866,13 @@ impl StepExecutor for Host<'_> {
 
     fn scripts_read_collected(&self, automation: &Automation) -> bool {
         fn any(steps: &[Step], reads: &dyn Fn(&Step) -> bool) -> bool {
-            steps.iter().any(|step| match &step.group {
-                Some(group) => any(&group.steps, reads),
-                None => reads(step),
+            steps.iter().any(|step| {
+                let mut nested = children(step).peekable();
+                if nested.peek().is_none() {
+                    reads(step)
+                } else {
+                    nested.any(|inner| any(inner, reads))
+                }
             })
         }
         let tree = self.pipeline.tree;
@@ -854,8 +886,9 @@ impl StepExecutor for Host<'_> {
     }
 
     fn checkpoint(&self, state: Option<&Checkpoint>) -> Result<(), CoreError> {
+        let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         // Sans base locale, l'exécution se fait sans reprise possible.
-        let Some(db) = &self.db else {
+        let Some(db) = db.as_ref() else {
             return match state {
                 Some(_) => Err(CoreError::new("automation-resume-none")),
                 None => Ok(()),
@@ -896,7 +929,7 @@ pub fn execute(
         environment,
         stamp: crate::output::stamp(),
         automation_id: automation.id.clone(),
-        db: local_db(pipeline.tree).ok(),
+        db: Mutex::new(local_db(pipeline.tree).ok()),
         control,
         connections: Mutex::default(),
     };

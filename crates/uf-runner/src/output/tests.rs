@@ -3,20 +3,20 @@ use serde_json::json;
 use uf_model::node::{Map, Node};
 use uf_model::record::FromNode;
 
-struct Memory(std::rc::Rc<std::cell::RefCell<Vec<u8>>>);
+struct Memory(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
 
 impl OutputFile for Memory {
     fn write(&mut self, bytes: &[u8]) -> Result<(), CoreError> {
-        self.0.borrow_mut().extend_from_slice(bytes);
+        self.0.lock().unwrap().extend_from_slice(bytes);
         Ok(())
     }
 
     fn sync(&mut self) -> Result<u64, CoreError> {
-        Ok(self.0.borrow().len() as u64)
+        Ok(self.0.lock().unwrap().len() as u64)
     }
 
     fn truncate(&mut self, length: u64) -> Result<(), CoreError> {
-        self.0.borrow_mut().truncate(length as usize);
+        self.0.lock().unwrap().truncate(length as usize);
         Ok(())
     }
 
@@ -36,7 +36,7 @@ fn output(file: &str) -> Output {
 
 /// Texte écrit en plusieurs pages, à la suite de `before`.
 fn written(output: &Output, before: &str, pages: &[Value]) -> String {
-    let text = std::rc::Rc::new(std::cell::RefCell::new(before.as_bytes().to_vec()));
+    let text = std::sync::Arc::new(std::sync::Mutex::new(before.as_bytes().to_vec()));
     let target = Box::new(Memory(text.clone()));
     let format = format_of(output).unwrap();
     let mut sink = Sink::new(output, format, "f".into(), target, None).unwrap();
@@ -48,7 +48,7 @@ fn written(output: &Output, before: &str, pages: &[Value]) -> String {
         .unwrap();
     }
     sink.commit().unwrap();
-    let bytes = text.borrow().clone();
+    let bytes = text.lock().unwrap().clone();
     String::from_utf8(bytes).unwrap()
 }
 
@@ -99,7 +99,7 @@ fn json_is_always_a_valid_array_and_secrets_are_masked() {
 #[test]
 fn binary_bodies_are_written_as_received() {
     let bytes = vec![0xFF, 0xD8, 0, 1];
-    let text = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let text = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let target = Box::new(Memory(text.clone()));
     write_all(
         &output("a.jpg"),
@@ -110,5 +110,5 @@ fn binary_bodies_are_written_as_received() {
         &["x".into()],
     )
     .unwrap();
-    assert_eq!(*text.borrow(), bytes);
+    assert_eq!(*text.lock().unwrap(), bytes);
 }
