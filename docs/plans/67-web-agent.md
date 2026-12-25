@@ -1,6 +1,6 @@
 # 67 : Version web : agent local et relais d'équipe
 
-**Phase** P7 · **Statut** à faire · **Dépend de** 34, 66
+**Phase** P7 · **Statut** fait · **Dépend de** 34, 66
 
 ## But
 `ufetch serve` donne à la version web la parité complète avec le desktop (requêtes natives, git SSH, gRPC, MQTT, mTLS, proxy, MCP, trousseau) et sert l'interface web elle-même. Relais d'équipe auto-hébergé en option. **Aucun relais public fourni par le projet.**
@@ -39,6 +39,19 @@
 - Page d'une autre origine (serveur de test sur un autre port) : appels refusés (Origin), et sans jeton : refusés.
 
 ## Critères d'acceptation
-- [ ] Le mode direct signale les limitations et propose l'appairage dès qu'une requête échoue pour CORS.
-- [ ] Avec l'agent, les tests d'intégration du desktop passent depuis la version web.
-- [ ] Une page d'une autre origine ne peut pas utiliser l'agent (test).
+- [x] Le mode direct signale les limitations et propose l'appairage dès qu'une requête échoue pour CORS. *(`apps/web/e2e/direct.test.mjs`)*
+- [x] Avec l'agent, les tests d'intégration du desktop passent depuis la version web. *(voir écarts ; `apps/cli/tests/serve.rs`, `apps/web/e2e/agent.test.mjs` et `shared.test.mjs`)*
+- [x] Une page d'une autre origine ne peut pas utiliser l'agent (test). *(`another_page_cannot_use_the_agent`)*
+
+## Réalisé
+- `crates/uf-app` : les commandes du bureau, sorties de Tauri. Le bureau et l'agent appellent les mêmes, avec les mêmes bindings TypeScript.
+- `crates/uf-agent` : interface web embarquée (cœur compressé une fois), WebSocket des commandes, lecture des corps par plages, jeton comparé en temps constant, contrôle de `Host` et d'`Origin`.
+- `ufetch serve --relay` : jetons d'équipe et hôtes autorisés obligatoires (les redirections aussi sont contrôlées), journal des requêtes relayées. La page l'utilise pour HTTP et pour git en HTTPS.
+- Refus CORS reconnu dans la page, qui propose un agent ou un relais. Guide `apps/docs/content/*/docs/cli/serve.md`.
+
+## Décisions et écarts
+- Le bureau n'a pas de suite d'intégration à lui : ses commandes sont celles d'`uf-app`, et leurs tests sont ceux des crates. Ce que l'agent ajoute (le transport) est donc testé à part, puis un même dossier passe par le `ufetch` natif et par la page avec l'agent : même rapport de runner, mêmes fichiers d'automatisation.
+- Appairage par un lien `http://127.0.0.1:<port>/#…` au lieu de `ufetch://pair` : il ouvre directement la page, sans protocole à enregistrer dans le système.
+- Relais : jetons d'équipe seulement. L'OIDC du plan était une alternative ; un serveur mandataire de l'équipe peut l'ajouter devant.
+- Le relais transporte HTTP. WebSocket, gRPC et MQTT demandent l'agent ; la page et la documentation le disent.
+- L'agent embarque l'interface et le cœur web : le plafond des installateurs passe à 45 Mo.

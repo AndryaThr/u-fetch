@@ -26,10 +26,11 @@ crates/uf-vars      portées, résolution {{nom}} récursive, provenance et vari
 crates/uf-exec      exécution : moteur HTTP multi libcurl, BodyStore, schémas d'auth (plans 13, 16), auth avancée, NTLM/Negotiate, CA et certificats client, proxy (plans 28, 29).
 crates/uf-convert   import/export (plan 22) : ir (Import, Report, Note, ext.<format>), detect/import, postman (import + export v2.1), insomnia, openapi (3.x, Swagger 2.0, JSON/YAML), har (import + export), curl, graphql_schema ; codegen (plan 23). wasm32.
 crates/uf-db        SQLite (rusqlite bundled), migrations user_version. Db : base globale (collections, favoris, récents, globals, ui_state). LocalDb : .ufetch/local.db (index_cache, historique, cookies, jetons OAuth chiffrés, tests).
-crates/uf-git       git par la CLI : init, commit_all, clone (progression, annulation), toplevel, branch, remote_url, has_unpushed.
+crates/uf-git       git par la CLI, ou par libgit2 (src/builtin) dans le navigateur : init, commit_all, clone (progression, annulation), toplevel, branch, remote_url, has_unpushed.
 crates/uf-testkit   TestServer : lance tests/server pour les tests Rust (HTTPS, mTLS, certificats invalides, proxy : start_tls_suite).
-apps/web            Version web : transports (src/transport-agent.ts), parcours Chrome sans fenêtre (`yarn workspace @u-fetch/web e2e`).
+apps/web            Version web : transports (src/transport-agent.ts, src/transport-wasm.ts), parcours Chrome sans fenêtre (`yarn workspace @u-fetch/web e2e`).
 crates/uf-agent     `ufetch serve` : serveur de l'interface web, WebSocket des commandes, contrôle d'origine et jeton (plan 67).
+crates/uf-core-wasm Le cœur entier pour le navigateur (WASI avec threads) ; hôte dans apps/web/src/core (plan 66).
 crates/uf-app       Commandes de l'application (`#[command]`), sans hôte ; bindings TypeScript. Appelées par le bureau et l'agent.
 apps/desktop        Tauri : src-tauri/src/lib.rs (fenêtres, dialogues, IPC), src/transport.ts (impl Tauri), src/main.ts.
 packages/ui         UI React partagée (refonte du plan 77 en cours) : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
@@ -226,9 +227,9 @@ Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'appli
 - [ ] [65 Stabilisation 1.0](65-stabilisation.md)
 
 ### P7 : version web
-- [ ] [66 Web : socle](66-web-socle.md)
-- [ ] [67 Web : agent local](67-web-agent.md)
-- [ ] [68 Web : git](68-web-git.md)
+- [x] [66 Web : socle](66-web-socle.md) (cœur de 5,1 Mo servis pour 2,5 visés : voir écarts)
+- [x] [67 Web : agent local](67-web-agent.md)
+- [x] [68 Web : git](68-web-git.md) (vrais dépôts GitHub et GitLab à vérifier)
 
 ### P8 : CI, publication, déploiements
 - [ ] [69 CI GitHub Actions](69-ci-github.md)
