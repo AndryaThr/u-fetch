@@ -11,7 +11,7 @@ name = "uf_desktop"
 
 [features]
 # Spike du plan 02 (gros bodies, protocole uf://, Channel) : `yarn tauri dev --features spike`.
-spike = ["dep:sysinfo"]
+spike = ["dep:sysinfo", "dep:serde", "dep:specta"]
 # Build autonome (UI embarquée) sans la CLI Tauri : harnais de démarrage du banc.
 custom-protocol = ["tauri/custom-protocol"]
 
@@ -19,23 +19,19 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build.workspace = true
 
 [dependencies]
-uf-core = { workspace = true, features = ["specta"] }
-uf-mcp.workspace = true
-uf-mock = { workspace = true, features = ["specta"] }
-uf-model.workspace = true
-uf-proxy = { workspace = true, features = ["specta"] }
-uf-store.workspace = true
-serde.workspace = true
+uf-app.workspace = true
+uf-core.workspace = true
 serde_json.workspace = true
-specta.workspace = true
-specta-serde.workspace = true
-specta-typescript.workspace = true
 tauri.workspace = true
 sysinfo = { version = "0.40", optional = true, default-features = false, features = ["system"] }
-tauri-specta.workspace = true
+specta = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
 tauri-plugin-dialog = "2.9.0"
 # Navigateur du système, pour la connexion OAuth 2.
 open = { version = "5", features = ["shellexecute-on-windows"] }
+
+[dev-dependencies]
+tauri = { workspace = true, features = ["test"] }
 
 [lints]
 workspace = true

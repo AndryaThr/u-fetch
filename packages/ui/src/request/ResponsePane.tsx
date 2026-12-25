@@ -21,7 +21,7 @@ import { Empty } from "../ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { CodeEditor, type EditorLanguage } from "./CodeEditor";
 import {
-  bodyUrl,
+  bodyPath,
   formatMs,
   formatSize,
   hexDump,
@@ -597,14 +597,15 @@ function LargeBody({ execId, pretty }: { execId: number; pretty: boolean }) {
 }
 
 function SmallBody({ meta, execId, mode, pretty }: BodyProps & { execId: number }) {
-  const { i18n, language } = useApp();
+  const { i18n, language, transport } = useApp();
   const { t } = i18n;
   const size = meta.size ?? 0;
   const [bytes, setBytes] = useState<Uint8Array>();
   const [error, setError] = useState<string>();
   useEffect(() => {
     const controller = new AbortController();
-    fetch(bodyUrl(execId, 0, Math.min(size, MAX_PREVIEW)), { signal: controller.signal })
+    transport
+      .readBody(bodyPath(execId, 0, Math.min(size, MAX_PREVIEW)), controller.signal)
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status));
         setBytes(new Uint8Array(await response.arrayBuffer()));
@@ -615,7 +616,7 @@ function SmallBody({ meta, execId, mode, pretty }: BodyProps & { execId: number 
         }
       });
     return () => controller.abort();
-  }, [execId, size]);
+  }, [transport, execId, size]);
   const text = useMemo(() => {
     if (!bytes) return "";
     if (mode === "hex") return hexDump(bytes);

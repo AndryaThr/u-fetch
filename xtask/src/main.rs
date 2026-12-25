@@ -385,7 +385,7 @@ fn generate() -> Result {
     let args: Vec<String> = [
         "test",
         "-p",
-        "uf-desktop",
+        "uf-app",
         "--test",
         "bindings",
         "-p",
@@ -418,7 +418,7 @@ fn generate() -> Result {
     // Pont des jetons de couleur vers Tailwind (plan 77, §7).
     let tokens = tokens::write(&root())?;
     println!(
-        "régénérés : bindings TypeScript (apps/desktop, packages/ui), schemas/*.schema.json, options du CLI (apps/docs), bibliothèques de scripts (crates/uf-script/js/dist) et {} ({})",
+        "régénérés : bindings TypeScript (packages/ui), schemas/*.schema.json, options du CLI (apps/docs), bibliothèques de scripts (crates/uf-script/js/dist) et {} ({})",
         tokens::GENERATED,
         if tokens { "modifié" } else { "inchangé" }
     );

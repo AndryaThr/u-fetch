@@ -12,6 +12,8 @@ repository = "https://github.com/AndryaThr/u-fetch"
 publish = false
 
 [workspace.dependencies]
+uf-app = { path = "crates/uf-app" }
+uf-app-macros = { path = "crates/uf-app-macros" }
 uf-model = { path = "crates/uf-model" }
 uf-store = { path = "crates/uf-store" }
 uf-core = { path = "crates/uf-core" }
@@ -67,7 +69,6 @@ specta-serde = "0.0.16"
 specta-typescript = "0.0.16"
 tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.5", features = [] }
-tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 
 # `ufetch` seul (plan 34) : un binaire à copier dans une image de CI.
 [profile.release-cli]

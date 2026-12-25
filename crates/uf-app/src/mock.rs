@@ -2,8 +2,11 @@
 
 use std::sync::Mutex;
 
+use uf_app_macros::command;
 use uf_core::CoreError;
 use uf_mock::{MockInfo, MockRequest, MockServer, Options, Running};
+
+use crate::App;
 
 /// Serveur en marche et la collection qu'il sert.
 #[derive(Debug, Clone, serde::Serialize, specta::Type)]
@@ -30,15 +33,14 @@ impl MockServerState {
 }
 
 /// Démarre le mock de `collection_id` ; un serveur déjà lancé est arrêté.
-#[tauri::command]
+#[command]
 pub async fn mock_start(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
     port: Option<u16>,
     host: Option<String>,
     record: Option<String>,
 ) -> Result<MockStatus, CoreError> {
-    use tauri::Manager;
     let (tree, _) = {
         let app = app.clone();
         let id = collection_id.clone();
@@ -75,9 +77,8 @@ pub async fn mock_start(
 }
 
 /// Arrête le mock en marche, sans effet s'il n'y en a pas.
-#[tauri::command]
-pub async fn mock_stop(app: tauri::AppHandle) -> Result<(), CoreError> {
-    use tauri::Manager;
+#[command]
+pub async fn mock_stop(app: App) -> Result<(), CoreError> {
     let running = app.state::<MockServerState>().take();
     if let Some((_, mut running)) = running {
         crate::blocking(move || {
@@ -90,9 +91,8 @@ pub async fn mock_stop(app: tauri::AppHandle) -> Result<(), CoreError> {
 }
 
 /// État du mock, `None` s'il est arrêté.
-#[tauri::command(async)]
-pub fn mock_info(app: tauri::AppHandle) -> Option<MockStatus> {
-    use tauri::Manager;
+#[command]
+pub fn mock_info(app: App) -> Option<MockStatus> {
     let state = app.state::<MockServerState>();
     let guard = state
         .running
@@ -105,9 +105,8 @@ pub fn mock_info(app: tauri::AppHandle) -> Option<MockStatus> {
 }
 
 /// Journal des requêtes reçues, le plus récent d'abord.
-#[tauri::command(async)]
-pub fn mock_requests(app: tauri::AppHandle, limit: Option<u32>) -> Vec<MockRequest> {
-    use tauri::Manager;
+#[command]
+pub fn mock_requests(app: App, limit: Option<u32>) -> Vec<MockRequest> {
     let state = app.state::<MockServerState>();
     let guard = state
         .running

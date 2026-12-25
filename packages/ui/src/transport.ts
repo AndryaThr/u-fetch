@@ -433,7 +433,9 @@ export interface Transport {
   codegenGenerators(collectionId: string, path: string): Promise<CodegenGenerator[]>;
   /** Filtre JSONPath sur le body d'une réponse (plan 17). */
   responseJsonpath(execId: number, expression: string): Promise<JsonValue[]>;
-  /** Prépare la vue par lignes d'un gros body (lue ensuite par `uf://…/lines/`). */
+  /** Lit une réponse hors des commandes, par `bodyPath` ou `linesPath`. */
+  readBody(path: string, signal?: AbortSignal): Promise<Response>;
+  /** Prépare la vue par lignes d'un gros body (lue ensuite par `linesPath`). */
   responseLines(execId: number, pretty: boolean): Promise<LinesInfo>;
   /** Enregistre le body dans un fichier choisi par l'utilisateur ; faux si annulé. */
   responseSave(execId: number, name: string): Promise<boolean>;

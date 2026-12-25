@@ -6,13 +6,15 @@
 //! n'est appelée qu'après confirmation dans l'interface.
 
 use serde::Serialize;
-use tauri::Manager as _;
+use uf_app_macros::command;
 use uf_core::CoreError;
 use uf_core::assistant::{self as core_assistant, AssistantOutcome, Request};
 use uf_core::i18n::Lang;
 use uf_mcp::{Options as McpOptions, Server};
 use uf_model::protocol::LlmRequest;
 use uf_model::settings::AppSettings;
+
+use crate::App;
 
 /// État de l'assistant pour la page de réglages et le panneau.
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -26,7 +28,7 @@ pub(crate) struct AssistantStatus {
     pub has_key: bool,
 }
 
-fn settings_snapshot(app: &tauri::AppHandle, tree: &uf_core::tree::Tree) -> AppSettings {
+fn settings_snapshot(app: &App, tree: &uf_core::tree::Tree) -> AppSettings {
     app.state::<crate::Settings>()
         .store
         .resolve_for(tree.root(), Vec::new())
@@ -46,9 +48,9 @@ fn api_key(settings: &AppSettings, loaded: &uf_core::variables::LoadedVariables)
     (rendered.trim() != wanted && !rendered.trim().is_empty()).then(|| rendered.trim().to_owned())
 }
 
-#[tauri::command]
+#[command]
 pub(crate) async fn assistant_status(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
 ) -> Result<AssistantStatus, CoreError> {
     crate::blocking(move || {
@@ -74,9 +76,9 @@ pub(crate) async fn assistant_status(
 
 /// Envoie un tour de conversation à l'assistant. Synchrone : un tour peut faire
 /// plusieurs appels au modèle et durer ; la commande s'exécute hors du fil UI.
-#[tauri::command]
+#[command]
 pub(crate) async fn assistant_send(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
     prompt: String,
     context: Option<String>,
@@ -122,9 +124,9 @@ pub(crate) async fn assistant_send(
 }
 
 /// Applique une proposition **après confirmation** de l'utilisateur.
-#[tauri::command]
+#[command]
 pub(crate) async fn assistant_apply(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
     path: String,
     content: String,

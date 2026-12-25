@@ -9091,7 +9091,6 @@ dependencies = [
  "serde_json",
  "serde_repr",
  "serialize-to-javascript",
- "specta",
  "swift-rs",
  "tauri-build",
  "tauri-macros",
@@ -9271,45 +9270,6 @@ dependencies = [
  "webview2-com",
  "windows",
  "wry",
-]
-
-[[package]]
-name = "tauri-specta"
-version = "2.0.0-rc.30"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c485e39cdf112ea0efce9104d430641f8098db6c583e63010da64b8df38eafe5"
-dependencies = [
- "heck",
- "serde",
- "serde_json",
- "specta",
- "specta-serde",
- "specta-typescript",
- "tauri",
- "tauri-specta-macros",
- "tauri-specta-pin",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "tauri-specta-macros"
-version = "2.0.0-rc.30"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9601e00da1fded5b7d07e3ff6010ca7065dc06f7ebbf108afeb8a1e5e7f20de0"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "tauri-specta-pin"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f635c5a32ce1c74182fe9edabdb8a89b43212bdab7d2a0dc1a9541aba320ae4c"
-dependencies = [
- "tauri",
 ]
 
 [[package]]
@@ -9979,6 +9939,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "uf-app"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-serde",
+ "specta-typescript",
+ "tempfile",
+ "tokio",
+ "uf-app-macros",
+ "uf-core",
+ "uf-mcp",
+ "uf-mock",
+ "uf-model",
+ "uf-proxy",
+ "uf-store",
+]
+
+[[package]]
+name = "uf-app-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "uf-auth"
 version = "0.1.0"
 dependencies = [
@@ -10109,19 +10098,12 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
- "specta-serde",
- "specta-typescript",
  "sysinfo",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
- "tauri-specta",
+ "uf-app",
  "uf-core",
- "uf-mcp",
- "uf-mock",
- "uf-model",
- "uf-proxy",
- "uf-store",
 ]
 
 [[package]]

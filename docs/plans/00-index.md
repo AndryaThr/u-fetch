@@ -28,7 +28,8 @@ crates/uf-convert   import/export (plan 22) : ir (Import, Report, Note, ext.<for
 crates/uf-db        SQLite (rusqlite bundled), migrations user_version. Db : base globale (collections, favoris, récents, globals, ui_state). LocalDb : .ufetch/local.db (index_cache, historique, cookies, jetons OAuth chiffrés, tests).
 crates/uf-git       git par la CLI : init, commit_all, clone (progression, annulation), toplevel, branch, remote_url, has_unpushed.
 crates/uf-testkit   TestServer : lance tests/server pour les tests Rust (HTTPS, mTLS, certificats invalides, proxy : start_tls_suite).
-apps/desktop        Tauri : src-tauri/src/lib.rs (commandes), src/transport.ts (impl Tauri), src/main.ts.
+crates/uf-app       Commandes de l'application (`#[command]`), sans hôte ; bindings TypeScript. Appelées par le bureau et l'agent.
+apps/desktop        Tauri : src-tauri/src/lib.rs (fenêtres, dialogues, IPC), src/transport.ts (impl Tauri), src/main.ts.
 packages/ui         UI React partagée (refonte du plan 77 en cours) : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
                     icons.tsx (registre <Icon>), theme/ (tokens.css, fonts.css + fonts/, fonts.ts, apply.ts + schemes/*.yaml), shell/ (Shell, TabBar, tabs,
                     CommandPalette, Splitter, keymap, Dialog), settings/ (settings.ts, SettingsView), collections/ (store,
@@ -53,7 +54,7 @@ Règles de dépendance : `uf-model` ne dépend de rien d'interne. Les crates de 
 | Commande | Rôle |
 |---|---|
 | `cargo xtask check` | Tout le contrôle, à lancer avant chaque commit : fmt, clippy `-D warnings` (`--all-targets --all-features`), tests, wasm32, cargo-deny, yarn lint/typecheck/vitest, build vite + aucune URL externe dans `dist/`, contraste WCAG des schémas de couleurs, `node --test` du backend, audit npm, traductions. |
-| `cargo xtask gen` | Régénère les fichiers générés (`UF_UPDATE_GENERATED=1`) : `schemas/*.schema.json`, `apps/desktop/src/bindings.ts`, `packages/ui/src/bindings.ts` et les bibliothèques de scripts (`crates/uf-script/js/dist`). |
+| `cargo xtask gen` | Régénère les fichiers générés (`UF_UPDATE_GENERATED=1`) : `schemas/*.schema.json`, `packages/ui/src/bindings.ts` et les bibliothèques de scripts (`crates/uf-script/js/dist`). |
 | `cargo xtask bench [--only <filtre>] [--save-baseline]` | Banc ; échec si régression > 20 % ou budget dépassé. |
 | `cargo xtask icons` | Icônes et images (ICO, PNG, BMP, favicon, PWA, images de partage) depuis `assets/**/*.svg` ; écrit `assets/generated/` et `apps/desktop/src-tauri/icons/`. |
 | `cargo xtask fuzz [secondes]` | Fuzzing par mutation du parseur YAML. |
@@ -66,7 +67,7 @@ Windows : toolchain MSVC (`rustup override set stable-x86_64-pc-windows-msvc`). 
 
 1. Lire le plan, vérifier que ses dépendances sont cochées dans la liste plus bas.
 2. Code dans la bonne crate ; types disque dans `uf-model` via `record!`, lecture/écriture via `uf-store`.
-3. Commande Tauri fine dans `apps/desktop/src-tauri/src/lib.rs` (ajouter à `collect_commands!`), méthode ajoutée à l'interface `Transport` (`packages/ui/src/transport.ts`) et à son implémentation (`apps/desktop/src/transport.ts`), puis `cargo xtask gen`.
+3. Commande fine `#[command]` dans `crates/uf-app/src/lib.rs` (ajouter à `commands()`), méthode ajoutée à l'interface `Transport` (`packages/ui/src/transport.ts`) et au transport factice (`packages/ui/src/testing.ts`) ; `packages/ui/src/client.ts` seulement si le nom ou les arguments diffèrent de la commande.
 4. Routes du backend de test nécessaires + leurs tests `node:test`.
 5. Clés Fluent dans les 3 langues. Erreurs : `CoreError::new("code").arg(..)` → clé `error-<code>` dans `locales/*/errors.ftl`. Un nouveau fichier `.ftl` côté Rust doit être ajouté à `Lang::sources()` (`crates/uf-core/src/i18n.rs`).
 6. Tests (unitaires + intégration avec `uf_testkit::TestServer`). Section « Banc » et critères de performance du plan : reportés au plan 65, laissés décochés avec la mention « perf : plan 65 » ; ils ne bloquent pas la case du plan.

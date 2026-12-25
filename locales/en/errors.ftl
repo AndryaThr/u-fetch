@@ -11,6 +11,7 @@ error-format-missing-field = Required field “{ $field }” is missing.
 error-format-invalid = Field “{ $field }” is invalid: { $expected } expected.
 error-format-too-new = This file uses format { $found }; this version of u-fetch supports up to format { $supported }. It is opened read-only.
 error-order-invalid = Invalid position in the list.
+error-command-argument-invalid = Invalid value for “{ $name }”: { $reason }
 error-window-open-failed = Cannot open a new window: { $reason }
 error-settings-invalid = Setting “{ $path }” ({ $layer }) has an invalid value “{ $value }”: it is ignored.
 error-settings-scope-forbidden = Setting “{ $path }” cannot be set at the { $layer } level.

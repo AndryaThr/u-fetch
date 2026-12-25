@@ -4,30 +4,29 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use tauri::Manager as _;
-use tauri_plugin_dialog::DialogExt as _;
+use uf_app_macros::command;
 use uf_core::CoreError;
 use uf_core::plugins::{self, PluginChoice, PluginInfo, PluginOffer};
 
-use crate::{blocking, open_tree};
+use crate::{App, blocking, open_tree};
 
 /// Paquet présenté à l'utilisateur, pas encore installé.
 #[derive(Default)]
 pub(crate) struct PendingPlugin(Mutex<Option<PathBuf>>);
 
-fn of_collection(app: &tauri::AppHandle, collection_id: &str) -> Result<Vec<String>, CoreError> {
+fn of_collection(app: &App, collection_id: &str) -> Result<Vec<String>, CoreError> {
     let (tree, _) = open_tree(app, collection_id, None)?;
     Ok(plugins::of_collection(tree.storage()))
 }
 
 /// Relit le dossier : la CLI a pu y passer.
-fn list(app: &tauri::AppHandle, collection_id: &str) -> Result<Vec<PluginInfo>, CoreError> {
+fn list(app: &App, collection_id: &str) -> Result<Vec<PluginInfo>, CoreError> {
     Ok(plugins::reload().list(&of_collection(app, collection_id)?))
 }
 
-#[tauri::command]
+#[command]
 pub(crate) async fn plugins_list(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
 ) -> Result<Vec<PluginInfo>, CoreError> {
     blocking(move || list(&app, &collection_id)).await
@@ -35,21 +34,15 @@ pub(crate) async fn plugins_list(
 
 /// Fait choisir un paquet (ZIP ou `plugin.yaml`, ou un dossier) et dit ce qu'il
 /// demande ; `None` si l'utilisateur annule.
-#[tauri::command]
-pub(crate) async fn plugin_pick(
-    app: tauri::AppHandle,
-    folder: bool,
-) -> Result<Option<PluginOffer>, CoreError> {
+#[command]
+pub(crate) async fn plugin_pick(app: App, folder: bool) -> Result<Option<PluginOffer>, CoreError> {
     blocking(move || {
-        let dialog = app.dialog().file();
         let picked = if folder {
-            dialog.blocking_pick_folder()
+            app.host().pick_folder()
         } else {
-            dialog
-                .add_filter("plugin", &["zip", "yaml"])
-                .blocking_pick_file()
+            app.host().pick_file("plugin", &["zip", "yaml"])
         };
-        let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        let Some(path) = picked else {
             return Ok(None);
         };
         let offer = plugins::current().inspect(&path)?;
@@ -60,9 +53,9 @@ pub(crate) async fn plugin_pick(
 }
 
 /// Installe le paquet présenté, avec les permissions que l'utilisateur a vues.
-#[tauri::command]
+#[command]
 pub(crate) async fn plugin_install(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
     granted: Vec<String>,
 ) -> Result<Vec<PluginInfo>, CoreError> {
@@ -82,9 +75,9 @@ pub(crate) async fn plugin_install(
 }
 
 /// Active ou non le plugin partout, ou dans cette collection seulement.
-#[tauri::command]
+#[command]
 pub(crate) async fn plugin_enable(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
     id: String,
     everywhere: bool,
@@ -102,9 +95,9 @@ pub(crate) async fn plugin_enable(
     .await
 }
 
-#[tauri::command]
+#[command]
 pub(crate) async fn plugin_uninstall(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
     id: String,
 ) -> Result<Vec<PluginInfo>, CoreError> {
@@ -116,9 +109,9 @@ pub(crate) async fn plugin_uninstall(
 }
 
 /// Formats d'export des plugins actifs dans cette collection.
-#[tauri::command]
+#[command]
 pub(crate) async fn plugin_exporters(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
 ) -> Result<Vec<PluginChoice>, CoreError> {
     blocking(move || {

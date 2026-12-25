@@ -2059,3 +2059,613 @@ export type XmlResponse = {
 	truncated: boolean,
 	json: string,
 };
+
+/** Appelle une commande du cœur ; un argument fonction reçoit les messages d'un flux. */
+export type Invoke = (command: string, args: Record<string, unknown>) => Promise<unknown>;
+
+/** Commandes typées du cœur, à travers le transport `invoke`. */
+export const createCommands = (invoke: Invoke) => ({
+	/** Renvoie le nom et la version de l'application. */
+	appInfo: () => invoke("app_info", {  }) as Promise<AppInfo>,
+	/**
+	 * L'UI est affichée et interactive. Avec `UF_BENCH=1`, l'événement est écrit
+	 * sur stdout pour le harnais de démarrage (`cargo xtask bench`, plan 05).
+	 */
+	uiReady: () => invoke("ui_ready", {  }) as Promise<void>,
+	/** Familles de polices installées, lues hors du thread UI. */
+	systemFonts: () => invoke("system_fonts", {  }) as Promise<string[]>,
+	/** Classe les entrées de la palette `Ctrl+K` selon la requête. */
+	paletteSearch: (query: string, items: string[]) => invoke("palette_search", { query, items }) as Promise<Match[]>,
+	/**
+	 * Ouvre une nouvelle fenêtre de l'application, avec une collection ouverte si
+	 * `collection` est donné.
+	 */
+	openWindow: (collection: string | null) => invoke("open_window", { collection }) as Promise<null>,
+	/** Paramètres effectifs, avec provenance et avertissements. */
+	settingsGet: () => invoke("settings_get", {  }) as Promise<Effective>,
+	/** JSON Schema des paramètres (`schemas/settings.schema.json`). */
+	settingsSchema: () => invoke("settings_schema", {  }) as Promise<string>,
+	/** Écrit une valeur dans une couche (`user` ou `collection`). */
+	settingsSet: (scope: Layer, path: string, value: JsonValue) => invoke("settings_set", { scope, path, value }) as Promise<Effective>,
+	/** Revient à la valeur héritée (`path` absent : toute la couche). */
+	settingsReset: (scope: Layer, path: string | null) => invoke("settings_reset", { scope, path }) as Promise<Effective>,
+	/** Remplace les paramètres utilisateur par un fichier YAML. */
+	settingsImport: (yaml: string) => invoke("settings_import", { yaml }) as Promise<Effective>,
+	/** Texte YAML canonique d'une couche. */
+	settingsExport: (scope: Layer) => invoke("settings_export", { scope }) as Promise<string>,
+	/**
+	 * Reçoit les paramètres effectifs à chaque modification du fichier utilisateur
+	 * (éditeur externe, autre fenêtre).
+	 */
+	settingsWatch: (onChange: (message: Effective) => void) => invoke("settings_watch", { onChange }) as Promise<null>,
+	/** Liste des schémas de couleurs (intégrés puis personnalisés). */
+	themesList: () => invoke("themes_list", {  }) as Promise<ThemeInfo[]>,
+	/** Schéma résolu (`extends` appliqué) par son identifiant. */
+	themeGet: (name: string) => invoke("theme_get", { name }) as Promise<Theme>,
+	/** Écrit un schéma utilisateur `<config>/themes/<name>.yaml`. */
+	themeSave: (name: string, theme: Theme) => invoke("theme_save", { name, theme }) as Promise<ThemeInfo>,
+	/** Supprime un schéma utilisateur. */
+	themeDelete: (name: string) => invoke("theme_delete", { name }) as Promise<null>,
+	/** Texte YAML canonique d'un schéma résolu (export). */
+	themeExport: (name: string) => invoke("theme_export", { name }) as Promise<string>,
+	/** Importe un thème VS Code (JSON/JSONC) sans l'enregistrer. */
+	themeImportVscode: (json: string) => invoke("theme_import_vscode", { json }) as Promise<Theme>,
+	/** JSON Schema des schémas de couleurs (`schemas/theme.schema.json`). */
+	themeSchema: () => invoke("theme_schema", {  }) as Promise<string>,
+	/** Reçoit la liste des schémas à chaque changement du dossier `<config>/themes`. */
+	themesWatch: (onChange: (message: ThemeInfo[]) => void) => invoke("themes_watch", { onChange }) as Promise<null>,
+	/** Démarre le mock de `collection_id` ; un serveur déjà lancé est arrêté. */
+	mockStart: (collectionId: string, port: number | null, host: string | null, record: string | null) => invoke("mock_start", { collectionId, port, host, record }) as Promise<MockStatus>,
+	/** Arrête le mock en marche, sans effet s'il n'y en a pas. */
+	mockStop: () => invoke("mock_stop", {  }) as Promise<null>,
+	/** État du mock, `None` s'il est arrêté. */
+	mockInfo: () => invoke("mock_info", {  }) as Promise<MockStatus | null>,
+	/** Journal des requêtes reçues, le plus récent d'abord. */
+	mockRequests: (limit: number | null) => invoke("mock_requests", { limit }) as Promise<MockRequest[]>,
+	captureStatus: () => invoke("capture_status", {  }) as Promise<CaptureStatus>,
+	/** Démarre le proxy avec les paramètres actuels ; sans effet s'il tourne déjà. */
+	captureStart: () => invoke("capture_start", {  }) as Promise<CaptureStatus>,
+	/** Arrête le proxy ; les échanges capturés restent. */
+	captureStop: () => invoke("capture_stop", {  }) as Promise<CaptureStatus>,
+	/**
+	 * Échanges retenus par `query` ; `None` si rien n'a changé depuis `known`, ou si
+	 * rien n'a encore été capturé.
+	 */
+	captureList: (query: CaptureQuery, known: number | null) => invoke("capture_list", { query, known }) as Promise<CapturePage | null>,
+	captureDetail: (id: number) => invoke("capture_detail", { id }) as Promise<CaptureDetail>,
+	captureClear: () => invoke("capture_clear", {  }) as Promise<null>,
+	/** Aperçu de l'import des échanges choisis ; `import_apply` l'écrit. */
+	captureImport: (ids: number[]) => invoke("capture_import", { ids }) as Promise<ImportSummary>,
+	/** Enregistre les échanges choisis en HAR 1.2, tels quels : identifiants compris. */
+	captureExport: (ids: number[]) => invoke("capture_export", { ids }) as Promise<boolean>,
+	/** Enregistre le certificat de l'autorité, sans sa clé, pour l'ajouter ailleurs. */
+	captureCaSave: () => invoke("capture_ca_save", {  }) as Promise<boolean>,
+	/** Ajoute l'autorité au magasin du système, sur action explicite seulement. */
+	captureCaInstall: () => invoke("capture_ca_install", {  }) as Promise<CaptureStatus>,
+	captureCaUninstall: () => invoke("capture_ca_uninstall", {  }) as Promise<CaptureStatus>,
+	pluginsList: (collectionId: string) => invoke("plugins_list", { collectionId }) as Promise<PluginInfo[]>,
+	/**
+	 * Fait choisir un paquet (ZIP ou `plugin.yaml`, ou un dossier) et dit ce qu'il
+	 * demande ; `None` si l'utilisateur annule.
+	 */
+	pluginPick: (folder: boolean) => invoke("plugin_pick", { folder }) as Promise<PluginOffer | null>,
+	/** Installe le paquet présenté, avec les permissions que l'utilisateur a vues. */
+	pluginInstall: (collectionId: string, granted: string[]) => invoke("plugin_install", { collectionId, granted }) as Promise<PluginInfo[]>,
+	/** Active ou non le plugin partout, ou dans cette collection seulement. */
+	pluginEnable: (collectionId: string, id: string, everywhere: boolean, enabled: boolean) => invoke("plugin_enable", { collectionId, id, everywhere, enabled }) as Promise<PluginInfo[]>,
+	pluginUninstall: (collectionId: string, id: string) => invoke("plugin_uninstall", { collectionId, id }) as Promise<PluginInfo[]>,
+	/** Formats d'export des plugins actifs dans cette collection. */
+	pluginExporters: (collectionId: string) => invoke("plugin_exporters", { collectionId }) as Promise<PluginChoice[]>,
+	/** Met le serveur en accord avec les paramètres : il démarre, change ou s'arrête. */
+	agentServerSync: () => invoke("agent_server_sync", {  }) as Promise<AgentServer | null>,
+	/** Abonne la fenêtre aux demandes d'accord. */
+	agentServerWatch: (onEvent: (message: AgentEvent) => void) => invoke("agent_server_watch", { onEvent }) as Promise<void>,
+	/** Réponse de l'utilisateur à la demande `id`. */
+	agentServerAnswer: (id: string, allow: boolean) => invoke("agent_server_answer", { id, allow }) as Promise<void>,
+	/** Derniers appels des agents sur une collection. */
+	agentCalls: (collectionId: string) => invoke("agent_calls", { collectionId }) as Promise<AgentCall[]>,
+	assistantStatus: (collectionId: string) => invoke("assistant_status", { collectionId }) as Promise<AssistantStatus>,
+	/**
+	 * Envoie un tour de conversation à l'assistant. Synchrone : un tour peut faire
+	 * plusieurs appels au modèle et durer ; la commande s'exécute hors du fil UI.
+	 */
+	assistantSend: (collectionId: string, prompt: string, context: string | null) => invoke("assistant_send", { collectionId, prompt, context }) as Promise<AssistantOutcome>,
+	/** Applique une proposition **après confirmation** de l'utilisateur. */
+	assistantApply: (collectionId: string, path: string, content: string) => invoke("assistant_apply", { collectionId, path, content }) as Promise<null>,
+	/** Collections connues, avec branche et état sur disque. */
+	collectionsList: () => invoke("collections_list", {  }) as Promise<CollectionInfo[]>,
+	/** Crée une collection `name` dans `parent` (défaut : `general.collections.defaultFolder`). */
+	collectionCreate: (parent: string | null, name: string) => invoke("collection_create", { parent, name }) as Promise<Added>,
+	/** Choisit un fichier à importer et en renvoie l'aperçu ; `None` si annulé. */
+	importPickFile: () => invoke("import_pick_file", {  }) as Promise<ImportSummary | null>,
+	/** Aperçu d'un texte collé (commande cURL, JSON, YAML, SDL). */
+	importText: (name: string, text: string) => invoke("import_text", { name, text }) as Promise<ImportSummary>,
+	/** Télécharge `url` (saisie par l'utilisateur) puis en renvoie l'aperçu. */
+	importUrl: (url: string) => invoke("import_url", { url }) as Promise<ImportSummary>,
+	/** Télécharge les schémas que l'aperçu dit manquants, puis renvoie l'aperçu complété. */
+	importFetch: () => invoke("import_fetch", {  }) as Promise<ImportSummary>,
+	/**
+	 * Écrit l'import en attente : dans la collection `collection_id` (nouveau dossier
+	 * sous `parent`), ou dans une nouvelle collection du dossier par défaut.
+	 */
+	importApply: (collectionId: string | null, parent: string | null) => invoke("import_apply", { collectionId, parent }) as Promise<ImportApplied>,
+	/**
+	 * Exporte la collection (ou le dossier `folder`) au format `format` ; `None` si
+	 * l'utilisateur annule. Un export de plusieurs fichiers va dans un nouveau
+	 * dossier, à l'endroit choisi. `html-docs` : site de documentation (plan 56).
+	 */
+	collectionExport: (collectionId: string, folder: string | null, format: string) => invoke("collection_export", { collectionId, folder, format }) as Promise<ExportWritten | null>,
+	/** Spécifications de la collection et leurs liens (plan 53). */
+	specList: (collectionId: string) => invoke("spec_list", { collectionId }) as Promise<Specs>,
+	/** Texte d'une spécification. */
+	specRead: (collectionId: string, path: string) => invoke("spec_read", { collectionId, path }) as Promise<string>,
+	/** Enregistre une spécification, même incomplète. */
+	specSave: (collectionId: string, path: string, text: string) => invoke("spec_save", { collectionId, path, text }) as Promise<null>,
+	/** Lie une spécification à un dossier (absent : la collection), ou retire le lien. */
+	specLink: (collectionId: string, folder: string | null, spec: string | null) => invoke("spec_link", { collectionId, folder, spec }) as Promise<null>,
+	/** Relit le texte en cours d'édition d'une spécification. */
+	specCheck: (collectionId: string, path: string, text: string) => invoke("spec_check", { collectionId, path, text }) as Promise<SpecReport>,
+	/** Clés permises à un endroit du document, d'après sa version. */
+	specComplete: (text: string, path: string[]) => invoke("spec_complete", { text, path }) as Promise<SpecKey[]>,
+	/** Ce que la spécification changerait dans les requêtes. */
+	specSyncPreview: (collectionId: string, folder: string | null) => invoke("spec_sync_preview", { collectionId, folder }) as Promise<SpecChange[]>,
+	/** Applique les changements choisis. */
+	specSyncApply: (collectionId: string, folder: string | null, keys: string[]) => invoke("spec_sync_apply", { collectionId, folder, keys }) as Promise<SpecSynced>,
+	/** Spécification réécrite d'après les requêtes, sans l'enregistrer. */
+	specUpdate: (collectionId: string, folder: string | null) => invoke("spec_update", { collectionId, folder }) as Promise<SpecUpdate>,
+	/** Requête (brouillon JSON) d'une commande cURL collée dans la barre d'URL. */
+	curlToRequest: (text: string) => invoke("curl_to_request", { text }) as Promise<JsonValue>,
+	/** Clone `url` dans `parent` ; progression par `on_progress`, annulable. */
+	collectionClone: (url: string, parent: string | null, onProgress: (message: CloneProgress) => void) => invoke("collection_clone", { url, parent, onProgress }) as Promise<Added>,
+	/** Annule le clone (ou l'import) en cours. */
+	collectionCloneCancel: () => invoke("collection_clone_cancel", {  }) as Promise<void>,
+	/** Ajoute une collection existante. */
+	collectionAdd: (path: string) => invoke("collection_add", { path }) as Promise<Added>,
+	/** Vrai si supprimer les fichiers perdrait du travail non poussé. */
+	collectionUnpushed: (id: string) => invoke("collection_unpushed", { id }) as Promise<boolean>,
+	/** Retire de la liste, et supprime le dossier si `delete_files`. */
+	collectionRemove: (id: string, deleteFiles: boolean) => invoke("collection_remove", { id, deleteFiles }) as Promise<null>,
+	/** Nouveau dossier d'une collection introuvable. */
+	collectionRelocate: (id: string, path: string) => invoke("collection_relocate", { id, path }) as Promise<CollectionInfo>,
+	/** Couleur, étiquettes et archivage d'une collection. */
+	collectionSet: (id: string, color: string | null, tags: string[], archived: boolean) => invoke("collection_set", { id, color, tags, archived }) as Promise<CollectionInfo>,
+	/**
+	 * Ajoute ou retire un favori ; renvoie le nouvel état.
+	 * Approuve (ou non) l'exécution des scripts d'une collection (plan 26).
+	 */
+	collectionTrust: (id: string, trusted: boolean) => invoke("collection_trust", { id, trusted }) as Promise<CollectionInfo>,
+	favoriteToggle: (item: ItemRef) => invoke("favorite_toggle", { item }) as Promise<boolean>,
+	/** Favoris, dans l'ordre de l'utilisateur. */
+	favoritesList: () => invoke("favorites_list", {  }) as Promise<ItemRef[]>,
+	/** Range les favoris dans l'ordre donné. */
+	favoritesReorder: (order: ItemRef[]) => invoke("favorites_reorder", { order }) as Promise<ItemRef[]>,
+	/** Éléments ouverts récemment. */
+	recentsList: () => invoke("recents_list", {  }) as Promise<ItemRef[]>,
+	/** Note l'ouverture d'une collection ou d'un élément. */
+	collectionOpened: (item: ItemRef) => invoke("collection_opened", { item }) as Promise<null>,
+	/** Liste des collections en YAML. */
+	collectionsExport: () => invoke("collections_export", {  }) as Promise<string>,
+	/** Importe une liste ; les collections absentes sont reclonées dans `general.collections.defaultFolder`. */
+	collectionsImport: (yaml: string, onProgress: (message: CloneProgress) => void) => invoke("collections_import", { yaml, onProgress }) as Promise<ImportReport>,
+	/** État de l'interface (onglets, panneaux) enregistré sous `key`. */
+	uiStateGet: (key: string) => invoke("ui_state_get", { key }) as Promise<string | null>,
+	uiStateSet: (key: string, value: string) => invoke("ui_state_set", { key, value }) as Promise<null>,
+	/** Dialogue natif de choix de dossier. */
+	pickFolder: () => invoke("pick_folder", {  }) as Promise<string | null>,
+	/** Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé. */
+	saveText: (name: string, text: string) => invoke("save_text", { name, text }) as Promise<boolean>,
+	/**
+	 * Ouvre une collection : `on_event` reçoit l'arbre (cache, puis disque, puis
+	 * chaque modification externe).
+	 */
+	collectionOpen: (id: string, onEvent: (message: TreeSnapshot) => void) => invoke("collection_open", { id, onEvent }) as Promise<null>,
+	/** Crée un dossier ou une requête à la fin de `parent` (`null` : racine). Renvoie son chemin. */
+	itemCreate: (collectionId: string, kind: EntryKind, parent: string | null, name: string) => invoke("item_create", { collectionId, kind, parent, name }) as Promise<string>,
+	/** Renomme un élément (nom et fichier). Renvoie le nouveau chemin. */
+	itemRename: (collectionId: string, path: string, name: string) => invoke("item_rename", { collectionId, path, name }) as Promise<string>,
+	/** Copie un élément sous le nom `name`, juste après lui. Renvoie le chemin de la copie. */
+	itemDuplicate: (collectionId: string, path: string, name: string) => invoke("item_duplicate", { collectionId, path, name }) as Promise<string>,
+	/** Supprime un élément (un dossier avec son contenu). */
+	itemDelete: (collectionId: string, path: string) => invoke("item_delete", { collectionId, path }) as Promise<null>,
+	/** Place un élément à `position` parmi les enfants de `parent`. Renvoie son chemin. */
+	itemMove: (collectionId: string, path: string, parent: string | null, position: number) => invoke("item_move", { collectionId, path, parent, position }) as Promise<string>,
+	/**
+	 * Cherche `query` dans une collection (`collection_id`) ou dans toutes ;
+	 * les occurrences arrivent par `on_hit`. Renvoie leur nombre.
+	 */
+	search: (query: string, collectionId: string | null, onHit: (message: SearchHit) => void) => invoke("search", { query, collectionId, onHit }) as Promise<number>,
+	/** Annule la recherche en cours. */
+	searchCancel: () => invoke("search_cancel", {  }) as Promise<void>,
+	/**
+	 * Prépare un remplacement dans une collection ou toutes : aperçu par fichier
+	 * (lignes avant/après), sans écrire. Le plan reste en mémoire pour l'application.
+	 */
+	searchReplacePlan: (query: string, replacement: string, regex: boolean, collectionId: string | null) => invoke("search_replace_plan", { query, replacement, regex, collectionId }) as Promise<ReplacePreview>,
+	/**
+	 * Applique les fichiers sélectionnés (indices dans les aperçus) du plan en
+	 * attente. Refuse un plan périmé ou un fichier modifié depuis l'aperçu.
+	 */
+	searchReplaceApply: (id: number, selected: number[]) => invoke("search_replace_apply", { id, selected }) as Promise<ReplaceApplied>,
+	/**
+	 * Annule le dernier remplacement appliqué en réécrivant le contenu d'origine
+	 * gardé en mémoire ; refuse si un fichier a changé depuis.
+	 */
+	searchReplaceUndo: () => invoke("search_replace_undo", {  }) as Promise<ReplaceApplied>,
+	/** Contenu d'une requête (`.req.yaml`, `.soap.yaml`), en JSON. */
+	requestRead: (collectionId: string, path: string) => invoke("request_read", { collectionId, path }) as Promise<JsonValue>,
+	/** Enregistre une requête éditée (forme canonique), puis diffuse l'arbre. */
+	requestSave: (collectionId: string, path: string, request: JsonValue) => invoke("request_save", { collectionId, path, request }) as Promise<null>,
+	/** Headers que l'envoi ajoutera à ce brouillon (affichés grisés). */
+	requestImplicitHeaders: (collectionId: string, path: string, request: JsonValue) => invoke("request_implicit_headers", { collectionId, path, request }) as Promise<ImplicitHeader[]>,
+	/** Ce brouillon vérifie-t-il le certificat du serveur ? Réglage hérité compris. */
+	requestVerifiesTls: (collectionId: string, path: string, request: JsonValue) => invoke("request_verifies_tls", { collectionId, path, request }) as Promise<boolean>,
+	/**
+	 * Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
+	 * les événements arrivent par `on_event` et le body se lit par `uf://body/{id}`.
+	 */
+	requestSend: (collectionId: string, path: string, request: JsonValue, onEvent: (message: ExecEvent) => void, onScripts: (message: ScriptReport) => void) => invoke("request_send", { collectionId, path, request, onEvent, onScripts }) as Promise<number>,
+	/** Vérifie la syntaxe d'un script sans l'exécuter (éditeur, plan 26). */
+	scriptLint: (code: string, dialect: string) => invoke("script_lint", { code, dialect }) as Promise<ScriptDiagnostic[]>,
+	/** Traduit un script d'un dialecte à l'autre, à la demande (plan 35). */
+	scriptConvert: (code: string, from: string, to: string) => invoke("script_convert", { code, from, to }) as Promise<ScriptConverted>,
+	/** Code JavaScript d'une assertion sur une valeur de réponse (plan 27). */
+	assertionGenerate: (path: string, kind: string, value: JsonValue) => invoke("assertion_generate", { path, kind, value }) as Promise<string>,
+	/** Fige la réponse `exec_id` en snapshot commité pour la requête `path`. */
+	snapshotSave: (collectionId: string, path: string, name: string, execId: number, meta: JsonValue, ignore: string[]) => invoke("snapshot_save", { collectionId, path, name, execId, meta, ignore }) as Promise<string>,
+	/** Interrompt un envoi. */
+	requestCancel: (execId: number) => invoke("request_cancel", { execId }) as Promise<void>,
+	/**
+	 * Ouvre la session du brouillon `request` ; rend son identifiant aussitôt, les
+	 * nouvelles arrivent par `on_update`.
+	 */
+	realtimeOpen: (collectionId: string, path: string, request: JsonValue, replay: number | null, onUpdate: (message: LiveUpdate) => void) => invoke("realtime_open", { collectionId, path, request, replay, onUpdate }) as Promise<number>,
+	/** Envoie un message (`{ kind, value }`) ; rend son numéro dans le journal. */
+	realtimeSend: (session: number, message: JsonValue) => invoke("realtime_send", { session, message }) as Promise<number>,
+	realtimeClose: (session: number, code: number, reason: string) => invoke("realtime_close", { session, code, reason }) as Promise<null>,
+	/** Sessions archivées d'une requête, de la plus récente à la plus ancienne. */
+	realtimeArchive: (collectionId: string, itemId: string) => invoke("realtime_archive", { collectionId, itemId }) as Promise<ArchivedSession[]>,
+	/** Messages d'une session archivée, après le numéro `after`. */
+	realtimeEvents: (collectionId: string, id: number | null, after: number, limit: number) => invoke("realtime_events", { collectionId, id, after, limit }) as Promise<Event[]>,
+	/** Aligne les messages de deux sessions archivées. */
+	realtimeCompare: (collectionId: string, left: number | null, right: number | null) => invoke("realtime_compare", { collectionId, left, right }) as Promise<SequenceRow[]>,
+	/** Enregistre une session archivée (`jsonl`, `csv`, `har`) dans un fichier choisi. */
+	realtimeExport: (collectionId: string, id: number | null, format: string) => invoke("realtime_export", { collectionId, id, format }) as Promise<boolean>,
+	/** Auth effective (héritage résolu) et sa provenance pour l'onglet Auth. */
+	requestAuth: (collectionId: string, path: string, request: JsonValue) => invoke("request_auth", { collectionId, path, request }) as Promise<EffectiveAuth>,
+	/** Génère du code pour la requête résolue (ou avec ses variables laissées). */
+	codegen: (collectionId: string, path: string, request: JsonValue, generator: string, codegenOptions: CodegenOptions | null) => invoke("codegen", { collectionId, path, request, generator, codegenOptions }) as Promise<string>,
+	/** Générateurs de code disponibles pour ce fichier, dans l'ordre du registre. */
+	codegenGenerators: (collectionId: string, path: string) => invoke("codegen_generators", { collectionId, path }) as Promise<CodegenGenerator[]>,
+	/** Jeton OAuth 2 enregistré pour cette requête. */
+	oauthTokenStatus: (collectionId: string, path: string, request: JsonValue) => invoke("oauth_token_status", { collectionId, path, request }) as Promise<OAuthTokenInfo | null>,
+	/**
+	 * Obtient un jeton par le flux configuré, au besoin dans le navigateur du
+	 * système. `done` et `failed` : textes de la page affichée au retour.
+	 */
+	oauthTokenObtain: (collectionId: string, path: string, request: JsonValue, done: string, failed: string, onProgress: (message: OAuthProgress) => void) => invoke("oauth_token_obtain", { collectionId, path, request, done, failed, onProgress }) as Promise<OAuthTokenInfo>,
+	/** Abandonne la connexion OAuth 2 en cours. */
+	oauthTokenCancel: () => invoke("oauth_token_cancel", {  }) as Promise<void>,
+	/** Révoque un jeton enregistré auprès du serveur, puis l'oublie. */
+	oauthTokenRevoke: (collectionId: string, key: string) => invoke("oauth_token_revoke", { collectionId, key }) as Promise<null>,
+	/** Jetons OAuth 2 enregistrés d'une collection, sans leur valeur. */
+	oauthTokensList: (collectionId: string) => invoke("oauth_tokens_list", { collectionId }) as Promise<OAuthTokenInfo[]>,
+	/** Oublie un jeton enregistré, sans prévenir le serveur. */
+	oauthTokenDelete: (collectionId: string, key: string) => invoke("oauth_token_delete", { collectionId, key }) as Promise<boolean>,
+	/** Filtre JSONPath sur le body d'une réponse (plan 17), hors du thread de l'UI. */
+	responseJsonpath: (execId: number, expression: string) => invoke("response_jsonpath", { execId, expression }) as Promise<JsonValue[]>,
+	/** Schéma JSON déduit d'une réponse, pour l'attente `expect.schema` (plan 54). */
+	responseSchema: (execId: number) => invoke("response_schema", { execId }) as Promise<JsonValue>,
+	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */
+	responseTable: (execId: number, path: string | null, offset: number | null, limit: number | null) => invoke("response_table", { execId, path, offset, limit }) as Promise<TablePage>,
+	/**
+	 * Prépare la vue par lignes d'un body (reformaté en flux si `pretty` et JSON) ;
+	 * les lignes se lisent ensuite par `uf://localhost/lines/{id}?start=&count=&pretty=`.
+	 */
+	responseLines: (execId: number, pretty: boolean) => invoke("response_lines", { execId, pretty }) as Promise<LinesInfo>,
+	/** `data` et `errors` d'une réponse GraphQL (positions et chemins des erreurs). */
+	responseGraphql: (execId: number) => invoke("response_graphql", { execId }) as Promise<GraphqlParts | null>,
+	/**
+	 * Services du `.proto` choisi ou du schéma déjà donné par le serveur ; `null` :
+	 * inconnus. `reflect` demande le schéma au serveur.
+	 */
+	grpcDescribe: (collectionId: string, path: string, request: JsonValue, reflect: boolean) => invoke("grpc_describe", { collectionId, path, request, reflect }) as Promise<GrpcService[] | null>,
+	/** Exemple et schéma du message de la méthode choisie. */
+	grpcMessage: (collectionId: string, path: string, request: JsonValue) => invoke("grpc_message", { collectionId, path, request }) as Promise<GrpcMessage | null>,
+	/** Garde dans `protos/` le schéma donné par le serveur ; rend son chemin. */
+	grpcSaveSchema: (collectionId: string, path: string, request: JsonValue) => invoke("grpc_save_schema", { collectionId, path, request }) as Promise<string>,
+	/** Services, ports et opérations d'un WSDL de la collection. */
+	soapDescribe: (collectionId: string, wsdl: string) => invoke("soap_describe", { collectionId, wsdl }) as Promise<SoapDescription>,
+	/** Enveloppe d'exemple de l'opération choisie, avec ou sans ses éléments facultatifs. */
+	soapGenerate: (collectionId: string, path: string, request: JsonValue, optional: boolean) => invoke("soap_generate", { collectionId, path, request, optional }) as Promise<string>,
+	/** Écarts entre l'enveloppe et le schéma de l'opération. */
+	soapValidate: (collectionId: string, path: string, request: JsonValue) => invoke("soap_validate", { collectionId, path, request }) as Promise<SoapDiagnostic[]>,
+	/** Éléments, attributs et valeurs que l'éditeur propose dans l'enveloppe. */
+	soapHints: (collectionId: string, path: string, request: JsonValue) => invoke("soap_hints", { collectionId, path, request }) as Promise<SoapHint[]>,
+	/** Réindente un document XML sans toucher à ses balises. */
+	xmlFormat: (text: string) => invoke("xml_format", { text }) as Promise<string>,
+	/** Fault, arbre et JSON d'une réponse XML ; `null` si elle n'en est pas une. */
+	responseXml: (execId: number) => invoke("response_xml", { execId }) as Promise<XmlResponse | null>,
+	/** Octets, trames, connexion et certificats d'un envoi (plan 49). */
+	responseInspection: (execId: number) => invoke("response_inspection", { execId }) as Promise<Inspection | null>,
+	/**
+	 * SDL du schéma d'une requête GraphQL : son fichier `schema:` s'il est donné,
+	 * sinon introspection envoyée avec l'URL, les headers et l'auth de la requête
+	 * (action explicite de l'utilisateur).
+	 */
+	graphqlSchema: (collectionId: string, path: string, request: JsonValue) => invoke("graphql_schema", { collectionId, path, request }) as Promise<string>,
+	/**
+	 * Diagnostics GraphQL avant l'envoi : variables `{{…}}` rendues, puis requête et
+	 * variables vérifiées contre `schema` (SDL) s'il est donné.
+	 */
+	graphqlValidate: (collectionId: string, path: string, request: JsonValue, schema: string | null) => invoke("graphql_validate", { collectionId, path, request, schema }) as Promise<GraphqlDiagnostic[]>,
+	/** Champs cochés du constructeur visuel ; `null` si le texte est invalide ou vide. */
+	graphqlSelection: (query: string, operation: string | null) => invoke("graphql_selection", { query, operation }) as Promise<GraphqlSelection | null>,
+	/** Texte de la requête après une case cochée dans le constructeur visuel. */
+	graphqlEdit: (schema: string, query: string, operation: string | null, edit: GraphqlEdit) => invoke("graphql_edit", { schema, query, operation, edit }) as Promise<string>,
+	/** Enregistre un SDL dans `specs/` de la collection ; renvoie son chemin. */
+	graphqlSaveSchema: (collectionId: string, name: string, sdl: string) => invoke("graphql_save_schema", { collectionId, name, sdl }) as Promise<string>,
+	/** Enregistre le body d'une réponse dans un fichier choisi par l'utilisateur. */
+	responseSave: (execId: number, name: string) => invoke("response_save", { execId, name }) as Promise<boolean>,
+	/** Recherche dans l'historique de la collection (FTS5 + filtres). */
+	historyQuery: (collectionId: string, query: HistoryQuery) => invoke("history_query", { collectionId, query }) as Promise<HistoryRow[]>,
+	/** Détail décodé d'une entrée d'historique. */
+	historyGet: (collectionId: string, id: number | null) => invoke("history_get", { collectionId, id }) as Promise<HistoryDetail | null>,
+	/** Vide l'historique de la collection. */
+	historyClear: (collectionId: string) => invoke("history_clear", { collectionId }) as Promise<number | null>,
+	/**
+	 * Rejoue une entrée : `exact` renvoie la requête résolue enregistrée ;
+	 * `currentEnvironment` réévalue la requête source avec l'environnement courant.
+	 * Le rejeu est lui-même ajouté à l'historique.
+	 */
+	historyReplay: (collectionId: string, id: number | null, mode: string, onEvent: (message: ExecEvent) => void) => invoke("history_replay", { collectionId, id, mode, onEvent }) as Promise<number>,
+	/**
+	 * Enregistre une entrée comme nouvelle requête `.req.yaml` sous `parent`
+	 * (valeurs résolues) ; renvoie son chemin.
+	 */
+	historySave: (collectionId: string, id: number | null, parent: string | null, name: string) => invoke("history_save", { collectionId, id, parent, name }) as Promise<string>,
+	/** Diff texte entre deux entrées (réponses), pour la comparaison. */
+	historyDiff: (collectionId: string, a: number | null, b: number | null) => invoke("history_diff", { collectionId, a, b }) as Promise<string>,
+	/** Diff sémantique de deux réponses (plan 39) ; chaque changement part par le canal. */
+	responseDiff: (collectionId: string, a: ResponseRef, b: ResponseRef, ignores: string[], byId: boolean, onChange: (message: Change) => void) => invoke("response_diff", { collectionId, a, b, ignores, byId, onChange }) as Promise<DiffSummary>,
+	/** Chemins ignorés mémorisés pour la requête `item_id`. */
+	responseDiffIgnores: (collectionId: string, itemId: string) => invoke("response_diff_ignores", { collectionId, itemId }) as Promise<string[]>,
+	/** Ajoute un chemin ignoré à la requête `item_id` et rend la liste à jour. */
+	responseDiffIgnoreAdd: (collectionId: string, itemId: string, path: string) => invoke("response_diff_ignore_add", { collectionId, itemId, path }) as Promise<string[]>,
+	/** Retire un chemin ignoré à la requête `item_id` et rend la liste à jour. */
+	responseDiffIgnoreRemove: (collectionId: string, itemId: string, path: string) => invoke("response_diff_ignore_remove", { collectionId, itemId, path }) as Promise<string[]>,
+	/** Remplace toute la liste des chemins ignorés de la requête `item_id`. */
+	responseDiffIgnoresSet: (collectionId: string, itemId: string, paths: string[]) => invoke("response_diff_ignores_set", { collectionId, itemId, paths }) as Promise<string[]>,
+	/**
+	 * Envoie la requête `request_id` sur chaque environnement en même temps (multi
+	 * curl) ; rend les `ExecId` dans l'ordre de `env_ids`.
+	 */
+	matrixSend: (collectionId: string, requestId: string, envIds: string[], onEvent: (message: MatrixEvent) => void) => invoke("matrix_send", { collectionId, requestId, envIds, onEvent }) as Promise<number[]>,
+	/** Cookies de la collection, filtrés par domaine si demandé. */
+	cookiesList: (collectionId: string, domain: string | null) => invoke("cookies_list", { collectionId, domain }) as Promise<CookieView[]>,
+	/** Ajoute ou remplace un cookie puis persiste le jar. */
+	cookieSet: (collectionId: string, cookie: CookieDraft) => invoke("cookie_set", { collectionId, cookie }) as Promise<CookieView[]>,
+	/** Supprime un cookie par domaine, chemin et nom. */
+	cookieDelete: (collectionId: string, domain: string, path: string, name: string) => invoke("cookie_delete", { collectionId, domain, path, name }) as Promise<CookieView[]>,
+	/** Vide tous les cookies ou seulement un domaine. */
+	cookiesClear: (collectionId: string, domain: string | null) => invoke("cookies_clear", { collectionId, domain }) as Promise<CookieView[]>,
+	/** Importe un jar Netscape. */
+	cookiesImport: (collectionId: string, text: string) => invoke("cookies_import", { collectionId, text }) as Promise<CookieView[]>,
+	/** Exporte le jar au format Netscape. */
+	cookiesExport: (collectionId: string) => invoke("cookies_export", { collectionId }) as Promise<string>,
+	/** Aperçu local du dépôt git de la collection (aucun réseau). */
+	gitOverview: (collectionId: string) => invoke("git_overview", { collectionId }) as Promise<GitOverview>,
+	/** Fichiers modifiés du dépôt de la collection. */
+	gitStatus: (collectionId: string) => invoke("git_status", { collectionId }) as Promise<FileStatus[]>,
+	/** Derniers commits (limite par défaut 50). */
+	gitLog: (collectionId: string, limit: number | null) => invoke("git_log", { collectionId, limit }) as Promise<CommitRow[]>,
+	/** Page de l'historique avec son graphe (lanes calculées dans le cœur). */
+	gitGraph: (collectionId: string, skip: number, limit: number) => invoke("git_graph", { collectionId, skip, limit }) as Promise<GraphPage>,
+	/** Fichiers et patchs d'un commit. */
+	gitCommitDiff: (collectionId: string, id: string) => invoke("git_commit_diff", { collectionId, id }) as Promise<ItemDiff[]>,
+	/** Branches locales et leur suivi. */
+	gitBranches: (collectionId: string) => invoke("git_branches", { collectionId }) as Promise<BranchRow[]>,
+	/** Stage des chemins puis renvoie l'aperçu git. */
+	gitStage: (collectionId: string, paths: string[]) => invoke("git_stage", { collectionId, paths }) as Promise<GitOverview>,
+	gitUnstage: (collectionId: string, paths: string[]) => invoke("git_unstage", { collectionId, paths }) as Promise<GitOverview>,
+	gitDiscard: (collectionId: string, paths: string[]) => invoke("git_discard", { collectionId, paths }) as Promise<GitOverview>,
+	gitCommit: (collectionId: string, message: string, amend: boolean, signOff: boolean) => invoke("git_commit", { collectionId, message, amend, signOff }) as Promise<GitOverview>,
+	gitSwitch: (collectionId: string, name: string) => invoke("git_switch", { collectionId, name }) as Promise<GitOverview>,
+	gitBranchCreate: (collectionId: string, name: string) => invoke("git_branch_create", { collectionId, name }) as Promise<GitOverview>,
+	gitBranchDelete: (collectionId: string, name: string, force: boolean) => invoke("git_branch_delete", { collectionId, name, force }) as Promise<GitOverview>,
+	gitMerge: (collectionId: string, name: string, noFf: boolean) => invoke("git_merge", { collectionId, name, noFf }) as Promise<GitOverview>,
+	gitFetch: (collectionId: string, remote: string | null, prune: boolean) => invoke("git_fetch", { collectionId, remote, prune }) as Promise<GitOverview>,
+	/** Pull en avance rapide seulement (jamais de fusion ni de rebase implicite). */
+	gitPull: (collectionId: string, remote: string | null) => invoke("git_pull", { collectionId, remote }) as Promise<GitOverview>,
+	gitPush: (collectionId: string, remote: string | null, setUpstream: boolean) => invoke("git_push", { collectionId, remote, setUpstream }) as Promise<GitOverview>,
+	gitStashPush: (collectionId: string, message: string | null, untracked: boolean) => invoke("git_stash_push", { collectionId, message, untracked }) as Promise<GitOverview>,
+	gitStashPop: (collectionId: string, index: number) => invoke("git_stash_pop", { collectionId, index }) as Promise<GitOverview>,
+	gitStashDrop: (collectionId: string, index: number) => invoke("git_stash_drop", { collectionId, index }) as Promise<GitOverview>,
+	/** Changements entre deux branches ou commits ; sans `to`, jusqu'à la copie de travail. */
+	gitCompare: (collectionId: string, from: string, to: string | null) => invoke("git_compare", { collectionId, from, to }) as Promise<ItemDiff[]>,
+	/** Fichiers en conflit, champ par champ. */
+	gitConflicts: (collectionId: string) => invoke("git_conflicts", { collectionId }) as Promise<ConflictFile[]>,
+	/** Résout un fichier en conflit. */
+	gitResolve: (collectionId: string, path: string, resolution: Resolution) => invoke("git_resolve", { collectionId, path, resolution }) as Promise<null>,
+	/** Poursuit le merge, le rebase ou le cherry-pick. */
+	gitContinue: (collectionId: string) => invoke("git_continue", { collectionId }) as Promise<null>,
+	/** Abandonne l'opération en cours. */
+	gitAbort: (collectionId: string) => invoke("git_abort", { collectionId }) as Promise<null>,
+	/** Vrai si le driver de merge est déclaré dans le dépôt. */
+	gitDriverInstalled: (collectionId: string) => invoke("git_driver_installed", { collectionId }) as Promise<boolean>,
+	/** Déclare le driver de merge dans le dépôt. */
+	gitDriverInstall: (collectionId: string) => invoke("git_driver_install", { collectionId }) as Promise<null>,
+	/** Scanne les secrets de la collection, ou seulement de son index git. */
+	secretScan: (collectionId: string, staged: boolean) => invoke("secret_scan", { collectionId, staged }) as Promise<ScanReport>,
+	/** Ajoute ou retire une empreinte de `ufetch.yaml > secretScan.allow`. */
+	secretScanAllow: (collectionId: string, fingerprint: string, allow: boolean) => invoke("secret_scan_allow", { collectionId, fingerprint, allow }) as Promise<string[]>,
+	/**
+	 * Convertit une détection en variable secrète : valeur au trousseau, `{{nom}}`
+	 * dans le fichier, variable `secret: true` dans l'environnement choisi.
+	 */
+	secretConvert: (collectionId: string, finding: Finding, environment: string, name: string | null) => invoke("secret_convert", { collectionId, finding, environment, name }) as Promise<Converted>,
+	/** Diff d'un fichier, découpé en blocs et lignes sélectionnables. */
+	gitFileDiff: (collectionId: string, path: string, staged: boolean) => invoke("git_file_diff", { collectionId, path, staged }) as Promise<FilePatch>,
+	/** Indexe exactement les lignes choisies d'un fichier (patch partiel + git apply --cached). */
+	gitStageLines: (collectionId: string, path: string, lines: number[]) => invoke("git_stage_lines", { collectionId, path, lines }) as Promise<GitOverview>,
+	/** Bascule sur un commit en HEAD détaché. */
+	gitCheckout: (collectionId: string, commit: string) => invoke("git_checkout", { collectionId, commit }) as Promise<GitOverview>,
+	/** Crée une branche à partir d'un commit et s'y place. */
+	gitBranchAt: (collectionId: string, name: string, commit: string) => invoke("git_branch_at", { collectionId, name, commit }) as Promise<GitOverview>,
+	/** Cherry-pick d'un commit, avec résolution sémantique des conflits. */
+	gitCherryPick: (collectionId: string, commit: string) => invoke("git_cherry_pick", { collectionId, commit }) as Promise<GitOverview>,
+	/** Revert d'un commit, avec résolution sémantique des conflits. */
+	gitRevert: (collectionId: string, commit: string) => invoke("git_revert", { collectionId, commit }) as Promise<GitOverview>,
+	/** Reset soft, mixed ou hard. */
+	gitReset: (collectionId: string, commit: string, mode: ResetMode) => invoke("git_reset", { collectionId, commit, mode }) as Promise<GitOverview>,
+	/** Aperçu de ce que ferait un reset : fichiers, lignes, commits. */
+	gitResetPreview: (collectionId: string, commit: string) => invoke("git_reset_preview", { collectionId, commit }) as Promise<RestorePreview>,
+	/** Reflog de HEAD, du plus récent au plus ancien. */
+	gitReflog: (collectionId: string, limit: number) => invoke("git_reflog", { collectionId, limit }) as Promise<ReflogEntry[]>,
+	/** Aperçu de l'annulation de la dernière opération. */
+	gitUndoPreview: (collectionId: string) => invoke("git_undo_preview", { collectionId }) as Promise<RestorePreview>,
+	/** Annule la dernière opération par git reset --keep. */
+	gitUndo: (collectionId: string) => invoke("git_undo", { collectionId }) as Promise<GitOverview>,
+	/** Aperçu de la restauration d'une entrée du reflog. */
+	gitReflogPreview: (collectionId: string, commit: string) => invoke("git_reflog_preview", { collectionId, commit }) as Promise<RestorePreview>,
+	/** Restaure une entrée du reflog par git reset --keep. */
+	gitReflogRestore: (collectionId: string, commit: string) => invoke("git_reflog_restore", { collectionId, commit }) as Promise<GitOverview>,
+	/** Tags locaux. */
+	gitTags: (collectionId: string) => invoke("git_tags", { collectionId }) as Promise<TagRow[]>,
+	gitTagCreate: (collectionId: string, name: string, message: string | null, commit: string | null) => invoke("git_tag_create", { collectionId, name, message, commit }) as Promise<GitOverview>,
+	gitTagDelete: (collectionId: string, name: string) => invoke("git_tag_delete", { collectionId, name }) as Promise<GitOverview>,
+	gitTagPush: (collectionId: string, remote: string | null, name: string) => invoke("git_tag_push", { collectionId, remote, name }) as Promise<GitOverview>,
+	gitTagDeleteRemote: (collectionId: string, remote: string, name: string) => invoke("git_tag_delete_remote", { collectionId, remote, name }) as Promise<GitOverview>,
+	gitBranchRename: (collectionId: string, old: string, newName: string) => invoke("git_branch_rename", { collectionId, old, newName }) as Promise<GitOverview>,
+	/** Ce que perdrait la suppression forcée d'une branche. */
+	gitBranchUnmerged: (collectionId: string, name: string) => invoke("git_branch_unmerged", { collectionId, name }) as Promise<number>,
+	gitBranchDeleteRemote: (collectionId: string, remote: string, name: string) => invoke("git_branch_delete_remote", { collectionId, remote, name }) as Promise<GitOverview>,
+	gitSetUpstream: (collectionId: string, branch: string, upstream: string | null) => invoke("git_set_upstream", { collectionId, branch, upstream }) as Promise<GitOverview>,
+	gitRebase: (collectionId: string, onto: string) => invoke("git_rebase", { collectionId, onto }) as Promise<GitOverview>,
+	/** Plan initial d'un rebase interactif : commits de `base..HEAD`, du plus ancien au plus récent. */
+	gitRebasePlan: (collectionId: string, base: string) => invoke("git_rebase_plan", { collectionId, base }) as Promise<TodoItem[]>,
+	/** Aperçu du résultat d'un rebase interactif, sans l'exécuter. */
+	gitRebasePreview: (collectionId: string, base: string, todo: TodoItem[]) => invoke("git_rebase_preview", { collectionId, base, todo }) as Promise<RebasePreview>,
+	/** Exécute le rebase interactif ; un conflit est résolu champ par champ (plan 36). */
+	gitRebaseInteractive: (collectionId: string, base: string, todo: TodoItem[]) => invoke("git_rebase_interactive", { collectionId, base, todo }) as Promise<GitOverview>,
+	gitRemoteBranches: (collectionId: string) => invoke("git_remote_branches", { collectionId }) as Promise<string[]>,
+	gitRemotes: (collectionId: string) => invoke("git_remotes", { collectionId }) as Promise<RemoteRow[]>,
+	gitRemoteAdd: (collectionId: string, name: string, url: string) => invoke("git_remote_add", { collectionId, name, url }) as Promise<GitOverview>,
+	gitRemoteSet: (collectionId: string, name: string, url: string) => invoke("git_remote_set", { collectionId, name, url }) as Promise<GitOverview>,
+	gitRemoteRemove: (collectionId: string, name: string) => invoke("git_remote_remove", { collectionId, name }) as Promise<GitOverview>,
+	/** Seul push forcé exposé : force-with-lease (refuse les commits distants inconnus). */
+	gitPushForceWithLease: (collectionId: string, remote: string | null) => invoke("git_push_force_with_lease", { collectionId, remote }) as Promise<GitOverview>,
+	gitStashList: (collectionId: string) => invoke("git_stash_list", { collectionId }) as Promise<StashRow[]>,
+	gitStashShow: (collectionId: string, index: number) => invoke("git_stash_show", { collectionId, index }) as Promise<string>,
+	gitStashApply: (collectionId: string, index: number) => invoke("git_stash_apply", { collectionId, index }) as Promise<GitOverview>,
+	gitReadIgnore: (collectionId: string) => invoke("git_read_ignore", { collectionId }) as Promise<string>,
+	gitWriteIgnore: (collectionId: string, text: string) => invoke("git_write_ignore", { collectionId, text }) as Promise<GitOverview>,
+	/** Git LFS et sous-modules détectés (signalés, non gérés). */
+	gitExtras: (collectionId: string) => invoke("git_extras", { collectionId }) as Promise<RepoExtras>,
+	/** Lien vers un commit sur la forge (GitHub, GitLab, Gitea, Bitbucket, Azure DevOps). */
+	gitCommitUrl: (collectionId: string, commit: string) => invoke("git_commit_url", { collectionId, commit }) as Promise<string | null>,
+	/** Lien vers une branche ou un tag sur la forge. */
+	gitBranchUrl: (collectionId: string, branch: string) => invoke("git_branch_url", { collectionId, branch }) as Promise<string | null>,
+	/** Ouvre une URL http(s) dans le navigateur du système (lien de forge). */
+	openExternal: (url: string) => invoke("open_external", { url }) as Promise<null>,
+	/** Versions d'un élément, suivi par son identifiant. */
+	itemHistory: (collectionId: string, path: string, limit: number) => invoke("item_history", { collectionId, path, limit }) as Promise<FileVersion[]>,
+	/** Un élément dans deux versions ; sans `to`, la seconde est la copie de travail. */
+	itemCompare: (collectionId: string, path: string, from: string, to: string | null) => invoke("item_compare", { collectionId, path, from, to }) as Promise<ItemComparison>,
+	/** Remet la version d'un élément dans la copie de travail. */
+	itemRestore: (collectionId: string, path: string, commit: string) => invoke("item_restore", { collectionId, path, commit }) as Promise<null>,
+	/** Historique d'un champ d'un élément, suivi par son identifiant (blame sémantique). */
+	fieldBlame: (collectionId: string, itemId: string, path: string) => invoke("field_blame", { collectionId, itemId, path }) as Promise<FieldVersion[]>,
+	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
+	resolvePreview: (collectionId: string, path: string, template: string) => invoke("resolve_preview", { collectionId, path, template }) as Promise<TemplatePreview>,
+	/** Environnements, variables globales et portée collection. */
+	environmentsList: (collectionId: string) => invoke("environments_list", { collectionId }) as Promise<EnvironmentsState>,
+	/** Active un environnement (`None` : aucun). */
+	environmentActivate: (collectionId: string, id: string | null) => invoke("environment_activate", { collectionId, id }) as Promise<EnvironmentsState>,
+	/** Enregistre un environnement (créé si `path` est absent). */
+	environmentSave: (collectionId: string, environment: JsonValue, path: string | null) => invoke("environment_save", { collectionId, environment, path }) as Promise<EnvironmentsState>,
+	/** Supprime un environnement. */
+	environmentDelete: (collectionId: string, path: string) => invoke("environment_delete", { collectionId, path }) as Promise<EnvironmentsState>,
+	/** Change la valeur courante d'une variable (`scope`: `collection` ou `environment`). */
+	variableSetCurrent: (collectionId: string, scope: string, environmentId: string | null, name: string, value: string | null) => invoke("variable_set_current", { collectionId, scope, environmentId, name, value }) as Promise<EnvironmentsState>,
+	/** État des secrets d'équipe `age` (clé publique, destinataires, fichiers). */
+	teamState: (collectionId: string) => invoke("team_state", { collectionId }) as Promise<TeamState>,
+	/** Ajoute un destinataire aux secrets d'équipe et re-chiffre les fichiers `.age`. */
+	teamRecipientAdd: (collectionId: string, name: string, publicKey: string) => invoke("team_recipient_add", { collectionId, name, publicKey }) as Promise<TeamState>,
+	/** Retire un destinataire (nom ou clé publique) et re-chiffre les fichiers `.age`. */
+	teamRecipientRemove: (collectionId: string, nameOrKey: string) => invoke("team_recipient_remove", { collectionId, nameOrKey }) as Promise<TeamState>,
+	/** Écrit (ou retire) un secret d'équipe pour un environnement, chiffré pour tous. */
+	teamSecretSet: (collectionId: string, environmentPath: string, name: string, value: string | null) => invoke("team_secret_set", { collectionId, environmentPath, name, value }) as Promise<TeamState>,
+	/** Remplace (ou crée) une variable globale dans la base globale. */
+	globalSet: (name: string, value: string, secret: boolean) => invoke("global_set", { name, value, secret }) as Promise<GlobalVariable[]>,
+	/** Supprime une variable globale. */
+	globalDelete: (name: string) => invoke("global_delete", { name }) as Promise<GlobalVariable[]>,
+	/** Enregistre un secret personnel dans le trousseau (jamais renvoyé en clair). */
+	secretSet: (collectionId: string, envId: string, name: string, value: string) => invoke("secret_set", { collectionId, envId, name, value }) as Promise<null>,
+	/** Supprime un secret personnel du trousseau. */
+	secretDelete: (collectionId: string, envId: string, name: string) => invoke("secret_delete", { collectionId, envId, name }) as Promise<null>,
+	/** Vrai si le secret personnel existe dans le trousseau (sans le révéler). */
+	secretStatus: (collectionId: string, envId: string, name: string) => invoke("secret_status", { collectionId, envId, name }) as Promise<boolean>,
+	/** Diagnostics de la collection (variables non définies, URL en dur, secrets en clair…). */
+	collectionLint: (collectionId: string) => invoke("collection_lint", { collectionId }) as Promise<Diagnostic[]>,
+	/**
+	 * Lance une exécution de collection ; rend son `run_id` aussitôt, les
+	 * événements arrivent par `on_event` et le rapport par `run_report`.
+	 */
+	runStart: (collectionId: string, request: RunRequest, onEvent: (message: RunEvent) => void) => invoke("run_start", { collectionId, request, onEvent }) as Promise<string>,
+	/** Demande l'arrêt d'une exécution ; elle s'arrête avant la requête suivante. */
+	runCancel: (runId: string) => invoke("run_cancel", { runId }) as Promise<void>,
+	/** Rapport d'une exécution terminée : `cli`, `json`, `junit` ou `html`. */
+	runReport: (runId: string, format: string) => invoke("run_report", { runId, format }) as Promise<string>,
+	loadState: (collectionId: string) => invoke("load_state", { collectionId }) as Promise<LoadState>,
+	/** Enregistre un test dans `path`, ou dans un nouveau fichier ; rend le chemin. */
+	loadSave: (collectionId: string, path: string | null, draft: JsonValue) => invoke("load_save", { collectionId, path, draft }) as Promise<string>,
+	/** Supprime un test enregistré. */
+	loadDelete: (collectionId: string, path: string) => invoke("load_delete", { collectionId, path }) as Promise<null>,
+	/**
+	 * Lance un test de charge ; rend son identifiant aussitôt (voir `run_cancel`),
+	 * l'avancement et le rapport arrivent par `on_event`.
+	 */
+	loadStart: (collectionId: string, draft: JsonValue, label: string | null, onEvent: (message: LoadEvent) => void) => invoke("load_start", { collectionId, draft, label, onEvent }) as Promise<string>,
+	/** Compare deux rapports gardés ; `tolerance` : 0,1 pour 10 %. */
+	loadCompare: (collectionId: string, before: string, after: string, tolerance: number | null) => invoke("load_compare", { collectionId, before, after, tolerance }) as Promise<LoadComparison>,
+	/** Rapport gardé, en `json` ou en `html`. */
+	loadExport: (collectionId: string, reportId: string, format: string) => invoke("load_export", { collectionId, reportId, format }) as Promise<string>,
+	/** Script k6 d'un brouillon. */
+	loadK6: (collectionId: string, draft: JsonValue) => invoke("load_k6", { collectionId, draft }) as Promise<string>,
+	/** Automatisation au format du fichier, pour l'éditeur. */
+	automationRead: (collectionId: string, path: string) => invoke("automation_read", { collectionId, path }) as Promise<JsonValue>,
+	/** Enregistre une automatisation éditée (forme canonique). */
+	automationSave: (collectionId: string, path: string, draft: JsonValue) => invoke("automation_save", { collectionId, path, draft }) as Promise<null>,
+	/** Première erreur du brouillon (références, extracteurs, expressions), sinon rien. */
+	automationCheck: (draft: JsonValue) => invoke("automation_check", { draft }) as Promise<null>,
+	/**
+	 * Exécute un brouillon et rend son rapport à la fin ; les événements arrivent
+	 * par `on_event`.
+	 */
+	automationRun: (collectionId: string, draft: JsonValue, start: AutomationStart, onEvent: (message: AutoEvent) => void) => invoke("automation_run", { collectionId, draft, start, onEvent }) as Promise<AutomationReport>,
+	automationControl: (collectionId: string, automationId: string, action: AutomationAction) => invoke("automation_control", { collectionId, automationId, action }) as Promise<void>,
+	/** Dernières exécutions, de la plus récente à la plus ancienne. */
+	automationRuns: (collectionId: string, automationId: string) => invoke("automation_runs", { collectionId, automationId }) as Promise<AutomationReport[]>,
+	/** Réponse mémorisée d'une étape, secrets masqués. */
+	automationResponse: (collectionId: string, automationId: string, step: string) => invoke("automation_response", { collectionId, automationId, step }) as Promise<StepResponse | null>,
+	/** Pagination interrompue que l'automatisation peut reprendre. */
+	automationResumable: (collectionId: string, automationId: string) => invoke("automation_resumable", { collectionId, automationId }) as Promise<Resumable | null>,
+	/** Vrai si un fichier de sortie finirait dans un commit de la collection. */
+	outputTracked: (collectionId: string, file: string) => invoke("output_tracked", { collectionId, file }) as Promise<boolean>,
+	/** Ajoute le dossier d'un fichier de sortie à `.gitignore`. */
+	outputIgnore: (collectionId: string, file: string) => invoke("output_ignore", { collectionId, file }) as Promise<null>,
+	/** Choisit un fichier de données (CSV ou JSON) et le lit pour le runner. */
+	runPickData: () => invoke("run_pick_data", {  }) as Promise<RunData | null>,
+	/**
+	 * Démarre une session de watch : rend son identifiant aussitôt, les
+	 * événements arrivent par `on_event` (plan 40).
+	 */
+	watchStart: (collectionId: string, run: WatchRun, onEvent: (message: WatchEvent) => void) => invoke("watch_start", { collectionId, run, onEvent }) as Promise<string>,
+	/**
+	 * Arrête une session de watch et attend qu'elle ait annulé son exécution en
+	 * cours et fermé ses watchers (plan 40). Inconnue ou déjà finie : sans effet.
+	 */
+	watchStop: (watchId: string) => invoke("watch_stop", { watchId }) as Promise<null>,
+	/** Résultats du mode watch pour une cible, du plus récent au plus ancien. */
+	watchHistory: (collectionId: string, target: WatchTarget, limit: number | null) => invoke("watch_history", { collectionId, target, limit }) as Promise<WatchRecord[]>,
+});

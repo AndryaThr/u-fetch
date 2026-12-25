@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { linesUrl } from "./response";
+import { useApp } from "../context";
+import { linesPath } from "./response";
 
 /** Hauteur d'une ligne (px), fixe pour calculer la position sans mesurer. */
 const ROW = 18;
@@ -12,7 +13,7 @@ const MAX_CHUNKS = 8;
 
 /**
  * Visualiseur virtuel des gros bodies (plan 17) : seules les lignes visibles
- * sont dans le DOM, lues par fenêtres via `uf://…/lines/{id}`. À monter avec
+ * sont dans le DOM, lues par fenêtres via `readBody`. À monter avec
  * une `key` par réponse et par mode : les fenêtres lues lui appartiennent.
  */
 export function VirtualViewer({
@@ -26,6 +27,7 @@ export function VirtualViewer({
   lines: number;
   label: string;
 }) {
+  const { transport } = useApp();
   const scroller = useRef<HTMLDivElement>(null);
   const pending = useRef(new Set<number>());
   const [chunks, setChunks] = useState<ReadonlyMap<number, string[]>>(new Map());
@@ -52,7 +54,8 @@ export function VirtualViewer({
     for (const n of new Set([from, to])) {
       if (chunks.has(n) || pending.current.has(n)) continue;
       pending.current.add(n);
-      fetch(linesUrl(execId, n * CHUNK, CHUNK, pretty))
+      transport
+        .readBody(linesPath(execId, n * CHUNK, CHUNK, pretty))
         .then((response) => response.json() as Promise<string[]>)
         .then((text) =>
           setChunks((map) => {
@@ -64,7 +67,7 @@ export function VirtualViewer({
         .catch(() => {})
         .finally(() => pending.current.delete(n));
     }
-  }, [chunks, from, to, execId, pretty]);
+  }, [transport, chunks, from, to, execId, pretty]);
 
   return (
     <div

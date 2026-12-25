@@ -3,6 +3,7 @@ import { App } from "./App";
 import type { Transport } from "./transport";
 
 export type { AppInfo, CoreError, Effective, Layer, Match } from "./bindings";
+export { createTransport, type Core } from "./client";
 export { createI18n, negotiate, LANGUAGES, type I18n, type Language } from "./i18n";
 export type { Transport } from "./transport";
 export { App };

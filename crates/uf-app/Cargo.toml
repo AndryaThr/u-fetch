@@ -1,0 +1,28 @@
+[package]
+name = "uf-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+uf-app-macros.workspace = true
+uf-core = { workspace = true, features = ["specta"] }
+uf-mcp.workspace = true
+uf-mock = { workspace = true, features = ["specta"] }
+uf-model.workspace = true
+uf-proxy = { workspace = true, features = ["specta"] }
+uf-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+specta.workspace = true
+specta-serde.workspace = true
+specta-typescript.workspace = true
+tokio = { version = "1", features = ["rt"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -4,8 +4,7 @@
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use serde::Serialize;
-use tauri::Manager as _;
-use tauri_plugin_dialog::DialogExt as _;
+use uf_app_macros::command;
 use uf_core::CoreError;
 use uf_core::import::ImportSummary;
 use uf_proxy::{
@@ -13,7 +12,7 @@ use uf_proxy::{
     Journal, MachineCa, Options,
 };
 
-use crate::blocking;
+use crate::{App, blocking, save_file};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -55,11 +54,11 @@ pub(crate) struct CaptureStatus {
     pub ca_installed: bool,
 }
 
-fn authority(app: &tauri::AppHandle) -> Result<MachineCa, CoreError> {
+fn authority(app: &App) -> Result<MachineCa, CoreError> {
     MachineCa::load_or_create(app.state::<crate::AppSecrets>().store.as_ref())
 }
 
-fn status(app: &tauri::AppHandle) -> CaptureStatus {
+fn status(app: &App) -> CaptureStatus {
     let ca = MachineCa::load(app.state::<crate::AppSecrets>().store.as_ref());
     CaptureStatus {
         url: app
@@ -73,7 +72,7 @@ fn status(app: &tauri::AppHandle) -> CaptureStatus {
 
 /// Options tirées des paramètres ; les autorités ajoutées pour les requêtes
 /// valent aussi pour les serveurs capturés.
-fn options(app: &tauri::AppHandle) -> Result<Options, CoreError> {
+fn options(app: &App) -> Result<Options, CoreError> {
     let settings = app.state::<crate::Settings>().store.resolve().settings;
     let section = settings.capture_proxy.as_ref();
     let extra_roots = settings
@@ -102,14 +101,14 @@ fn options(app: &tauri::AppHandle) -> Result<Options, CoreError> {
     })
 }
 
-#[tauri::command]
-pub(crate) async fn capture_status(app: tauri::AppHandle) -> Result<CaptureStatus, CoreError> {
+#[command]
+pub(crate) async fn capture_status(app: App) -> Result<CaptureStatus, CoreError> {
     blocking(move || Ok(status(&app))).await
 }
 
 /// Démarre le proxy avec les paramètres actuels ; sans effet s'il tourne déjà.
-#[tauri::command]
-pub(crate) async fn capture_start(app: tauri::AppHandle) -> Result<CaptureStatus, CoreError> {
+#[command]
+pub(crate) async fn capture_start(app: App) -> Result<CaptureStatus, CoreError> {
     blocking(move || {
         {
             let state = app.state::<Capturing>();
@@ -136,8 +135,8 @@ pub(crate) async fn capture_start(app: tauri::AppHandle) -> Result<CaptureStatus
 }
 
 /// Arrête le proxy ; les échanges capturés restent.
-#[tauri::command]
-pub(crate) async fn capture_stop(app: tauri::AppHandle) -> Result<CaptureStatus, CoreError> {
+#[command]
+pub(crate) async fn capture_stop(app: App) -> Result<CaptureStatus, CoreError> {
     blocking(move || {
         let running = app.state::<Capturing>().running().take();
         drop(running);
@@ -148,9 +147,9 @@ pub(crate) async fn capture_stop(app: tauri::AppHandle) -> Result<CaptureStatus,
 
 /// Échanges retenus par `query` ; `None` si rien n'a changé depuis `known`, ou si
 /// rien n'a encore été capturé.
-#[tauri::command(async)]
+#[command]
 pub(crate) fn capture_list(
-    app: tauri::AppHandle,
+    app: App,
     query: CaptureQuery,
     known: Option<u32>,
 ) -> Option<CapturePage> {
@@ -158,16 +157,13 @@ pub(crate) fn capture_list(
     state.journal.get()?.captures(&query, known)
 }
 
-#[tauri::command]
-pub(crate) async fn capture_detail(
-    app: tauri::AppHandle,
-    id: u32,
-) -> Result<CaptureDetail, CoreError> {
+#[command]
+pub(crate) async fn capture_detail(app: App, id: u32) -> Result<CaptureDetail, CoreError> {
     blocking(move || app.state::<Capturing>().journal()?.detail(id)).await
 }
 
-#[tauri::command]
-pub(crate) async fn capture_clear(app: tauri::AppHandle) -> Result<(), CoreError> {
+#[command]
+pub(crate) async fn capture_clear(app: App) -> Result<(), CoreError> {
     blocking(move || {
         if let Some(journal) = app.state::<Capturing>().journal.get() {
             journal.clear();
@@ -178,11 +174,8 @@ pub(crate) async fn capture_clear(app: tauri::AppHandle) -> Result<(), CoreError
 }
 
 /// Aperçu de l'import des échanges choisis ; `import_apply` l'écrit.
-#[tauri::command]
-pub(crate) async fn capture_import(
-    app: tauri::AppHandle,
-    ids: Vec<u32>,
-) -> Result<ImportSummary, CoreError> {
+#[command]
+pub(crate) async fn capture_import(app: App, ids: Vec<u32>) -> Result<ImportSummary, CoreError> {
     blocking(move || {
         let har = app
             .state::<Capturing>()
@@ -194,30 +187,13 @@ pub(crate) async fn capture_import(
 }
 
 /// Enregistre un texte là où l'utilisateur le demande ; faux s'il annule.
-fn save(app: &tauri::AppHandle, name: &str, text: &str) -> Result<bool, CoreError> {
-    let Some(path) = app
-        .dialog()
-        .file()
-        .set_file_name(name)
-        .blocking_save_file()
-        .and_then(|p| p.into_path().ok())
-    else {
-        return Ok(false);
-    };
-    std::fs::write(&path, text).map_err(|e| {
-        CoreError::new("io")
-            .arg("path", path.display().to_string())
-            .arg("message", e.to_string())
-    })?;
-    Ok(true)
+fn save(app: &App, name: &str, text: &str) -> Result<bool, CoreError> {
+    save_file(app, name, text)
 }
 
 /// Enregistre les échanges choisis en HAR 1.2, tels quels : identifiants compris.
-#[tauri::command]
-pub(crate) async fn capture_export(
-    app: tauri::AppHandle,
-    ids: Vec<u32>,
-) -> Result<bool, CoreError> {
+#[command]
+pub(crate) async fn capture_export(app: App, ids: Vec<u32>) -> Result<bool, CoreError> {
     blocking(move || {
         let har = app.state::<Capturing>().journal()?.har(&ids, VERSION)?;
         save(&app, "capture.har", &har)
@@ -226,8 +202,8 @@ pub(crate) async fn capture_export(
 }
 
 /// Enregistre le certificat de l'autorité, sans sa clé, pour l'ajouter ailleurs.
-#[tauri::command]
-pub(crate) async fn capture_ca_save(app: tauri::AppHandle) -> Result<bool, CoreError> {
+#[command]
+pub(crate) async fn capture_ca_save(app: App) -> Result<bool, CoreError> {
     blocking(move || {
         let ca = authority(&app)?;
         save(&app, "u-fetch-proxy-ca.crt", ca.certificate_pem())
@@ -236,8 +212,8 @@ pub(crate) async fn capture_ca_save(app: tauri::AppHandle) -> Result<bool, CoreE
 }
 
 /// Ajoute l'autorité au magasin du système, sur action explicite seulement.
-#[tauri::command]
-pub(crate) async fn capture_ca_install(app: tauri::AppHandle) -> Result<CaptureStatus, CoreError> {
+#[command]
+pub(crate) async fn capture_ca_install(app: App) -> Result<CaptureStatus, CoreError> {
     blocking(move || {
         authority(&app)?.install()?;
         Ok(status(&app))
@@ -245,10 +221,8 @@ pub(crate) async fn capture_ca_install(app: tauri::AppHandle) -> Result<CaptureS
     .await
 }
 
-#[tauri::command]
-pub(crate) async fn capture_ca_uninstall(
-    app: tauri::AppHandle,
-) -> Result<CaptureStatus, CoreError> {
+#[command]
+pub(crate) async fn capture_ca_uninstall(app: App) -> Result<CaptureStatus, CoreError> {
     blocking(move || {
         authority(&app)?.uninstall()?;
         Ok(status(&app))

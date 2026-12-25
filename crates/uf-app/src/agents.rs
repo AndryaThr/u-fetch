@@ -6,8 +6,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::Manager as _;
-use tauri::ipc::Channel;
+use uf_app_macros::command;
 use uf_core::CoreError;
 use uf_core::db::AgentCall;
 use uf_core::i18n::Lang;
@@ -15,8 +14,8 @@ use uf_mcp::{Ask, HttpServer, Options, Server, Workspace};
 use uf_model::collection::McpMode;
 
 use crate::{
-    AppSecrets, CollectionsState, Http, LiveSessions, Scripting, Settings, Trees, blocking,
-    open_tree,
+    App, AppSecrets, Channel, CollectionsState, Http, LiveSessions, Scripting, Settings, State,
+    Trees, blocking, open_tree,
 };
 
 /// Temps laissé à l'utilisateur pour répondre ; ensuite, c'est non.
@@ -106,8 +105,8 @@ pub(crate) struct AgentServer {
 }
 
 /// Collections ouvertes et toujours connues, avec les moteurs de l'application.
-pub(crate) fn exposed(app: &tauri::AppHandle) -> Vec<Workspace> {
-    let collections = &app.state::<CollectionsState>().inner().collections;
+pub(crate) fn exposed(app: &App) -> Vec<Workspace> {
+    let collections = &app.state::<CollectionsState>().collections;
     let http = app.state::<Http>();
     let trees = app.state::<Trees>();
     let open = trees.open.lock().expect("verrou");
@@ -131,7 +130,7 @@ pub(crate) fn exposed(app: &tauri::AppHandle) -> Vec<Workspace> {
 }
 
 /// À appeler quand une collection s'ouvre ou quitte la liste.
-pub(crate) fn expose(app: &tauri::AppHandle) {
+pub(crate) fn expose(app: &App) {
     let agents = app.state::<Agents>();
     let server = agents
         .running
@@ -145,14 +144,14 @@ pub(crate) fn expose(app: &tauri::AppHandle) {
 }
 
 /// À appeler quand un fichier d'une collection a changé.
-pub(crate) fn files_changed(app: &tauri::AppHandle) {
+pub(crate) fn files_changed(app: &App) {
     let agents = app.state::<Agents>();
     if let Some(running) = agents.running.lock().expect("verrou").as_ref() {
         running.server.files_changed();
     }
 }
 
-fn wanted(app: &tauri::AppHandle) -> Option<Config> {
+fn wanted(app: &App) -> Option<Config> {
     let settings = app.state::<Settings>().store.resolve().settings;
     let lang = Lang::from_settings(&settings);
     let server = settings.mcp_server?;
@@ -167,10 +166,8 @@ fn wanted(app: &tauri::AppHandle) -> Option<Config> {
 }
 
 /// Met le serveur en accord avec les paramètres : il démarre, change ou s'arrête.
-#[tauri::command]
-pub(crate) async fn agent_server_sync(
-    app: tauri::AppHandle,
-) -> Result<Option<AgentServer>, CoreError> {
+#[command]
+pub(crate) async fn agent_server_sync(app: App) -> Result<Option<AgentServer>, CoreError> {
     blocking(move || {
         let config = wanted(&app);
         let workspaces = exposed(&app);
@@ -206,21 +203,21 @@ pub(crate) async fn agent_server_sync(
 }
 
 /// Montre aux fenêtres ce qu'un agent vient d'écrire.
-fn refresh(app: &tauri::AppHandle, id: &str) {
+fn refresh(app: &App, id: &str) {
     if let Some(opened) = app.state::<Trees>().open.lock().expect("verrou").get(id) {
         crate::broadcast(&opened.subscribers, &opened.tree.snapshot());
     }
 }
 
 /// Abonne la fenêtre aux demandes d'accord.
-#[tauri::command]
-pub(crate) fn agent_server_watch(agents: tauri::State<'_, Agents>, on_event: Channel<AgentEvent>) {
+#[command]
+pub(crate) fn agent_server_watch(agents: State<'_, Agents>, on_event: Channel<AgentEvent>) {
     agents.asks.windows.lock().expect("verrou").push(on_event);
 }
 
 /// Réponse de l'utilisateur à la demande `id`.
-#[tauri::command]
-pub(crate) fn agent_server_answer(agents: tauri::State<'_, Agents>, id: String, allow: bool) {
+#[command]
+pub(crate) fn agent_server_answer(agents: State<'_, Agents>, id: String, allow: bool) {
     if let Some(waiting) = agents.asks.waiting.lock().expect("verrou").remove(&id) {
         // La demande a pu expirer entre-temps.
         let _ = waiting.send(allow);
@@ -228,9 +225,9 @@ pub(crate) fn agent_server_answer(agents: tauri::State<'_, Agents>, id: String, 
 }
 
 /// Derniers appels des agents sur une collection.
-#[tauri::command]
+#[command]
 pub(crate) async fn agent_calls(
-    app: tauri::AppHandle,
+    app: App,
     collection_id: String,
 ) -> Result<Vec<AgentCall>, CoreError> {
     blocking(move || {
