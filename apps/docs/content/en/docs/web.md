@@ -17,6 +17,12 @@ A browser has no system keychain: secrets, OAuth tokens and git accounts go into
 
 Clone and push over HTTPS with an access token. SSH needs the agent: your private keys never enter the browser. Most forges do not allow browsers to reach their repositories directly: use the agent or a team relay.
 
+The settings “Fetch automatically” and “Sync after each commit”, off by default, keep a copy in the remote repository without having to think of it.
+
+## OAuth 2 sign-in
+
+The provider redirects to `callback.html` at the address of the site (`https://<site>/callback.html`): add this address to the redirect addresses of your OAuth client.
+
 ## What a browser does not allow
 
 | Function                                                     | Browser alone             | With a relay              | With the agent |

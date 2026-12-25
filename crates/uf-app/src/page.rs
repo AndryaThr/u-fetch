@@ -141,6 +141,18 @@ impl Host for Page {
             Err("the page is closed".to_owned())
         }
     }
+
+    #[cfg(target_os = "wasi")]
+    fn sign_in_address(&self) -> Option<String> {
+        let origin = std::env::var("UF_ORIGIN").ok()?;
+        Some(format!("{origin}/callback.html"))
+    }
+
+    #[cfg(target_os = "wasi")]
+    fn sign_in(&self, url: &str) -> Option<String> {
+        let answer = self.ask(json!({ "kind": "signIn", "url": url }))?;
+        answer.as_str().map(str::to_owned)
+    }
 }
 
 #[derive(Deserialize)]

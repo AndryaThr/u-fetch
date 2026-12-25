@@ -70,7 +70,7 @@ use uf_core::import::ImportSummary;
 use uf_core::lint::Diagnostic;
 use uf_core::load::report::{LoadComparison, LoadReport};
 use uf_core::load::{self, LoadEvent, SavedLoad};
-use uf_core::oauth::{CallbackPage, Interaction, OAuthProgress, OAuthTokenInfo, Session};
+use uf_core::oauth::{CallbackPage, Interaction, OAuthProgress, OAuthTokenInfo, Redirect, Session};
 use uf_core::realtime::{ArchivedSession, Draft, Live, LiveUpdate, Realtime, SequenceRow};
 use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
@@ -2103,6 +2103,7 @@ async fn oauth_token_obtain(
             cancel.clone(),
         )
         .store(true, Ordering::Relaxed);
+        let visit = |url: &str| app.host().sign_in(url);
         session.obtain(
             app.state::<AppSecrets>().store.as_ref(),
             &Interaction {
@@ -2116,6 +2117,10 @@ async fn oauth_token_obtain(
                 },
                 cancel: &cancel,
                 page: CallbackPage { done, failed },
+                redirect: app
+                    .host()
+                    .sign_in_address()
+                    .map(|uri| Redirect { uri, visit: &visit }),
             },
         )
     })

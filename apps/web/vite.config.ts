@@ -96,5 +96,9 @@ export default defineConfig({
   server: { port: 1430, strictPort: true, headers: isolated },
   preview: { headers },
   worker: { format: "es" },
-  build: { target: "es2022" },
+  build: {
+    target: "es2022",
+    // La seconde page reçoit le retour d'une connexion OAuth.
+    rolldownOptions: { input: ["index.html", "callback.html"] },
+  },
 });

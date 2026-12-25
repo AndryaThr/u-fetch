@@ -35,7 +35,11 @@ export async function startCore(relay: Relay | null, blocked: () => void): Promi
   const joined: Joined = {
     module,
     memory: new WebAssembly.Memory({ initial: INITIAL_PAGES, maximum: MAX_PAGES, shared: true }),
-    env: [`LANG=${navigator.language.replace("-", "_")}`, "HOME=/collections"],
+    env: [
+      `LANG=${navigator.language.replace("-", "_")}`,
+      "HOME=/collections",
+      `UF_ORIGIN=${location.origin}`,
+    ],
     relay,
     tids: new Int32Array(new SharedArrayBuffer(8)).fill(1),
   };

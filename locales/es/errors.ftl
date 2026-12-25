@@ -144,6 +144,7 @@ error-oauth-token-orphan = La configuración con la que se obtuvo este token cam
 error-oauth-browser = No se pudo abrir el navegador: { $message }
 error-oauth-cancelled = Inicio de sesión cancelado.
 error-oauth-timeout = El inicio de sesión tardó demasiado. Inténtelo de nuevo.
+error-oauth-redirect-state = La respuesta no corresponde a este inicio de sesión. Inténtelo de nuevo.
 error-oauth-redirect-port = El puerto de redirección no está disponible: { $message }
 error-oauth-redirect-local = La URI de redirección debe apuntar a este equipo, por ejemplo http://127.0.0.1:8080/callback: { $uri }
 error-oauth-url-scheme = La dirección «{ $field }» debe empezar por http o https (se encontró { $scheme }).

@@ -83,6 +83,25 @@ pub struct Interaction<'a> {
     pub progress: &'a dyn Fn(OAuthProgress),
     pub cancel: &'a AtomicBool,
     pub page: CallbackPage,
+    /// Hôte qui reçoit lui-même le retour ; sinon, un port local l'attend.
+    pub redirect: Option<Redirect<'a>>,
+}
+
+/// Retour reçu par l'hôte : une page web n'écoute aucun port.
+pub struct Redirect<'a> {
+    /// Adresse annoncée au fournisseur.
+    pub uri: String,
+    /// Ouvre l'adresse donnée et rend les paramètres du retour, `None` si
+    /// l'utilisateur renonce.
+    pub visit: &'a dyn Fn(&str) -> Option<String>,
+}
+
+impl std::fmt::Debug for Redirect<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Redirect")
+            .field("uri", &self.uri)
+            .finish_non_exhaustive()
+    }
 }
 
 impl std::fmt::Debug for Interaction<'_> {
@@ -431,7 +450,14 @@ impl Session {
         if !implicit {
             self.endpoint("tokenUrl", self.config.token_url.as_deref())?;
         }
-        let callback = Callback::bind(self.config.redirect_uri.as_deref())?;
+        let back = match &interaction.redirect {
+            Some(redirect) => Return::Host(redirect),
+            None => Return::Port(Callback::bind(self.config.redirect_uri.as_deref())?),
+        };
+        let redirect = match &back {
+            Return::Host(redirect) => redirect.uri.clone(),
+            Return::Port(callback) => callback.uri.clone(),
+        };
         let state = oauth2::state()?;
         let verifier = (!implicit && self.config.pkce)
             .then(oauth2::code_verifier)
@@ -439,10 +465,20 @@ impl Session {
         let challenge = verifier.as_deref().map(oauth2::code_challenge);
         let url = self
             .config
-            .authorize_url(&state, challenge.as_deref(), &callback.uri)?;
+            .authorize_url(&state, challenge.as_deref(), &redirect)?;
         (interaction.progress)(OAuthProgress::Browser { url: url.clone() });
-        (interaction.open)(&url)?;
-        let answer = callback.wait(&state, interaction)?;
+        let answer = match back {
+            Return::Host(redirect) => {
+                let returned =
+                    (redirect.visit)(&url).ok_or_else(|| CoreError::new("oauth-cancelled"))?;
+                accept(parameters(&returned), &state)?
+                    .ok_or_else(|| CoreError::new("oauth-redirect-state"))?
+            }
+            Return::Port(callback) => {
+                (interaction.open)(&url)?;
+                callback.wait(&state, interaction)?
+            }
+        };
         if implicit {
             let fields: std::collections::BTreeMap<_, _> = answer.into_iter().collect();
             let json = serde_json::json!(fields).to_string();
@@ -453,7 +489,7 @@ impl Session {
             .find_map(|(name, value)| (name == "code").then_some(value));
         // `redirect_uri` doit être celle de la demande (RFC 6749 §4.1.3).
         let mut config = self.config.clone();
-        config.redirect_uri = Some(callback.uri.clone());
+        config.redirect_uri = Some(redirect);
         self.exchange(&config.token_form(code.as_deref(), verifier.as_deref(), None, None)?)
     }
 
@@ -516,6 +552,12 @@ impl Session {
     }
 }
 
+/// Par où revient le navigateur.
+enum Return<'a> {
+    Host(&'a Redirect<'a>),
+    Port(Callback),
+}
+
 /// Petit serveur local qui reçoit le retour du navigateur (RFC 8252 §7.3).
 struct Callback {
     listener: TcpListener,
@@ -526,6 +568,28 @@ struct Callback {
 
 /// Paramètres reçus, dans l'ordre.
 type Answer = Vec<(String, String)>;
+
+fn parameters(text: &str) -> Answer {
+    url::form_urlencoded::parse(text.as_bytes())
+        .into_owned()
+        .collect()
+}
+
+/// Vérifie un retour : `None` s'il ne porte pas `state`, donc ne répond pas à
+/// cette demande ; une erreur si le fournisseur refuse.
+fn accept(answer: Answer, state: &str) -> Result<Option<Answer>, CoreError> {
+    let get = |key: &str| answer.iter().find(|(name, _)| name == key);
+    if get("state").is_none_or(|(_, value)| value != state) {
+        return Ok(None);
+    }
+    if let Some((_, reason)) = get("error") {
+        let message = get("error_description").map(|(_, value)| value.clone());
+        return Err(CoreError::new("auth-oauth2-refused")
+            .arg("reason", reason.clone())
+            .arg("message", message.unwrap_or_default()));
+    }
+    Ok(Some(answer))
+}
 
 impl Callback {
     /// Sans `redirectUri` : port libre. Avec : cette adresse, qui doit être locale.
@@ -593,28 +657,26 @@ impl Callback {
                 continue;
             }
             let form = if query.is_empty() { &body } else { query };
-            let answer: Answer = url::form_urlencoded::parse(form.as_bytes())
-                .into_owned()
-                .collect();
+            let answer = parameters(form);
             if answer.is_empty() {
                 // Flux implicite : le fragment n'est visible que de la page.
                 respond(&mut stream, 200, &relay_page());
                 continue;
             }
-            let get = |key: &str| answer.iter().find(|(name, _)| name == key);
-            if get("state").is_none_or(|(_, value)| value != state) {
-                respond(&mut stream, 400, &page(&interaction.page.failed));
-                continue;
-            }
-            if let Some((_, reason)) = get("error") {
-                respond(&mut stream, 200, &page(&interaction.page.failed));
-                let message = get("error_description").map(|(_, value)| value.clone());
-                return Err(CoreError::new("auth-oauth2-refused")
-                    .arg("reason", reason.clone())
-                    .arg("message", message.unwrap_or_default()));
-            }
-            respond(&mut stream, 200, &page(&interaction.page.done));
-            return Ok(answer);
+            return match accept(answer, state) {
+                Ok(None) => {
+                    respond(&mut stream, 400, &page(&interaction.page.failed));
+                    continue;
+                }
+                Ok(Some(answer)) => {
+                    respond(&mut stream, 200, &page(&interaction.page.done));
+                    Ok(answer)
+                }
+                Err(refused) => {
+                    respond(&mut stream, 200, &page(&interaction.page.failed));
+                    Err(refused)
+                }
+            };
         }
     }
 }

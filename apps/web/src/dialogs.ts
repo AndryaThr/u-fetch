@@ -124,6 +124,32 @@ export async function notice(title: string, text: string, action: string): Promi
   await closed;
 }
 
+/** Demande l'accord de l'utilisateur, par un geste. */
+export async function confirm(
+  title: string,
+  text: string,
+  action: string,
+  args: Record<string, string>,
+): Promise<boolean> {
+  const { dialog, closed } = open(title, text, action, true, args);
+  dialog.showModal();
+  return closed;
+}
+
+/** Montre une attente jusqu'à `result` ; `null` si l'utilisateur y renonce. */
+export async function waiting<T>(
+  title: string,
+  text: string,
+  args: Record<string, string>,
+  result: Promise<T>,
+): Promise<T | null> {
+  const { dialog, closed } = open(title, text, "web-cancel", false, args);
+  dialog.showModal();
+  const value = await Promise.race([result, closed.then(() => null)]);
+  dialog.close();
+  return value;
+}
+
 /** Propose des boutons ; rend le rang du choix, `null` si l'utilisateur annule. */
 export async function choose(title: string, text: string, options: string[]) {
   const { dialog, actions, closed, t } = open(title, text, options.at(-1)!, true);

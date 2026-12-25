@@ -144,6 +144,7 @@ error-oauth-token-orphan = The configuration that obtained this token has change
 error-oauth-browser = The browser could not be opened: { $message }
 error-oauth-cancelled = Sign-in cancelled.
 error-oauth-timeout = Sign-in took too long. Try again.
+error-oauth-redirect-state = The answer does not match this sign-in. Try again.
 error-oauth-redirect-port = The redirect port is not available: { $message }
 error-oauth-redirect-local = The redirect URI must point to this computer, for example http://127.0.0.1:8080/callback: { $uri }
 error-oauth-url-scheme = The “{ $field }” address must start with http or https ({ $scheme } found).

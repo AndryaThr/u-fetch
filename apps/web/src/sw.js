@@ -38,6 +38,5 @@ self.addEventListener("fetch", (event) => {
   const { origin, pathname } = new URL(request.url);
   // Les API, y compris le relais de cette origine, ne passent jamais par le cache.
   if (origin !== self.location.origin || request.method !== "GET") return;
-  if (request.mode === "navigate" ? pathname === "/" : FILES.includes(pathname))
-    event.respondWith(cached(request, pathname));
+  if (FILES.includes(pathname)) event.respondWith(cached(request, pathname));
 });

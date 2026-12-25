@@ -127,6 +127,7 @@ impl Fixture {
                     done: "Connecté <b>".into(),
                     failed: "Refusé".into(),
                 },
+                redirect: None,
             },
         );
         (result, steps.into_inner().unwrap())
@@ -463,6 +464,7 @@ fn the_device_flow_waits_for_the_user_and_can_be_cancelled() {
                 progress: &|_| {},
                 cancel: &cancel,
                 page: CallbackPage::default(),
+                redirect: None,
             },
         )
         .unwrap_err();

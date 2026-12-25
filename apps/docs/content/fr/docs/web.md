@@ -17,6 +17,12 @@ Un navigateur n’a pas de trousseau système : les secrets, les jetons OAuth et
 
 Clonez et poussez en HTTPS avec un jeton d’accès. SSH demande l’agent : vos clés privées n’entrent jamais dans le navigateur. La plupart des forges n’autorisent pas un navigateur à joindre directement leurs dépôts : passez par l’agent ou un relais d’équipe.
 
+Les paramètres « Fetch automatique » et « Synchroniser après chaque commit », désactivés par défaut, évitent d’oublier une copie dans le dépôt distant.
+
+## Connexion OAuth 2
+
+Le fournisseur renvoie vers `callback.html`, à l’adresse du site (`https://<site>/callback.html`) : ajoutez cette adresse aux adresses de retour de votre client OAuth.
+
 ## Ce qu’un navigateur ne permet pas
 
 | Fonction                                                                  | Navigateur seul            | Avec un relais             | Avec l’agent |

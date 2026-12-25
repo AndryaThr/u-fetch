@@ -17,6 +17,12 @@ Un navegador no tiene llavero del sistema: los secretos, los tokens OAuth y las 
 
 Clone y suba por HTTPS con un token de acceso. SSH necesita el agente: sus claves privadas nunca entran en el navegador. La mayoría de las forjas no permiten que un navegador acceda directamente a sus repositorios: use el agente o un relé de equipo.
 
+Los ajustes «Fetch automático» y «Sincronizar después de cada commit», desactivados por defecto, mantienen una copia en el repositorio remoto sin tener que pensar en ello.
+
+## Inicio de sesión OAuth 2
+
+El proveedor redirige a `callback.html`, en la dirección del sitio (`https://<sitio>/callback.html`): añada esta dirección a las direcciones de retorno de su cliente OAuth.
+
 ## Lo que un navegador no permite
 
 | Función                                                                    | Navegador solo             | Con un relé               | Con el agente |

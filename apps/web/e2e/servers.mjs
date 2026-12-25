@@ -48,6 +48,29 @@ export const api = () =>
       response.setHeader("Access-Control-Allow-Headers", "*, Authorization");
     }
     response.setHeader("Content-Type", "application/json");
+    const { pathname, searchParams } = new URL(request.url, "http://localhost");
+    if (pathname === "/open/items") {
+      // 25 éléments, page par page.
+      const [page, size] = ["page", "size"].map((name) => Number(searchParams.get(name)));
+      const all = Array.from({ length: 25 }, (_, i) => ({
+        id: i + 1,
+        kind: i % 2 ? "odd" : "even",
+      }));
+      response.end(JSON.stringify({ items: all.slice((page - 1) * size, page * size), total: 25 }));
+      return;
+    }
+    if (pathname === "/open/authorize") {
+      // Un fournisseur OAuth qui accepte aussitôt.
+      const back = new URL(searchParams.get("redirect_uri"));
+      back.searchParams.set("code", "un-code");
+      back.searchParams.set("state", searchParams.get("state"));
+      response.writeHead(302, { Location: back.href }).end();
+      return;
+    }
+    if (pathname === "/open/token") {
+      response.end(JSON.stringify({ access_token: "jeton-oauth", token_type: "Bearer" }));
+      return;
+    }
     response.end(JSON.stringify({ path: request.url, headers: request.headers }));
   });
 

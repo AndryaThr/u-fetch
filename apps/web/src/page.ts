@@ -1,12 +1,14 @@
 import { createTransport, type CoreError, type Transport } from "@u-fetch/ui";
-import { ask } from "./dialogs";
+import { SIGNED_IN } from "./callback";
+import { ask, confirm, waiting } from "./dialogs";
 
 /** Question du cœur, posée à l'utilisateur de cette page. */
 type Question =
   | { kind: "file"; extensions: string[] }
   | { kind: "folder"; refused: string | null }
   | { kind: "passphrase"; create: boolean; refused: boolean }
-  | { kind: "git"; host: string; refused: boolean };
+  | { kind: "git"; host: string; refused: boolean }
+  | { kind: "signIn"; url: string };
 
 /** Messages du cœur (`uf_app::page`), par l'agent ou par le module WASM. */
 export type Message =
@@ -58,6 +60,7 @@ export function connectPage(link: Link) {
       if (question.kind === "file") value = await pickFile(question.extensions);
       else if (question.kind === "folder") value = await link.pickFolder(question.refused);
       else if (question.kind === "git") value = await askGit(question.host, question.refused);
+      else if (question.kind === "signIn") value = await signIn(question.url);
       else value = await askPassphrase(question.create, question.refused);
     } finally {
       send({ answer: id, value });
@@ -166,6 +169,21 @@ async function askGit(host: string, refused: boolean): Promise<[string, string] 
   if (user === null) return null;
   const token = await ask({ ...question, label: "web-git-token", error: undefined, secret: true });
   return token === null ? null : [user.trim(), token.trim()];
+}
+
+/** Ouvre la page de connexion d'un fournisseur OAuth et attend son retour. */
+async function signIn(url: string): Promise<string | null> {
+  const args = { host: new URL(url).host };
+  if (!(await confirm("web-sign-in-title", "web-sign-in-text", "web-sign-in-open", args)))
+    return null;
+  const channel = new BroadcastChannel(SIGNED_IN);
+  const returned = new Promise<string>((resolve) => {
+    channel.onmessage = ({ data }: MessageEvent<string>) => resolve(data);
+  });
+  openPage(url);
+  const answer = await waiting("web-sign-in-title", "web-sign-in-waiting", args, returned);
+  channel.close();
+  return answer;
 }
 
 function download(file: Blob, name: string) {

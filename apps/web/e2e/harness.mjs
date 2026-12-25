@@ -39,14 +39,21 @@ async function start(command, args, options) {
   throw new Error(`${command} s'est arrêté`);
 }
 
-/** `ufetch serve` dans une copie portable. */
-export async function serve(dir, args = []) {
+/** Copie portable de `ufetch` : ses données restent dans `dir`. */
+export function portable(dir) {
   const app = join(dir, "app");
   mkdirSync(app);
   writeFileSync(join(app, "portable"), "");
   const copy = join(app, basename(ufetch));
   copyFileSync(ufetch, copy);
-  return start(copy, ["serve", "--port", "0", "--output-format", "jsonl", ...args], { cwd: dir });
+  return copy;
+}
+
+/** `ufetch serve` dans une copie portable. */
+export async function serve(dir, args = []) {
+  return start(portable(dir), ["serve", "--port", "0", "--output-format", "jsonl", ...args], {
+    cwd: dir,
+  });
 }
 
 /** Page dans un navigateur neuf, qui note les erreurs et les hôtes contactés. */

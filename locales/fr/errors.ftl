@@ -144,6 +144,7 @@ error-oauth-token-orphan = La configuration qui a obtenu ce jeton a changé ou n
 error-oauth-browser = Le navigateur n’a pas pu être ouvert : { $message }
 error-oauth-cancelled = Connexion annulée.
 error-oauth-timeout = La connexion a pris trop de temps. Réessayez.
+error-oauth-redirect-state = La réponse ne correspond pas à cette connexion. Réessayez.
 error-oauth-redirect-port = Le port de redirection n’est pas disponible : { $message }
 error-oauth-redirect-local = L’URI de redirection doit désigner cet ordinateur, par exemple http://127.0.0.1:8080/callback : { $uri }
 error-oauth-url-scheme = L’adresse « { $field } » doit commencer par http ou https ({ $scheme } trouvé).

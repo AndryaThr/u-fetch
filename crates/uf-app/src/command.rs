@@ -40,6 +40,15 @@ pub trait Host: Send + Sync {
     fn open_window(&self, page: &str) -> Result<(), CoreError>;
     /// Ouvre une adresse dans le navigateur de l'utilisateur.
     fn open_url(&self, url: &str) -> Result<(), String>;
+    /// Adresse où l'hôte reçoit lui-même le retour d'une connexion OAuth ; `None` :
+    /// le cœur l'attend sur un port local.
+    fn sign_in_address(&self) -> Option<String> {
+        None
+    }
+    /// Ouvre la page de connexion et rend les paramètres de son retour.
+    fn sign_in(&self, _url: &str) -> Option<String> {
+        None
+    }
 }
 
 type States = HashMap<TypeId, Box<dyn Any + Send + Sync>>;
