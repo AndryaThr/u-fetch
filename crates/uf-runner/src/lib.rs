@@ -610,6 +610,20 @@ mod tests {
         assert!(!html.contains("http://") && !html.contains("https://"));
     }
 
+    /// GitLab confond deux cas de même suite, classe et nom ; l'action GitHub coupe
+    /// la classe à son dernier point et lit le fichier dans `file`.
+    #[test]
+    fn junit_cases_stay_distinct_and_name_their_file() {
+        let fake = Fake::new(&[("collection/a.req.yaml", tests("ok", true))]);
+        let mut plan = RunPlan::new(items(&["collection/a.req.yaml"]));
+        plan.iterations = 2;
+        let junit = report::junit(&run(&plan, &fake, |_| {}), &Bare);
+        assert_eq!(junit.matches(" [1]\"").count(), 1, "{junit}");
+        assert_eq!(junit.matches(" [2]\"").count(), 1, "{junit}");
+        let case = "classname=\"collection/a\" name=\"ok\" file=\"collection/a.req.yaml\"";
+        assert_eq!(junit.matches(case).count(), 2, "{junit}");
+    }
+
     /// Une erreur (script, réseau) compte même si les tests d'avant sont verts.
     #[test]
     fn an_error_after_passed_tests_fails_every_report() {

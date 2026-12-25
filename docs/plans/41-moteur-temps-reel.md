@@ -1,6 +1,6 @@
 # 41 : Moteur de session temps réel
 
-**Phase** P3 · **Statut** fait (Windows ; Linux à vérifier ; débit de l'interface : plan 65) · **Dépend de** 13, 26, 31 · **Utilisé par** 42, 43, 44, 45 (subscriptions), 48 (MQTT sur WS)
+**Phase** P3 · **Statut** fait · **Dépend de** 13, 26, 31 · **Utilisé par** 42, 43, 44, 45 (subscriptions), 48 (MQTT sur WS)
 
 ## But
 Socle commun WebSocket/SSE/Socket.IO : session (connexion → ouverte → fermée/reconnexion), journal de messages, corrélation, scripts par événement, étapes d'automatisation, import/export communs. Chaque protocole n'est qu'un adaptateur ; un seul composant UI (journal).
@@ -38,7 +38,7 @@ Journal virtualisé : sens, horodatages absolu/relatif/écart, taille, type ; d�
 `realtime/flood_100k` : 100 000 messages de `/ws/flood` ; mesurer fps de l'UI (E2E), RSS constante, nombre de messages archivés = envoyés.
 
 ## Critères d'acceptation
-- [ ] 100 000 messages reçus à haut débit : UI à 30 fps, mémoire bornée, aucune perte dans l'archive (banc). *Archive sans perte et tampon borné vérifiés (20 000 messages, `a_flood_is_archived_without_loss`) ; fps et RSS à mesurer au plan 65.*
+- [x] 100 000 messages reçus à haut débit : 60 images/s, 7 Mo de plus au maximum dans le cœur (`cargo xtask bench`, plan 65), aucune perte dans l'archive (`a_flood_is_archived_without_loss`).
 - [x] Une automatisation ouvre une connexion nommée, exécute deux requêtes HTTP pendant l'écoute, puis vérifie qu'un message attendu arrive avant son timeout.
 - [x] Corrélation JSON-RPC : paires affichées avec latence ; requête sans réponse signalée après timeout.
 - [x] Une session capturée dans Chrome (HAR) s'importe et se rejoue.

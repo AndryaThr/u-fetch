@@ -1,6 +1,6 @@
 # 17 : Visualiseur de réponse
 
-**Phase** P1 · **Statut** fait pour ses critères (mesures 500 Mo : plan 65 ; jq, exemples et déchargement des onglets : voir Écarts) · **Dépend de** 02 (spike gros bodies, IPC), 13
+**Phase** P1 · **Statut** fait pour ses critères (jq, exemples et déchargement des onglets : voir Écarts) · **Dépend de** 02 (spike gros bodies, IPC), 13
 
 ## But
 Afficher toute réponse, jusqu'à plusieurs centaines de Mo, sans geler : Pretty, Raw, Preview, Hex, headers, cookies, timings ; JSONPath, jq et vue tableau calculés dans le cœur.
@@ -44,8 +44,8 @@ Pistes à mesurer dans l'ordre : fenêtres plus grandes (≥ 1 024 lignes) et re
 - JSONPath/jq : résultats corrects sur petit fichier, premiers résultats rapides sur gros fichier.
 
 ## Critères d'acceptation
-- [ ] Réponse JSON de 500 Mo : défilement à 30 fps, RAM de l'UI < +200 Mo (banc). `VirtualViewer` livré (fenêtres de 1 024 lignes, 8 fenêtres max en mémoire) ; perf : plan 65.
-- [ ] Un filtre JSONPath sur 500 Mo renvoie ses premiers résultats sans geler l'UI. `response_jsonpath`/`response_table` sont asynchrones (hors du thread de l'UI) ; ils lisent encore tout le body en mémoire : JSONPath en flux et mesure 500 Mo, perf : plan 65.
+- [x] Réponse JSON de 500 Mo : défilement à 60 images/s, mémoire de la vue +39 Mo (`cargo xtask bench`, plan 65).
+- [x] Un filtre JSONPath sur 500 Mo renvoie ses premiers résultats sans geler l'UI : lecture en flux, premiers résultats en moins de 1 ms (`cargo xtask bench`, plan 65).
 - [x] La Preview HTML n'exécute aucun script par défaut et n'accède pas à l'IPC (test de sécurité). Iframe avec `sandbox=""`, `srcdoc`, testée en Vitest.
 ## Écarts (implémentation)
 - Vues livrées : Pretty (JSON indenté côté UI), Raw, Hex, Preview (`<iframe sandbox="">`), Headers, Cookies (`Set-Cookie`) et Timings (dns, tcp, tls, premier octet, total).

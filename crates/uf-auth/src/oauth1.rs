@@ -136,6 +136,8 @@ pub fn authorization(
             config.signature_method.clone(),
         ),
         ("oauth_timestamp".to_owned(), timestamp.to_string()),
+        // Facultatif dans la RFC, exigé par certains serveurs.
+        ("oauth_version".to_owned(), "1.0".to_owned()),
     ];
     if let Some(token) = &config.token {
         oauth.push(("oauth_token".to_owned(), token.clone()));
@@ -235,11 +237,11 @@ mod tests {
         )
         .unwrap();
         assert!(header.starts_with("OAuth realm=\"Photos\""));
-        // Mêmes entrées que l'exemple RFC 5849 §1.2. Le calcul normalisé du
+        // Mêmes entrées que l'exemple RFC 5849 §1.2, plus `oauth_version`. Le calcul normalisé du
         // corps et son HMAC sont vérifiés de façon reproductible ici (la valeur
         // imprimée dans le RFC ne correspond pas aux secrets de cet exemple).
         assert!(
-            header.contains("oauth_signature=\"91yh92rtXzicpezVYjTDNzieVps%3D\""),
+            header.contains("oauth_signature=\"bVKiXmofFBsFCcdBip%2FJF7rYCuM%3D\""),
             "{header}"
         );
     }

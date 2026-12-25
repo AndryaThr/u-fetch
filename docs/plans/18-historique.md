@@ -1,6 +1,6 @@
 # 18 : Historique et rejeu
 
-**Phase** P1 · **Statut** fait (banc 100k : perf, plan 65) · **Dépend de** 13, 17
+**Phase** P1 · **Statut** fait · **Dépend de** 13, 17
 
 ## But
 Enregistrer chaque envoi tel qu'émis (après résolution) avec sa réponse ; rechercher, filtrer, rejouer, comparer ; secrets masqués par défaut.
@@ -35,7 +35,7 @@ Enregistrer chaque envoi tel qu'émis (après résolution) avec sa réponse ; re
 - Purge par taille et par âge.
 
 ## Critères d'acceptation
-- [ ] 100 000 entrées : recherche < 100 ms, liste fluide. FTS5 en place ; perf : plan 65.
+- [x] 100 000 entrées : recherche en 98 ms sous Windows et 80 ms sous Linux, liste à 60 images/s (`cargo xtask bench`, plan 65).
 - [x] Le rejeu à l'identique émet exactement la même requête (vérifié par le journal du backend de test). Test `exact_replay_emits_the_same_request_on_the_wire` (méthode, chemin, query, headers, body identiques dans `/__admin/log`) ; boutons Rejouer dans l'UI.
 - [x] Aucune valeur secrète en clair dans la base avec les réglages par défaut. Test sur les fichiers SQLite (WAL compris) : `default_masks_leave_no_secret_in_database_files`.
 ## Écarts (implémentation)

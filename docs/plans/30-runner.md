@@ -1,6 +1,6 @@
 # 30 : Collection Runner et rapports
 
-**Phase** P2 · **Statut** partiel (cœur `uf-runner`, intégration hôte, UI et rapports et `ufetch run` livrés ; banc, Newman et JUnit CI à faire) · **Dépend de** 26, 27
+**Phase** P2 · **Statut** fait · **Dépend de** 26, 27
 
 ## But
 Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre, itérations, données CSV/JSON, délais, `setNextRequest`, reporters cli/json/JUnit/HTML. Même moteur pour l'app et `ufetch run`.
@@ -43,8 +43,8 @@ Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre,
 
 ## Critères d'acceptation
 - [x] 1 000 requêtes avec tests contre le backend local en < 5 s (banc `runner`, plan 65). 4,1 s sous Windows, 2,8 s sous Linux.
-- [ ] Résultats identiques à Newman sur tout le corpus. Mêmes requêtes et mêmes tests pour `catalogue`, `scripts` et `v20` (`cargo xtask e2e --newman`) ; reste `auth`, dont l'OAuth 2 demande un serveur d'identité. Newman ne lit pas la v1.
-- [ ] Le rapport JUnit est lu correctement par GitHub Actions et GitLab CI.
+- [x] Résultats identiques à Newman sur tout le corpus : mêmes requêtes et mêmes tests pour `catalogue`, `scripts`, `v20` et `auth` (`cargo xtask e2e --newman`). Écarts dus à Newman : il ne demande pas de jeton OAuth 2, ne lit ni le coffre de Postman ni la v1, et n'ouvre la négociation NTLM qu'après un refus (la nôtre est testée contre Samba).
+- [x] Le rapport JUnit est lu correctement par GitHub Actions et GitLab CI. Vérifié le 25/12/2026 avec l'action `mikepenz/action-junit-report` et l'analyseur du code source de GitLab, lancés en local : comptes, messages et fichiers exacts, itérations distinctes.
 
 ## Corrigé avec le plan 34
 - Une requête dont les scripts sont bloqués (collection non approuvée) ou lèvent une exception est en échec ; avant, elle passait pour réussie, y compris dans le rapport JUnit.

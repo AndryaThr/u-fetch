@@ -1,6 +1,6 @@
 # 21 : Git de base (aperçu, graphe, opérations courantes)
 
-**Phase** P1 · **Statut** fait pour ses critères (banc 100k : plan 65 ; askpass, console, badges et barre d'état à faire, voir Écarts) · **Dépend de** 02 (spike git), 11, 12 · **Suite** 37
+**Phase** P1 · **Statut** fait pour ses critères (askpass, console, badges et barre d'état à faire, voir Écarts) · **Dépend de** 02 (spike git), 11, 12 · **Suite** 37
 
 ## But
 Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : changements, commit, historique avec graphe, branches, fetch/pull/push, stash. Lectures en process (gix), réseau par le CLI `git`.
@@ -48,7 +48,7 @@ Aperçu git par collection (sans réseau), badges dans l'arbre, panneau Git : ch
 
 ## Critères d'acceptation
 - [x] Cycle complet sans quitter l'app : cloner → modifier → commiter → pousser. Test `clone_modify_commit_push_cycle` (dépôt nu local) et actions du dialogue Git.
-- [ ] Historique avec graphe sur un dépôt de 100 000 commits : premier écran < 500 ms, défilement à 30 fps (banc). Graphe livré ; perf : plan 65.
+- [x] Historique avec graphe sur un dépôt de 100 000 commits : premier écran en 325 ms sous Windows et 336 ms sous Linux, défilement à 60 images/s (`cargo xtask bench`, plan 65).
 - [x] L'aperçu git du gestionnaire ne déclenche aucun appel réseau (test hors ligne). Test `overview_works_offline_with_an_unreachable_remote` : distant injoignable, ahead/behind lus depuis les refs locales, pas de `FETCH_HEAD`, ref distante inchangée.
 ## Écarts (implémentation partielle)
 - Cœur `uf-git` : `status`, `overview`, `log`, `branches` via la CLI git (pas gix), séparateurs littéraux pour log/branches, `operation` lit MERGE_HEAD/CHERRY_PICK_HEAD/REBASE_HEAD/rebase-*.

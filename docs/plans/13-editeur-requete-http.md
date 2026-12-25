@@ -1,6 +1,6 @@
 # 13 : Éditeur et envoi de requêtes HTTP
 
-**Phase** P1 · **Statut** cœur, IPC et UI faits (Windows ; app lancée à vérifier) — reste le banc (plan 65) et le critère SOAP importé (plan 22) · **Dépend de** 02 (libcurl, IPC), 03, 09 (requêtes par défaut)
+**Phase** P1 · **Statut** fait · **Dépend de** 02 (libcurl, IPC), 03, 09 (requêtes par défaut)
 
 ## But
 Éditer une requête HTTP complète et l'envoyer par libcurl, surcoût < 2 ms (p50) par rapport à `curl`. Événements en flux, body lu par `uf://`, annulation immédiate.
@@ -71,7 +71,7 @@ Echo enrichi (JSON, urlencoded, multipart résumé par champ : taille + SHA-256,
 - [x] Chaque type de body arrive intact au backend de test (vérifié par l'echo). `every_body_type_arrives_intact` : JSON, XML, texte, HTML, JavaScript, urlencoded, form-data (fichier + SHA-256), binaire, aucun ; Windows.
 - [x] Surcoût d'envoi < 2 ms au p50 par rapport à `curl` (banc `send`, plan 65). 0,75 ms sous Windows, 0,04 ms sous Linux.
 - [x] L'annulation interrompt un `/drip` immédiatement. `cancel_interrupts_a_drip_immediately` (< 100 ms, Windows ; Linux à vérifier).
-- [ ] Une requête SOAP brute importée de Postman s'exécute. À cocher après le plan 22 ; testé avec un `.soap.yaml` écrit à la main (`hand_written_soap_and_http_files_execute`, Windows).
+- [x] Une requête SOAP brute importée de Postman s'exécute (`a_raw_soap_request_of_postman_executes_once_imported`).
 
 ## Pièges
 - `curl::multi` n'est pas `Send` dans tous ses usages : tout garder sur le thread du moteur.

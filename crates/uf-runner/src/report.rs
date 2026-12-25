@@ -114,6 +114,7 @@ pub fn json(report: &RunReport) -> Result<String, String> {
 pub fn junit(report: &RunReport, words: &dyn Words) -> String {
     let mut suites = String::new();
     let (mut total, mut failures, mut total_ms) = (0, 0, 0.0);
+    let repeated = report.results.iter().any(|result| result.iteration > 0);
     for result in &report.results {
         let mut cases = result.tests.clone();
         if cases.is_empty() || result.error.is_some() {
@@ -130,8 +131,18 @@ pub fn junit(report: &RunReport, words: &dyn Words) -> String {
         total += cases.len();
         failures += failed;
         total_ms += ms;
-        let name = xml_escape(&result.name);
-        let class = xml_escape(&format!("{} ({})", result.name, result.id));
+        // GitLab confond les cas de même suite, classe et nom : l'itération les sépare.
+        let name = xml_escape(&if repeated {
+            format!("{} [{}]", result.name, result.iteration + 1)
+        } else {
+            result.name.clone()
+        });
+        let file = xml_escape(&result.id);
+        // Sans extension : les lecteurs coupent la classe à son dernier point.
+        let class = file
+            .strip_suffix(".yaml")
+            .and_then(|path| path.rsplit_once('.'))
+            .map_or(file.as_str(), |(path, _)| path);
         suites.push_str(&format!(
             "  <testsuite name=\"{name}\" tests=\"{}\" failures=\"{failed}\" errors=\"0\" skipped=\"{skipped}\" time=\"{:.3}\">\n",
             cases.len(),
@@ -141,7 +152,7 @@ pub fn junit(report: &RunReport, words: &dyn Words) -> String {
             // La durée est celle de la requête : portée par son premier testcase.
             let time = if index == 0 { ms / 1000.0 } else { 0.0 };
             let open = format!(
-                "    <testcase classname=\"{class}\" name=\"{}\" time=\"{time:.3}\"",
+                "    <testcase classname=\"{class}\" name=\"{}\" file=\"{file}\" time=\"{time:.3}\"",
                 xml_escape(&case.name)
             );
             suites.push_str(&if case.skipped {

@@ -57,6 +57,8 @@ fn received(server: &TestServer) -> Vec<Value> {
                 *value = json!(number(text));
             } else if text.starts_with("AWS4-HMAC-SHA256") {
                 *value = json!(text.split('/').next());
+            } else if text.starts_with("OAuth ") || text.starts_with("Hawk ") {
+                *value = json!(unsigned(text));
             } else if let Some((kind, boundary)) = text.split_once("boundary=") {
                 body = body.replace(boundary.trim_matches('"'), "BOUNDARY");
                 *value = json!(kind);
@@ -72,6 +74,32 @@ fn received(server: &TestServer) -> Vec<Value> {
         }));
     }
     out
+}
+
+/// Paramètres d'une signature, sans ce qui change à chaque envoi : heure, nonce et
+/// donc empreinte. Les signatures elles-mêmes sont vérifiées au plan 28.
+fn unsigned(header: &str) -> Vec<String> {
+    let (scheme, params) = header.split_once(' ').unwrap();
+    let mut params: Vec<_> = params
+        .split(',')
+        .map(|param| {
+            let param = param.trim();
+            match param.split_once('=') {
+                Some((name, _))
+                    if ["ts", "nonce", "mac"].contains(&name)
+                        || ["_nonce", "_timestamp", "_signature"]
+                            .iter()
+                            .any(|end| name.ends_with(end)) =>
+                {
+                    name.to_owned()
+                }
+                _ => param.to_owned(),
+            }
+        })
+        .collect();
+    params.sort();
+    params.insert(0, scheme.to_owned());
+    params
 }
 
 /// Lance Newman dans `cli.work()` ; rend les compteurs `[tests, échecs]`.
@@ -147,6 +175,42 @@ fn the_corpus_sends_the_same_requests() {
             "{name}"
         );
     }
+}
+
+/// Toutes les méthodes de la collection `auth` que Newman applique lui-même : il ne
+/// sait ni demander un jeton OAuth 2, ni lire le coffre de Postman. NTLM (testé
+/// contre Samba) : Newman attend un premier refus, nous négocions d'emblée comme cURL.
+#[test]
+#[ignore = "Newman : cargo xtask e2e"]
+fn the_auth_methods_sign_the_same_requests() {
+    let server = TestServer::start().unwrap();
+    let path = Path::new(CORPUS).join("auth.postman_collection.json");
+    let mut collection: Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let items = collection["item"].as_array_mut().unwrap();
+    items.retain(|item| {
+        let kind = item["request"]["auth"]["type"].as_str().unwrap();
+        !["oauth2", "vaultauth", "ntlm"].contains(&kind)
+    });
+    assert_eq!(items.len(), 4);
+    // « s » n'est pas du base64 : Newman signe avec une clé vide, nous refusons.
+    for param in items[3]["request"]["auth"]["jwt"].as_array_mut().unwrap() {
+        if param["key"] == "secret" {
+            param["value"] = json!("c2VjcmV0");
+        }
+    }
+    let text = collection
+        .to_string()
+        .replace("https://h.test", &format!("{}/anything", server.url()))
+        .replace("{{aws}}", "SK");
+    let cli = Cli::new();
+    cli.write("c.json", &text);
+    server.reset().unwrap();
+    cli.run(&["run", "c.json"]).expect(0);
+    let ours = received(&server);
+    server.reset().unwrap();
+    newman(&cli, &["c.json"]);
+    same("auth", &ours, &received(&server));
 }
 
 /// Le cas de référence des automatisations, exporté : connexion, puis chaque page.

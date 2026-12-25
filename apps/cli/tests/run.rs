@@ -235,6 +235,35 @@ fn a_postman_collection_runs_without_being_converted() {
     assert_eq!(left.len(), 2, "aucun fichier laissé : {left:?}");
 }
 
+/// Une enveloppe SOAP écrite à la main dans Postman reste une requête XML ordinaire.
+#[test]
+fn a_raw_soap_request_of_postman_executes_once_imported() {
+    let server = TestServer::start().unwrap();
+    let cli = Cli::new();
+    let corpus = "../../crates/uf-convert/tests/corpus/postman/catalogue.postman_collection.json";
+    let mut collection: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(corpus).unwrap()).unwrap();
+    let items = collection["item"].as_array_mut().unwrap();
+    items.retain(|item| item["request"]["url"] == "{{baseUrl}}/soap");
+    assert_eq!(items.len(), 1);
+    // Le corps du corpus est vide : une opération que le serveur connaît.
+    let raw = items[0]["request"]["body"]["raw"].as_str().unwrap();
+    let product = "<soap:Body><GetProductRequest xmlns=\"urn:catalog\"><id>2</id></GetProductRequest></soap:Body>";
+    let raw = raw.replace("<soap:Body/>", product);
+    items[0]["request"]["body"]["raw"] = raw.into();
+    items[0]["event"] = serde_json::json!([{ "listen": "test", "script": { "exec": [
+        "pm.test('soap', () => {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.text()).to.include('GetProductResponse');",
+        "})",
+    ] } }]);
+    collection["variable"] = serde_json::json!([{ "key": "baseUrl", "value": server.url() }]);
+    cli.write("soap.json", &collection.to_string());
+    let args = ["run", "soap.json", "--trust", "--output-format", "json"];
+    let ran = cli.run(&args).expect(0);
+    assert_eq!(ran.json()["summary"]["tests"], 1, "{ran:#?}");
+}
+
 const PAGES: &str = "format: 1
 id: A1
 name: Export
