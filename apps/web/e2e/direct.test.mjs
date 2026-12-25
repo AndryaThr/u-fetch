@@ -65,6 +65,45 @@ test("une collection se crée dans le navigateur et une requête part", async ()
   await page.getByText("/open/orders").last().waitFor();
 });
 
+test("un dossier se renomme avec ce qu'il contient", async () => {
+  const { page } = w;
+  const tree = page.getByRole("tree");
+  const rename = async (name) => {
+    const box = tree.getByRole("textbox");
+    await box.fill(name);
+    await box.press("Enter");
+    await box.waitFor({ state: "detached" });
+  };
+  await page.getByRole("button", { name: "New request" }).click();
+  await page.getByRole("menuitem", { name: "New folder" }).click();
+  await rename("Catalog");
+  await tree.getByRole("treeitem", { name: /Catalog/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "New request" }).click();
+  await rename("List");
+  await tree.getByRole("treeitem", { name: /List/ }).waitFor();
+  await tree.getByRole("treeitem", { name: /Catalog/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await rename("Products");
+  await tree.getByRole("treeitem", { name: /Products/ }).waitFor();
+  // Relu depuis le stockage : le dossier et sa requête ont bougé ensemble.
+  const files = await page.evaluate(async () => {
+    const names = [];
+    const visit = async (directory, path) => {
+      for await (const [name, handle] of directory.entries())
+        if (handle.kind === "directory") await visit(handle, `${path}/${name}`);
+        else names.push(`${path}/${name}`);
+    };
+    await visit(await navigator.storage.getDirectory(), "");
+    return names.filter((name) => name.includes("/shop/collection/"));
+  });
+  assert.deepEqual(files.map((name) => name.split("/collection/")[1]).toSorted(), [
+    "_folder.yaml",
+    "orders.req.yaml",
+    "products/_folder.yaml",
+    "products/list.req.yaml",
+  ]);
+});
+
 test("une API qui n'autorise pas la page : l'agent est proposé", async () => {
   const { page } = w;
   await send("/closed");

@@ -1,12 +1,13 @@
 // Critère du plan 66 : le même dossier donne les mêmes résultats au runner et aux
-// automatisations, par le `ufetch` natif et par le cœur du navigateur.
+// automatisations, par le `ufetch` natif et par le cœur du navigateur. Et du plan 67 :
+// par l'agent aussi.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
-import { erase, portable, root, temporary, visit } from "./harness.mjs";
+import { erase, portable, root, serve, stop, temporary, visit } from "./harness.mjs";
 import { api, hosting } from "./servers.mjs";
 
 let dir;
@@ -15,6 +16,8 @@ let server;
 let w;
 let native;
 let files;
+/** Rapport du `ufetch` natif. */
+let expected;
 
 /** Dossier partagé : scripts, variables, sous-dossier, test en échec, automatisation. */
 const fixture = (url) => ({
@@ -80,6 +83,8 @@ outputs:
 
 const OUTPUTS = ["exports/items.csv", "exports/items.jsonl"];
 
+const written = (folder) => OUTPUTS.map((name) => readFileSync(join(dir, folder, name), "utf8"));
+
 /** Rapport sans les durées. */
 const timeless = (report) =>
   JSON.parse(JSON.stringify(report, (key, value) => (/durationMs/i.test(key) ? undefined : value)));
@@ -92,16 +97,43 @@ async function ufetch(...args) {
   return { code, text: Buffer.concat(out).toString() };
 }
 
+/** Ouvre la collection, l'exécute et rend le rapport téléchargé. */
+async function report(page) {
+  await page.getByText("Shop", { exact: true }).first().dblclick();
+  await page.getByRole("treeitem", { name: /Login/ }).click();
+  await page.getByRole("tab", { name: "Scripts" }).click();
+  await page.getByRole("button", { name: "Approve scripts" }).click();
+  await page.getByRole("button", { name: "Run collection" }).click();
+  await page.getByRole("button", { name: "Select all" }).click();
+  await page.getByRole("button", { name: "Start the run" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "json", exact: true }).click(),
+  ]);
+  return timeless(JSON.parse(readFileSync(await download.path(), "utf8")));
+}
+
+/** Exécute l'automatisation. */
+async function automate(page) {
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("treeitem", { name: /Export/ }).click();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await page.getByText(/^Completed in/).waitFor();
+}
+
 before(async () => {
   dir = temporary();
   native = portable(dir);
   site = await hosting(join(root, "apps/web/dist"));
   server = await api();
   files = fixture(`http://127.0.0.1:${server.port}`);
-  for (const [name, text] of Object.entries(files)) {
-    const path = join(dir, "shop", name);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
+  // Un dossier pour le natif, un autre pour l'agent : leurs fichiers se comparent.
+  for (const folder of ["shop", "agent/shop"]) {
+    for (const [name, text] of Object.entries(files)) {
+      const path = join(dir, folder, name);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    }
   }
   w = await visit(dir, "en-US");
   // Le sélecteur de dossiers est une fenêtre du système : le test répond à sa place
@@ -131,7 +163,7 @@ test("le runner rend le même rapport", async () => {
     "n.json",
   );
   assert.equal(run.code, 1, run.text);
-  const expected = timeless(JSON.parse(readFileSync(join(dir, "n.json"), "utf8")));
+  expected = timeless(JSON.parse(readFileSync(join(dir, "n.json"), "utf8")));
   assert.equal(expected.results.length, 2, run.text);
 
   await page.goto(`http://127.0.0.1:${site.port}/`);
@@ -153,18 +185,7 @@ test("le runner rend le même rapport", async () => {
   }, files);
   await page.getByRole("button", { name: "Add folder" }).click();
   await page.getByRole("button", { name: "Folder on this computer" }).click();
-  await page.getByText("Shop", { exact: true }).first().dblclick();
-  await page.getByRole("treeitem", { name: /Login/ }).click();
-  await page.getByRole("tab", { name: "Scripts" }).click();
-  await page.getByRole("button", { name: "Approve scripts" }).click();
-  await page.getByRole("button", { name: "Run collection" }).click();
-  await page.getByRole("button", { name: "Select all" }).click();
-  await page.getByRole("button", { name: "Start the run" }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "json", exact: true }).click(),
-  ]);
-  const found = timeless(JSON.parse(readFileSync(await download.path(), "utf8")));
+  const found = await report(page);
   assert.deepEqual(found, expected);
 });
 
@@ -172,13 +193,10 @@ test("l'automatisation écrit les mêmes fichiers", async () => {
   const { page } = w;
   const run = await ufetch("run", "shop/automations/export.auto.yaml", "--trust");
   assert.equal(run.code, 0, run.text);
-  const expected = OUTPUTS.map((name) => readFileSync(join(dir, "shop", name), "utf8"));
+  const expected = written("shop");
   assert.equal(expected[0].trim().split(/\r?\n/).length, 26, expected[0]);
 
-  await page.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("treeitem", { name: /Export/ }).click();
-  await page.getByRole("button", { name: "Run", exact: true }).click();
-  await page.getByText(/^Completed in/).waitFor();
+  await automate(page);
   const found = await page.evaluate(async (names) => {
     const top = await (await navigator.storage.getDirectory()).getDirectoryHandle("disk");
     const read = async (name) => {
@@ -221,6 +239,26 @@ test("une connexion OAuth revient dans la page, et son jeton part", async () => 
   await page.getByRole("button", { name: "Get a new token" }).waitFor();
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.getByText("Bearer jeton-oauth").first().waitFor();
+});
+
+test("par l'agent, le rapport et les fichiers sont encore les mêmes", async () => {
+  const home = join(dir, "agent");
+  const agent = await serve(home);
+  const browser = await visit(home, "en-US");
+  try {
+    const { page } = browser;
+    await page.goto(agent.shown.link);
+    await page.getByRole("button", { name: "Add folder" }).click();
+    await page.getByLabel("Folder path").fill(join(home, "shop"));
+    await page.getByRole("button", { name: "Choose" }).click();
+    assert.deepEqual(await report(page), expected);
+    await automate(page);
+    assert.deepEqual(written("agent/shop"), written("shop"));
+    assert.deepEqual(browser.problems, []);
+  } finally {
+    await browser.context.close();
+    await stop(agent.child);
+  }
 });
 
 test("aucune erreur dans la page", () => assert.deepEqual(w.problems, []));

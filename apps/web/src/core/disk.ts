@@ -341,6 +341,7 @@ export class Disk {
     const source = await this.#find(from);
     if (!source) throw new DiskError(ERRNO.noent);
     if (from === to) return;
+    if (to.startsWith(`${from}/`)) throw new DiskError(ERRNO.inval);
     // Encore ouvert : son contenu est mis à l'abri avant de changer de nom.
     await this.#opened.get(from)?.content.flush();
     if (this.#opened.has(to) || this.#opened.has(from)) throw new DiskError(BUSY);
