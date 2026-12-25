@@ -59,6 +59,8 @@ Le site actuel est jugé laid : il est refait de zéro. Seuls restent le contenu
 - [ ] Un script prend les captures avec les collections d'`examples/demo`, dans un navigateur sans fenêtre : elles se refont en une commande et ne montrent aucune donnée personnelle.
 - [ ] Images d'ambiance créées pour le site (fond de la première vue, illustrations des sections), en SVG quand c'est possible, en clair et en sombre.
 - [ ] Sections : fonctions principales, protocoles pris en charge, données gardées sur la machine, comparaison du bureau et du web, questions courantes, téléchargement.
+- [ ] La comparaison du bureau et du web dit clairement la limite du navigateur (CORS) : seul, le web n'appelle que les API qui autorisent les pages web ; pour les autres, il faut l'application de bureau, `ufetch serve` ou un relais d'équipe. Le web est présenté comme la porte d'entrée, le bureau comme l'outil complet.
+- [ ] Un tableau « Quelle version choisir ? » part du besoin : découvrir, tester ses propres API, travailler en équipe, usage quotidien.
 - [ ] Images en AVIF ou WebP, dimensions réservées, chargées à l'approche ; mouvements coupés si le système le demande.
 
 ### Documentation
@@ -90,6 +92,7 @@ Pages à écrire :
 - [ ] Un « Démarrage rapide » construit comme celui de Strapi : prérequis, étapes à cocher (installer, première requête, collection, environnement, test, partage par git), puis « Et ensuite ? ».
 - [ ] Aide complète en markdown, dont un guide de création de plugins : modèle, permissions, essai, distribution.
 - [ ] FAQ dans une page à part, liée depuis l'accueil et l'en-tête.
+- [ ] Page « Limites du navigateur », liée depuis la comparaison et la FAQ : ce qu'est CORS, pourquoi une adresse comme `www.google.com` est refusée, comment autoriser le client web dans sa propre API (exemples pour les serveurs courants), et les trois façons de s'en passer.
 
 Non repris : l'assistant IA et le vote « cette page est-elle utile ? », qui demandent un serveur, et le choix de la largeur de lecture.
 
@@ -99,6 +102,7 @@ Non repris : l'assistant IA et le vote « cette page est-elle utile ? », qui de
 
 ### Application web
 - [ ] Elle est construite dans `/app/` du même site, par une seule commande.
+- [ ] La limite est annoncée avant la première erreur, dans la notice d'entrée. Le message d'un envoi bloqué mène à la page « Limites du navigateur » et au téléchargement.
 
 ### Vérifications
 - [ ] Accessibilité (axe-core) de l'accueil, d'une page de documentation, des téléchargements et des pages légales, en clair et en sombre.
@@ -159,6 +163,7 @@ Aujourd'hui, un lien de téléchargement est traité comme une requête ordinair
 - **Démonstration dans `dist`** : `cargo xtask demo`, appelé à la fin de `cargo xtask package`, les copie dans `portable/data/demo` si elles n'y sont pas. Les archives et les installeurs ne les contiennent pas.
 - **`apps/docs` et `apps/web` restent deux projets, publiés ensemble** : l'application web a besoin d'une page isolée (mémoire partagée, politique de sécurité stricte, service worker, cœur de 17 Mo), et `ufetch serve` l'embarque sans le site. Les fusionner alourdirait les deux. Ils partagent `packages/ui` et le domaine : le site à la racine, l'application sous `/app/`.
 - **Gros fichiers** : l'avertissement vient avant toute autre mesure ; rien de volumineux n'est reçu sans accord. Le seuil se règle, et 0 le désactive.
+- **Pas de relais public** : les jetons et mots de passe des utilisateurs passeraient par notre serveur, et n'importe qui pourrait attaquer d'autres sites sous notre adresse. Chaque équipe installe le sien.
 - **Illustrations du site** : dessinées en SVG et gardées dans le dépôt ; aucun service extérieur ni image sous licence tierce.
 
 ## État au 26/12/2026
