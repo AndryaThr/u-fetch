@@ -1,0 +1,117 @@
+# 80 : Feedback, serveur du site et administration
+
+**Phase** P9 · **Statut** à faire · **Dépend de** 71, 73, 75, 78 (lots D, E et G)
+
+## But
+Recevoir les retours des utilisateurs depuis l'application de bureau et le web, les trier dans une page d'administration, et suivre les téléchargements et la fréquentation du site. Le tout sur `u-fetch.herilanto.com`, avec un petit serveur, sans service tiers.
+
+| Adresse | Contenu |
+|---|---|
+| `/` | site et documentation (plan 78, lot E) |
+| `/app/` | application web |
+| `/admin/` | administration |
+| `/api/` | serveur de ce plan |
+
+**Ce qui ne change pas :** l'application de bureau n'envoie rien d'elle-même. Un feedback part seulement quand l'utilisateur l'écrit et clique sur « Envoyer ». Aucune mesure n'est faite dans l'application de bureau, ni dans `ufetch`, ni dans `ufetch serve`.
+
+## Lot A : serveur (`apps/api`)
+- [ ] Un binaire Rust, `axum` et SQLite, comme le reste du projet : un seul processus et un seul fichier de données. Il écoute sur `127.0.0.1` ; le serveur web du VPS lui passe `/api/`.
+- [ ] Routes publiques : envoyer un feedback, compter une page vue, télécharger un paquet, état du service. Tout le reste demande une session d'administration.
+- [ ] Schéma versionné, migré au démarrage après une copie de la base.
+- [ ] Réglages par variables d'environnement ; le serveur refuse de démarrer si l'un manque ou est trop faible. Aucun secret dans le dépôt.
+- [ ] Journaux sans adresse IP, sans texte de feedback, sans e-mail.
+- [ ] `yarn` lance le tout en développement, avec des données d'exemple et un compte local ; aucune donnée d'exemple en production.
+
+## Lot B : envoyer un feedback (bureau et web)
+- [ ] Entrée « Envoyer un feedback » dans l'aide et le rail, dans la palette, sur le site, et dans la fenêtre « Détails » d'une erreur (plan 79, lot D), qui remplit le formulaire.
+- [ ] Type au choix : bug, amélioration, remarque, autre. Titre, message, et e-mail facultatif, demandé seulement pour une réponse.
+- [ ] Pour un bug : étapes, résultat attendu, résultat obtenu.
+- [ ] Informations techniques (version, système, langue) dans une case à part, avec leur valeur exacte affichée avant l'envoi. Jamais d'URL, de requête, de réponse, de variable ni de nom de collection ajoutés automatiquement.
+- [ ] Un texte qui ressemble à un secret est signalé avant l'envoi (règles de la recherche de secrets existante).
+- [ ] Après l'envoi : un numéro de suivi, à donner pour demander la suppression.
+- [ ] Hors ligne ou serveur absent : le brouillon est gardé et rien ne part plus tard sans un nouveau clic.
+- [ ] Pas de pièce jointe dans cette version.
+- [ ] Une équipe qui héberge sa propre version web peut cacher cette entrée.
+
+## Lot C : administration (`/admin/`)
+- [ ] Page à part dans le projet `apps/web`, avec les composants de `packages/ui` ; elle ne charge pas le cœur de l'application.
+- [ ] Connexion par e-mail et mot de passe. Un seul compte, imposé par la base. Ni inscription, ni mot de passe oublié en ligne : le compte se crée et se change par une commande sur le serveur, qui lit le mot de passe sans l'afficher.
+
+### Feedbacks
+- [ ] Liste avec tri par date, filtres par type, statut, période, version et système, et recherche dans le texte. L'adresse de la page garde les filtres.
+- [ ] Statuts : nouveau, à traiter, en cours, déjà fait, rejeté, non planifié, non décidé, peut-être, doublon. Un doublon renvoie vers l'original.
+- [ ] Note interne, historique des changements de statut, action sur plusieurs feedbacks à la fois.
+- [ ] Suppression définitive avec confirmation ; export en CSV et JSON. Un export CSV ne peut pas déclencher de formule dans un tableur.
+- [ ] Un feedback s'affiche en texte simple : jamais de HTML, d'image distante ni de lien ouvert sans confirmation.
+
+### Tableau de bord
+- [ ] Téléchargements : total, par jour, par version, par système et par type de paquet, avec la date et l'heure de chacun.
+- [ ] Site : pages vues, visiteurs estimés par jour, pages les plus lues, site d'origine, langue, famille de navigateur et de système, clics sur « Ouvrir l'application web ».
+- [ ] Feedbacks : reçus par semaine, répartition par type et statut.
+- [ ] Période au choix, comparaison avec la précédente, tableau accessible sous chaque graphique.
+
+## Lot D : mesure du site
+- [ ] Téléchargements comptés par le serveur : le lien passe par `/api/download/…`, qui note puis redirige vers le fichier. Seuls les fichiers de `versions.json` sont acceptés, donc aucune redirection vers un autre site. Si le serveur est arrêté, la page donne le lien direct.
+- [ ] Reprises, doublons rapprochés et robots connus sont écartés ; le tableau de bord dit que les chiffres sont des estimations. Les paquets pris ailleurs (GitHub, gestionnaires) ne sont pas comptés.
+- [ ] Collecté pour une page : date, page, domaine d'origine, langue, familles de navigateur et de système. Ni cookie, ni stockage dans le navigateur, ni empreinte, ni service tiers.
+- [ ] L'adresse IP n'est jamais enregistrée. Les visiteurs d'un jour sont comptés avec une empreinte salée ; le sel est tiré au hasard, change chaque jour et n'est pas conservé.
+- [ ] « Do Not Track » et « Global Privacy Control » sont respectés : rien n'est compté.
+- [ ] Dans `/app/`, rien n'est mesuré : ni requêtes, ni clics, ni erreurs.
+
+## Lot E : sécurité
+
+### Envois publics
+- [ ] Limites par visiteur et pour tout le serveur, sur chaque route : par exemple 5 feedbacks par heure et 20 par jour. Au-delà, réponse `429` avec le délai d'attente.
+- [ ] Taille maximale de chaque champ et de chaque demande, délais courts, nombre de connexions limité.
+- [ ] Contre les robots : champ piège, durée minimale de remplissage, petit calcul demandé au client, refus d'un texte déjà reçu. Pas de captcha tiers.
+- [ ] Plafond de la base : une avalanche d'envois ne remplit pas le disque.
+- [ ] L'adresse du visiteur n'est lue dans `X-Forwarded-For` que si la demande vient du serveur web local.
+
+### Connexion
+- [ ] Mot de passe haché avec Argon2id, 14 caractères au moins. Même réponse et même durée, que l'e-mail existe ou non.
+- [ ] Après 5 échecs, attente qui double à chaque essai, par adresse et pour tout le serveur. Le compte ne se verrouille pas définitivement : un attaquant ne peut pas en chasser l'administrateur.
+- [ ] Deuxième facteur par code (TOTP), avec codes de secours ; activé par défaut.
+- [ ] Session : jeton aléatoire gardé haché, cookie `Secure`, `HttpOnly`, `SameSite=Strict`, limité à `/api/admin`. Fin après 30 minutes sans activité ou 12 heures ; « Déconnecter partout ».
+- [ ] Jeton contre les demandes forgées et contrôle de `Origin` sur chaque modification ; mot de passe redemandé pour un export ou une suppression en masse.
+- [ ] Journal des connexions et des actions, visible dans l'administration.
+
+### Pages et serveur
+- [ ] Politique de sécurité (CSP) stricte propre à `/admin/`, jamais affichée dans un cadre, jamais mise en cache, absente des moteurs de recherche.
+- [ ] Le service worker de `/app/` ne couvre ni `/admin/` ni `/api/`.
+- [ ] Requêtes SQL paramétrées seulement ; erreurs publiques sans détail interne.
+- [ ] Processus lancé par un utilisateur sans droits, avec accès à son seul dossier de données (réglages `systemd`).
+- [ ] Dépendances contrôlées comme celles du reste du projet.
+
+## Lot F : confidentialité et textes légaux
+- [ ] `legal/privacy` dit ce qui est collecté, pourquoi, où, combien de temps, et comment faire supprimer ses données ; une partie pour le site, une pour les feedbacks, une pour l'application de bureau.
+- [ ] `legal/terms` ajoute les règles d'usage du feedback.
+- [ ] Les phrases devenues fausses sont corrigées en trois langues : « aucune donnée collectée » et « ni serveur à nous » (`legal.md`, `faq.md`, `index.md`, `settings.md`), ainsi que la notice d'entrée du web. « Aucune télémétrie » reste vrai pour l'application et le dit.
+- [ ] Durées : e-mail effacé 90 jours après la clôture d'un feedback, feedback supprimé après 24 mois, détail des téléchargements et des visites réduit à des totaux par jour après 13 mois. Un nettoyage quotidien les applique.
+- [ ] Le formulaire renvoie à la page de confidentialité, à côté du bouton « Envoyer ».
+- [ ] Les plans 75 (connexions permises) et 76 (télémétrie) sont mis à jour : l'envoi d'un feedback rejoint la liste fermée.
+- [ ] Un test compare les champs réellement enregistrés à la liste publiée : en ajouter un sans mettre la page à jour le fait échouer.
+
+## Lot G : déploiement (préparé, non lancé)
+- [ ] Le serveur est construit et déployé avec le site et l'application web, par le même workflow (plan 78, lot G), dans une même version.
+- [ ] Données dans `/var/lib/u-fetch`, hors de `/var/www/u-fetch` : l'envoi du site, qui supprime les anciens fichiers, ne peut pas les toucher.
+- [ ] Mise à jour : copie de la base, nouveau binaire, contrôle de l'état ; retour automatique à la version précédente s'il échoue.
+- [ ] Sauvegarde quotidienne chiffrée, avec un essai de restauration documenté.
+- [ ] Configuration du serveur web fournie : routes, HTTPS, limites, en-têtes.
+
+## Vérifications
+- [ ] Parcours complet : feedback depuis le bureau et le web, réception, tri, changement de statut, suppression.
+- [ ] Attaques essayées : rafales, corps énorme, faux `X-Forwarded-For`, connexions en série, HTML et formules dans un feedback, demande forgée, session volée ou expirée, accès à chaque route d'administration sans session.
+- [ ] Application de bureau : aucune connexion tant que « Envoyer » n'est pas cliqué (test hors ligne existant).
+- [ ] Une base remplie de 100 000 feedbacks et 1 000 000 de visites s'affiche en moins d'une seconde.
+- [ ] Clavier, axe-core, clair et sombre, trois langues.
+
+## Décisions
+- **Rust et SQLite** : mêmes outils que le projet, un seul fichier à sauvegarder, rien à installer sur le VPS.
+- **Administration dans `apps/web`** : même construction et mêmes composants, mais page séparée du client.
+- **Collecte réduite** : seulement ce que le tableau de bord montre. « Tout ce qui est collectable » exposerait des données personnelles sans utilité, et demanderait un bandeau de consentement.
+- **Risque accepté** : `/app/` et `/admin/` partagent la même origine, donc une faille du client web pourrait viser une session d'administration ouverte. Les protections du lot E la limitent ; un sous-domaine séparé pour l'administration l'écarterait.
+
+## À fournir avant la mise en ligne
+- Nom et moyen de contact du responsable, à publier dans la page de confidentialité.
+- E-mail du compte d'administration, jamais écrit dans le dépôt.
+- Relecture des textes légaux par une personne compétente.
