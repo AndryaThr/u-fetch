@@ -11,7 +11,7 @@ use uf_soap::wsdl::{Operation, Version, Wsdl};
 use uf_vars::dynamic::Rng;
 
 use crate::State;
-use crate::chaos::{self, Chaos, Roll};
+use crate::chaos::{Chaos, Roll};
 use crate::graphql::GraphqlMock;
 use crate::path::PathPattern;
 use crate::template::Request;
@@ -262,7 +262,7 @@ pub async fn dispatch(state: &State, req: &Request<'_>) -> Reply {
     };
 
     if !chaos.is_empty() {
-        let mut rng = Rng::new(chaos::seed());
+        let mut rng = Rng::new(uf_vars::dynamic::seed());
         let delay = chaos.delay(&mut rng);
         if !delay.is_zero() && delay <= Duration::from_secs(60) {
             tokio::time::sleep(delay).await;
@@ -304,7 +304,7 @@ fn variant_reply(
     params: &HashMap<String, String>,
     req: &Request<'_>,
 ) -> Reply {
-    let mut rng = Rng::new(chaos::seed() ^ u64::from(variant.status));
+    let mut rng = Rng::new(uf_vars::dynamic::seed() ^ u64::from(variant.status));
     let with_params = Request {
         method: req.method,
         path: req.path,
@@ -427,7 +427,7 @@ fn rule_reply(
         .clone()
         .or_else(|| base.and_then(|(_, _, body)| body))
         .unwrap_or_default();
-    let mut rng = Rng::new(chaos::seed());
+    let mut rng = Rng::new(uf_vars::dynamic::seed());
     let with_params = Request {
         method: req.method,
         path: req.path,

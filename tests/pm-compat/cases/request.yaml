@@ -218,4 +218,4 @@ cases:
       console.log(JSON.stringify(pm.request.headers.toString()));
     expected:
       logs:
-        - '"Accept: application/json\n"'
+        - '"Accept: application/json\r\n"'

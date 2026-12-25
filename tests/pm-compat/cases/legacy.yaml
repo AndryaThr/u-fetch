@@ -64,7 +64,7 @@ cases:
     phase: prerequest
     script: |
       console.log(request.method, request.url);
-      console.log(request.headers["Accept"]);
+      console.log(request.headers["accept"]);
     expected:
       logs:
         - GET https://api.test/products/1?x=1

@@ -40,6 +40,15 @@ const LIBRARIES: &[(&str, &str)] = &[
         "string_decoder",
         include_str!("../js/dist/string_decoder.js"),
     ),
+    (
+        "postman-collection",
+        include_str!("../js/dist/postman-collection.js"),
+    ),
+    ("assert", include_str!("../js/dist/assert.js")),
+    ("util", include_str!("../js/dist/util.js")),
+    ("path", include_str!("../js/dist/path.js")),
+    ("punycode", include_str!("../js/dist/punycode.js")),
+    ("stream", include_str!("../js/dist/stream.js")),
 ];
 
 /// Une bibliothèque CommonJS devient un module ES dont l'export par défaut est
@@ -341,6 +350,15 @@ impl Sandbox {
     }
 }
 
+/// Réponse de l'hôte au script : `{value}` ou `{error}`.
+fn answer(result: Result<serde_json::Value, String>) -> String {
+    match result {
+        Ok(value) => serde_json::json!({ "value": value }),
+        Err(error) => serde_json::json!({ "error": error }),
+    }
+    .to_string()
+}
+
 /// `uf.xml` et `uf.soap` (plan 46). `text` est la réponse ; `contentType` permet
 /// d'en sortir l'enveloppe si elle a des pièces jointes.
 fn read_xml(payload: &str) -> String {
@@ -428,25 +446,40 @@ fn install_host<'js>(
             read_xml(&payload)
         })?,
     )?;
+    let rng = std::cell::RefCell::new(uf_vars::dynamic::Rng::new(uf_vars::dynamic::seed()));
+    object.set(
+        "dynamic",
+        Function::new(ctx.clone(), move |name: String| {
+            uf_vars::dynamic::generate(&name, &mut rng.borrow_mut())
+        })?,
+    )?;
+    let jar = host.clone();
+    object.set(
+        "cookies",
+        Function::new(ctx.clone(), move |payload: String| -> String {
+            answer(
+                serde_json::from_str(&payload)
+                    .map_err(|e| e.to_string())
+                    .and_then(|call| jar.cookies(&call)),
+            )
+        })?,
+    )?;
     let live = host.clone();
     let left = deadline.clone();
     object.set(
         "realtime",
         Function::new(ctx.clone(), move |payload: String| -> String {
-            let answer = serde_json::from_str::<serde_json::Value>(&payload)
-                .map_err(|e| e.to_string())
-                .and_then(|mut call| {
-                    // Une attente ne dépasse jamais le temps laissé au script.
-                    let asked = call["timeoutMs"].as_u64().unwrap_or(5000);
-                    let left = left.remaining().map_or(asked, |d| d.as_millis() as u64);
-                    call["timeoutMs"] = asked.min(left).into();
-                    live.realtime(&call)
-                });
-            match answer {
-                Ok(value) => serde_json::json!({ "value": value }),
-                Err(error) => serde_json::json!({ "error": error }),
-            }
-            .to_string()
+            answer(
+                serde_json::from_str::<serde_json::Value>(&payload)
+                    .map_err(|e| e.to_string())
+                    .and_then(|mut call| {
+                        // Une attente ne dépasse jamais le temps laissé au script.
+                        let asked = call["timeoutMs"].as_u64().unwrap_or(5000);
+                        let left = left.remaining().map_or(asked, |d| d.as_millis() as u64);
+                        call["timeoutMs"] = asked.min(left).into();
+                        live.realtime(&call)
+                    }),
+            )
         })?,
     )?;
     let sleep = deadline.clone();

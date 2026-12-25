@@ -1,0 +1,278 @@
+# headers
+pm.response.headers.get("content-type")
+pm.response.headers.has("X-REQUEST-ID")
+pm.response.headers.has("X-Request-Id", "abc")
+pm.response.headers.one("x-request-id").value
+pm.response.headers.idx(1).key
+pm.response.headers.count()
+pm.response.headers.all().length
+pm.response.headers.map((h) => h.key)
+pm.response.headers.filter((h) => h.key.startsWith("X")).length
+pm.response.headers.find((h) => h.value === "abc").key
+pm.response.headers.reduce((sum, h) => sum + h.key.length, 0)
+pm.response.headers.toObject()
+pm.response.headers.toObject(false, true)
+pm.response.headers.indexOf("X-Request-Id")
+pm.response.headers.toString()
+pm.response.headers.get("absent")
+pm.request.headers.toJSON()
+pm.request.headers.get("accept")
+# url
+pm.request.url.toString()
+pm.request.url.getHost()
+pm.request.url.getPath()
+pm.request.url.getPathWithQuery()
+pm.request.url.getQueryString()
+pm.request.url.getRemote()
+pm.request.url.host
+pm.request.url.path
+pm.request.url.protocol
+pm.request.url.port
+pm.request.url.hash
+pm.request.url.query.toObject()
+pm.request.url.query.get("x")
+pm.request.url.query.has("x")
+pm.request.url.query.count()
+pm.request.url.query.all()
+pm.request.url.toJSON()
+String(pm.request.url)
+`${pm.request.url}`
+const u = pm.request.url; u.addQueryParams("a=1&b=2"); return u.toString();
+const u = pm.request.url; u.removeQueryParams("a"); return u.toString();
+const u = pm.request.url; u.addQueryParams([{ key: "c", value: "3" }]); return u.getQueryString();
+const u = pm.request.url; u.update("http://user:pw@h.test:81/p/:id?q=1#f"); return [u.getHost(), u.port, u.getPath(), u.hash, u.auth];
+# request
+pm.request.method
+pm.request.body === undefined
+pm.request.toJSON().method
+pm.request.getHeaders()
+pm.request.headers.count()
+const r = pm.request; r.addHeader({ key: "X-A", value: "1" }); return r.headers.get("x-a");
+const r = pm.request; r.upsertHeader({ key: "X-A", value: "2" }); return [r.headers.get("X-A"), r.headers.count()];
+const r = pm.request; r.removeHeader("x-a", { ignoreCase: true }); return r.headers.has("X-A");
+const r = pm.request; r.headers.add({ key: "B", value: "1" }); r.headers.upsert({ key: "b", value: "2" }); return r.headers.get("B");
+pm.request.clone().url.toString()
+# response
+pm.response.code
+pm.response.status
+pm.response.reason()
+pm.response.responseTime
+pm.response.text().length
+pm.response.json().nested.deep.value
+pm.response.json((key, value) => (key === "price" ? 0 : value)).price
+pm.response.mime()
+pm.response.dataURI().slice(0, 40)
+pm.response.contentInfo()
+pm.response.to.have.status(200) === undefined
+pm.response.to.have.status("OK") === undefined
+pm.response.to.have.status(201)
+pm.response.to.not.have.status(201) === undefined
+pm.response.to.be.ok === undefined
+pm.response.to.be.success === undefined
+pm.response.to.be.error
+pm.response.to.be.clientError
+pm.response.to.be.serverError
+pm.response.to.be.redirection
+pm.response.to.be.info
+pm.response.to.be.accepted
+pm.response.to.be.badRequest
+pm.response.to.be.unauthorized
+pm.response.to.be.forbidden
+pm.response.to.be.notFound
+pm.response.to.be.rateLimited
+pm.response.to.be.withBody === undefined
+pm.response.to.be.json === undefined
+pm.response.to.have.header("X-Request-Id") === undefined
+pm.response.to.have.header("X-Request-Id", "abc") === undefined
+pm.response.to.have.header("X-Request-Id", "other")
+pm.response.to.have.jsonBody() === undefined
+pm.response.to.have.jsonBody("nested.deep.value", true) === undefined
+pm.response.to.have.jsonBody("nested.deep.value", false)
+pm.response.to.have.jsonBody("absent")
+pm.response.to.have.body("x")
+pm.response.to.have.body(/Widget/) === undefined
+pm.response.to.have.jsonSchema({ type: "object", required: ["id"] }) === undefined
+pm.response.to.have.jsonSchema({ type: "object", required: ["nope"] })
+pm.response.to.have.responseTime.below(100) === undefined
+pm.expect(pm.response).to.have.property("code", 200) === undefined
+pm.expect(pm.response.responseTime).to.be.below(10)
+pm.expect(pm.response.code).to.be.oneOf([200, 201]) === undefined
+pm.expect(pm.response).to.have.status(200) === undefined
+pm.expect(pm.response.json()).to.have.jsonSchema({ type: "array" })
+pm.expect.fail("x")
+# variables
+pm.variables.get("env")
+pm.variables.get("glob")
+pm.variables.get("coll")
+pm.variables.get("row")
+pm.variables.has("absent")
+pm.variables.toObject()
+pm.environment.toObject()
+pm.environment.toJSON().values.length
+pm.collectionVariables.toObject()
+pm.globals.has("glob")
+pm.variables.replaceIn("{{env}}-{{glob}}-{{absent}}")
+pm.environment.replaceIn("{{env}}-{{glob}}")
+pm.variables.replaceIn({ a: ["{{env}}"] })
+pm.variables.replaceIn(5)
+const v = pm.variables; v.set("env", "autre"); return [v.get("env"), pm.environment.get("env")];
+const v = pm.variables; v.unset("env"); return v.get("env");
+const v = pm.environment; v.set("n", 5); return [v.get("n"), typeof v.get("n")];
+const v = pm.environment; v.set("o", { a: 1 }); return v.get("o");
+const v = pm.environment; v.set("nul", null); return [v.get("nul"), v.has("nul")];
+const v = pm.environment; v.set("b", false); return v.get("b");
+const v = pm.globals; v.unset("glob"); return [v.get("glob"), v.has("glob")];
+const v = pm.collectionVariables; v.clear(); return v.toObject();
+environment.env
+globals.glob
+data.row
+pm.iterationData.get("row")
+pm.iterationData.has("nope")
+pm.iterationData.toObject()
+pm.iterationData.toJSON().values
+/^[0-9a-f-]{36}$/.test(pm.variables.replaceIn("{{$guid}}"))
+/^\d+$/.test(pm.variables.replaceIn("{{$timestamp}}"))
+/@/.test(pm.variables.replaceIn("{{$randomEmail}}"))
+pm.variables.replaceIn("{{$randomNotAThing}}")
+# info
+pm.info.eventName
+pm.info.requestName
+pm.info.requestId
+typeof pm.execution.setNextRequest
+typeof pm.execution.skipRequest
+typeof pm.execution.location
+typeof pm.visualizer.set
+# cookies
+pm.cookies.get("session")
+pm.cookies.has("session")
+pm.cookies.get("absent")
+pm.cookies.toObject()
+typeof pm.cookies.jar
+typeof pm.cookies.jar().set
+pm.cookies.count()
+# legacy
+responseBody.length
+responseCode.code
+responseTime
+typeof responseHeaders
+responseHeaders["X-Request-Id"]
+postman.getResponseHeader("x-request-id")
+postman.getResponseCookie("session").value
+postman.getEnvironmentVariable("env")
+postman.getGlobalVariable("glob")
+const p = postman; p.setEnvironmentVariable("z", "1"); return p.getEnvironmentVariable("z");
+const p = postman; p.clearEnvironmentVariable("z"); return p.getEnvironmentVariable("z");
+request.method
+request.url
+request.headers
+request.data
+xml2Json("<a><b x='1'>t</b><b>u</b></a>")
+xml2Json("<a/>")
+_.camelCase("foo bar")
+CryptoJS.MD5("a").toString()
+CryptoJS.HmacSHA256("a", "k").toString(CryptoJS.enc.Base64)
+CryptoJS.AES.decrypt(CryptoJS.AES.encrypt("txt", "k").toString(), "k").toString(CryptoJS.enc.Utf8)
+tv4.validate({ a: 1 }, { type: "object", properties: { a: { type: "string" } } })
+cheerio.load("<p>x</p>")("p").text()
+$ === undefined
+# globals
+atob("YWI=")
+btoa("ab")
+typeof setTimeout
+typeof setInterval
+typeof setImmediate
+typeof structuredClone
+typeof URL
+typeof URLSearchParams
+typeof TextEncoder
+typeof TextDecoder
+typeof Buffer
+typeof fetch
+typeof AbortController
+typeof Blob
+typeof require
+typeof module
+typeof global
+typeof window
+typeof self
+typeof document
+typeof WebAssembly
+typeof console.table
+typeof console.debug
+typeof console.clear
+new URL("https://a.test:8/b?c=1#d").searchParams.get("c")
+new URLSearchParams({ a: "1 2", b: "é" }).toString()
+[...new TextEncoder().encode("é")]
+new TextDecoder().decode(new Uint8Array([195, 169]))
+Buffer.from("é").toString("base64")
+Buffer.from("6162", "hex").toString()
+Buffer.concat([Buffer.from("a"), Buffer.from("b")]).toString("utf8")
+structuredClone({ a: new Date(0) })
+new Intl.NumberFormat("en-US").format(1234.5)
+new Date(0).toISOString()
+"aXb".replaceAll("X", "-")
+[1, 2, 3].at(-1)
+[3, 1, 2].toSorted()
+Object.groupBy([1, 2, 3], (n) => (n % 2 ? "odd" : "even"))
+"é".normalize("NFD").length
+/(?<y>\d{4})/.exec("en 2024").groups.y
+2n ** 64n > 1n
+# libraries
+require("lodash").chunk([1, 2, 3], 2)
+require("moment")("2024-02-29").add(1, "year").format("YYYY-MM-DD")
+require("moment").utc(0).format()
+require("uuid").v4().length
+require("crypto-js").SHA1("a").toString()
+new (require("ajv"))().validate({ type: "number" }, "x")
+require("tv4").validate(1, { type: "number" })
+require("cheerio").load("<ul><li>a</li><li>b</li></ul>")("li").length
+require("csv-parse/lib/sync")("a,b\n1,2", { columns: true })
+require("xml2js").parseString.length
+let v; require("xml2js").parseString("<a>1</a>", { async: false }, (e, r) => { v = r; }); return v;
+require("chai").expect(1).to.equal(1) === undefined
+require("assert").strictEqual(1, 1) === undefined
+require("assert").strictEqual(1, 2)
+require("buffer").Buffer.from("a").length
+require("util").format("%s-%d", "a", 5)
+require("util").inspect({ a: 1 })
+require("url").parse("http://h.test/p?q=1").pathname
+require("url").format({ protocol: "http", host: "h.test", pathname: "/p" })
+require("querystring").stringify({ a: 1, b: ["x", "y"] })
+require("querystring").parse("a=1&a=2")
+require("path").join("a", "..", "b")
+require("punycode").toASCII("mañana.com")
+require("events").EventEmitter.name
+typeof require("stream").Readable
+require("timers").setTimeout === undefined
+new (require("postman-collection").Url)("http://a.test/b?c=1").getQueryString()
+new (require("postman-collection").HeaderList)(null, [{ key: "a", value: "1" }]).get("A")
+require("postman-collection").Header.parse("A: 1\nB: 2")
+new (require("postman-collection").Request)("http://a.test/").method
+require("postman-collection").QueryParam.parse("a=1&b")
+require("postman-collection").Cookie.parse("a=1; Path=/x; Secure")
+new (require("postman-collection").Request)({ url: "http://a.test/p?q=1", header: [{ key: "A", value: "1" }] }).toJSON()
+new (require("postman-collection").Response)({ code: 201, body: '{"a":1}' }).json()
+new (require("postman-collection").PropertyList)(require("postman-collection").Header, null, "A: 1").toJSON()
+require("util").isArray([])
+require("path").resolve("/a/b", "../c")
+require("assert").deepStrictEqual({ a: 1 }, { a: 1 }) === undefined
+require("assert").deepStrictEqual({ a: 1 }, { a: "1" })
+require("child_process")
+require("http")
+require("absent")
+# chai
+pm.expect({ a: 1 }).to.deep.equal({ a: 1 }) === undefined
+pm.expect([1, 2]).to.include.members([2]) === undefined
+pm.expect([1, 2]).to.have.ordered.members([2, 1])
+pm.expect({ a: { b: 1 } }).to.have.nested.property("a.b") === undefined
+pm.expect("abc").to.have.string("b") === undefined
+pm.expect(() => { throw new Error("x"); }).to.throw("x") === undefined
+pm.expect(1).to.be.a("number") === undefined
+pm.expect([]).to.be.empty === undefined
+pm.expect(null).to.exist
+pm.expect(1.05).to.be.closeTo(1, 0.1) === undefined
+pm.expect({ a: 1 }).to.have.any.keys("a", "b") === undefined
+pm.expect("x").to.be.a("string").and.to.have.lengthOf(1) === undefined
+pm.expect(5, "message").to.equal(6)
+pm.expect(5).to.not.equal(5)
+pm.expect(5).to.satisfy((n) => n > 3) === undefined

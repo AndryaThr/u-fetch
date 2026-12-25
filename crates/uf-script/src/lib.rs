@@ -23,6 +23,11 @@ pub trait ScriptHost: Send + Sync {
     fn send(&self, request: &SendRequest) -> Result<SendResponse, String>;
     /// Source d'une bibliothèque de la collection (`scripts/lib/<path>.js`).
     fn local_library(&self, path: &str) -> Option<String>;
+    /// Cookies de la collection (`pm.cookies.jar()`) : `{op: "list" | "set" |
+    /// "unset", url, header?, name?}`.
+    fn cookies(&self, _call: &serde_json::Value) -> Result<serde_json::Value, String> {
+        Err("pm.cookies.jar() is not available here".into())
+    }
     /// Action de `uf.rt` sur la session temps réel qui a déclenché le script.
     fn realtime(&self, _call: &serde_json::Value) -> Result<serde_json::Value, String> {
         Err("uf.rt is not available here".into())

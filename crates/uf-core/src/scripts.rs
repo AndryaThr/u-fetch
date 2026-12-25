@@ -7,6 +7,8 @@
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
+use uf_db::LocalDb;
+use uf_exec::cookies::CookieJar;
 use uf_exec::{FormPart, Header, PartValue, RequestBody, ResolvedRequest, ResponseMeta};
 use uf_model::CoreError;
 use uf_model::collection::{Body, BodyType, FieldType, FormField, KeyValue, Scripts};
@@ -510,6 +512,7 @@ pub struct Host {
     defaults: RequestDefaults,
     network: Network,
     send: std::sync::Arc<SendFn>,
+    keeps_cookies: bool,
 }
 
 impl std::fmt::Debug for Host {
@@ -534,7 +537,14 @@ impl Host {
             defaults,
             network,
             send,
+            keeps_cookies: true,
         }
+    }
+
+    /// Test de charge : rien n'est écrit, `pm.cookies.jar()` est refusé.
+    pub fn without_cookies(mut self) -> Self {
+        self.keeps_cookies = false;
+        self
     }
 }
 
@@ -583,6 +593,42 @@ impl ScriptHost for Host {
         (self.send)(resolved)
             .map(|exchange| response_view(&exchange.meta, &exchange.body))
             .map_err(|error| error.code)
+    }
+
+    fn cookies(&self, call: &serde_json::Value) -> Result<serde_json::Value, String> {
+        if !self.keeps_cookies {
+            return Err("pm.cookies.jar() is not available in a load test".into());
+        }
+        let text = |name: &str| call[name].as_str().unwrap_or_default();
+        let url = text("url");
+        let db = LocalDb::open(&self.root.join(".ufetch").join("local.db"))
+            .map_err(|error| error.code)?;
+        let mut jar = db
+            .cookies_load()
+            .map_err(|error| error.code)?
+            .map(|json| CookieJar::from_json(&json))
+            .unwrap_or_default();
+        match text("op") {
+            "list" => {
+                return serde_json::to_value(jar.matching(url)).map_err(|e| e.to_string());
+            }
+            "set" => {
+                if jar.ingest(url, &[text("header").to_owned()]) == 0 {
+                    return Err(format!("cookie refused for {url}"));
+                }
+            }
+            "unset" => {
+                for cookie in jar.matching(url) {
+                    if call["name"].is_null() || cookie.name == text("name") {
+                        jar.delete(&cookie.domain, &cookie.path, &cookie.name);
+                    }
+                }
+            }
+            op => return Err(format!("unknown cookie operation: {op}")),
+        }
+        let json = jar.to_json().map_err(|error| error.code)?;
+        db.cookies_save(&json).map_err(|error| error.code)?;
+        Ok(serde_json::Value::Null)
     }
 
     fn local_library(&self, path: &str) -> Option<String> {

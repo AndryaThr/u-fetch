@@ -2,7 +2,6 @@
 
 use std::cell::Cell;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use uf_model::CoreError;
 
@@ -224,18 +223,8 @@ pub struct Resolver {
 }
 
 impl Resolver {
-    pub fn new(mut scopes: Vec<Scope>) -> Self {
-        scopes.sort_by_key(|scope| scope.kind.rank());
-        let seed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x9E37_79B9_7F4A_7C15)
-            ^ 0xA076_1D64_78BD_642F;
-        Self {
-            scopes,
-            rng: Cell::new(seed),
-            functions: None,
-        }
+    pub fn new(scopes: Vec<Scope>) -> Self {
+        Self::with_seed(scopes, crate::dynamic::seed())
     }
 
     /// Générateur à graine fixe (tests reproductibles).

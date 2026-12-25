@@ -9,6 +9,13 @@ pub struct Rng {
     state: u64,
 }
 
+/// Graine différente à chaque appel, même à la même nanoseconde (aléa du
+/// système, celui des tables de hachage de la bibliothèque standard).
+pub fn seed() -> u64 {
+    use std::hash::BuildHasher;
+    std::collections::hash_map::RandomState::new().hash_one(0_u8)
+}
+
 impl Rng {
     pub fn new(seed: u64) -> Self {
         Self {

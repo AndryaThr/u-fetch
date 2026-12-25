@@ -5,6 +5,8 @@
 //   __uf_host.local(path)     → source d'une bibliothèque de la collection (ou null)
 //   __uf_host.send(json)      → réponse JSON d'une requête `pm.sendRequest`
 //   __uf_host.xml(json)       → XPath, Fault ou corps SOAP d'un texte XML
+//   __uf_host.dynamic(name)   → valeur d'une variable `$random*` (ou null)
+//   __uf_host.cookies(json)   → lit ou modifie les cookies de la collection
 //   __uf_host.sleep(ms)       → attend (borné par l'échéance du script)
 // et appelle `__uf.start(json)`, `__uf.run(i, fn)`, `__uf.tick()`, `__uf.finish()`.
 
@@ -15,6 +17,7 @@ delete globalThis.__uf_host;
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const isObject = (v) => v !== null && typeof v === "object";
+const isFunction = (v) => typeof v === "function";
 
 function stringify(value) {
   if (typeof value === "string") return value;
@@ -97,6 +100,12 @@ const libraryNames = {
   querystring: "querystring",
   events: "events",
   string_decoder: "string_decoder",
+  "postman-collection": "postman-collection",
+  assert: "assert",
+  util: "util",
+  path: "path",
+  punycode: "punycode",
+  stream: "stream",
 };
 
 const loading = new Set();
@@ -124,10 +133,6 @@ function builtin(name) {
   if (name === "btoa") return globalThis.btoa;
   if (name === "timers")
     return { setTimeout, clearTimeout, setInterval, clearInterval, setImmediate };
-  if (name === "util") return { format: (...a) => a.map(stringify).join(" "), inspect: stringify };
-  if (name === "assert") return assertModule();
-  if (name === "postman-collection") return sdk;
-  if (name === "path") return pathModule;
   return library(name);
 }
 
@@ -154,30 +159,6 @@ function requireLocal(path) {
   const factory = (0, eval)(`(function (module, exports, require, pm) {\n${source}\n})`);
   factory(module, module.exports, requireLocal, pm);
   return module.exports;
-}
-
-const pathModule = {
-  join: (...parts) => parts.filter(Boolean).join("/").replace(/\/+/g, "/"),
-  basename: (p) => String(p).split("/").pop(),
-  dirname: (p) => String(p).split("/").slice(0, -1).join("/") || ".",
-  extname: (p) => {
-    const m = /\.[^./]*$/.exec(String(p));
-    return m ? m[0] : "";
-  },
-};
-
-function assertModule() {
-  const fail = (msg) => {
-    throw new Error(msg || "Assertion failed");
-  };
-  const assert = (value, msg) => value || fail(msg);
-  assert.ok = assert;
-  assert.equal = (a, b, msg) => a == b || fail(msg || `${stringify(a)} == ${stringify(b)}`);
-  assert.strictEqual = (a, b, msg) => a === b || fail(msg || `${stringify(a)} === ${stringify(b)}`);
-  assert.notEqual = (a, b, msg) => a != b || fail(msg);
-  assert.deepEqual = (a, b, msg) => stringify(a) === stringify(b) || fail(msg);
-  assert.deepStrictEqual = assert.deepEqual;
-  return assert;
 }
 
 // ---------------------------------------------------------------- chai et assertions Postman
@@ -608,7 +589,7 @@ class HeaderList extends PropertyList {
   toString() {
     return this.members
       .filter((m) => !m.disabled)
-      .map((m) => `${m.key}: ${m.value}\n`)
+      .map((m) => `${m.key}: ${m.value}\r\n`)
       .join("");
   }
 }
@@ -641,7 +622,10 @@ class Url {
   constructor(value) {
     this.update(value);
   }
-  update(value) {
+  update(source) {
+    // Une `Url` de `postman-collection` passe par sa forme JSON.
+    const foreign = !(source instanceof Url) && isObject(source) && isFunction(source.toJSON);
+    const value = foreign ? source.toJSON() : source;
     if (isObject(value) && !(value instanceof Url)) {
       if (value.raw !== undefined) return this.update(value.raw);
       this.protocol = value.protocol;
@@ -760,12 +744,14 @@ class Url {
   }
   toJSON() {
     return {
-      raw: this.toString(),
       protocol: this.protocol,
-      host: this.host,
       port: this.port,
       path: this.path,
+      host: this.host,
+      hash: this.hash,
+      auth: this.auth,
       query: this.query.toJSON(),
+      variable: this.variables.toJSON(),
     };
   }
   static parse(text) {
@@ -952,9 +938,75 @@ class CookieList {
     return out;
   }
   jar() {
-    throw new Error("pm.cookies.jar() is not supported yet");
+    return cookieJar;
   }
 }
+
+// Cookies de la collection (`pm.cookies.jar()`). L'hôte répond aussitôt ; le
+// rappel part ensuite, comme dans Postman.
+function jarCall(call, callback, pick) {
+  const { value, error } = JSON.parse(host.cookies(JSON.stringify(call)));
+  if (!isFunction(callback)) return;
+  setTimeout(() => (error ? callback(new Error(error)) : callback(null, pick(value))));
+}
+
+function jarArguments(method, url, callback) {
+  const text = url ? pm.variables.replaceIn(String(url)) : "";
+  if (!text) throw new TypeError(`CookieJar.${method}() requires a valid url`);
+  if (callback !== undefined && !isFunction(callback))
+    throw new TypeError(`CookieJar.${method}() requires a callback function`);
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`;
+}
+
+const cookieJar = {
+  get(url, name, callback) {
+    const target = jarArguments("get", url, callback || null);
+    if (typeof name !== "string")
+      throw new TypeError("CookieJar.get() requires cookie name to be a string");
+    jarCall({ op: "list", url: target }, callback, (cookies) => {
+      const cookie = cookies.find((c) => c.name === name);
+      return cookie ? cookie.value : null;
+    });
+  },
+  getAll(url, options, callback) {
+    const done = isFunction(options) && !callback ? options : callback;
+    const target = jarArguments("getAll", url, done || null);
+    const http = !isObject(options) || options.http !== false;
+    jarCall({ op: "list", url: target }, done, (cookies) => {
+      return new CookieList(cookies.filter((c) => http || !c.httpOnly));
+    });
+  },
+  set(url, name, value, callback) {
+    const done = isFunction(value) && !callback ? value : callback;
+    const target = jarArguments("set", url, done);
+    const cookie = isObject(name) ? name : { name, value };
+    let header = name;
+    if (isObject(name) || (typeof value !== "function" && value !== undefined && value !== null)) {
+      const parts = [`${cookie.name || cookie.key}=${cookie.value}`];
+      if (cookie.domain) parts.push(`Domain=${cookie.domain}`);
+      if (cookie.path) parts.push(`Path=${cookie.path}`);
+      if (cookie.expires) parts.push(`Expires=${new Date(cookie.expires).toUTCString()}`);
+      if (cookie.maxAge !== undefined) parts.push(`Max-Age=${cookie.maxAge}`);
+      if (cookie.secure) parts.push("Secure");
+      if (cookie.httpOnly) parts.push("HttpOnly");
+      if (parts.some((part) => /[;\r\n]/.test(part)))
+        throw new TypeError("CookieJar.set() requires a valid set cookie arguments");
+      header = parts.join("; ");
+    } else if (typeof name !== "string" || !name) {
+      throw new TypeError("CookieJar.set() requires a valid set cookie arguments");
+    }
+    jarCall({ op: "set", url: target, header }, done, () => new Cookie(parseSetCookie(header)));
+  },
+  unset(url, name, callback) {
+    const target = jarArguments("unset", url, callback);
+    if (typeof name !== "string")
+      throw new TypeError("CookieJar.unset() requires cookie name to be a string");
+    jarCall({ op: "unset", url: target, name }, callback, () => undefined);
+  },
+  clear(url, callback) {
+    jarCall({ op: "unset", url: jarArguments("clear", url, callback) }, callback, () => undefined);
+  },
+};
 
 function parseSetCookie(header) {
   const parts = String(header).split(";");
@@ -1041,8 +1093,7 @@ class Response {
     return this.status;
   }
   dataURI() {
-    const type = this.headers.get("content-type") || "text/plain";
-    return `data:${type};base64,${globalThis.btoa(unescape(encodeURIComponent(this._body)))}`;
+    return this._sdk().dataURI();
   }
   size() {
     return {
@@ -1052,14 +1103,18 @@ class Response {
     };
   }
   contentInfo() {
-    const type = String(this.headers.get("content-type") || "");
-    const [mime, ...params] = type.split(";");
-    const charset = params.map((p) => /charset=(.+)/i.exec(p)).find(Boolean);
-    return {
-      mimeType: mime.trim(),
-      charset: charset ? charset[1].trim() : undefined,
-      contentType: type,
-    };
+    return this._sdk().contentInfo();
+  }
+  // Même réponse pour `postman-collection`, qui sait reconnaître son contenu.
+  _sdk() {
+    const sdk = library("postman-collection");
+    return new sdk.Response({
+      code: this.code,
+      status: this.status,
+      header: this.headers.toJSON(),
+      stream: this.stream,
+      responseTime: this.responseTime,
+    });
   }
   toJSON() {
     return {
@@ -1071,21 +1126,6 @@ class Response {
     };
   }
 }
-
-const sdk = {
-  Url,
-  Request,
-  Response,
-  RequestBody,
-  HeaderList,
-  PropertyList,
-  QueryParamList,
-  Cookie,
-  CookieList,
-  Header: Object,
-  QueryParam: Object,
-  Variable: Object,
-};
 
 // ---------------------------------------------------------------- variables
 
@@ -1126,7 +1166,7 @@ class VariableScope {
     return out;
   }
   toJSON() {
-    return { values: [...this._values].map(([key, value]) => ({ key, value })) };
+    return { values: [...this._values].map(([key, value]) => ({ type: "any", value, key })) };
   }
   replaceIn(template) {
     return replaceIn(template, (name) =>
@@ -1137,16 +1177,6 @@ class VariableScope {
     return new PropertyList([...this._values].map(([key, value]) => ({ key, value })));
   }
 }
-
-const dynamic = {
-  $guid: () => uuidV4(),
-  $randomUUID: () => uuidV4(),
-  $timestamp: () => String(Math.floor(Date.now() / 1000)),
-  $isoTimestamp: () => new Date().toISOString(),
-  $randomInt: () => String(Math.floor(Math.random() * 1001)),
-  $randomBoolean: () => String(Math.random() < 0.5),
-  $randomAlphaNumeric: () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)],
-};
 
 function uuidV4() {
   const hex = "0123456789abcdef";
@@ -1168,7 +1198,10 @@ function replaceIn(template, lookup, depth) {
   const level = depth || 0;
   return template.replace(/\{\{([^{}]+)\}\}/g, (match, rawName) => {
     const name = rawName.trim();
-    if (name.startsWith("$") && dynamic[name]) return dynamic[name]();
+    if (name.startsWith("$")) {
+      const generated = host.dynamic(name);
+      if (generated !== undefined && generated !== null) return generated;
+    }
     const value = lookup(name);
     if (value === undefined) return match;
     const text = persisted(value);
@@ -1348,7 +1381,9 @@ function nextTimer() {
 
 function requestPayload(req) {
   const request =
-    req instanceof Request ? req : new Request(typeof req === "string" ? { url: req } : req);
+    req instanceof Request
+      ? req
+      : new Request(isObject(req) && isFunction(req.toJSON) ? req.toJSON() : req);
   const body = request.body;
   const payload = {
     method: request.method,
@@ -1515,7 +1550,7 @@ function installLegacy(context) {
   globalThis.request = {
     url: pm.request.url.toString(),
     method: pm.request.method,
-    headers: pm.request.getHeaders({ enabled: true }),
+    headers: pm.request.getHeaders({ enabled: true, ignoreCase: true }),
     data: pm.request.body
       ? pm.request.body.mode === "raw"
         ? pm.request.body.raw
@@ -1670,7 +1705,8 @@ function installDialect(dialect) {
     };
     if (pm.response) {
       const res = pm.response;
-      const info = res.contentInfo();
+      const [mimeType, ...params] = String(res.headers.get("content-type") || "").split(";");
+      const charset = params.map((p) => /charset=(.+)/i.exec(p)).find(Boolean);
       let body;
       try {
         body = res.json();
@@ -1687,7 +1723,7 @@ function installDialect(dialect) {
               .filter((m) => m.key.toLowerCase() === String(n).toLowerCase())
               .map((m) => m.value),
         },
-        contentType: { mimeType: info.mimeType, charset: info.charset },
+        contentType: { mimeType: mimeType.trim(), charset: charset && charset[1].trim() },
       };
     }
   }

@@ -38,6 +38,10 @@
     "css-select/css-what": "^8.1.0",
     "cheerio/parse5": "^8.1.1",
     "parse5-htmlparser2-tree-adapter/parse5": "^8.1.1",
-    "domutils": "^4.1.2"
+    "domutils": "^4.1.2",
+    "postman-collection/@faker-js/faker": "^10.5.0",
+    "postman-collection/lodash": "^4.18.1",
+    "postman-collection/semver": "^7.8.6",
+    "postman-collection/uuid": "^11.1.1"
   }
 }

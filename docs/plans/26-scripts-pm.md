@@ -54,7 +54,7 @@ CRUD `/products/:id` (GET, POST, PUT, PATCH, DELETE ; 422 avec détails si inval
 - Requête sans script : le pool n'est pas sollicité.
 
 ## Critères d'acceptation
-- [x] `pm-compat` : ≥ 95 % de réussite ; écarts documentés (objectif 99 % en P6). 143/143 cas verts ; voir `tests/pm-compat/KNOWN.md`.
+- [x] `pm-compat` : ≥ 95 % de réussite ; écarts documentés (objectif 99 % en P6). Au plan 65 : seuil porté à 99 %, 154/154, dont 11 groupes comparés au vrai bac à sable de Postman ; voir `tests/pm-compat/KNOWN.md`.
 - [ ] Script pre-request simple < 5 ms (banc). perf : plan 65.
 - [x] Un script en boucle infinie est interrompu au timeout ; un script qui alloue sans fin est arrêté à la limite mémoire.
 - [x] Une collection clonée n'exécute aucun script avant approbation. Test de l'approbation par collection et par dossier ; ajout, clonage et déplacement restent non approuvés.

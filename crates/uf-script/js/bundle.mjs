@@ -2,7 +2,7 @@
 // autonome dans dist/<nom>.js, chargé par uf-script au premier `require`.
 // Lancé par `cargo xtask gen` ; les fichiers produits sont commités.
 import { build } from "esbuild";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +28,12 @@ const libraries = {
   querystring: "require('querystring-es3')",
   events: "require('events')",
   string_decoder: "require('string_decoder')",
+  "postman-collection": "require('postman-collection')",
+  assert: "require('assert/')",
+  util: "require('util/')",
+  path: "require('path-browserify')",
+  punycode: "require('punycode/')",
+  stream: "require('stream-browserify')",
 };
 
 // Modules Node remplacés par leurs équivalents navigateur ; les autres sont vides.
@@ -39,9 +45,15 @@ const builtins = {
   url: require.resolve("url/"),
   punycode: require.resolve("punycode/"),
 };
+// Utiles seulement aux bibliothèques qui en dépendent vraiment.
+const full = {
+  assert: ["util"],
+  "postman-collection": ["path"],
+};
+const optional = { util: require.resolve("util/"), path: require.resolve("path-browserify") };
 const empty = ["stream", "timers", "util", "crypto", "fs", "path", "os", "http", "https", "zlib"];
 
-const node = {
+const node = (library) => ({
   name: "node-builtins",
   setup(b) {
     b.onResolve({ filter: /^(node:)?[a-z_]+$/ }, (args) => {
@@ -49,10 +61,45 @@ const node = {
       if (builtins[name] && args.importer && !args.importer.includes(`${name}`)) {
         return { path: builtins[name] };
       }
+      if (full[library]?.includes(name)) return { path: optional[name] };
       if (empty.includes(name)) return { path: name, namespace: "empty" };
       return undefined;
     });
     b.onLoad({ filter: /.*/, namespace: "empty" }, () => ({ contents: "module.exports = {};" }));
+  },
+});
+
+// `postman-collection` embarque les tables chinoises, japonaises et coréennes
+// (400 Ko) : le texte des réponses est décodé par l'application, pas par lui.
+const encodings = {
+  name: "encodings",
+  setup(b) {
+    b.onLoad({ filter: /iconv-lite[\\/]encodings[\\/]dbcs-data\.js$/ }, () => ({
+      contents: "module.exports = {};",
+    }));
+  },
+};
+
+// Les variables `$random*` viennent du générateur de l'application, pas de Faker.
+// Leurs noms se lisent dans le source : le charger demanderait un vieux Faker.
+const names = Array.from(
+  (
+    await readFile(require.resolve("postman-collection/lib/superstring/dynamic-variables"), "utf8")
+  ).matchAll(/^ {8}(\$\w+): \{/gm),
+  (match) => match[1],
+);
+if (names.length < 100) throw new Error(`variables dynamiques : ${names.length} noms lus`);
+const dynamicVariables = {
+  name: "dynamic-variables",
+  setup(b) {
+    b.onResolve({ filter: /\/dynamic-variables$/ }, () => ({
+      path: "dynamic-variables",
+      namespace: "dynamic-variables",
+    }));
+    b.onLoad({ filter: /.*/, namespace: "dynamic-variables" }, () => ({
+      contents: `for (const name of ${JSON.stringify(names)})
+        exports[name] = { generator: () => pm.variables.replaceIn("{{" + name + "}}") };`,
+    }));
   },
 };
 
@@ -83,7 +130,7 @@ for (const [name, entry] of Object.entries(libraries)) {
     minify: true,
     legalComments: "none",
     write: false,
-    plugins: [node, domutils],
+    plugins: [node(name), dynamicVariables, encodings, domutils],
     define: { global: "globalThis", "process.env.NODE_ENV": '"production"' },
     logLevel: "error",
     // Certaines dépendances (sax récent) étendent des classes Web Streams que

@@ -330,3 +330,38 @@ fn updating_snapshots_keeps_their_rules() {
     let report = fixture.play(&fixture.pipeline(), &request);
     assert_eq!(report.summary.failed, 0, "{report:#?}");
 }
+
+/// `pm.cookies.jar()` : le script d'avant l'envoi change les cookies envoyés,
+/// celui d'après voit ceux de la réponse, et chaque collection a les siens.
+#[test]
+fn scripts_read_and_change_the_cookies_of_the_collection() {
+    let server = TestServer::start().unwrap();
+    let fixture = fixture(server.url(), "cookie-jar");
+    let request = "format: 1\nid: K1\nname: Jar\nmethod: GET\nurl: \"{{baseUrl}}/cookies/set?fromServer=1\"\n\
+settings: { followRedirects: false }\nscripts:\n  preRequest: |\n\
+\x20   const jar = pm.cookies.jar();\n\
+\x20   jar.set('{{baseUrl}}/', 'mine', 'a1', (error, cookie) => pm.test('posé', () => pm.expect([error, cookie.value]).to.eql([null, 'a1'])));\n\
+\x20   jar.set('{{baseUrl}}/', { name: 'gone', value: 'x', path: '/', httpOnly: true });\n\
+\x20   jar.unset('{{baseUrl}}/', 'gone');\n\
+\x20   jar.set('{{baseUrl}}/', { name: 'other', value: 'x', domain: 'elsewhere.test' }, (error) => pm.test('refusé', () => pm.expect(error).to.be.an('error')));\n\
+\x20 postResponse: |\n\
+\x20   const jar = pm.cookies.jar();\n\
+\x20   jar.getAll('{{baseUrl}}/', (error, cookies) => pm.test('tous', () => pm.expect(cookies.map((c) => c.name).sort()).to.eql(['fromServer', 'mine'])));\n\
+\x20   jar.get('{{baseUrl}}/', 'absent', (error, value) => pm.test('absent', () => pm.expect(value).to.equal(null)));\n";
+    let sent = "format: 1\nid: K2\nname: Sent\nmethod: GET\nurl: \"{{baseUrl}}/cookies\"\n\
+scripts:\n  preRequest: pm.cookies.jar().unset('{{baseUrl}}/', 'fromServer')\n\
+\x20 postResponse: |\n\
+\x20   pm.test('envoyés', () => { pm.expect(pm.response.text()).to.include('a1'); pm.expect(pm.response.text()).to.not.include('fromServer'); });\n\
+\x20   pm.cookies.jar().clear('{{baseUrl}}/');\n";
+    let report = fixture.play(&fixture.pipeline(), &[("jar", request), ("sent", sent)]);
+    assert_eq!(report.summary.failed, 0, "{report:#?}");
+    let names: Vec<_> = report
+        .results
+        .iter()
+        .flat_map(|result| &result.tests)
+        .map(|test| test.name.as_str())
+        .collect();
+    assert_eq!(names, ["posé", "refusé", "tous", "absent", "envoyés"]);
+    let kept = fixture.local_db().cookies_load().unwrap().unwrap();
+    assert!(!kept.contains("a1"), "{kept}");
+}

@@ -1640,6 +1640,10 @@ impl ScriptHost for LiveHost {
         self.inner.send(request)
     }
 
+    fn cookies(&self, call: &Value) -> Result<Value, String> {
+        self.inner.cookies(call)
+    }
+
     fn local_library(&self, path: &str) -> Option<String> {
         self.inner.local_library(path)
     }

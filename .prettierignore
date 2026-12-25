@@ -13,3 +13,5 @@ vendor/
 schemas/
 # Modèle : ses {{ }} ne sont pas du YAML
 crates/uf-plugin-sdk/template/
+# Écrit par tests/pm-compat/oracle.mjs.
+tests/pm-compat/cases/oracle.yaml

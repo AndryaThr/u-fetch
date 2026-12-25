@@ -1,21 +1,26 @@
-# Écarts connus de `pm-compat` (plan 26)
+# Écarts connus de `pm-compat` (plans 26 et 65)
 
-Le corpus courant contient 143 cas, tous verts (100 %) au 21 décembre 2026.
-Le seuil P2 est de 95 % ; l'objectif P6 est de 99 %.
+154 groupes de cas, tous verts, seuil 99 %. Onze d'entre eux
+(`cases/oracle.yaml`) comparent notre bac à sable à celui de Postman : leurs
+réponses attendues ont été produites par `postman-sandbox`, pas écrites à la
+main.
 
-Aucun écart n'est connu sur ces cas. Les éléments volontairement hors du lot
-26 restent documentés ici pour ne pas les confondre avec des régressions :
+Les écarts restants, volontaires ou sans effet sur un script Postman :
 
-- `pm.visualizer` : plan 59 (non implémenté).
-- API `uf.steps`, `uf.graphql`, `uf.xml`, `uf.soap`, `uf.ws` : plans suivants.
-- Requêtes `pm.sendRequest` avec certificats/proxy avancés ou auth OAuth : ils
-  passent par le moteur HTTP et bénéficient des plans 28 et 29 lorsqu'ils sont
-  configurés sur la requête principale.
-- Les scripts de requêtes SOAP ne sont pas repris par le modèle (le JSON
-  original reste dans `ext` pour l'export).
-- Le chargeur de bibliothèques distantes et les API de compte Postman (cloud,
-  moniteurs, éléments privés) ne font pas partie du produit hors ligne.
+- **En plus chez nous** : `pm.vault`, `pm.require`, `pm.request.id` et `name`,
+  `pm.info.iteration`, `crypto`, `performance`, `queueMicrotask`,
+  `util.types`, `util.promisify`, `path.parse`.
+- **`Intl` et les formats de date par langue** (`toLocaleDateString("fr")`…) :
+  QuickJS ne les a pas. `moment` les couvre.
+- **`backbone` et `fs`** : absents (dans Postman, `fs` est un objet vide).
+- **Bibliothèques distantes** (`npm:`, `jsr:`) et API du compte Postman
+  (moniteurs, éléments privés) : hors du produit, qui marche sans réseau.
+- **`pm.cookies.jar()`** agit sur les cookies de la collection, sans liste de
+  domaines autorisés, et n'est pas disponible dans un test de charge.
+- **`postman-collection`** décode les réponses latines et UTF-8, pas les jeux de
+  caractères asiatiques.
 
-Pour ajouter un cas : déposer une entrée dans `cases/*.yaml` puis lancer
-`cargo test -p uf-script --test pm_compat -- --nocapture`. Un cas qui échoue
-volontairement doit être justifié ici et le taux global rester ≥ 95 %.
+Ajouter un cas écrit à la main : une entrée dans `cases/*.yaml`. Ajouter une
+comparaison à Postman : une expression dans `oracle.txt`, puis
+`node tests/pm-compat/oracle.mjs` (après `cargo xtask e2e --newman`, qui installe
+le bac à sable). Lancer : `cargo test -p uf-script --test pm_compat -- --nocapture`.

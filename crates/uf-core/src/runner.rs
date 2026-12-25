@@ -523,7 +523,7 @@ impl Pipeline<'_> {
     ) -> Result<Prepared, CoreError> {
         let mut effective = self.tree.effective(path, item, self.settings)?;
         let mut loaded = self.variables(path, context)?;
-        let jar = self.jar();
+        let mut jar = self.jar();
         let mut post = None;
         let mut skip = false;
         let mut next_request = None;
@@ -546,12 +546,16 @@ impl Pipeline<'_> {
                 };
                 let mut network = effective.network();
                 network.read_secrets(&loaded);
-                let host = crate::scripts::Host::new(
+                let mut host = crate::scripts::Host::new(
                     self.tree.root(),
                     effective.settings.clone(),
                     network,
                     self.sender(false),
                 );
+                if self.overrides.ephemeral {
+                    host = host.without_cookies();
+                }
+                let changes_cookies = set.mentions("jar");
                 let reads_collected = set.mentions("collected");
                 let mut run = ScriptRun::new(set, limits, info, Arc::new(host));
                 run.environment_name = loaded.active_environment.clone();
@@ -574,6 +578,9 @@ impl Pipeline<'_> {
                     }
                     if let Some(kept) = &context.kept {
                         kept.keep(&result.changes);
+                    }
+                    if changes_cookies {
+                        jar = self.jar();
                     }
                     skip = result.skip;
                     next_request = result.next_request.clone();
@@ -778,6 +785,32 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
         });
         out.tests.extend(extra);
     }
+    let opened = match db {
+        None if !tail.ephemeral => LocalDb::open(&root.join(".ufetch").join("local.db")).ok(),
+        _ => None,
+    };
+    let db = db.or(opened.as_ref());
+    // Avant les scripts : `pm.cookies.jar()` y voit les cookies de la réponse.
+    if let Some(db) = db.filter(|_| !tail.ephemeral)
+        && tail.cookies_enabled
+        && !meta.set_cookies.is_empty()
+    {
+        let mut jar = db
+            .cookies_load()
+            .ok()
+            .flatten()
+            .map(|json| CookieJar::from_json(&json))
+            .unwrap_or_default();
+        let values: Vec<String> = meta
+            .set_cookies
+            .iter()
+            .map(|header| header.value.clone())
+            .collect();
+        jar.ingest(&meta.url, &values);
+        if let Ok(json) = jar.to_json() {
+            let _ = db.cookies_save(&json);
+        }
+    }
     if let Some(mut post) = tail.post {
         let response = crate::scripts::response_view(meta, body);
         if let Some(result) = post.run.post(pool, response, &mut post.loaded) {
@@ -809,30 +842,9 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
     if tail.ephemeral {
         return out;
     }
-    let opened = match db {
-        Some(_) => None,
-        None => LocalDb::open(&root.join(".ufetch").join("local.db")).ok(),
-    };
-    let Some(db) = db.or(opened.as_ref()) else {
+    let Some(db) = db else {
         return out;
     };
-    if tail.cookies_enabled && !meta.set_cookies.is_empty() {
-        let mut jar = db
-            .cookies_load()
-            .ok()
-            .flatten()
-            .map(|json| CookieJar::from_json(&json))
-            .unwrap_or_default();
-        let values: Vec<String> = meta
-            .set_cookies
-            .iter()
-            .map(|header| header.value.clone())
-            .collect();
-        jar.ingest(&meta.url, &values);
-        if let Ok(json) = jar.to_json() {
-            let _ = db.cookies_save(&json);
-        }
-    }
     out.history = crate::history::record(
         db,
         &HistoryRecord {

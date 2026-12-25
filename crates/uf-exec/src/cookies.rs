@@ -94,6 +94,14 @@ impl CookieJar {
         }
     }
 
+    /// Cookies non expirés envoyés à `url`.
+    pub fn matching(&self, url: &str) -> Vec<CookieView> {
+        let Ok(url) = Url::parse(url) else {
+            return Vec::new();
+        };
+        self.store.matches(&url).into_iter().map(view).collect()
+    }
+
     /// Ajoute les `Set-Cookie` d'une réponse (ou d'une redirection) au jar.
     pub fn ingest(&mut self, url: &str, set_cookies: &[String]) -> usize {
         let Ok(url) = Url::parse(url) else {

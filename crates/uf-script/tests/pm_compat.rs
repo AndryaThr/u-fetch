@@ -29,7 +29,7 @@ use uf_model::node::{Map, Node};
 use uf_script::*;
 
 /// Seuil de la phase P2 (objectif 99 % en P6).
-const THRESHOLD: f64 = 0.95;
+const THRESHOLD: f64 = 0.99;
 
 const UNSET: &str = "<unset>";
 

@@ -1,6 +1,6 @@
 //! Chaos d'un serveur de mock : latence, taux d'erreur, coupure (plan 55).
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use uf_model::mock::MockChaos;
 use uf_vars::dynamic::Rng;
@@ -83,14 +83,6 @@ impl Chaos {
             Roll::Pass
         }
     }
-}
-
-/// Graine sans dépendre d'une crate aléatoire.
-pub fn seed() -> u64 {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos() as u64);
-    nanos ^ (std::process::id() as u64).rotate_left(32)
 }
 
 #[cfg(test)]
