@@ -169,6 +169,7 @@ pub enum Action {
     #[command(subcommand)]
     Schedule(ScheduleAction),
     Mock(MockArgs),
+    Serve(ServeArgs),
     Scan(ScanArgs),
     Completions(CompletionsArgs),
 }
@@ -369,6 +370,14 @@ pub struct MockArgs {
     pub host: String,
     #[arg(long)]
     pub record: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ServeArgs {
+    #[arg(long, default_value_t = uf_agent::DEFAULT_PORT)]
+    pub port: u16,
+    #[arg(long)]
+    pub allow_origin: Vec<String>,
 }
 
 #[derive(Debug, Args)]

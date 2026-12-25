@@ -2596,6 +2596,24 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@u-fetch/web@workspace:apps/web":
+  version: 0.0.0-use.local
+  resolution: "@u-fetch/web@workspace:apps/web"
+  dependencies:
+    "@tailwindcss/vite": "npm:^4.3.5"
+    "@types/react": "npm:^19.2.0"
+    "@types/react-dom": "npm:^19.2.0"
+    "@u-fetch/ui": "workspace:*"
+    "@vitejs/plugin-react": "npm:^5.1.0"
+    playwright-core: "npm:^1.66.1"
+    react: "npm:^19.2.0"
+    react-dom: "npm:^19.2.0"
+    tailwindcss: "npm:^4.3.5"
+    typescript: "npm:^7.1.2"
+    vite: "npm:^8.4.4"
+  languageName: unknown
+  linkType: soft
+
 "@ungap/structured-clone@npm:^1.0.0":
   version: 1.4.0
   resolution: "@ungap/structured-clone@npm:1.4.0"

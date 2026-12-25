@@ -538,3 +538,6 @@ error-load-aborted = Aucune réponse avant la fin du test
 error-load-other = Autres échecs
 error-load-disconnected = Connexion perdue
 error-load-response-too-large = Réponse trop grande pour être vérifiée
+error-agent-start-failed = Impossible de démarrer l’agent sur le port { $port } : { $message }
+error-command-unknown = Commande inconnue : { $name }
+error-agent-lost = L’agent n’est plus connecté.

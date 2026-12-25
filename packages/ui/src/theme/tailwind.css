@@ -14,6 +14,7 @@
  * un niveau au-dessus, et l'hôte Tauri a son propre point d'entrée. */
 @source "../";
 @source "../../../../apps/desktop/src/";
+@source "../../../../apps/web/src/";
 
 /* Noms attendus par les primitives shadcn (src/ui/), rendus aux jetons
  * u-fetch. `tokens.generated.css` expose déjà chaque jeton du plan 10 sous son

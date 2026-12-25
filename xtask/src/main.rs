@@ -190,6 +190,7 @@ fn check() -> Result {
             "yarn",
             &["workspace", "@u-fetch/desktop", "build"],
         ),
+        step("build de la version web (vite)", "yarn", &["web:build"]),
         step(
             "site de documentation (docs:build)",
             "yarn",
@@ -288,7 +289,10 @@ fn check_contrast() -> std::result::Result<(), (String, String)> {
 
 fn check_offline() -> std::result::Result<(), (String, String)> {
     let label = "UI hors ligne (aucune URL externe)";
-    let found = offline::external_urls(&root().join("apps/desktop/dist"));
+    let found: Vec<String> = ["apps/desktop/dist", "apps/web/dist"]
+        .iter()
+        .flat_map(|dist| offline::external_urls(&root().join(dist)))
+        .collect();
     if found.is_empty() {
         println!("  ok    {label:<44}");
         Ok(())

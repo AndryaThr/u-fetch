@@ -28,6 +28,8 @@ crates/uf-convert   import/export (plan 22) : ir (Import, Report, Note, ext.<for
 crates/uf-db        SQLite (rusqlite bundled), migrations user_version. Db : base globale (collections, favoris, récents, globals, ui_state). LocalDb : .ufetch/local.db (index_cache, historique, cookies, jetons OAuth chiffrés, tests).
 crates/uf-git       git par la CLI : init, commit_all, clone (progression, annulation), toplevel, branch, remote_url, has_unpushed.
 crates/uf-testkit   TestServer : lance tests/server pour les tests Rust (HTTPS, mTLS, certificats invalides, proxy : start_tls_suite).
+apps/web            Version web : transports (src/transport-agent.ts), parcours Chrome sans fenêtre (`yarn workspace @u-fetch/web e2e`).
+crates/uf-agent     `ufetch serve` : serveur de l'interface web, WebSocket des commandes, contrôle d'origine et jeton (plan 67).
 crates/uf-app       Commandes de l'application (`#[command]`), sans hôte ; bindings TypeScript. Appelées par le bureau et l'agent.
 apps/desktop        Tauri : src-tauri/src/lib.rs (fenêtres, dialogues, IPC), src/transport.ts (impl Tauri), src/main.ts.
 packages/ui         UI React partagée (refonte du plan 77 en cours) : App.tsx, context.ts (useApp), i18n.ts, transport.ts (interface), bindings.ts (généré),
@@ -45,7 +47,7 @@ assets/             sources SVG (brand, protocols, illustrations, installer) ; g
 schemas/            JSON Schemas générés depuis uf-model.
 ```
 
-À créer plus tard, seulement quand leur code arrive : `uf-mcp`, `uf-mock`, `uf-proxy`, `uf-load`, `apps/cli`, `apps/docs`, `apps/web`, `tests/corpus`. Pas de crate vide. (`uf-auth`, `uf-script` et `uf-runner` existent désormais.)
+À créer plus tard, seulement quand leur code arrive : `uf-mcp`, `uf-mock`, `uf-proxy`, `uf-load`, `apps/cli`, `apps/docs`, `tests/corpus`. Pas de crate vide. (`uf-auth`, `uf-script` et `uf-runner` existent désormais.)
 
 Règles de dépendance : `uf-model` ne dépend de rien d'interne. Les crates de protocole ne se connaissent pas. Seul `uf-core` assemble. Tauri n'apparaît que dans `apps/desktop`. Une dépendance déclarée doit être utilisée (`cargo::unused_dependencies`). Crates portables (`uf-model`, `uf-store`, `uf-vars`, `uf-convert`, puis `uf-runner` et la logique de `uf-git`) : compilent en `wasm32-unknown-unknown`, aucun accès direct au disque, réseau, SQLite ou trousseau.
 

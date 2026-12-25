@@ -12,6 +12,7 @@ repository = "https://github.com/AndryaThr/u-fetch"
 publish = false
 
 [workspace.dependencies]
+uf-agent = { path = "crates/uf-agent" }
 uf-app = { path = "crates/uf-app" }
 uf-app-macros = { path = "crates/uf-app-macros" }
 uf-model = { path = "crates/uf-model" }

@@ -14,6 +14,7 @@ mod scan;
 mod schedule;
 mod secrets;
 mod send;
+mod serve;
 
 use std::path::Path;
 
@@ -39,6 +40,7 @@ pub fn dispatch(ui: &Ui, parsed: Parsed) -> Result<(), Stop> {
         Action::Collections(action) => manage::collections(ui, action),
         Action::Mcp(args) => mcp::mcp(ui, args, crate::language(parsed.cli.global.lang.as_deref())),
         Action::Mock(args) => mock::mock(ui, args),
+        Action::Serve(args) => serve::serve(ui, args),
         Action::Scan(args) => scan::scan(ui, args),
         Action::Schedule(action) => schedule::schedule(ui, action, &parsed.cli.global.profile),
         Action::Plugins(action) => plugins::plugins(ui, action),

@@ -312,3 +312,10 @@ cli-load-regressions = { $count ->
     [one] Une régression.
    *[other] { $count } régressions.
 }
+
+# Agent local de la version web (plan 67)
+cli-command-serve = Sert l’interface web sur cet ordinateur, avec tout ce que fait l’application de bureau.
+cli-option-serve-port = Port de l’agent. 0 en choisit un libre.
+cli-option-serve-allow-origin = Autre adresse web autorisée à utiliser l’agent, comme https://fetch.example.com. Répétable.
+cli-serve-listening = Ouvrez { $url }
+cli-serve-token = Ce lien permet à une page d’agir à votre place, avec vos fichiers et vos secrets : ne le partagez pas. Ctrl+C arrête l’agent.

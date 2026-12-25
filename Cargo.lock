@@ -9939,6 +9939,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "uf-agent"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite 0.28.0",
+ "tokio-util",
+ "uf-app",
+ "uf-core",
+ "uf-testkit",
+]
+
+[[package]]
 name = "uf-app"
 version = "0.1.0"
 dependencies = [
@@ -10395,6 +10413,9 @@ dependencies = [
  "serde_json",
  "strsim",
  "tempfile",
+ "tungstenite 0.28.0",
+ "uf-agent",
+ "uf-app",
  "uf-core",
  "uf-load",
  "uf-mcp",

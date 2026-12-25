@@ -354,6 +354,15 @@ fn stage(root: &Path, staging: &Path, exe: &Path, cli: &Path, third_party: &Path
     Ok(())
 }
 
+/// Interface web, embarquée dans `ufetch` pour `ufetch serve`.
+fn build_web(root: &Path) -> crate::Result {
+    println!("package : build de la version web");
+    if !root.join("assets/generated/pwa/icon-192.png").is_file() {
+        crate::icons()?;
+    }
+    crate::run_status("yarn", &["web:build"])
+}
+
 /// Binaire `ufetch` de cette plateforme (profil `release-cli`), statique sous Linux.
 fn build_cli(root: &Path, skip_build: bool) -> Result<PathBuf, String> {
     let mut args = vec!["build", "--profile", PROFILE, "-p", "ufetch"];
@@ -364,6 +373,7 @@ fn build_cli(root: &Path, skip_build: bool) -> Result<PathBuf, String> {
         dir.push(MUSL);
     }
     if !skip_build {
+        build_web(root)?;
         println!("package : build de ufetch");
         crate::run_status("cargo", &args)?;
     }
@@ -379,6 +389,7 @@ fn build_cli(root: &Path, skip_build: bool) -> Result<PathBuf, String> {
 
 /// `ufetch` pour Linux, construit dans un conteneur et copié dans `target/package`.
 fn docker_cli(root: &Path) -> Result<PathBuf, String> {
+    build_web(root)?;
     println!("package : build de ufetch dans un conteneur");
     let out = root.join("target").join("package").join("musl");
     crate::run_status(

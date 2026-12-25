@@ -10,11 +10,14 @@
     "packages/*",
     "apps/desktop",
     "apps/docs",
+    "apps/web",
     "crates/uf-script/js",
     "tests/server"
   ],
   "scripts": {
     "tauri": "yarn workspace @u-fetch/desktop tauri",
+    "web:build": "yarn workspace @u-fetch/web build",
+    "web:preview": "yarn workspace @u-fetch/web preview",
     "lint": "oxlint --deny-warnings && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "yarn workspaces foreach -A --parallel run typecheck",

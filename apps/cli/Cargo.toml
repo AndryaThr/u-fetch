@@ -7,6 +7,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+uf-agent.workspace = true
+uf-app.workspace = true
 uf-core.workspace = true
 uf-load.workspace = true
 uf-mcp.workspace = true
@@ -23,6 +25,7 @@ strsim = "0.11"
 tempfile = "3"
 
 [dev-dependencies]
+tungstenite = "0.28"
 uf-testkit.workspace = true
 jsonschema = { version = "0.33", default-features = false }
 
