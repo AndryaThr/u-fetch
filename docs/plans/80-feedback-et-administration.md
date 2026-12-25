@@ -113,6 +113,7 @@ Recevoir les retours des utilisateurs depuis l'application de bureau et le web, 
 - **Risque accepté** : `/app/` et `/admin/` partagent la même origine, donc une faille du client web pourrait viser une session d'administration ouverte. Les protections du lot E la limitent ; un sous-domaine séparé pour l'administration l'écarterait.
 
 ## À fournir avant la mise en ligne
-- Nom et moyen de contact du responsable, à publier dans la page de confidentialité.
+- Contact du responsable, à publier dans les pages de confidentialité et de conditions : `tsito.herilanto@gmail.com` (donné le 26/12/2026). L'adresse est écrite à un seul endroit du code, reprise par les trois langues.
+- Nom du responsable, à publier à côté du contact : orthographe exacte à confirmer.
 - E-mail du compte d'administration, jamais écrit dans le dépôt.
 - Relecture des textes légaux par une personne compétente.
