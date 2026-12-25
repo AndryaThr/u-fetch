@@ -62,12 +62,36 @@ Le site actuel est jugé laid : il est refait de zéro. Seuls restent le contenu
 - [ ] Images en AVIF ou WebP, dimensions réservées, chargées à l'approche ; mouvements coupés si le système le demande.
 
 ### Documentation
-- [ ] Trois colonnes : navigation à gauche, contenu au centre, sommaire de la page à droite.
-- [ ] Le sommaire suit la lecture et marque la section en cours ; sur un petit écran, il se replie en haut de la page.
-- [ ] En bas de chaque page, « Précédent » et « Suivant » avec le titre de la page visée, dans l'ordre de la navigation.
-- [ ] Blocs de code colorés avec un bouton de copie, lien sur chaque titre, fil d'Ariane.
+Modèle à suivre : la documentation de Strapi, <https://docs.strapi.io/cms/quick-start>. On en reprend la disposition et les éléments ci-dessous, avec les couleurs, le logo et les icônes de u-fetch : aucun fichier de Strapi n'est copié.
+
+Disposition :
+- [ ] Trois colonnes : navigation à gauche, contenu au centre sur une largeur confortable à lire, sommaire de la page à droite. Beaucoup d'espace, bordures fines, un seul accent de couleur.
+- [ ] Navigation : groupes titrés en petites capitales avec une icône, sous-groupes repliables, page en cours sur un fond teinté. La colonne se replie d'un bouton.
+- [ ] Pastilles à côté de certaines pages, avec une infobulle : « bureau seulement », « expérimental », « nouveau ».
+- [ ] Sommaire « Sur cette page » : il suit la lecture, marque la section en cours et se replie. Sur un petit écran, il passe en haut de la page, replié. Dessous, un lien « Modifier cette page ».
+- [ ] Chemin de la page dans l'en-tête, à côté du logo ; recherche et thème à droite.
+
+Haut de page :
+- [ ] Grand titre, puis un bouton « Copier en Markdown » dont le menu ouvre aussi le fichier `.md`.
+- [ ] Encadré « En bref » : deux ou trois phrases qui résument la page, tirées de l'en-tête du fichier markdown.
+
+Contenu :
+- [ ] Encadrés colorés avec icône et titre : astuce, information, attention, danger, prérequis, réussite. Ils s'écrivent en markdown et se lisent en clair comme en sombre.
+- [ ] Tutoriels en étapes numérotées et repliables ; chaque étape se coche, et un petit panneau en bas à droite montre l'avancement, gardé dans le navigateur. Sans JavaScript, toutes les étapes restent lisibles.
+- [ ] Blocs de code colorés, avec un titre (« terminal », nom du fichier) et un bouton de copie ; onglets quand la commande change selon le système.
+- [ ] Détails repliables, captures en clair et en sombre, lien sur chaque titre.
+
+Bas de page :
+- [ ] « Et ensuite ? » : cartes numérotées vers les pages utiles, à la fin des tutoriels.
+- [ ] « Précédent » et « Suivant » en cartes, avec le titre de la page visée, dans l'ordre de la navigation.
+- [ ] Bouton de retour en haut.
+
+Pages à écrire :
+- [ ] Un « Démarrage rapide » construit comme celui de Strapi : prérequis, étapes à cocher (installer, première requête, collection, environnement, test, partage par git), puis « Et ensuite ? ».
 - [ ] Aide complète en markdown, dont un guide de création de plugins : modèle, permissions, essai, distribution.
 - [ ] FAQ dans une page à part, liée depuis l'accueil et l'en-tête.
+
+Non repris : l'assistant IA et le vote « cette page est-elle utile ? », qui demandent un serveur, et le choix de la largeur de lecture.
 
 ### Téléchargements et documents légaux
 - [ ] Page de téléchargement alimentée par `downloads/versions.json` : le système du visiteur en premier, puis les autres, les empreintes et les anciennes versions.
@@ -78,7 +102,7 @@ Le site actuel est jugé laid : il est refait de zéro. Seuls restent le contenu
 
 ### Vérifications
 - [ ] Accessibilité (axe-core) de l'accueil, d'une page de documentation, des téléchargements et des pages légales, en clair et en sombre.
-- [ ] Navigation, langue, thème, sommaire, « Précédent / Suivant » et menu mobile essayés dans un navigateur sans fenêtre.
+- [ ] Navigation, langue, thème, sommaire, « Précédent / Suivant » et menu mobile essayés dans un navigateur sans fenêtre, ainsi que les étapes à cocher, la copie du code et la copie en Markdown.
 - [ ] Lighthouse ≥ 95 en performance, accessibilité et référencement, sur l'accueil et une page de documentation.
 
 ## Lot F : serveur de test et données de démonstration
