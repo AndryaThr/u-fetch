@@ -150,12 +150,48 @@ Aujourd'hui, un lien de téléchargement est traité comme une requête ordinair
 - [ ] Un fichier de 2 Go s'enregistre sur le bureau et sur le web avec une mémoire stable, et son empreinte est la bonne.
 - [ ] Aide mise à jour dans les trois langues.
 
+## Lot I : version web réduite à l'essentiel
+Remplace le premier point du lot D : le web ne montre plus les fonctions avancées pour les expliquer, il ne les montre plus.
+
+- [ ] Gardé : collections et dossiers, requêtes HTTP (méthode, URL, paramètres, en-têtes, body), authentification, variables et environnements, réponse (corps, en-têtes, cookies, temps), historique, recherche, import et export.
+- [ ] Retiré de l'interface web : automatisations, scripts et tests, temps réel, gRPC, SOAP, LLM, MCP, tests de charge, capture, plugins, git, matrice d'environnements, inspection réseau, réglages avancés d'une requête.
+- [ ] Authentification : aucune, Basic, Bearer, clé d'API et OAuth 2. Les autres restent sur le bureau.
+- [ ] Les paramètres tiennent dans un petit panneau : mode clair, sombre ou système, langue, schéma de couleurs, accent, densité et taille du texte. Ni page de paramètres, ni éditeur de schémas.
+- [ ] Une seule entrée « Plus de fonctions dans l'application de bureau » donne la liste et le lien de téléchargement.
+- [ ] Rien n'est perdu : une collection qui contient des éléments avancés s'ouvre, ils sont marqués « bureau seulement » et leurs fichiers ne changent pas. Une requête qui a des scripts l'annonce et part sans les exécuter ; une authentification absente du web bloque l'envoi avec une explication.
+- [ ] Le web reprend l'apparence du bureau : styles, bordures, arrondis, espacement, sélecteurs, rail, onglets et zones redimensionnables. Mêmes composants de `packages/ui`, sans copie.
+- [ ] Le code des fonctions retirées n'est plus chargé par la page ; taille mesurée avant et après.
+- [ ] La notice d'entrée, la comparaison du site et l'aide suivent cette liste, dans les trois langues.
+
+## Lot J : application de bureau, corrections et finitions
+
+### Corrections
+- [ ] Le changement de mode échoue avec « Field “general.colorScheme” is invalid: string expected. ». Cause : un `settings.yaml` écrit avant ce plan contient l'ancienne forme (`light` et `dark`). Elle est convertie à la lecture et au contrôle, mais pas dans le texte réécrit : `update` (`crates/uf-core/src/settings.rs`) refuse alors toute modification, pas seulement le mode, jusqu'à ce qu'un schéma soit choisi. Convertir avant d'écrire, et de même à l'export et à l'import.
+- [ ] Tests : avec un ancien fichier, changer le mode, changer un autre réglage, réinitialiser, exporter et importer.
+- [ ] Éditeur de schémas de couleurs : les noms des couleurs (`bg-subtle`, `method.get`, `string`…) s'affichent en code brut. Leur donner un nom traduit, avec l'identifiant en infobulle ; de même dans les alertes de contraste. « (copie) » et le nom proposé par défaut suivent aussi la langue.
+- [ ] Un test échoue si une couleur n'a pas de nom dans l'une des trois langues.
+
+### Onglets
+- [ ] Les onglets se réordonnent par glisser-déposer, avec un repère à l'endroit du dépôt. L'ordre est gardé au redémarrage ; les onglets épinglés restent entre eux. Bureau seulement.
+- [ ] Même action au clavier et dans le clic droit : déplacer à gauche, déplacer à droite.
+
+### Apparence
+- [ ] Arrondi des bordures réglable, de 0 à 16 px, avec aperçu ; il s'applique aux boutons, champs, cartes et fenêtres.
+- [ ] Espace entre les zones réglable, de 0 à 16 px, avec aperçu.
+- [ ] Les deux partent de la valeur du style choisi (« Automatique ») et se réinitialisent.
+- [ ] Langue choisie dans une liste déroulante, sur le bureau et sur le web.
+
+### Animations
+- [ ] Quelques transitions courtes (100 à 200 ms) : ouverture des fenêtres et des menus, dossiers de l'arbre, onglets ouverts, fermés ou déplacés, volets repliés, arrivée de la réponse, messages. Bureau seulement.
+- [ ] Rien ne retarde une action ni ne bouge pendant la saisie ou le défilement ; aucune animation si le système demande de les réduire.
+
 ## Décisions
 - **Schéma** : un schéma `x` est la paire de fichiers `x-light` et `x-dark`. Le format des fichiers ne change pas ; un thème personnel sans suffixe reste utilisable.
 - **Serveur de mock** : retiré de l'interface seulement. `ufetch mock` et le cœur le gardent.
 - **Composants** : ceux de shadcn quand ils existent (Radix), repris dans `packages/ui/src/ui`.
 - **Notice d'entrée du web** : acceptée une fois par navigateur ; rien n'est écrit avant. Le bandeau permanent disparaît : il ne revient que pour un refus CORS ou un stockage presque plein.
-- **Git sur le web** : absent de la page seule ; un relais d'équipe, qui joint les dépôts, le rend.
+- **Version web réduite** : elle vaut pour la page seule et pour la page avec un relais, qui ne sert plus qu'à joindre les API sans CORS. `ufetch serve` garde l'interface complète : son cœur tourne sur la machine de l'utilisateur.
+- **Git sur le web** : absent, avec ou sans relais (lot I).
 - **Adresses relatives** : la même construction du web vit à la racine d'un agent et sous `/app/` du site.
 - **Rechargement du web** : les fichiers encore tenus par la page qui se ferme sont attendus ; avant, la liste des collections pouvait paraître vide.
 - **Serveur de test** : `yarn demo` l'ouvre sur des ports fixes (4010 à 4020). Il accepte alors les pages web de cette machine seulement ; ailleurs, CORS reste fermé.
@@ -167,4 +203,4 @@ Aujourd'hui, un lien de téléchargement est traité comme une requête ordinair
 - **Illustrations du site** : dessinées en SVG et gardées dans le dépôt ; aucun service extérieur ni image sous licence tierce.
 
 ## État au 26/12/2026
-En pause, à la demande : lots A, B, C, D et F terminés ; lots E (site), G (déploiement) et H (téléchargements) à faire. Restent aussi les vérifications finales (tests complets, tests de bout en bout du bureau) et la reconstruction de `dist`, dont l'application date d'avant ce plan. Rien n'a été vérifié sous Linux.
+En pause, à la demande : lots A, B, C, D et F terminés ; lots E (site), G (déploiement), H (téléchargements), I (web réduit) et J (finitions du bureau) à faire. Le lot J commence par la correction de `general.colorScheme`, qui bloque tous les réglages. Restent aussi les vérifications finales (tests complets, tests de bout en bout du bureau). `dist` contient les lots A, B, C, D et F. Rien n'a été vérifié sous Linux.
