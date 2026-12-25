@@ -9,13 +9,15 @@ publish.workspace = true
 [dependencies]
 uf-app.workspace = true
 uf-core.workspace = true
+base64 = "0.22"
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
-rust-embed = "8"
+rust-embed = { version = "8", features = ["include-exclude"] }
 serde.workspace = true
 serde_json.workspace = true
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+url = "2"
 tokio-util = { version = "0.7", features = ["io"] }
 
 [dev-dependencies]

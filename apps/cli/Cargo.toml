@@ -23,8 +23,10 @@ serde.workspace = true
 serde_json.workspace = true
 strsim = "0.11"
 tempfile = "3"
+time = { version = "0.3", features = ["formatting"] }
 
 [dev-dependencies]
+base64 = "0.22"
 tungstenite = "0.28"
 uf-testkit.workspace = true
 jsonschema = { version = "0.33", default-features = false }

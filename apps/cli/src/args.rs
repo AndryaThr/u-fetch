@@ -378,6 +378,14 @@ pub struct ServeArgs {
     pub port: u16,
     #[arg(long)]
     pub allow_origin: Vec<String>,
+    #[arg(long)]
+    pub relay: bool,
+    #[arg(long, requires = "relay", default_value = "0.0.0.0")]
+    pub host: std::net::IpAddr,
+    #[arg(long, requires = "relay")]
+    pub allowed_hosts: Vec<String>,
+    #[arg(long, requires = "relay", value_hint = ValueHint::FilePath)]
+    pub tokens: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]

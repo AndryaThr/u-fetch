@@ -541,3 +541,18 @@ error-load-response-too-large = Réponse trop grande pour être vérifiée
 error-agent-start-failed = Impossible de démarrer l’agent sur le port { $port } : { $message }
 error-command-unknown = Commande inconnue : { $name }
 error-agent-lost = L’agent n’est plus connecté.
+error-browser-unsupported = Un navigateur ne permet pas « { $feature } ». Utilisez l’agent local (« ufetch serve ») ou l’application de bureau.
+error-browser-blocked = Le navigateur a bloqué l’envoi vers { $url } : le serveur est injoignable, ou il n’autorise pas cette page (CORS). L’agent local (« ufetch serve ») n’a pas cette limite.
+error-browser-redirect = { $url } redirige, et un navigateur ne montre pas la réponse d’une redirection non suivie. Utilisez l’agent local ou l’application de bureau.
+error-browser-header = Un navigateur n’envoie pas l’en-tête « { $name } » à l’ouverture d’un WebSocket. Utilisez l’agent local ou l’application de bureau.
+error-secret-vault-locked = Le coffre de secrets de ce navigateur est verrouillé.
+
+# Relais d’équipe (plan 67)
+error-relay-refused = Le relais a refusé ce jeton. Demandez un nouveau lien à votre équipe.
+error-relay-host-refused = Le relais n’autorise pas l’hôte { $host }. La personne qui le gère peut l’ajouter à --allowed-hosts.
+error-relay-hosts-missing = Un relais a besoin de la liste des hôtes qu’il peut joindre : --allowed-hosts api.example.com
+error-relay-host-invalid = « { $host } » n’est pas un hôte. Attendu : api.example.com, *.example.com ou hôte:port.
+error-relay-tokens-missing = Un relais a besoin du fichier des membres et de leurs jetons : --tokens membres.txt
+error-relay-tokens-invalid = Fichier des jetons, ligne { $line } : { $reason }
+error-relay-tokens-unreadable = Impossible de lire le fichier des jetons { $path } : { $message }
+error-relay-lost = Le relais { $url } ne répond pas.

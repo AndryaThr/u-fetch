@@ -51,7 +51,7 @@ fn text(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
 }
 
 /// Comparaison à temps constant.
-fn same(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0, |diff, (a, b)| diff | (a ^ b)) == 0
 }
 
@@ -98,13 +98,17 @@ pub async fn origin(State(shared): State<Arc<Shared>>, request: Request, next: N
     response
 }
 
-/// Exige `Authorization: Bearer <jeton>`.
-pub async fn token(State(shared): State<Arc<Shared>>, request: Request, next: Next) -> Response {
-    let given = text(request.headers(), header::AUTHORIZATION)
-        .and_then(|value| value.split_once(' '))
+/// Jeton d'`Authorization: Bearer <jeton>`.
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
+    text(headers, header::AUTHORIZATION)?
+        .split_once(' ')
         .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
-        .map(|(_, token)| token.trim());
-    if !given.is_some_and(|given| shared.guard.known_token(given)) {
+        .map(|(_, token)| token.trim())
+}
+
+/// Exige le jeton de l'agent.
+pub async fn token(State(shared): State<Arc<Shared>>, request: Request, next: Next) -> Response {
+    if !bearer(request.headers()).is_some_and(|given| shared.guard.known_token(given)) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     next.run(request).await

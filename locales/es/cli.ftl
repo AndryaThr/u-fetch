@@ -317,5 +317,11 @@ cli-load-regressions = { $count ->
 cli-command-serve = Sirve la interfaz web en este ordenador, con todo lo que hace la aplicación de escritorio.
 cli-option-serve-port = Puerto del agente. 0 elige uno libre.
 cli-option-serve-allow-origin = Otra dirección web autorizada a usar el agente, como https://fetch.example.com. Repetible.
+cli-option-serve-relay = Inicia en su lugar un relé de equipo: solo transmite peticiones HTTP, para los miembros con un token y hacia los hosts de --allowed-hosts.
+cli-option-serve-host = Dirección en la que escucha el relé.
+cli-option-serve-allowed-hosts = Host que el relé puede alcanzar: api.example.com, *.example.com o host:puerto. Repetible, o separados por comas.
+cli-option-serve-tokens = Archivo de los miembros del equipo, uno por línea: un nombre, un espacio, un token de al menos 20 caracteres.
+cli-serve-relay-listening = Relé en { $url }
+cli-serve-relay-token = Dé a cada miembro el enlace { $url }/#relay=<token>. Ponga un proxy HTTPS delante del relé: los tokens y las peticiones pasan por él. Ctrl+C detiene el relé.
 cli-serve-listening = Abra { $url }
 cli-serve-token = Este enlace permite a una página actuar en su lugar, con sus archivos y sus secretos: no lo comparta. Ctrl+C detiene el agente.

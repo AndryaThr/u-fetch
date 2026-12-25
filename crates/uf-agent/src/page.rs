@@ -1,35 +1,67 @@
-//! La page web : ses fichiers, et l'hôte qu'elle est pour les commandes.
+//! Les fichiers de l'interface web.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
-
-use axum::http::{StatusCode, Uri, header};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use serde_json::{Value, json};
-use uf_app::Host;
-use uf_app::command::WriteFile;
-use uf_core::CoreError;
-
-use crate::files::Files;
 
 /// Interface web construite par `yarn web:build`, embarquée dans le binaire.
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../../apps/web/dist"]
 #[allow_missing = true]
+// Embarqué compressé : `<nom>.wasm.br`, écrit par `vite.config.ts`.
+#[exclude = "*.wasm"]
 struct Web;
 
 const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; \
      script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; \
      object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+/// Sans agent, le cœur tourne dans la page : elle joint directement les API qui
+/// l'autorisent, et ses threads partagent leur mémoire (COOP et COEP).
+const OPEN: &str = "'self' http: https: ws: wss:";
+
+/// Page servie par un agent, qui travaille pour elle.
 pub async fn web(uri: Uri) -> Response {
+    let mut response = file(&uri);
+    // Dit à la page que c'est un agent qui la sert (`apps/web/src/main.ts`).
+    response
+        .headers_mut()
+        .insert("server-timing", HeaderValue::from_static("u-fetch-agent"));
+    response
+}
+
+/// Page servie par un relais : elle fait tout elle-même, sauf joindre les API.
+pub async fn alone(uri: Uri) -> Response {
+    let mut response = file(&uri);
+    let headers = response.headers_mut();
+    if headers.contains_key(header::CONTENT_SECURITY_POLICY) {
+        let csp = CSP.replace("connect-src 'self'", &format!("connect-src {OPEN}"));
+        if let Ok(csp) = HeaderValue::from_str(&csp) {
+            headers.insert(header::CONTENT_SECURITY_POLICY, csp);
+        }
+    }
+    headers.insert(
+        "cross-origin-opener-policy",
+        HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(
+        "cross-origin-embedder-policy",
+        HeaderValue::from_static("require-corp"),
+    );
+    response
+}
+
+fn file(uri: &Uri) -> Response {
     let path = match uri.path().trim_start_matches('/') {
         "" => "index.html",
         path => path,
     };
-    let Some(file) = Web::get(path) else {
+    let compressed = path.ends_with(".wasm");
+    let found = if compressed {
+        Web::get(&format!("{path}.br"))
+    } else {
+        Web::get(path)
+    };
+    let Some(file) = found else {
         let status = StatusCode::NOT_FOUND;
         return if path == "index.html" {
             (
@@ -47,7 +79,7 @@ pub async fn web(uri: Uri) -> Response {
     } else {
         "no-cache"
     };
-    (
+    let mut response = (
         [
             (header::CONTENT_TYPE, content_type(path)),
             (header::CACHE_CONTROL, cache),
@@ -57,7 +89,15 @@ pub async fn web(uri: Uri) -> Response {
         ],
         file.data.into_owned(),
     )
-        .into_response()
+        .into_response();
+    if compressed {
+        // Tous les navigateurs le lisent là où la page fonctionne : en HTTPS et sur
+        // cet ordinateur.
+        response
+            .headers_mut()
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("br"));
+    }
+    response
 }
 
 fn content_type(path: &str) -> &'static str {
@@ -73,124 +113,5 @@ fn content_type(path: &str) -> &'static str {
         "ico" => "image/x-icon",
         "woff2" => "font/woff2",
         _ => "application/octet-stream",
-    }
-}
-
-/// Hôte des tâches sans page : personne pour répondre à un dialogue.
-pub struct Nobody;
-
-impl Host for Nobody {
-    fn pick_file(&self, _: &str, _: &[&str]) -> Option<PathBuf> {
-        None
-    }
-    fn pick_folder(&self) -> Option<PathBuf> {
-        None
-    }
-    fn save_file(&self, _: &str, _: WriteFile<'_>) -> Result<Option<String>, CoreError> {
-        Ok(None)
-    }
-    fn open_window(&self, _: &str) -> Result<(), CoreError> {
-        Ok(())
-    }
-    fn open_url(&self, _: &str) -> Result<(), String> {
-        Err("no page is open".to_owned())
-    }
-}
-
-/// Une page connectée : les dialogues s'ouvrent chez elle.
-pub struct Page {
-    /// Messages vers la page ; faux quand elle est partie.
-    send: Box<dyn Fn(Value) -> bool + Send + Sync>,
-    files: Arc<Files>,
-    next: AtomicU64,
-    /// Questions sans réponse. Vidé au départ de la page : l'attente s'arrête.
-    waiting: Mutex<Option<HashMap<u64, mpsc::Sender<Value>>>>,
-}
-
-impl Page {
-    pub fn new(send: impl Fn(Value) -> bool + Send + Sync + 'static, files: Arc<Files>) -> Self {
-        Self {
-            send: Box::new(send),
-            files,
-            next: AtomicU64::new(1),
-            waiting: Mutex::new(Some(HashMap::new())),
-        }
-    }
-
-    fn ask(&self, question: Value) -> Option<Value> {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let (answer, received) = mpsc::channel();
-        self.waiting
-            .lock()
-            .expect("verrou")
-            .as_mut()?
-            .insert(id, answer);
-        if !(self.send)(json!({ "ask": id, "question": question })) {
-            return None;
-        }
-        received.recv().ok().filter(|value| !value.is_null())
-    }
-
-    pub fn answer(&self, id: u64, value: Value) {
-        let waiting = self
-            .waiting
-            .lock()
-            .expect("verrou")
-            .as_mut()
-            .and_then(|waiting| waiting.remove(&id));
-        if let Some(waiting) = waiting {
-            let _ = waiting.send(value);
-        }
-    }
-
-    /// La page est partie : les questions en attente valent « annulé ».
-    pub fn leave(&self) {
-        self.waiting.lock().expect("verrou").take();
-    }
-}
-
-impl Host for Page {
-    fn pick_file(&self, _: &str, extensions: &[&str]) -> Option<PathBuf> {
-        let id = self.ask(json!({ "kind": "file", "extensions": extensions }))?;
-        self.files.take(id.as_str()?)
-    }
-
-    /// Un navigateur ne donne pas le chemin d'un dossier : l'utilisateur l'écrit.
-    fn pick_folder(&self) -> Option<PathBuf> {
-        let mut refused = Value::Null;
-        loop {
-            let answer = self.ask(json!({ "kind": "folder", "refused": refused }))?;
-            let typed = answer.as_str()?.trim();
-            let path = uf_core::collections::expand_home(typed);
-            if path.is_absolute() && path.is_dir() {
-                return Some(path);
-            }
-            refused = typed.into();
-        }
-    }
-
-    fn save_file(&self, name: &str, write: WriteFile<'_>) -> Result<Option<String>, CoreError> {
-        let (id, path) = self.files.place(name).map_err(|e| {
-            CoreError::new("io")
-                .arg("path", name)
-                .arg("message", e.to_string())
-        })?;
-        write(&path)?;
-        self.files.publish(id.clone(), path);
-        let sent = (self.send)(json!({ "save": id, "name": name }));
-        Ok(sent.then(|| name.to_owned()))
-    }
-
-    fn open_window(&self, page: &str) -> Result<(), CoreError> {
-        (self.send)(json!({ "open": page }));
-        Ok(())
-    }
-
-    fn open_url(&self, url: &str) -> Result<(), String> {
-        if (self.send)(json!({ "open": url })) {
-            Ok(())
-        } else {
-            Err("the page is closed".to_owned())
-        }
     }
 }

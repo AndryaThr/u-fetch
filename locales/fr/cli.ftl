@@ -317,5 +317,11 @@ cli-load-regressions = { $count ->
 cli-command-serve = Sert l’interface web sur cet ordinateur, avec tout ce que fait l’application de bureau.
 cli-option-serve-port = Port de l’agent. 0 en choisit un libre.
 cli-option-serve-allow-origin = Autre adresse web autorisée à utiliser l’agent, comme https://fetch.example.com. Répétable.
+cli-option-serve-relay = Lance plutôt un relais d’équipe : il ne fait que transmettre des requêtes HTTP, pour les membres qui ont un jeton et vers les hôtes de --allowed-hosts.
+cli-option-serve-host = Adresse où le relais écoute.
+cli-option-serve-allowed-hosts = Hôte que le relais peut joindre : api.example.com, *.example.com ou hôte:port. Répétable, ou séparés par des virgules.
+cli-option-serve-tokens = Fichier des membres de l’équipe, un par ligne : un nom, un espace, un jeton d’au moins 20 caractères.
+cli-serve-relay-listening = Relais sur { $url }
+cli-serve-relay-token = Donnez à chaque membre le lien { $url }/#relay=<jeton>. Placez un proxy HTTPS devant le relais : les jetons et les requêtes y passent. Ctrl+C arrête le relais.
 cli-serve-listening = Ouvrez { $url }
 cli-serve-token = Ce lien permet à une page d’agir à votre place, avec vos fichiers et vos secrets : ne le partagez pas. Ctrl+C arrête l’agent.

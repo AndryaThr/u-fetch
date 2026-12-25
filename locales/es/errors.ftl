@@ -541,3 +541,18 @@ error-load-response-too-large = Respuesta demasiado grande para comprobarla
 error-agent-start-failed = No se puede iniciar el agente en el puerto { $port }: { $message }
 error-command-unknown = Comando desconocido: { $name }
 error-agent-lost = El agente ya no está conectado.
+error-browser-unsupported = Un navegador no permite «{ $feature }». Use el agente local («ufetch serve») o la aplicación de escritorio.
+error-browser-blocked = El navegador bloqueó el envío a { $url }: no se puede acceder al servidor, o este no autoriza esta página (CORS). El agente local («ufetch serve») no tiene este límite.
+error-browser-redirect = { $url } redirige, y un navegador no muestra la respuesta de una redirección que no se sigue. Use el agente local o la aplicación de escritorio.
+error-browser-header = Un navegador no envía el encabezado «{ $name }» al abrir un WebSocket. Use el agente local o la aplicación de escritorio.
+error-secret-vault-locked = El almacén de secretos de este navegador está bloqueado.
+
+# Relé de equipo (plan 67)
+error-relay-refused = El relé rechazó este token. Pida un nuevo enlace a su equipo.
+error-relay-host-refused = El relé no autoriza el host { $host }. Quien lo gestiona puede añadirlo a --allowed-hosts.
+error-relay-hosts-missing = Un relé necesita la lista de hosts que puede alcanzar: --allowed-hosts api.example.com
+error-relay-host-invalid = «{ $host }» no es un host. Se espera: api.example.com, *.example.com o host:puerto.
+error-relay-tokens-missing = Un relé necesita el archivo de los miembros con sus tokens: --tokens miembros.txt
+error-relay-tokens-invalid = Archivo de tokens, línea { $line }: { $reason }
+error-relay-tokens-unreadable = No se puede leer el archivo de tokens { $path }: { $message }
+error-relay-lost = El relé { $url } no responde.

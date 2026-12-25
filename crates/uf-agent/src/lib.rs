@@ -9,6 +9,7 @@
 mod files;
 mod guard;
 mod page;
+pub mod relay;
 mod socket;
 
 use std::net::{Ipv4Addr, SocketAddr};
@@ -42,7 +43,7 @@ pub struct Options {
 /// Ce que partagent les requêtes.
 struct Shared {
     app: App,
-    commands: Vec<Command>,
+    commands: Arc<Vec<Command>>,
     guard: Guard,
     files: Arc<Files>,
 }
@@ -97,43 +98,69 @@ pub fn start(
     commands: Vec<Command>,
     options: Options,
 ) -> Result<Running, CoreError> {
-    let failed = |e: std::io::Error| {
-        CoreError::new("agent-start-failed")
-            .arg("port", options.port.to_string())
-            .arg("message", e.to_string())
-    };
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(failed)?;
-    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, options.port));
-    let listener = runtime
-        .block_on(tokio::net::TcpListener::bind(address))
-        .map_err(failed)?;
-    let port = listener.local_addr().map_err(failed)?.port();
+    let failed = |e| start_failed(options.port, e);
+    let bound = Bound::open(SocketAddr::from((Ipv4Addr::LOCALHOST, options.port)))?;
+    let port = bound.address.port();
     let token = uf_core::secrets::random_token()?;
     let shared = Arc::new(Shared {
-        app: app(Arc::new(page::Nobody)),
-        commands,
+        app: app(Arc::new(uf_app::page::Nobody)),
+        commands: Arc::new(commands),
         guard: Guard::new(port, token.clone(), options.origins.clone()),
         files: Arc::new(Files::new().map_err(failed)?),
     });
     let router = router(shared);
-    let (stop, stopped) = oneshot::channel::<()>();
-    runtime.spawn(async move {
-        let _ = axum::serve(listener, router)
-            .with_graceful_shutdown(async {
-                let _ = stopped.await;
-            })
-            .await;
-    });
-    Ok(Running {
-        url: format!("http://127.0.0.1:{port}"),
-        token,
-        port,
-        stop: Some(stop),
-        runtime: Some(runtime),
-    })
+    Ok(bound.serve(router, token))
+}
+
+/// Adresse réservée, qui n'attend plus que ses routes.
+struct Bound {
+    runtime: tokio::runtime::Runtime,
+    listener: tokio::net::TcpListener,
+    address: SocketAddr,
+}
+
+impl Bound {
+    fn open(address: SocketAddr) -> Result<Self, CoreError> {
+        let failed = |e: std::io::Error| start_failed(address.port(), e);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .map_err(failed)?;
+        let listener = runtime
+            .block_on(tokio::net::TcpListener::bind(address))
+            .map_err(failed)?;
+        let address = listener.local_addr().map_err(failed)?;
+        Ok(Self {
+            runtime,
+            listener,
+            address,
+        })
+    }
+
+    fn serve(self, router: Router, token: String) -> Running {
+        let (stop, stopped) = oneshot::channel::<()>();
+        let listener = self.listener;
+        self.runtime.spawn(async move {
+            let _ = axum::serve(listener, router)
+                .with_graceful_shutdown(async {
+                    let _ = stopped.await;
+                })
+                .await;
+        });
+        Running {
+            url: format!("http://{}", self.address),
+            token,
+            port: self.address.port(),
+            stop: Some(stop),
+            runtime: Some(self.runtime),
+        }
+    }
+}
+
+fn start_failed(port: u16, e: std::io::Error) -> CoreError {
+    CoreError::new("agent-start-failed")
+        .arg("port", port.to_string())
+        .arg("message", e.to_string())
 }
 
 fn router(shared: Arc<Shared>) -> Router {

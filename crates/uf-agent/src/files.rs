@@ -14,6 +14,7 @@ use futures_util::StreamExt as _;
 use serde::Deserialize;
 use tokio::io::AsyncWriteExt as _;
 use tokio_util::io::ReaderStream;
+use uf_app::page::{self, Files as _};
 
 use crate::Shared;
 
@@ -40,41 +41,23 @@ impl Files {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+}
 
-    /// Emplacement d'un nouveau fichier `name`, seul dans son dossier.
-    pub fn place(&self, name: &str) -> std::io::Result<(String, PathBuf)> {
+impl page::Files for Files {
+    fn place(&self, name: &str) -> std::io::Result<(String, PathBuf)> {
         let id = self.next.fetch_add(1, Ordering::Relaxed).to_string();
         let dir = self.dir.path().join(&id);
         std::fs::create_dir_all(&dir)?;
-        Ok((id, dir.join(safe_name(name))))
+        Ok((id, dir.join(page::safe_name(name))))
     }
 
-    pub fn publish(&self, id: String, path: PathBuf) {
-        self.known().insert(id, path);
+    fn publish(&self, id: &str, path: &FsPath) {
+        self.known().insert(id.to_owned(), path.to_owned());
     }
 
-    /// Le fichier `id`, retiré de la liste : il ne sert qu'une fois.
-    pub fn take(&self, id: &str) -> Option<PathBuf> {
+    /// Retiré de la liste : un identifiant ne sert qu'une fois.
+    fn take(&self, id: &str) -> Option<PathBuf> {
         self.known().remove(id)
-    }
-}
-
-/// Dernier composant du nom, sans caractère interdit sous Windows.
-fn safe_name(name: &str) -> String {
-    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let clean: String = last
-        .chars()
-        .map(|c| match c {
-            '<' | '>' | ':' | '"' | '|' | '?' | '*' => '_',
-            c if c.is_control() => '_',
-            c => c,
-        })
-        .collect();
-    let clean = clean.trim_matches(['.', ' ']);
-    if clean.is_empty() {
-        "file".to_owned()
-    } else {
-        clean.to_owned()
     }
 }
 
@@ -95,7 +78,7 @@ pub async fn upload(
     if write(&path, body).await.is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
-    shared.files.publish(id.clone(), path);
+    shared.files.publish(&id, &path);
     id.into_response()
 }
 
@@ -121,23 +104,5 @@ pub async fn download(State(shared): State<Arc<Shared>>, Path(id): Path<String>)
         )
             .into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_file_name_never_leaves_its_folder() {
-        for (given, kept) in [
-            ("a.json", "a.json"),
-            ("../../etc/passwd", "passwd"),
-            ("C:\\Windows\\x.txt", "x.txt"),
-            ("..", "file"),
-            ("a:b?.txt", "a_b_.txt"),
-        ] {
-            assert_eq!(safe_name(given), kept);
-        }
     }
 }

@@ -317,5 +317,11 @@ cli-load-regressions = { $count ->
 cli-command-serve = Serves the web interface on this computer, with everything the desktop application can do.
 cli-option-serve-port = Port of the agent. 0 picks a free one.
 cli-option-serve-allow-origin = Other web address allowed to use the agent, such as https://fetch.example.com. Repeatable.
+cli-option-serve-relay = Run a team relay instead: it only forwards HTTP requests, for members who have a token and to the hosts in --allowed-hosts.
+cli-option-serve-host = Address the relay listens on.
+cli-option-serve-allowed-hosts = Host the relay may reach: api.example.com, *.example.com or host:port. Repeatable, or separated by commas.
+cli-option-serve-tokens = File of the members of the team, one per line: a name, a space, a token of at least 20 characters.
+cli-serve-relay-listening = Relay on { $url }
+cli-serve-relay-token = Give each member the link { $url }/#relay=<token>. Put an HTTPS proxy in front of the relay: tokens and requests pass through it. Ctrl+C stops the relay.
 cli-serve-listening = Open { $url }
 cli-serve-token = This link lets a page act for you, with your files and your secrets: do not share it. Ctrl+C stops the agent.

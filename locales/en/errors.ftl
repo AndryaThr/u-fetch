@@ -541,3 +541,18 @@ error-load-response-too-large = Response too large to be checked
 error-agent-start-failed = Cannot start the agent on port { $port }: { $message }
 error-command-unknown = Unknown command: { $name }
 error-agent-lost = The agent is no longer connected.
+error-browser-unsupported = A browser does not allow “{ $feature }”. Use the local agent (“ufetch serve”) or the desktop app.
+error-browser-blocked = The browser blocked the request to { $url }: the server cannot be reached, or it does not allow this page (CORS). The local agent (“ufetch serve”) does not have this limit.
+error-browser-redirect = { $url } redirects, and a browser does not show the response of a redirect that is not followed. Use the local agent or the desktop app.
+error-browser-header = A browser does not send the “{ $name }” header when opening a WebSocket. Use the local agent or the desktop app.
+error-secret-vault-locked = This browser’s secret vault is locked.
+
+# Team relay (plan 67)
+error-relay-refused = The relay refused this token. Ask your team for a new link.
+error-relay-host-refused = The relay does not allow the host { $host }. Whoever runs it can add it to --allowed-hosts.
+error-relay-hosts-missing = A relay needs the list of hosts it may reach: --allowed-hosts api.example.com
+error-relay-host-invalid = “{ $host }” is not a host. Expected: api.example.com, *.example.com or host:port.
+error-relay-tokens-missing = A relay needs a file of members with their tokens: --tokens members.txt
+error-relay-tokens-invalid = Tokens file, line { $line }: { $reason }
+error-relay-tokens-unreadable = Cannot read the tokens file { $path }: { $message }
+error-relay-lost = The relay { $url } does not answer.

@@ -69,6 +69,8 @@ fn sample(arg: &Arg, dir: &Path) -> (Vec<String>, Value) {
     .contains(&key_of(arg).as_str())
     {
         return (vec!["7".into()], json!(7));
+    } else if key_of(arg) == "host" {
+        return (vec!["127.0.0.1".into()], json!("127.0.0.1"));
     } else if key_of(arg) == "stage" {
         vec!["10s:5".into(), "1m:0".into()]
     } else if ["interval", "duration"].contains(&key_of(arg).as_str()) {
@@ -120,9 +122,14 @@ fn every_command_reads_the_same_values_from_options_json_and_yaml() {
         // s'excluent (`--into` et `--directory`).
         let all = arguments(&root, &path);
         for tested in &all {
+            let of_relay = ["host", "allowed-hosts", "tokens"].contains(&key_of(tested).as_str());
             let used: Vec<&Arg> = all
                 .iter()
-                .filter(|arg| arg.is_required_set() || arg.get_id() == tested.get_id())
+                .filter(|arg| {
+                    arg.is_required_set()
+                        || arg.get_id() == tested.get_id()
+                        || of_relay && arg.get_id() == "relay"
+                })
                 .copied()
                 .collect();
             let samples: Vec<(&Arg, Vec<String>, Value)> = used
