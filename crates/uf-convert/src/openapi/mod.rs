@@ -678,7 +678,7 @@ fn operation(
             .and_then(Value::as_object)
             .and_then(|c| {
                 c.iter()
-                    .find(|(k, _)| k.contains("json"))
+                    .find(|(k, _)| body_type_for(k) == BodyType::Json)
                     .or_else(|| c.iter().next())
             })
     {
@@ -951,6 +951,31 @@ mod tests {
         assert_eq!(path_template("/a/{id"), "/a/{id");
         assert_eq!(path_template("/a {b { c }/{id}"), "/a {b { c }/:id");
         assert_eq!(template_names("/{a}/{b c}/{d}"), ["a", "d"]);
+    }
+
+    /// Un type de contenu se compare sans tenir compte de la casse, à l'export
+    /// comme à l'import : sinon le corps gagne un niveau de guillemets par aller-retour.
+    #[test]
+    fn a_json_body_survives_whatever_the_case_of_its_content_type() {
+        let text = r#"{"openapi":"3.1.0","info":{"title":"F","version":"1"},"paths":{
+            "/a":{"post":{"operationId":"a","requestBody":{"content":{
+                "text/plain":{"example":"no"},
+                "application/jSon":{"example":{"a":1}}}},"responses":{}}}}}"#;
+        let first = import(&Input::new("f.json", text.as_bytes()), &mut || "id".into()).unwrap();
+        let out = super::export::export(&first);
+        let again = import(
+            &Input::new("f.json", out.files[0].1.as_bytes()),
+            &mut || "id".into(),
+        );
+        assert_eq!(again.unwrap().items, first.items);
+        let ImportItem::Request { request, .. } = &first.items[0] else {
+            panic!("{:?}", first.items);
+        };
+        let content = request.body.as_ref().unwrap().content.as_deref().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(content).unwrap(),
+            json!({ "a": 1 })
+        );
     }
 
     #[test]

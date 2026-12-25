@@ -135,7 +135,9 @@ export function AgentConfirm() {
       </pre>
       <DialogActions>
         {/* Il reçoit le focus : une touche en trop ne vaut pas un accord. */}
-        <Button autoFocus onClick={refuse}>{t("mcp-server-confirm-refuse")}</Button>
+        <Button autoFocus onClick={refuse}>
+          {t("mcp-server-confirm-refuse")}
+        </Button>
         <Button variant="primary" onClick={() => agents.answer(ask.id, true)}>
           {t("mcp-server-confirm-allow")}
         </Button>

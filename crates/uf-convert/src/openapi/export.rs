@@ -14,7 +14,7 @@ use super::sync::{Operation, operation_id, operations, pair, same, shape_of, spl
 use super::{FLOWS, Spec, detect};
 use crate::common::{Export, list, lost};
 use crate::infer::infer;
-use crate::ir::{Import, ImportItem, Input, Note, Report, node_to_json};
+use crate::ir::{Import, ImportItem, Input, Note, Report, body_type_for, node_to_json};
 
 fn json_text(value: &Value) -> String {
     value.to_string()
@@ -133,8 +133,7 @@ fn content_type(request: &Request, kind: BodyType) -> String {
 
 /// Exemple et schéma d'un contenu en texte.
 fn media(content_type: &str, text: &str) -> Value {
-    let parsed = content_type
-        .contains("json")
+    let parsed = (body_type_for(content_type) == BodyType::Json)
         .then(|| serde_json::from_str::<Value>(text).ok())
         .flatten();
     let example = parsed.unwrap_or_else(|| json!(text));
