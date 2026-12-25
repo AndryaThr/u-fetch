@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use tauri::ipc::{InvokeBody, InvokeResponseBody, JavaScriptChannelId};
+use tauri::webview::{PageLoadEvent, PageLoadPayload};
 use tauri::{Manager as _, Runtime, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt as _, FilePath};
 use uf_app::command::{Args, Command, Sink, WriteFile};
@@ -54,6 +55,7 @@ impl Host for Desktop {
             .title("u-fetch")
             .inner_size(1200.0, 800.0)
             .min_inner_size(640.0, 400.0)
+            .visible(!HIDDEN_WHILE_LOADING)
             .build()
             .map(drop)
             .map_err(|e| CoreError::new("window-open-failed").arg("reason", e.to_string()))
@@ -158,9 +160,22 @@ fn body_protocol(
     });
 }
 
+/// Une fenêtre affichée avant sa page est dessinée par WebKitGTK pendant que son
+/// processus web attend le nôtre : tous deux restent bloqués 500 ms. Windows n'a pas
+/// ce défaut, et y démarre plus vite avec une fenêtre visible.
+const HIDDEN_WHILE_LOADING: bool = cfg!(target_os = "linux");
+
+fn reveal(webview: &tauri::Webview, payload: &PageLoadPayload<'_>) {
+    if HIDDEN_WHILE_LOADING && payload.event() == PageLoadEvent::Finished {
+        let _ = webview.window().show();
+    }
+}
+
 /// Lance l'application desktop.
 pub fn run() {
-    let app = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .on_page_load(reveal);
     #[cfg(not(feature = "spike"))]
     let app = {
         let commands = uf_app::commands();
@@ -172,6 +187,7 @@ pub fn run() {
         .manage(spike::Bodies::default())
         .register_asynchronous_uri_scheme_protocol("uf", spike::protocol)
         .on_page_load(|webview, payload| {
+            reveal(webview, payload);
             if !payload.url().path().ends_with("spike.html") {
                 let _ = webview.eval("location.replace('/spike.html')");
             }
@@ -182,8 +198,12 @@ pub fn run() {
             spike::spike_rss,
             spike::spike_report,
         ]);
+    let mut context = tauri::generate_context!();
+    for window in &mut context.config_mut().app.windows {
+        window.visible = !HIDDEN_WHILE_LOADING;
+    }
     let app = app
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("erreur au lancement de l'application");
     // Avant `run`, qui ouvre la fenêtre : la page trouve toujours l'application.
     app.manage(uf_app::start(Arc::new(Desktop(app.handle().clone()))));
