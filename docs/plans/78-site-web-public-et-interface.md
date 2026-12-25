@@ -38,12 +38,48 @@ Domaine prévu : `https://u-fetch.herilanto.com`. Le déploiement se fera plus t
 - [x] Une notice liste tout ce qui manque sur le web, avec le lien de téléchargement.
 - [x] Avant la première entrée : stockage local, informations importantes, liens vers les conditions et la confidentialité.
 
-## Lot E : site (`apps/docs`)
-- [ ] Page d'accueil avec accès à l'application web, à l'aide, aux téléchargements et aux documents légaux.
-- [ ] FAQ, aide complète en markdown, dont la création de plugins.
-- [ ] Conditions d'utilisation, confidentialité, licences tierces.
-- [ ] Page de téléchargement alimentée par `downloads/versions.json`.
-- [ ] L'application web est construite dans `/app/` du même site.
+## Lot E : site (`apps/docs`), refonte totale
+Le site actuel est jugé laid : il est refait de zéro. Seuls restent le contenu markdown, les adresses des pages et la vérification des liens.
+
+### Socle
+- [ ] `apps/docs` passe à React, Tailwind et aux composants shadcn de `packages/ui`, avec les mêmes couleurs que l'application.
+- [ ] Chaque page est écrite en HTML à la construction : elle se lit sans JavaScript et reste indexable. React n'anime ensuite que le menu, les sélecteurs, la recherche et la galerie.
+- [ ] Les adresses actuelles ne changent pas ; `verify.mjs` contrôle toujours les liens internes dans les trois langues.
+
+### En-tête et pied de page
+- [ ] En-tête : icône et nom de l'application, documentation, téléchargements, FAQ, recherche, et un bouton bien visible « Ouvrir l'application web ».
+- [ ] Thème clair, sombre ou système : choix gardé d'une visite à l'autre, sans éclair de la mauvaise couleur au chargement.
+- [ ] Langue choisie dans une liste déroulante (anglais, français, espagnol), qui ouvre la même page dans l'autre langue.
+- [ ] Sur un petit écran, la navigation tient dans un menu.
+- [ ] Pied de page : documentation, téléchargements, code source, conditions, confidentialité, licences.
+
+### Page d'accueil
+- [ ] Première vue : ce que fait u-fetch en une phrase, une grande capture de l'application, « Télécharger » et « Ouvrir l'application web ».
+- [ ] Captures réelles : requête et réponse, collections et git, temps réel, automatisations, tests de charge, thèmes. Chacune existe en clair et en sombre, et suit le thème du site.
+- [ ] Un script prend les captures avec les collections d'`examples/demo`, dans un navigateur sans fenêtre : elles se refont en une commande et ne montrent aucune donnée personnelle.
+- [ ] Images d'ambiance créées pour le site (fond de la première vue, illustrations des sections), en SVG quand c'est possible, en clair et en sombre.
+- [ ] Sections : fonctions principales, protocoles pris en charge, données gardées sur la machine, comparaison du bureau et du web, questions courantes, téléchargement.
+- [ ] Images en AVIF ou WebP, dimensions réservées, chargées à l'approche ; mouvements coupés si le système le demande.
+
+### Documentation
+- [ ] Trois colonnes : navigation à gauche, contenu au centre, sommaire de la page à droite.
+- [ ] Le sommaire suit la lecture et marque la section en cours ; sur un petit écran, il se replie en haut de la page.
+- [ ] En bas de chaque page, « Précédent » et « Suivant » avec le titre de la page visée, dans l'ordre de la navigation.
+- [ ] Blocs de code colorés avec un bouton de copie, lien sur chaque titre, fil d'Ariane.
+- [ ] Aide complète en markdown, dont un guide de création de plugins : modèle, permissions, essai, distribution.
+- [ ] FAQ dans une page à part, liée depuis l'accueil et l'en-tête.
+
+### Téléchargements et documents légaux
+- [ ] Page de téléchargement alimentée par `downloads/versions.json` : le système du visiteur en premier, puis les autres, les empreintes et les anciennes versions.
+- [ ] Conditions d'utilisation (`legal/terms`), confidentialité (`legal/privacy`), licences tierces.
+
+### Application web
+- [ ] Elle est construite dans `/app/` du même site, par une seule commande.
+
+### Vérifications
+- [ ] Accessibilité (axe-core) de l'accueil, d'une page de documentation, des téléchargements et des pages légales, en clair et en sombre.
+- [ ] Navigation, langue, thème, sommaire, « Précédent / Suivant » et menu mobile essayés dans un navigateur sans fenêtre.
+- [ ] Lighthouse ≥ 95 en performance, accessibilité et référencement, sur l'accueil et une page de documentation.
 
 ## Lot F : serveur de test et données de démonstration
 - [x] Le serveur de test couvre tout ce que l'application sait faire.
@@ -63,6 +99,8 @@ Domaine prévu : `https://u-fetch.herilanto.com`. Le déploiement se fera plus t
 - **Serveur de test** : `yarn demo` l'ouvre sur des ports fixes (4010 à 4020). Il accepte alors les pages web de cette machine seulement ; ailleurs, CORS reste fermé.
 - **Démonstration** : sept collections dans `examples/demo`. Un test échoue si une route du serveur n'y est pas appelée ; un autre joue chaque requête et chaque automatisation avec `ufetch run`. gRPC, MQTT et MCP y passent par des automatisations.
 - **Démonstration dans `dist`** : `cargo xtask demo`, appelé à la fin de `cargo xtask package`, les copie dans `portable/data/demo` si elles n'y sont pas. Les archives et les installeurs ne les contiennent pas.
+- **`apps/docs` et `apps/web` restent deux projets, publiés ensemble** : l'application web a besoin d'une page isolée (mémoire partagée, politique de sécurité stricte, service worker, cœur de 17 Mo), et `ufetch serve` l'embarque sans le site. Les fusionner alourdirait les deux. Ils partagent `packages/ui` et le domaine : le site à la racine, l'application sous `/app/`.
+- **Illustrations du site** : dessinées en SVG et gardées dans le dépôt ; aucun service extérieur ni image sous licence tierce.
 
 ## État au 26/12/2026
 En pause, à la demande : lots A, B, C, D et F terminés ; lots E (site) et G (déploiement) à faire. Restent aussi les vérifications finales (tests complets, tests de bout en bout du bureau) et la reconstruction de `dist`, dont l'application date d'avant ce plan. Rien n'a été vérifié sous Linux.
