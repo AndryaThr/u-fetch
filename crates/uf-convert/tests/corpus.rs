@@ -667,3 +667,34 @@ fn composite_soapui_projects_are_assembled_in_order() {
     let request = &out.automations[0].steps[0].soap.as_ref().unwrap().0;
     assert_eq!(request.action.as_deref(), Some("urn:op"));
 }
+
+/// 5 000 requêtes sur 10 niveaux de dossiers, noms en plusieurs écritures : rien ne se
+/// perd, ni à l'import, ni à l'aller-retour.
+#[test]
+fn a_huge_and_deep_collection_round_trips() {
+    use serde_json::{Value, json};
+    const NAMES: [&str; 5] = ["Été", "日本語", "مرحبا", "👩‍🚀 équipe", "a/b\\c: \"d\""];
+    fn level(depth: usize) -> Value {
+        let mut items: Vec<Value> = (0..500)
+            .map(|i| {
+                json!({ "name": format!("{} {depth}-{i}", NAMES[i % 5]), "request": {
+                    "method": "POST", "url": format!("https://a.test/{depth}/{i}?q=é"),
+                    "body": { "mode": "raw", "raw": format!("{} \u{1}\t{i}", NAMES[i % 5]) } } })
+            })
+            .collect();
+        if depth < 10 {
+            items.push(json!({ "name": NAMES[depth % 5], "item": level(depth + 1) }));
+        }
+        Value::Array(items)
+    }
+    let source = json!({
+        "info": { "name": "Énorme",
+            "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+        "item": level(1),
+    });
+    let input = Input::new("enorme.json", source.to_string());
+    let first = uf_convert::import(&input, &mut counter()).unwrap();
+    assert_eq!(first.requests(), 5_000);
+    let (_, second) = round_trip("enorme.json", &first, Format::Postman);
+    assert!(first.items == second.items);
+}

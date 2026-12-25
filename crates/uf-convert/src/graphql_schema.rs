@@ -270,23 +270,37 @@ pub fn detect_introspection(value: &Value) -> bool {
     value.get("data").unwrap_or(value).get("__schema").is_some()
 }
 
-/// Texte qui ressemble à un schéma SDL (définitions de types en tête de ligne).
+/// Vrai si le texte commence, commentaires et description passés, par une définition
+/// SDL. Un source TypeScript s'ouvre pareil (`interface A {`), mais finit ses lignes
+/// par `;`.
 pub fn looks_like_sdl(text: &str) -> bool {
-    text.lines().map(str::trim_start).any(|line| {
-        [
-            "type ",
-            "schema ",
-            "schema{",
-            "interface ",
-            "enum ",
-            "input ",
-            "scalar ",
-            "union ",
-            "extend type ",
-        ]
-        .iter()
-        .any(|p| line.starts_with(p))
-    }) && !text.trim_start().starts_with('{')
+    const KEYWORDS: &[&str] = &[
+        "type",
+        "schema",
+        "schema{",
+        "interface",
+        "enum",
+        "input",
+        "scalar",
+        "union",
+        "extend",
+        "directive",
+    ];
+    let mut rest = text.trim_start();
+    loop {
+        rest = if rest.starts_with('#') {
+            rest.split_once('\n').map_or("", |(_, after)| after)
+        } else if let Some(after) = rest.strip_prefix("\"\"\"") {
+            after.split_once("\"\"\"").map_or("", |(_, after)| after)
+        } else {
+            break;
+        }
+        .trim_start();
+    }
+    rest.split_whitespace()
+        .next()
+        .is_some_and(|word| KEYWORDS.contains(&word))
+        && !text.lines().any(|line| line.trim_end().ends_with(';'))
 }
 
 /// Import d'un schéma (SDL ou introspection) : un fichier `specs/<nom>.graphql`.
@@ -323,6 +337,26 @@ pub fn import(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_schema_looks_like_one() {
+        for sdl in [
+            "type Query { a: Int }",
+            "# Schéma\n\"\"\"\nDoc\n\"\"\"\ntype Query {\n  a: Int\n}",
+            "schema{ query: Q }",
+            "directive @a on FIELD",
+        ] {
+            assert!(looks_like_sdl(sdl), "{sdl}");
+        }
+        for other in [
+            "import a from 'a';\ntype X = { a: string };",
+            "interface A {\n  b: string;\n}",
+            "Une note.\ntype de chose",
+            "",
+        ] {
+            assert!(!looks_like_sdl(other), "{other}");
+        }
+    }
 
     #[test]
     fn converts_objects_enums_inputs_and_deprecations() {

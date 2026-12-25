@@ -38,57 +38,130 @@ pub fn detect(text: &str) -> bool {
 }
 
 fn normalize(text: &str) -> String {
-    let mut out = text
-        .replace("`\n", " ")
-        .replace("`\r\n", " ")
-        .replace("^\n", " ")
-        .replace("^\r\n", " ");
-    out = out.replace("\\\n", " ").replace("\\\r\n", " ");
-    out.trim().to_owned()
+    let text = text.replace("\r\n", "\n");
+    // « Copier comme cURL (cmd) » : `^` protège le caractère qui suit, guillemets compris.
+    let text = if text.contains("^\"") {
+        let mut out = String::with_capacity(text.len());
+        let mut chars = text.chars();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '^' => match chars.next() {
+                    Some('\n') => out.push(' '),
+                    Some(kept) => out.push(kept),
+                    None => {}
+                },
+                ch => out.push(ch),
+            }
+        }
+        out
+    } else {
+        text.replace("^\n", " ")
+    };
+    text.replace("`\n", " ")
+        .replace("\\\n", " ")
+        .trim()
+        .to_owned()
 }
 
+/// Suite d'une chaîne `$'…'` de bash, jusqu'à l'apostrophe fermante : c'est ainsi que
+/// les navigateurs écrivent un texte qui contient `'`, `!` ou un retour à la ligne.
+fn ansi_c(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String> {
+    let mut out = Vec::new();
+    let push = |out: &mut Vec<u8>, ch: char| out.extend(ch.encode_utf8(&mut [0; 4]).bytes());
+    let mut high = None;
+    loop {
+        let ch = chars.next()?;
+        if ch == '\'' {
+            return Some(String::from_utf8_lossy(&out).into_owned());
+        }
+        if ch != '\\' {
+            push(&mut out, ch);
+            continue;
+        }
+        let kind = chars.next()?;
+        let (radix, most) = match kind {
+            'x' => (16, 2),
+            'u' => (16, 4),
+            'U' => (16, 8),
+            '0'..='7' => (8, 3),
+            other => {
+                push(
+                    &mut out,
+                    match other {
+                        'n' => '\n',
+                        'r' => '\r',
+                        't' => '\t',
+                        'a' => '\u{7}',
+                        'b' => '\u{8}',
+                        'e' | 'E' => '\u{1b}',
+                        'f' => '\u{c}',
+                        'v' => '\u{b}',
+                        other => other,
+                    },
+                );
+                continue;
+            }
+        };
+        let mut code = kind.to_digit(8).unwrap_or(0);
+        for _ in usize::from(radix == 8)..most {
+            let Some(digit) = chars.peek().and_then(|c| c.to_digit(radix)) else {
+                break;
+            };
+            code = code * radix + digit;
+            chars.next();
+        }
+        match (kind, high.take(), code) {
+            // Un octet, morceau possible d'un caractère UTF-8.
+            ('x' | '0'..='7', _, code) => out.push(code as u8),
+            (_, _, 0xD800..=0xDBFF) => high = Some(code),
+            (_, Some(high), 0xDC00..=0xDFFF) => {
+                let code = 0x10000 + ((high - 0xD800) << 10) + (code - 0xDC00);
+                push(&mut out, char::from_u32(code).unwrap_or('\u{fffd}'));
+            }
+            (_, _, code) => push(&mut out, char::from_u32(code).unwrap_or('\u{fffd}')),
+        }
+    }
+}
+
+/// Mots de la commande, selon les règles de citation d'un shell POSIX.
 fn tokenize(text: &str) -> Result<Vec<String>, CoreError> {
-    let chars: Vec<char> = text.chars().collect();
+    let unclosed = || invalid("guillemet non fermé");
+    let mut chars = text.chars().peekable();
     let mut tokens = Vec::new();
-    let mut current = String::new();
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for &ch in &chars {
-        if escaped {
-            current.push(ch);
-            escaped = false;
-            continue;
-        }
-        if ch == '\\' && quote != Some('\'') {
-            escaped = true;
-            continue;
-        }
-        if let Some(q) = quote {
-            if ch == q {
-                quote = None;
-            } else {
-                current.push(ch);
-            }
-            continue;
-        }
-        if ch == '\'' || ch == '"' {
-            quote = Some(ch);
-            continue;
-        }
+    // `None` entre deux mots : `''` est un mot vide, pas une absence.
+    let mut current: Option<String> = None;
+    while let Some(ch) = chars.next() {
         if ch.is_whitespace() {
-            if !current.is_empty() {
-                tokens.push(std::mem::take(&mut current));
+            tokens.extend(current.take());
+            continue;
+        }
+        let word = current.get_or_insert_default();
+        match ch {
+            '\\' => word.extend(chars.next()),
+            '\'' => loop {
+                match chars.next().ok_or_else(unclosed)? {
+                    '\'' => break,
+                    ch => word.push(ch),
+                }
+            },
+            '$' if chars.next_if_eq(&'\'').is_some() => {
+                word.push_str(&ansi_c(&mut chars).ok_or_else(unclosed)?);
             }
-        } else {
-            current.push(ch);
+            '"' => loop {
+                match chars.next().ok_or_else(unclosed)? {
+                    '"' => break,
+                    '\\' => match chars.next().ok_or_else(unclosed)? {
+                        kept @ ('"' | '\\' | '$' | '`') => word.push(kept),
+                        // Entre guillemets, `\` ne protège rien d'autre.
+                        other => word.extend(['\\', other]),
+                    },
+                    ch => word.push(ch),
+                }
+            },
+            ch => word.push(ch),
         }
     }
-    if quote.is_some() {
-        return Err(invalid("guillemet non fermé"));
-    }
-    if !current.is_empty() {
-        tokens.push(current);
-    }
+    tokens.extend(current);
     Ok(tokens)
 }
 
@@ -286,6 +359,26 @@ mod tests {
         );
         assert_eq!(parsed.headers[1].1, "it's ok");
         assert_eq!(parsed.body, Some(CurlBody::Text("{\"name\":\"é\"}".into())));
+    }
+
+    /// Ce que copient les navigateurs : bash (`$'…'`), puis `cmd` (`^`).
+    #[test]
+    fn reads_the_quoting_of_browsers() {
+        let body = |source: &str| match parse(source).unwrap().body {
+            Some(CurlBody::Text(text)) => text,
+            other => panic!("{other:?}"),
+        };
+        let bash = r#"curl 'https://a.test/' -H $'cookie: a=\'b\'' --data-raw $'{"t":"it\'s \u0021 \\n \xc3\xa9 \ud83d\ude00"}'"#;
+        assert_eq!(body(bash), r#"{"t":"it's ! \n é 😀"}"#);
+        assert_eq!(parse(bash).unwrap().headers[0].1, "a='b'");
+        let cmd = "curl ^\"https://a.test/?a=1^&b=2^\" ^\r\n  -H ^\"accept: */*^\" ^\r\n  --data-raw ^\"^{^\\^\"a^\\^\":^\\^\"50^%^\\^\"^}^\"";
+        assert_eq!(body(cmd), r#"{"a":"50%"}"#);
+        assert_eq!(parse(cmd).unwrap().url, "https://a.test/?a=1&b=2");
+        // Un mot vide compte : sans lui, `-H` serait pris pour le corps.
+        let empty = parse("curl https://a.test/ --data-raw '' -H 'x: 1'").unwrap();
+        assert_eq!((empty.method.as_str(), empty.headers.len()), ("POST", 1));
+        assert_eq!(body(r#"curl https://a.test/ -d "a\nb\"c""#), "a\\nb\"c");
+        assert!(parse("curl $'abc").is_err());
     }
 
     #[test]

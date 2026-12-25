@@ -425,10 +425,7 @@ pub fn full_url(url: &str, params: &[KeyValue]) -> String {
     if query.is_empty() {
         return url.to_owned();
     }
-    let (base, hash) = match url.find('#') {
-        Some(at) => url.split_at(at),
-        None => (url, ""),
-    };
+    let (base, hash) = split_fragment(url);
     let mark = match base.split_once('?') {
         None => "?",
         Some((_, "")) => "",
@@ -484,10 +481,7 @@ pub fn url_following(url: &str, params: &[KeyValue]) -> String {
     if agree {
         return url.to_owned();
     }
-    let (base, hash) = match url.find('#') {
-        Some(at) => url.split_at(at),
-        None => (url, ""),
-    };
+    let (base, hash) = split_fragment(url);
     let base = base.split('?').next().unwrap_or(base);
     full_url(&format!("{base}{hash}"), params)
 }
@@ -501,13 +495,40 @@ pub fn bare_url(url: &str, params: &[KeyValue]) -> String {
     }
 }
 
+/// `text` dont l'intérieur des `{{…}}` est neutralisé, à longueur égale : un `#` ou un
+/// `&` dans un nom de variable n'y sépare rien.
+fn masked(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("{{") {
+        let Some(end) = after.find("}}") else {
+            break;
+        };
+        out.push_str(before);
+        out.push_str(&"_".repeat(end + 4));
+        rest = &after[end + 2..];
+    }
+    out + rest
+}
+
+/// URL et son fragment, `#` compris.
+fn split_fragment(url: &str) -> (&str, &str) {
+    url.split_at(masked(url).find('#').unwrap_or(url.len()))
+}
+
 /// Paramètres lus dans la chaîne de requête d'une URL.
 pub fn query_params(url: &str) -> Vec<KeyValue> {
-    let Some((_, query)) = url.split('#').next().unwrap_or(url).split_once('?') else {
+    let Some((_, query)) = split_fragment(url).0.split_once('?') else {
         return Vec::new();
     };
-    query
-        .split('&')
+    let ends = masked(query);
+    let mut start = 0;
+    ends.split('&')
+        .map(|part| {
+            let pair = &query[start..start + part.len()];
+            start += part.len() + 1;
+            pair
+        })
         .filter(|p| !p.is_empty())
         .map(|pair| match pair.split_once('=') {
             Some((name, value)) => kv(name, value),
