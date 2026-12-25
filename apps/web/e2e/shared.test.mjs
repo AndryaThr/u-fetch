@@ -60,6 +60,15 @@ scripts:
     pm.test("total faux", () => pm.expect(total).to.eql(24));
     pm.test("total lisible", () => pm.expect(\`\${total} é\`).to.match(/^25/));
 `,
+  "collection/chart.req.yaml": `format: 1
+id: CHART
+name: Chart
+method: GET
+url: "{{baseUrl}}/open/chart"
+scripts:
+  postResponse: |
+    pm.visualizer.set("<h1 id='t'>{{title}}</h1><script>document.getElementById('t').dataset.seen = self.origin + pm.getData().title</script>", { title: "Orders" });
+`,
   "automations/export.auto.yaml": `format: 1
 id: A1
 name: Export
@@ -113,6 +122,17 @@ async function report(page) {
   return timeless(JSON.parse(readFileSync(await download.path(), "utf8")));
 }
 
+/** Envoie la requête au visualiseur : son gabarit s'affiche dans une page isolée. */
+async function draw(page) {
+  await page.getByRole("treeitem", { name: /Chart/ }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByRole("tab", { name: "Visualization" }).click();
+  const title = page.frameLocator("iframe").locator("#t[data-seen]");
+  assert.equal(await title.textContent(), "Orders");
+  // « null » : une origine opaque, sans accès à l'application.
+  assert.equal(await title.getAttribute("data-seen"), "nullOrders");
+}
+
 /** Exécute l'automatisation. */
 async function automate(page) {
   await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -164,7 +184,7 @@ test("le runner rend le même rapport", async () => {
   );
   assert.equal(run.code, 1, run.text);
   expected = timeless(JSON.parse(readFileSync(join(dir, "n.json"), "utf8")));
-  assert.equal(expected.results.length, 2, run.text);
+  assert.equal(expected.results.length, 3, run.text);
 
   await page.goto(`http://127.0.0.1:${site.port}/`);
   await page.getByRole("button", { name: "Add folder" }).waitFor();
@@ -208,6 +228,8 @@ test("l'automatisation écrit les mêmes fichiers", async () => {
   }, OUTPUTS);
   assert.deepEqual(found, expected);
 });
+
+test("le gabarit d'un script s'affiche, isolé de l'application", () => draw(w.page));
 
 test("une connexion OAuth revient dans la page, et son jeton part", async () => {
   const { page, context } = w;
@@ -254,6 +276,7 @@ test("par l'agent, le rapport et les fichiers sont encore les mêmes", async () 
     assert.deepEqual(await report(page), expected);
     await automate(page);
     assert.deepEqual(written("agent/shop"), written("shop"));
+    await draw(page);
     assert.deepEqual(browser.problems, []);
   } finally {
     await browser.context.close();

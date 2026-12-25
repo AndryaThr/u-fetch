@@ -2429,7 +2429,7 @@ export const createCommands = (invoke: Invoke) => ({
 	gitBranchDelete: (collectionId: string, name: string, force: boolean) => invoke("git_branch_delete", { collectionId, name, force }) as Promise<GitOverview>,
 	gitMerge: (collectionId: string, name: string, noFf: boolean) => invoke("git_merge", { collectionId, name, noFf }) as Promise<GitOverview>,
 	gitFetch: (collectionId: string, remote: string | null, prune: boolean) => invoke("git_fetch", { collectionId, remote, prune }) as Promise<GitOverview>,
-	/** Pull en avance rapide seulement (jamais de fusion ni de rebase implicite). */
+	/** Pull, par fusion ou par rebase selon `git.pullMode`. */
 	gitPull: (collectionId: string, remote: string | null) => invoke("git_pull", { collectionId, remote }) as Promise<GitOverview>,
 	gitPush: (collectionId: string, remote: string | null, setUpstream: boolean) => invoke("git_push", { collectionId, remote, setUpstream }) as Promise<GitOverview>,
 	gitStashPush: (collectionId: string, message: string | null, untracked: boolean) => invoke("git_stash_push", { collectionId, message, untracked }) as Promise<GitOverview>,

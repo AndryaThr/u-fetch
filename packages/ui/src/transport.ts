@@ -435,6 +435,8 @@ export interface Transport {
   responseJsonpath(execId: number, expression: string): Promise<JsonValue[]>;
   /** Lit une réponse hors des commandes, par `bodyPath` ou `linesPath`. */
   readBody(path: string, signal?: AbortSignal): Promise<Response>;
+  /** Adresse de `frame.html`, que l'hôte sert avec sa propre politique (`ScriptFrame`). */
+  frame: string;
   /** Prépare la vue par lignes d'un gros body (lue ensuite par `linesPath`). */
   responseLines(execId: number, pretty: boolean): Promise<LinesInfo>;
   /** Enregistre le body dans un fichier choisi par l'utilisateur ; faux si annulé. */
@@ -593,7 +595,7 @@ export interface Transport {
   gitBranchDelete(collectionId: string, name: string, force: boolean): Promise<GitOverview>;
   gitMerge(collectionId: string, name: string, noFf: boolean): Promise<GitOverview>;
   gitFetch(collectionId: string, remote: string | null, prune: boolean): Promise<GitOverview>;
-  /** Pull en avance rapide seulement (jamais de fusion implicite). */
+  /** Pull, par fusion ou par rebase selon `git.pullMode`. */
   gitPull(collectionId: string, remote: string | null): Promise<GitOverview>;
   gitPush(collectionId: string, remote: string | null, setUpstream: boolean): Promise<GitOverview>;
   gitStashPush(

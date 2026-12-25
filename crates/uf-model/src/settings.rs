@@ -73,8 +73,6 @@ record! {
     /// Demander confirmation avant les actions destructrices.
     pub struct Confirmations {
         opt delete_item: Option<bool> = "deleteItem",
-        opt delete_collection: Option<bool> = "deleteCollection",
-        opt close_unsaved: Option<bool> = "closeUnsaved",
         /// Demander confirmation avant d'envoyer avec un environnement protégé.
         opt send_protected: Option<bool> = "sendProtected",
     }
@@ -259,7 +257,6 @@ record! {
 
 record! {
     pub struct SecuritySettings {
-        opt check_updates: Option<bool> = "checkUpdates",
         opt mask_secrets: Option<bool> = "maskSecrets",
     }
 }
@@ -400,8 +397,6 @@ pub fn builtin(version: &str) -> AppSettings {
             }),
             confirmations: Some(Confirmations {
                 delete_item: Some(true),
-                delete_collection: Some(true),
-                close_unsaved: Some(true),
                 send_protected: Some(true),
                 extra: Default::default(),
             }),
@@ -473,7 +468,6 @@ pub fn builtin(version: &str) -> AppSettings {
             extra: Default::default(),
         }),
         security: Some(SecuritySettings {
-            check_updates: Some(false),
             mask_secrets: Some(true),
             extra: Default::default(),
         }),

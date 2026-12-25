@@ -169,12 +169,6 @@
         "deleteItem": {
           "type": "boolean"
         },
-        "deleteCollection": {
-          "type": "boolean"
-        },
-        "closeUnsaved": {
-          "type": "boolean"
-        },
         "sendProtected": {
           "description": "Demander confirmation avant d'envoyer avec un environnement protégé.",
           "type": "boolean"
@@ -496,9 +490,6 @@
     "SecuritySettings": {
       "type": "object",
       "properties": {
-        "checkUpdates": {
-          "type": "boolean"
-        },
         "maskSecrets": {
           "type": "boolean"
         }

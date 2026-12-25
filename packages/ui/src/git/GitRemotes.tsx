@@ -6,7 +6,7 @@ import { Input } from "../ui/field";
 import { ConfirmDialog } from "../ui/notice";
 import type { GitPanelProps } from "./GitShared";
 
-/** Remotes : ajouter, modifier, supprimer, fetch/prune, pull ff-only, force-with-lease (plan 37). */
+/** Remotes : ajouter, modifier, supprimer, fetch/prune, pull, force-with-lease (plan 37). */
 export function GitRemotes({ collectionId, snapshot, busy, act }: GitPanelProps) {
   const { i18n, transport } = useApp();
   const { t } = i18n;
@@ -66,7 +66,7 @@ export function GitRemotes({ collectionId, snapshot, busy, act }: GitPanelProps)
           {t("git-fetch-all")}
         </Button>
         <Button disabled={busy} onClick={() => act(() => transport.gitPull(collectionId, null))}>
-          {t("git-pull-ff-only")}
+          {t("git-pull")}
         </Button>
         <Button variant="danger" disabled={busy} onClick={() => setLease(true)}>
           {t("git-remote-push-force-lease")}

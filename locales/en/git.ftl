@@ -173,7 +173,6 @@ git-remote-fetch = Fetch
 git-remote-fetch-prune = Fetch with prune
 git-fetch-all = Fetch all
 git-prune = Prune deleted remote refs
-git-pull-ff-only = Pull (fast-forward only)
 git-remote-push-force-lease = Push force-with-lease
 git-force-lease-confirm = Overwrite the remote branch with force-with-lease?
 git-force-lease-warning = Remote commits unknown to your copy will be overwritten: { $count } remote commit(s) behind. A plain force is never offered; fetching first makes the lease safer.

@@ -26,6 +26,8 @@ async function cached(request, path) {
   if (!response.ok) return response;
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(HEADERS)) headers.set(name, value);
+  // Contenus à scripts : isolés de l'application par une origine opaque.
+  if (path === "/frame.html") headers.set("Content-Security-Policy", "sandbox allow-scripts");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

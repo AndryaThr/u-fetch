@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { EffectiveAuth } from "../bindings";
-import { useApp } from "../context";
+import { useApp, useSecretType } from "../context";
 import { Field, Input, Select, Textarea } from "../ui/field";
 import { TokenSection } from "../tokens/TokenSection";
 import { PluginAuth } from "../plugins/PluginAuth";
@@ -174,6 +174,7 @@ function AuthField({
   auth: AuthDraft;
   onChange(auth: AuthDraft): void;
 }) {
+  const secretType = useSecretType();
   const { t } = useApp().i18n;
   const set = (value: unknown) => {
     // Un champ vidé quitte le fichier : le cœur applique alors sa valeur par défaut.
@@ -221,7 +222,7 @@ function AuthField({
         />
       ) : (
         <Input
-          type={kind === "password" ? "password" : "text"}
+          type={kind === "password" ? secretType : "text"}
           placeholder={placeholder}
           value={value}
           onChange={(e) => set(e.target.value)}

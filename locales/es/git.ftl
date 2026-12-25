@@ -173,7 +173,6 @@ git-remote-fetch = Fetch
 git-remote-fetch-prune = Fetch con prune
 git-fetch-all = Fetch de todos
 git-prune = Podar las refs remotas desaparecidas (prune)
-git-pull-ff-only = Pull (solo avance rápido)
 git-remote-push-force-lease = Push force-with-lease
 git-force-lease-confirm = ¿Sobrescribir la rama remota con force-with-lease?
 git-force-lease-warning = Se sobrescribirán los commits remotos desconocidos para su copia: { $count } commit(s) remotos por detrás. Nunca se ofrece un force simple; un fetch previo hace el lease más seguro.

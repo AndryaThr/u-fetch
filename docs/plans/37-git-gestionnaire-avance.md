@@ -67,3 +67,7 @@ Confirmation qui montre ce qui sera perdu : reset hard (fichiers et lignes), sup
 - Vérification Linux et dans l'application lancée (non faites dans ce worktree : seuls les tests automatiques ont tourné).
 - Brancher le scan de secrets du plan 38 dans `commit_checked` et exposer éventuellement un réglage `git.scanBeforeCommit`.
 - Le bouton « Tout sélectionner » dans un diff n'existe pas : on sélectionne bloc par bloc ou ligne à ligne.
+
+## Révision du plan 65
+
+- Le pull suit `git.pullMode` : avance rapide si possible, sinon fusion ou rebase. `--ff-only` partout rendait ce réglage sans effet et faisait échouer la synchronisation après commit dès que le distant avait avancé. Les conflits passent par le même écran qu'une fusion.

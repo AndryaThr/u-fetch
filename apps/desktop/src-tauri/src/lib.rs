@@ -95,8 +95,20 @@ fn invoke<R: Runtime>(commands: &[Command], invoke: tauri::ipc::Invoke<R>) -> bo
     true
 }
 
+/// `frame.html`, dans une origine opaque : ni IPC, ni données de l'application.
+fn frame() -> tauri::http::Response<Vec<u8>> {
+    let page = include_bytes!("../../../../packages/ui/src/request/frame.html");
+    let mut response = tauri::http::Response::new(page.to_vec());
+    let headers = response.headers_mut();
+    let value = tauri::http::HeaderValue::from_static;
+    headers.insert("Content-Type", value("text/html; charset=utf-8"));
+    headers.insert("Content-Security-Policy", value("sandbox allow-scripts"));
+    response
+}
+
 /// Protocole `uf://…/body/{exec_id}` et `uf://…/lines/{exec_id}` : lit les réponses
-/// sans passer par l'IPC. `X-Body-Size` donne la taille totale d'un body.
+/// sans passer par l'IPC. `X-Body-Size` donne la taille totale d'un body. `uf://…/frame`
+/// est la page isolée des contenus à scripts.
 #[cfg(not(feature = "spike"))]
 fn body_protocol(
     ctx: tauri::UriSchemeContext<'_, tauri::Wry>,
@@ -104,6 +116,10 @@ fn body_protocol(
     responder: tauri::UriSchemeResponder,
 ) {
     use tauri::http::{Response, StatusCode};
+    if request.uri().path() == "/frame" {
+        responder.respond(frame());
+        return;
+    }
     let app = ctx.app_handle().state::<App>().inner().clone();
     std::thread::spawn(move || {
         let uri = request.uri();
@@ -233,6 +249,16 @@ mod tests {
             },
         )
         .map(|body| body.deserialize().expect("json"))
+    }
+
+    #[test]
+    fn pages_with_scripts_are_isolated() {
+        let response = frame();
+        assert_eq!(
+            response.headers()["Content-Security-Policy"],
+            "sandbox allow-scripts"
+        );
+        assert!(String::from_utf8_lossy(response.body()).contains("uf-frame"));
     }
 
     #[test]

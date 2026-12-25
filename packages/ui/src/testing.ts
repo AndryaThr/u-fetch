@@ -719,6 +719,7 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     appInfo: async () => ({ name: "u-fetch", version: "1.2.3", systemLanguage: "en" }),
     uiReady: async () => {},
     readBody: async () => new Response(null, { status: 404 }),
+    frame: "about:blank",
     systemFonts: async () => ["Arial", "Segoe UI"],
     paletteSearch: async (query, items) =>
       items.flatMap((item, index): Match[] => {

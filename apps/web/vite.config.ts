@@ -55,8 +55,11 @@ function offline(): Plugin {
     generateBundle: {
       order: "post",
       handler(_options, bundle) {
+        const frame = readFileSync("../../packages/ui/src/request/frame.html", "utf8");
+        this.emitFile({ type: "asset", fileName: "frame.html", source: frame });
         const files = [
           "/",
+          "/frame.html",
           ...[...Object.keys(bundle), ...readdirSync(PUBLIC)]
             .filter((name) => name !== "index.html")
             .map((name) => `/${name}`),
@@ -64,7 +67,9 @@ function offline(): Plugin {
         const worker = readFileSync("src/sw.js", "utf8");
         const page = bundle["index.html"];
         const version = createHash("sha256")
-          .update(worker + files.join() + (page?.type === "asset" ? String(page.source) : ""))
+          .update(
+            worker + frame + files.join() + (page?.type === "asset" ? String(page.source) : ""),
+          )
           .digest("hex");
         this.emitFile({
           type: "asset",

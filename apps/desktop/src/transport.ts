@@ -19,4 +19,5 @@ export const tauriTransport = createTransport({
       ),
     ),
   readBody: (path, signal) => fetch(bodies + path, { signal }),
+  frame: `${bodies}/frame`,
 });

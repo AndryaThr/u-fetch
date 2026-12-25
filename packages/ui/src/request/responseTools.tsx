@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { JsonValue, TablePage } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
@@ -41,6 +41,7 @@ export function PathTools({
   execId,
   xml = false,
   start = xml ? "/*" : "$",
+  table: tableFirst = false,
   onAssertion,
   onSchema,
   hasSchema,
@@ -50,6 +51,8 @@ export function PathTools({
   xml?: boolean;
   /** Chemin de départ. */
   start?: string;
+  /** Ouvre directement le tableau de la réponse. */
+  table?: boolean;
   /** Code JavaScript à ajouter au script post-réponse ; absent si la requête n'en a pas. */
   onAssertion?(code: string): void;
   /** Schéma de la réponse entière à attendre ; absent si la requête n'a pas d'attentes. */
@@ -69,6 +72,10 @@ export function PathTools({
       const page = await transport.responseTable(execId, from === "$" ? null : from, offset, 100);
       setResult({ page, path: from });
     });
+  const openTable = useEffectEvent(() => void table(start, 0));
+  useEffect(() => {
+    if (tableFirst) openTable();
+  }, [tableFirst]);
   const assert = (kind: Assertion) =>
     run(async () => {
       const values = await transport.responseJsonpath(execId, wanted);

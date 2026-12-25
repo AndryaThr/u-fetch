@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { CoreError, IndexEntry, StepResult } from "../bindings";
-import { useApp } from "../context";
+import { useApp, useSecretType } from "../context";
 import { EnvironmentSelect, ProtectedConfirm } from "../environments/EnvironmentSelect";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
@@ -422,6 +422,7 @@ function InputValues({
   values: Record<string, string>;
   onChange(values: Record<string, string>): void;
 }) {
+  const secretType = useSecretType();
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-2">
       {inputs
@@ -430,7 +431,7 @@ function InputValues({
           <label key={name} className="flex items-center gap-2" title={description}>
             <span className="text-fg-muted">{name}</span>
             <Input
-              type={secret ? "password" : "text"}
+              type={secret ? secretType : "text"}
               className="w-44"
               placeholder={secret ? undefined : fallback}
               value={values[name] ?? ""}

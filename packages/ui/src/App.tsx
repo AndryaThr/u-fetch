@@ -15,7 +15,7 @@ import { createFonts, type FontSettings } from "./theme/fonts";
 import { createThemes } from "./theme/themes";
 import type { Transport } from "./transport";
 import { createTrees } from "./tree/store";
-import { parseUiState, UI_STATE_KEY, type UiState } from "./uiState";
+import { DEFAULT_UI_STATE, parseUiState, UI_STATE_KEY, type UiState } from "./uiState";
 
 const ignore = () => {};
 
@@ -95,7 +95,11 @@ export function App({ transport }: { transport: Transport }) {
 
   useEffect(() => {
     const read = collection ? Promise.resolve(null) : transport.uiStateGet(UI_STATE_KEY);
-    void read.catch(() => null).then((text) => setInitial(parseUiState(text)));
+    void Promise.all([read.catch(() => null), runtime.settings.loaded]).then(([text]) => {
+      const state = parseUiState(text);
+      const empty = runtime.settings.get<string>("general.startup") === "empty";
+      setInitial(empty ? { ...state, tabs: DEFAULT_UI_STATE.tabs } : state);
+    });
     transport.appInfo().then((value) => {
       setInfo(value);
       runtime.setSystemLanguage(value.systemLanguage);

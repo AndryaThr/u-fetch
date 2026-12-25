@@ -6,6 +6,7 @@ export interface Core {
   /** Un argument fonction reçoit les messages d'un flux. */
   invoke: Invoke;
   readBody: Transport["readBody"];
+  frame: Transport["frame"];
 }
 
 const ignore = () => {};
@@ -14,11 +15,12 @@ const ignore = () => {};
  * Transport complet au-dessus d'un cœur. L'annotation fait échouer `tsc` si les
  * commandes générées depuis Rust et `Transport` divergent.
  */
-export function createTransport({ invoke, readBody }: Core): Transport {
+export function createTransport({ invoke, readBody, frame }: Core): Transport {
   const commands = createCommands(invoke);
   return {
     ...commands,
     readBody,
+    frame,
     onSettingsChanged: async (listener) => {
       await commands.settingsWatch(listener);
     },

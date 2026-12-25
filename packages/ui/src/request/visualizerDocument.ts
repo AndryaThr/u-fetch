@@ -21,7 +21,7 @@ export function visualizerDocument(
 ): string {
   const origins = cleanOrigins(allowedOrigins);
   const extra = origins.length ? ` ${origins.join(" ")}` : "";
-  const csp = `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:${extra}; connect-src${origins.length ? ` ${extra.trim()}` : " 'none'"}; font-src data:${extra}`;
+  const csp = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:${extra}; connect-src${origins.length ? ` ${extra.trim()}` : " 'none'"}; font-src data:${extra}`;
   const template = scriptJson(visualizer.template);
   const data = scriptJson(visualizer.data);
   const script = [

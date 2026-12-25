@@ -16,7 +16,7 @@ Installation digne de confiance : Authenticode, paquets Linux signés, winget, m
 | Canaux | `stable` et `nightly` (publiés par `package.yml`) |
 
 ### Mise à jour intégrée
-- Plugin updater de Tauri, **désactivé par défaut** (`security.checkUpdates` false, plan 09). Activée : vérification quotidienne, rien n'installé sans confirmation, signature vérifiée (clé publique de l'updater embarquée ; paquet mal signé refusé).
+- Plugin updater de Tauri, **désactivé par défaut** (`security.checkUpdates` false, à ajouter aux paramètres avec cette fonction). Activée : vérification quotidienne, rien n'installé sans confirmation, signature vérifiée (clé publique de l'updater embarquée ; paquet mal signé refusé).
 - Point de terminaison : manifeste JSON publié sur le VPS par `package.yml` (par canal).
 - Installation hors ligne d'un paquet téléchargé à la main toujours possible.
 

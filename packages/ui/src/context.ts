@@ -40,6 +40,10 @@ export interface AppServices {
 
 export const AppContext = createContext<AppServices | undefined>(undefined);
 
+/** Type d'un champ qui porte un secret : caché, sauf si `security.maskSecrets` est désactivé. */
+export const useSecretType = () =>
+  useApp().settings.get<boolean>("security.maskSecrets") === false ? "text" : "password";
+
 export function useApp(): AppServices {
   const services = useContext(AppContext);
   if (!services) throw new Error("useApp() hors de <AppContext.Provider>");

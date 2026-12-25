@@ -60,6 +60,8 @@ export const labelId = (path: string) => `setting-${path.replaceAll(".", "-")}`;
 
 export interface Settings {
   effective: Accessor<Effective | undefined>;
+  /** Résolue après la première lecture, réussie ou non. */
+  loaded: Promise<void>;
   get<T>(path: string): T | undefined;
   /** Écrit dans la couche utilisateur ; rejette avec une `CoreError`. */
   set(path: string, value: unknown): Promise<void>;
@@ -77,7 +79,7 @@ export interface Settings {
 export function createSettings(transport: Transport): Settings {
   const [effective, setEffective] = createSignal<Effective>();
   const [error, setError] = createSignal<CoreError>();
-  void transport.settingsGet().then(setEffective);
+  const loaded = transport.settingsGet().then(setEffective, () => {});
   void transport.onSettingsChanged(setEffective);
 
   const write = async (run: () => Promise<Effective>) => {
@@ -92,6 +94,7 @@ export function createSettings(transport: Transport): Settings {
 
   return {
     effective,
+    loaded,
     get: <T>(path: string) => valueAt(effective()?.value, path) as T | undefined,
     set: (path, value) => write(() => transport.settingsSet("user", path, value)),
     reset: (path) => write(() => transport.settingsReset("user", path)),

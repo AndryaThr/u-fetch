@@ -266,7 +266,7 @@ fn compare(
     ]
     .into_iter()
     .map(|(metric, before, after)| {
-        let change = (before > 0.0).then(|| (after - before) / before);
+        let change = (before > 0.0).then_some((after - before) / before);
         let regression = match metric {
             "errorRate" => after - before > POINTS,
             "rps" => change.is_some_and(|change| change < -tolerance),

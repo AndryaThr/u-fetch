@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!--
+  Page des contenus à scripts (visualiseur, aperçu HTML). Un `srcdoc` hériterait de la
+  politique de l'application, qui bloque leurs scripts : l'hôte sert donc cette page avec
+  l'en-tête `Content-Security-Policy: sandbox allow-scripts`. Le contenu reçu porte en
+  plus sa propre politique, plus stricte.
+-->
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: http: https:; font-src data: http: https:; connect-src http: https:"
+/>
+<script>
+  // Sans l'en-tête, cette page aurait les droits de l'application : elle ne fait rien.
+  if (self.origin === "null") {
+    addEventListener("message", ({ source, data }) => {
+      if (source !== parent || data?.source !== "uf-parent" || data.type !== "document") return;
+      document.open();
+      document.write(data.html);
+      document.close();
+    });
+    parent.postMessage({ source: "uf-frame", type: "ready" }, "*");
+  }
+</script>

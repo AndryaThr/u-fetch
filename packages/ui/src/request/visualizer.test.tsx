@@ -1,7 +1,8 @@
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import Handlebars from "handlebars";
 import type { Visualizer } from "../bindings";
+import { AppContext, type AppServices } from "../context";
 import { VisualizerView } from "./VisualizerView";
 import { visualizerDocument } from "./visualizerDocument";
 
@@ -32,13 +33,22 @@ describe("visualiseur (plan 59)", () => {
     expect(html).not.toContain("another-response");
   });
 
-  it("l'iframe est sandboxée sans same-origin et le gabarit est embarqué", () => {
-    const { container } = render(<VisualizerView visualizer={visualizer} title="Visualisation" />);
-    const frame = container.querySelector("iframe")!;
-    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
-    expect(frame.getAttribute("srcdoc")).toContain("default-src 'none'");
-    expect(frame.getAttribute("srcdoc")).toContain("Handlebars.compile");
-    expect(frame.getAttribute("srcdoc")).not.toContain("__TAURI_INTERNALS__");
+  it("la page isolée reçoit le document, et elle seule", async () => {
+    const services = { transport: { frame: "about:blank" } } as unknown as AppServices;
+    const { container } = render(
+      <AppContext.Provider value={services}>
+        <VisualizerView visualizer={visualizer} title="Visualisation" />
+      </AppContext.Provider>,
+    );
+    const page = container.querySelector("iframe")!.contentWindow!;
+    const sent = vi.spyOn(page, "postMessage").mockImplementation(() => {});
+    const ready = { source: "uf-frame", type: "ready" };
+    window.dispatchEvent(new MessageEvent("message", { data: ready, source: window }));
+    expect(sent).not.toHaveBeenCalled();
+    window.dispatchEvent(new MessageEvent("message", { data: ready, source: page }));
+    const [message] = sent.mock.calls[0] as unknown as [{ type: string; html: string }];
+    expect(message.type).toBe("document");
+    expect(message.html).toContain("Handlebars.compile");
   });
 
   it("le gabarit du corpus Postman se rend sans erreur avec Handlebars", () => {

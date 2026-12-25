@@ -23,3 +23,8 @@ Rendu personnalisé d'une réponse par un gabarit Handlebars, compatible `pm.vis
 - UI : onglet « Visualisation » dans `ResponsePane`, `VisualizerView.tsx` (iframe `sandbox=allow-scripts`, `srcdoc` avec CSP stricte, Handlebars embarqué par `handlebars/…min.js?raw`, postMessage filtré par `event.source`, redimensionnement).
 - Modèle : `visualizer.allowedOrigins` dans le manifeste.
 - Reste : pas de bibliothèques de graphiques préembarquées (Chart.js…).
+
+## Révision du plan 65
+
+- Le visualiseur ne s'affichait dans aucune vraie page : un `srcdoc` hérite de la politique de l'application, qui bloque les scripts en ligne, et jsdom ne l'applique pas. Le document va maintenant dans `frame.html`, servie par chaque hôte avec `Content-Security-Policy: sandbox allow-scripts` : `uf://…/frame` sur le bureau, l'agent, et le service worker sur le web. Vérifié dans Chrome par l'agent et sur le web (`apps/web/e2e/shared.test.mjs`).
+- `unsafe-eval` y est permis : Handlebars compile ses gabarits ainsi. L'origine opaque et la politique du document restent la barrière.

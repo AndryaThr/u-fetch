@@ -74,3 +74,8 @@ CLI `ufetch settings list|get|set|reset|edit|path --scope user|collection` : pla
 - [x] La provenance affichée est correcte sur les 6 niveaux (tests).
 - [x] `settings.schema.json` est régénéré au build ; `cargo xtask check` échoue s'il diffère de la version commitée.
 - [x] Tous les paramètres sont documentés dans les trois langues (test Vitest : libellé et aide pour chaque chemin du schéma).
+
+## Révision du plan 65
+
+- Une vingtaine de paramètres s'affichaient sans aucun effet. Ils agissent tous maintenant : éditeur (tabulation, retour à la ligne, Vim, fermeture des parenthèses, JSON collé), réponse (vue par défaut, mise en forme, scripts de l'aperçu HTML), démarrage à vide, champs secrets visibles, identité git, branche par défaut, mode de pull. Tests : `packages/ui/src/preferences.test.tsx`, `crates/uf-git/tests/preferences.rs`.
+- Retirés, faute de fonction à régler : `general.confirmations.closeUnsaved` (tout s'enregistre seul), `general.confirmations.deleteCollection` (le dialogue de retrait est un choix, pas une confirmation) et `security.checkUpdates` (revient avec les mises à jour, plan 72). Un fichier qui les contient encore reste lisible.

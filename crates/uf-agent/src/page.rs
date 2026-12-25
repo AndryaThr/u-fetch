@@ -15,6 +15,10 @@ const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; style-src 'se
      script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; \
      object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+/// Page des contenus à scripts : isolée de l'application par son origine opaque.
+const FRAME: &str = "frame.html";
+const FRAME_CSP: &str = "sandbox allow-scripts";
+
 /// Sans agent, le cœur tourne dans la page : elle joint directement les API qui
 /// l'autorisent, et ses threads partagent leur mémoire (COOP et COEP).
 const OPEN: &str = "'self' http: https: ws: wss:";
@@ -33,7 +37,10 @@ pub async fn web(uri: Uri) -> Response {
 pub async fn alone(uri: Uri) -> Response {
     let mut response = file(&uri);
     let headers = response.headers_mut();
-    if headers.contains_key(header::CONTENT_SECURITY_POLICY) {
+    if headers
+        .get(header::CONTENT_SECURITY_POLICY)
+        .is_some_and(|csp| csp == CSP)
+    {
         let csp = CSP.replace("connect-src 'self'", &format!("connect-src {OPEN}"));
         if let Ok(csp) = HeaderValue::from_str(&csp) {
             headers.insert(header::CONTENT_SECURITY_POLICY, csp);
@@ -83,7 +90,10 @@ fn file(uri: &Uri) -> Response {
         [
             (header::CONTENT_TYPE, content_type(path)),
             (header::CACHE_CONTROL, cache),
-            (header::CONTENT_SECURITY_POLICY, CSP),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                if path == FRAME { FRAME_CSP } else { CSP },
+            ),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
             (header::REFERRER_POLICY, "no-referrer"),
         ],

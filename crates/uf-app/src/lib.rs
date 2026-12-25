@@ -101,6 +101,7 @@ use uf_core::tree::{Tree, TreeSnapshot};
 use uf_core::variables::{self, EnvironmentsState, TemplatePreview};
 use uf_core::watch::Watcher as TreeWatcher;
 use uf_core::{CoreError, EntryKind};
+use uf_model::settings::PullMode;
 use uf_store::storage::FsStorage;
 
 pub use crate::command::{App, Channel, Host, State};
@@ -3064,17 +3065,19 @@ async fn git_fetch(
     .await
 }
 
-/// Pull en avance rapide seulement (jamais de fusion ni de rebase implicite).
+/// Pull, par fusion ou par rebase selon `git.pullMode`.
 #[command]
 async fn git_pull(
     app: App,
     collection_id: String,
     remote: Option<String>,
 ) -> Result<GitOverview, CoreError> {
+    let settings = app.state::<Settings>().store.resolve().settings;
+    let rebase = settings.git.and_then(|git| git.pull_mode) == Some(PullMode::Rebase);
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         uf_core::git_semantic::operate(tree.root(), || {
-            uf_core::git::pull_ff_only(tree.root(), remote.as_deref()).map(drop)
+            uf_core::git::pull(tree.root(), rebase, remote.as_deref()).map(drop)
         })?;
         uf_core::git::overview(tree.root())
     })
@@ -5282,8 +5285,21 @@ pub fn start_with(host: Arc<dyn Host>, secrets: Arc<dyn SecretStore>) -> App {
         .manage(agents::Agents::default())
         .manage(mock::MockServerState::default())
         .manage(capture::Capturing::default());
+    let settings = Arc::new(SettingsStore::new(SettingsFiles::system()));
+    let store = settings.clone();
+    uf_core::git::set_preferences(Box::new(move || {
+        let Some(git) = store.resolve().settings.git else {
+            return uf_core::git::Preferences::default();
+        };
+        let filled = |value: Option<String>| value.filter(|value| !value.trim().is_empty());
+        uf_core::git::Preferences {
+            name: filled(git.user_name),
+            email: filled(git.user_email),
+            branch: filled(git.default_branch),
+        }
+    }));
     app.manage(Settings {
-        store: Arc::new(SettingsStore::new(SettingsFiles::system())),
+        store: settings,
         subscribers: Mutex::new(Vec::new()),
         watcher: Mutex::new(None),
     })

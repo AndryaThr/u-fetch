@@ -11,9 +11,13 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useRef,
+  useState,
   type Ref,
 } from "react";
+import { useApp } from "../context";
+import { useSignal } from "../reactive";
 import { ufEditorTheme } from "../theme/codemirror";
+import { preferenceExtensions, type EditorPreferences } from "./editorSettings";
 
 export type EditorLanguage = "json" | "xml" | "html" | "javascript";
 
@@ -49,6 +53,25 @@ export function CodeEditor({
   const view = useRef<EditorView>(null);
   const syncing = useRef(false);
   const mode = useRef(new Compartment());
+  const settings = useApp().settings;
+  useSignal(settings.effective);
+  const preferences = settings.get<EditorPreferences>("editor");
+  const preferred = useRef(new Compartment());
+  const [vim, setVim] = useState<Extension>();
+  const wantsVim = preferences?.vimMode === true;
+  useEffect(() => {
+    if (!wantsVim) return;
+    let live = true;
+    void import("@replit/codemirror-vim").then((mode) => live && setVim(mode.vim()));
+    return () => {
+      live = false;
+    };
+  }, [wantsVim]);
+  const custom = () => preferenceExtensions(preferences ?? {}, wantsVim ? vim : undefined);
+  const initialCustom = useEffectEvent(custom);
+  const applyCustom = useEffectEvent(() =>
+    view.current?.dispatch({ effects: preferred.current.reconfigure(custom()) }),
+  );
   const changed = useEffectEvent((text: string) => onChange?.(text));
   const initialDoc = useEffectEvent(() => value);
   const initialMode = useEffectEvent(() => extensionOf(language));
@@ -61,6 +84,7 @@ export function CodeEditor({
       state: EditorState.create({
         doc: initialDoc(),
         extensions: [
+          preferred.current.of(initialCustom()),
           basicSetup,
           ufEditorTheme,
           mode.current.of(initialMode()),
@@ -92,6 +116,8 @@ export function CodeEditor({
   useEffect(() => {
     view.current?.dispatch({ effects: mode.current.reconfigure(extensionOf(language)) });
   }, [language]);
+
+  useEffect(() => applyCustom(), [preferences, vim]);
 
   return <div ref={host} className="h-full min-h-0 overflow-hidden" data-zone="editor" />;
 }

@@ -7,7 +7,7 @@ import type {
   JsonValue,
   VariableView,
 } from "../bindings";
-import { useApp } from "../context";
+import { useApp, useSecretType } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
@@ -553,6 +553,7 @@ function Globals({
   run: Run;
   onSaved(globals: GlobalVariable[]): void;
 }) {
+  const secretType = useSecretType();
   const { i18n, transport } = useApp();
   const { t } = i18n;
   const [rows, setRows] = useState(() => globals.map((data) => ({ key: ++nextKey, data })));
@@ -596,7 +597,7 @@ function Globals({
             </td>
             <td>
               <Input
-                type={data.secret ? "password" : "text"}
+                type={data.secret ? secretType : "text"}
                 className={cell}
                 aria-label={t("request-kv-value")}
                 value={data.value}

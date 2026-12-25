@@ -30,6 +30,7 @@ import {
 } from "./response";
 import { PathTools, SnapshotDialog } from "./responseTools";
 import { ScriptConsole } from "./ScriptConsole";
+import { ScriptFrame } from "./ScriptFrame";
 import { VirtualViewer } from "./VirtualViewer";
 import { VisualizerView } from "./VisualizerView";
 import { FaultView, XmlTree } from "./XmlResponse";
@@ -37,6 +38,9 @@ import { FaultView, XmlTree } from "./XmlResponse";
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
 const LlmReplyView = lazy(() => import("../llm/LlmReplyView"));
 const InspectionView = lazy(() => import("./InspectionView"));
+
+/** L'aperçu à scripts ne joint aucun hôte : une réponse ne sort pas de l'application. */
+const PREVIEW_HEAD = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">`;
 
 /** Octets lus d'un body affiché en entier ; au-delà du seuil, visualiseur virtuel. */
 const MAX_PREVIEW = 1_000_000;
@@ -196,12 +200,15 @@ function Done({
   execId?: number;
   reports: readonly ScriptReport[];
 }) {
-  const { i18n, transport, language } = useApp();
+  const { i18n, settings, transport, language } = useApp();
   const { t } = i18n;
+  const preferred = settings.get<string>("response.defaultView") ?? "pretty";
   const cues = useSignal(themeCues);
   const statusShape = cues.shapes[`status.${Math.floor(meta.status / 100)}xx`];
   const [saveError, setSaveError] = useState<CoreError>();
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(
+    preferred === "table" && languageOf(contentType(meta)) === "json",
+  );
   const [xpath, setXpath] = useState<string>();
   const threshold = useThreshold();
   const isXml = languageOf(contentType(meta)) === "xml";
@@ -252,7 +259,11 @@ function Done({
   };
 
   return (
-    <Tabs defaultValue={meta.llm ? "reply" : events ? "events" : "pretty"}>
+    <Tabs
+      defaultValue={
+        meta.llm ? "reply" : events ? "events" : preferred === "table" ? "pretty" : preferred
+      }
+    >
       <PaneHeader className="flex-wrap gap-y-0 pl-1">
         <TabsList aria-label={t("request-response")}>
           {meta.llm && <TabsTrigger value="reply">{t("llm-tab-reply")}</TabsTrigger>}
@@ -365,6 +376,7 @@ function Done({
           execId={execId}
           xml={isXml}
           start={xpath}
+          table={preferred === "table" && !isXml}
           onAssertion={onAssertion}
           onSchema={onSchema}
           hasSchema={hasSchema}
@@ -550,16 +562,18 @@ interface BodyProps {
 }
 
 function Body({ execId, ...props }: BodyProps & { execId?: number }) {
-  const { t } = useApp().i18n;
+  const { i18n, settings } = useApp();
+  const { t } = i18n;
   const { meta, mode } = props;
   const size = meta.size ?? 0;
   const threshold = useThreshold();
+  const format = settings.get<boolean>("response.autoFormat") !== false;
   if (size === 0) return <p className="p-3 text-fg-muted">{t("request-response-body-empty")}</p>;
   if (execId === undefined) return null;
   return size > threshold && (mode === "pretty" || mode === "raw") ? (
-    <LargeBody execId={execId} pretty={mode === "pretty"} />
+    <LargeBody execId={execId} pretty={mode === "pretty" && format} />
   ) : (
-    <SmallBody {...props} execId={execId} />
+    <SmallBody {...props} execId={execId} format={format} />
   );
 }
 
@@ -596,8 +610,14 @@ function LargeBody({ execId, pretty }: { execId: number; pretty: boolean }) {
   );
 }
 
-function SmallBody({ meta, execId, mode, pretty }: BodyProps & { execId: number }) {
-  const { i18n, language, transport } = useApp();
+function SmallBody({
+  meta,
+  execId,
+  mode,
+  pretty,
+  format,
+}: BodyProps & { execId: number; format: boolean }) {
+  const { i18n, language, settings, transport } = useApp();
   const { t } = i18n;
   const size = meta.size ?? 0;
   const [bytes, setBytes] = useState<Uint8Array>();
@@ -621,14 +641,15 @@ function SmallBody({ meta, execId, mode, pretty }: BodyProps & { execId: number 
     if (!bytes) return "";
     if (mode === "hex") return hexDump(bytes);
     const raw = new TextDecoder().decode(bytes);
-    if (mode === "raw") return raw;
+    // L'aperçu montre la page reçue, jamais un JSON mis en forme.
+    if (mode === "raw" || mode === "preview" || !format) return raw;
     if (mode === "pretty" && pretty !== undefined) return pretty;
     try {
       return JSON.stringify(JSON.parse(raw), null, 2);
     } catch {
       return raw;
     }
-  }, [bytes, mode, pretty]);
+  }, [bytes, mode, pretty, format]);
 
   if (error) {
     return (
@@ -649,7 +670,13 @@ function SmallBody({ meta, execId, mode, pretty }: BodyProps & { execId: number 
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {mode === "preview" ? (
+        {mode === "preview" && settings.get<boolean>("response.htmlPreviewScripts") ? (
+          <ScriptFrame
+            html={PREVIEW_HEAD + text}
+            title={t("viewer-tab-preview")}
+            className="h-full w-full bg-white"
+          />
+        ) : mode === "preview" ? (
           // `sandbox` vide : ni script, ni formulaire, ni accès à l'application.
           <iframe
             sandbox=""

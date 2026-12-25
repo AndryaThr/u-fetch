@@ -1641,6 +1641,28 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@replit/codemirror-vim-core@npm:^0.1.0":
+  version: 0.1.0
+  resolution: "@replit/codemirror-vim-core@npm:0.1.0"
+  checksum: 10c0/29388ddbf0d60c0c32cdbf1939a5f3df276c71f0edea4df2468777c3cf57379f2ee256ab0cdef9de7eafc11f08d4a149a21df3cb4b04db91da82c83fcfb0c562
+  languageName: node
+  linkType: hard
+
+"@replit/codemirror-vim@npm:^6.4.0":
+  version: 6.4.0
+  resolution: "@replit/codemirror-vim@npm:6.4.0"
+  dependencies:
+    "@replit/codemirror-vim-core": "npm:^0.1.0"
+  peerDependencies:
+    "@codemirror/commands": 6.x.x
+    "@codemirror/language": 6.x.x
+    "@codemirror/search": 6.x.x
+    "@codemirror/state": 6.x.x
+    "@codemirror/view": 6.x.x
+  checksum: 10c0/9aa5501df2169618b6b34f4e0d313b043ec36438d2de71037903b59a06886c58f7072e79e8f69a0552042a9b35f5adf5dbb9d62d0693cd28771d20c777df52f2
+  languageName: node
+  linkType: hard
+
 "@rolldown/binding-android-arm-eabi@npm:1.5.1":
   version: 1.5.1
   resolution: "@rolldown/binding-android-arm-eabi@npm:1.5.1"
@@ -2566,6 +2588,7 @@ __metadata:
     "@radix-ui/react-dialog": "npm:^1.3.6"
     "@radix-ui/react-dropdown-menu": "npm:^2.3.1"
     "@radix-ui/react-tabs": "npm:^1.2.6"
+    "@replit/codemirror-vim": "npm:^6.4.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@tanstack/react-virtual": "npm:^3.15.4"
     "@testing-library/dom": "npm:^10.4.2"
