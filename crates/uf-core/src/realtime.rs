@@ -984,7 +984,7 @@ pub fn open(
     let (live_tx, live_rx) = mpsc::channel::<Arc<Live>>();
     let (trigger, triggers) = mpsc::channel::<Trigger>();
     let pending = Arc::new(AtomicU32::new(0));
-    let feed = Feed {
+    let mut feed = Feed {
         sink: sink.clone(),
         slot: slot.clone(),
         ready: live_rx,
@@ -1006,7 +1006,7 @@ pub fn open(
         request,
         &loaded,
         std::mem::take(&mut parts.options),
-        feed,
+        move |session: &Arc<Session>, updates: Vec<Update>| feed.take(session, updates),
     )?;
     let live = Arc::new(Live {
         session,
@@ -1060,6 +1060,45 @@ pub fn open(
     Ok(live)
 }
 
+/// Ouvre une session WebSocket ou SSE sans rien autour : ni archive, ni scripts,
+/// ni reconnexion (tests de charge, plan 62). Rend aussi les variables.
+pub(crate) fn open_bare(
+    pipeline: &Pipeline<'_>,
+    path: &str,
+    item: &Item,
+    context: &SendContext<'_>,
+) -> Result<(Arc<Session>, LoadedVariables), CoreError> {
+    let plain = match item {
+        Item::Ws(request) => request.stomp.is_none(),
+        Item::Sse(_) => true,
+        _ => false,
+    };
+    let mut parts = parts(item)
+        .filter(|_| plain)
+        .ok_or_else(|| CoreError::new("load-protocol-unsupported").arg("name", path))?;
+    let realtime = pipeline
+        .realtime
+        .as_ref()
+        .ok_or_else(|| CoreError::new("realtime-not-open"))?;
+    let prepared = pipeline.prepare(path, item, context, &mut |_| {})?;
+    let loaded = match prepared.tail.post {
+        Some(post) => post.loaded,
+        None => pipeline.variables(path, context)?,
+    };
+    let mut options = std::mem::take(&mut parts.options);
+    options.reconnect.enabled = false;
+    let session = connect(
+        realtime,
+        pipeline.tree,
+        item,
+        prepared.resolved,
+        &loaded,
+        options,
+        |_, _| {},
+    )?;
+    Ok((session, loaded))
+}
+
 fn connect(
     realtime: &Realtime,
     tree: &crate::tree::Tree,
@@ -1067,9 +1106,8 @@ fn connect(
     request: uf_exec::ResolvedRequest,
     loaded: &LoadedVariables,
     options: Options,
-    mut feed: Feed,
+    sink: impl FnMut(&Arc<Session>, Vec<Update>) + Send + 'static,
 ) -> Result<Arc<Session>, CoreError> {
-    let sink = move |session: &Arc<Session>, updates: Vec<Update>| feed.take(session, updates);
     let engine = &realtime.engine;
     let limit = |settings: Option<&RealtimeSettings>| {
         settings

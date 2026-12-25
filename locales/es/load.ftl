@@ -1,0 +1,92 @@
+# Pruebas de carga (plan 62): informes, exportación HTML y ventana.
+load-title = Prueba de carga
+load-request = Solicitud
+load-all = Todas las solicitudes
+load-stopped = Esta prueba se detuvo antes de terminar.
+load-limit = límite
+load-failures = Fallos
+load-before = Antes
+load-after = Después
+load-change = Diferencia
+load-metric-requests = Solicitudes
+load-metric-errors = Fallos
+load-metric-rps = Solicitudes por segundo
+load-metric-errorRate = Tasa de fallos
+load-metric-p50 = p50
+load-metric-p90 = p90
+load-metric-p99 = p99
+load-metric-max = Máx.
+load-metric-duration = Duración
+load-metric-vus = Usuarios virtuales
+load-metric-dropped = Inicios descartados
+load-metric-connections = Conexiones
+load-metric-messages = Mensajes recibidos por segundo
+load-metric-disconnections = Conexiones perdidas
+load-intro = Elija qué enviar y a qué ritmo, y luego inicie. Los últimos 50 informes de la colección se guardan en este equipo.
+load-new-name = Prueba de carga
+load-test = Prueba
+load-new = Nueva prueba
+load-name = Nombre
+load-scenario = Qué enviar
+load-whole-collection = Toda la colección
+load-folders = Carpetas
+load-single-requests = Solicitudes
+load-automations = Automatizaciones
+load-message = Mensaje enviado
+load-message-hint = { "{{loadId}}" } se convierte en un identificador único: la respuesta que lo contiene es el acuse. Sin él, lo es el primer mensaje recibido.
+load-pace = Ritmo
+load-pace-users = Usuarios virtuales en bucle
+load-pace-rate = Tasa fija
+load-rate = Solicitudes por segundo
+load-max-users = Usuarios virtuales, como máximo
+load-length = Longitud
+load-length-duration = Duración
+load-length-iterations = Número de pasadas
+load-length-stages = Etapas
+load-seconds = Segundos
+load-iterations = Pasadas del escenario
+load-stages-hint-users = Cada etapa avanza de forma regular hasta su número de usuarios virtuales.
+load-stages-hint-rate = Cada etapa avanza de forma regular hasta su tasa, en solicitudes por segundo.
+load-stage-seconds = Duración de la etapa { $rank }, en segundos
+load-stage-seconds-short = Segundos
+load-stage-target = Objetivo de la etapa { $rank }
+load-stage-target-short = Objetivo
+load-stage-remove = Quitar la etapa { $rank }
+load-stage-add = Añadir una etapa
+load-limits = Límites
+load-limits-hint = La prueba falla si se superan. Sin tasa de fallos, no se acepta ningún fallo.
+load-limit-maxErrorRate = Tasa de fallos, como máximo (%)
+load-limit-maxP50Ms = p50, como máximo (ms)
+load-limit-maxP90Ms = p90, como máximo (ms)
+load-limit-maxP99Ms = p99, como máximo (ms)
+load-limit-minRps = Solicitudes por segundo, como mínimo
+load-label = Versión medida
+load-save = Guardar la prueba
+load-saved = Prueba guardada: { $path }
+load-delete = Eliminar la prueba
+load-delete-confirm = ¿Eliminar { $path }? Sus informes se conservan.
+load-k6 = Exportar a k6…
+load-export-html = Exportar como HTML…
+load-export-json = Exportar como JSON…
+load-exported = Archivo guardado.
+load-start = Iniciar
+load-stop = Detener
+load-running = { $count ->
+    [one] En curso: un usuario activo
+   *[other] En curso: { $count } usuarios activos
+}
+load-report = Informe
+load-compare = Comparar con
+load-none = Ninguno
+load-latency = Latencia
+load-requests = Resultados por solicitud
+load-passed = No se superó ningún límite.
+load-breach = { $metric }: { $value } (límite { $limit })
+load-comparison = Comparación
+load-metric-column = Medida
+load-regression = (regresión)
+load-regressions = { $count ->
+    [0] Ninguna regresión de más del 10 %.
+    [one] Una regresión de más del 10 %.
+   *[other] { $count } regresiones de más del 10 %.
+}

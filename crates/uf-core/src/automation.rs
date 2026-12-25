@@ -605,7 +605,7 @@ impl Host<'_> {
                 .tests
                 .extend(report.tests.into_iter().map(runner_test));
         }
-        let tail = crate::runner::Tail {
+        let checks = crate::runner::Checks {
             expect: step.expect.clone(),
             // Pas de fichier, donc pas d'instantané à comparer.
             snapshot_path: step.request.as_ref().map(|_| talk.path().to_owned()),
@@ -615,7 +615,7 @@ impl Host<'_> {
         attempt.tests.extend(
             crate::runner::validations(
                 self.pipeline.tree.root(),
-                &tail,
+                &checks,
                 &exchange.meta,
                 &exchange.body,
             )
@@ -689,7 +689,7 @@ impl Host<'_> {
             }
             if call.step.http.is_some() {
                 // Pas de fichier, donc pas d'instantané à comparer.
-                prepared.tail.snapshot_path = None;
+                prepared.tail.checks.snapshot_path = None;
             }
             let exchange = self.pipeline.exchange(&mut prepared)?;
             let response = response_of(exchange.meta.clone(), exchange.body);
@@ -886,6 +886,9 @@ impl StepExecutor for Host<'_> {
     }
 
     fn checkpoint(&self, state: Option<&Checkpoint>) -> Result<(), CoreError> {
+        if self.pipeline.overrides.ephemeral {
+            return Ok(());
+        }
         let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         // Sans base locale, l'exécution se fait sans reprise possible.
         let Some(db) = db.as_ref() else {
@@ -929,14 +932,20 @@ pub fn execute(
         environment,
         stamp: crate::output::stamp(),
         automation_id: automation.id.clone(),
-        db: Mutex::new(local_db(pipeline.tree).ok()),
+        db: Mutex::new(
+            (!pipeline.overrides.ephemeral)
+                .then(|| local_db(pipeline.tree).ok())
+                .flatten(),
+        ),
         control,
         connections: Mutex::default(),
     };
     let (report, context) =
         uf_runner::automation::run(automation, launch, &host, control, on_event)?;
     // L'historique ne doit jamais faire échouer une exécution terminée.
-    let _ = record(pipeline.tree, &report);
+    if !pipeline.overrides.ephemeral {
+        let _ = record(pipeline.tree, &report);
+    }
     Ok((report, context))
 }
 

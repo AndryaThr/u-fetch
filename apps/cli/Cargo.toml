@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 uf-core.workspace = true
+uf-load.workspace = true
 uf-mcp.workspace = true
 uf-mock.workspace = true
 uf-model.workspace = true

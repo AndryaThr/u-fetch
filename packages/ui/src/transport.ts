@@ -37,6 +37,9 @@ import type {
   FileStatus,
   FileVersion,
   FieldVersion,
+  LoadComparison,
+  LoadEvent,
+  LoadState,
   Finding,
   GitOverview,
   GlobalVariable,
@@ -729,6 +732,30 @@ export interface Transport {
   runReport(runId: string, format: "cli" | "json" | "junit" | "html"): Promise<string>;
   /** Choisit un fichier de données (CSV ou JSON) et le lit. */
   runPickData(): Promise<RunData | null>;
+
+  // Tests de charge (plan 62).
+  /** Tests enregistrés, et rapports gardés du plus récent au plus ancien. */
+  loadState(collectionId: string): Promise<LoadState>;
+  /** Enregistre dans `path`, ou dans un nouveau fichier ; rend le chemin. */
+  loadSave(collectionId: string, path: string | null, draft: JsonValue): Promise<string>;
+  loadDelete(collectionId: string, path: string): Promise<void>;
+  /** Rend l'identifiant du test aussitôt ; `runCancel` l'arrête. */
+  loadStart(
+    collectionId: string,
+    draft: JsonValue,
+    label: string | null,
+    onEvent: (event: LoadEvent) => void,
+  ): Promise<string>;
+  /** Écarts entre deux rapports gardés ; `tolerance` : 0,1 pour 10 %. */
+  loadCompare(
+    collectionId: string,
+    before: string,
+    after: string,
+    tolerance: number,
+  ): Promise<LoadComparison>;
+  loadExport(collectionId: string, reportId: string, format: "html" | "json"): Promise<string>;
+  /** Script k6 d'un brouillon. */
+  loadK6(collectionId: string, draft: JsonValue): Promise<string>;
 
   // Mode watch (plan 40).
   /** Démarre la surveillance ; rend son identifiant, les événements arrivent par `onEvent`. */

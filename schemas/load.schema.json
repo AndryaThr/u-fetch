@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LoadTest",
+  "description": "Test de charge : qui envoie quoi, combien de temps et à quel rythme.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "order": {
+      "type": "string"
+    },
+    "scenario": {
+      "description": "Requête, dossier ou automatisation (chemin ou identifiant).",
+      "type": "string"
+    },
+    "environment": {
+      "description": "Environnement de la collection (identifiant ou nom).",
+      "type": "string"
+    },
+    "vus": {
+      "description": "Utilisateurs virtuels : chacun rejoue le scénario en boucle. Avec\n`rate`, nombre maximal de scénarios en cours.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0,
+      "default": 1
+    },
+    "stages": {
+      "description": "Paliers ; le premier part de `vus` (ou de `rate`).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LoadStage"
+      }
+    },
+    "durationSecs": {
+      "description": "Durée sans paliers ; 10 s par défaut, sauf si `iterations` est donné.",
+      "type": "number",
+      "format": "double"
+    },
+    "iterations": {
+      "description": "Nombre total de passages du scénario, tous utilisateurs confondus.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "rate": {
+      "description": "Requêtes par seconde voulues : les départs n'attendent pas les réponses.",
+      "type": "number",
+      "format": "double"
+    },
+    "threads": {
+      "description": "Threads d'envoi ; un par cœur par défaut.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "thresholds": {
+      "$ref": "#/$defs/LoadThresholds"
+    },
+    "realtime": {
+      "$ref": "#/$defs/LoadRealtime"
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "name",
+    "scenario",
+    "vus"
+  ],
+  "$defs": {
+    "LoadStage": {
+      "description": "Palier : la cible évolue régulièrement jusqu'à `target` pendant `durationSecs`.",
+      "type": "object",
+      "properties": {
+        "durationSecs": {
+          "type": "number",
+          "format": "double"
+        },
+        "target": {
+          "description": "Utilisateurs virtuels à la fin du palier, ou requêtes par seconde si\n`rate` est donné.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "durationSecs",
+        "target"
+      ]
+    },
+    "LoadThresholds": {
+      "description": "Limites à ne pas franchir : le test échoue sinon.",
+      "type": "object",
+      "properties": {
+        "maxErrorRate": {
+          "description": "Part d'échecs tolérée, entre 0 et 1 ; 0 par défaut.",
+          "type": "number",
+          "format": "double"
+        },
+        "maxP50Ms": {
+          "type": "number",
+          "format": "double"
+        },
+        "maxP90Ms": {
+          "type": "number",
+          "format": "double"
+        },
+        "maxP99Ms": {
+          "type": "number",
+          "format": "double"
+        },
+        "minRps": {
+          "description": "Débit minimal, en requêtes par seconde.",
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "LoadRealtime": {
+      "description": "Échange d'une connexion WebSocket : un message, puis son accusé.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "description": "Texte envoyé ; absent : le premier message enregistré de la requête.\n`{{loadId}}` y devient un identifiant unique, et l'accusé est alors le\nmessage reçu qui le contient ; sinon, le premier message reçu.",
+          "type": "string"
+        },
+        "ackTimeoutMs": {
+          "description": "Attente d'un accusé (ms) ; 5 000 par défaut.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

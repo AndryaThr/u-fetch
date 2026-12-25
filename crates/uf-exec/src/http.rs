@@ -580,7 +580,7 @@ pub(crate) struct Transfer {
     llm: Option<(LlmSend, LlmReader)>,
     decode: Option<BodyDecoder>,
     body: Option<BodySink>,
-    upload: Option<File>,
+    attached: Attached,
     pub recorder: Option<Recorder>,
     /// Session Schannel, lisible seulement tant que la connexion est attachée au
     /// transfert : au premier en-tête reçu.
@@ -602,9 +602,6 @@ pub(crate) struct Transfer {
     decompress: bool,
     limit: u64,
     pub set_cookies: Vec<Header>,
-    /// Certificat client, supprimé de Windows à la fin de l'envoi.
-    #[cfg(windows)]
-    identity: Option<crate::identity::Identity>,
 }
 
 impl Transfer {
@@ -632,7 +629,7 @@ impl Transfer {
             llm: req.llm.map(|send| (send, LlmReader::default())),
             decode: req.decode,
             body: Some(BodySink::new(id, limit)),
-            upload: None,
+            attached: Attached::default(),
             recorder: req.inspect.clone().map(Recorder::new),
             tls: None,
             #[cfg(windows)]
@@ -653,8 +650,6 @@ impl Transfer {
             decompress: req.settings.decompress.unwrap_or(true),
             limit,
             set_cookies: Vec::new(),
-            #[cfg(windows)]
-            identity: None,
         }
     }
 }
@@ -710,10 +705,7 @@ impl Handler for Transfer {
     }
 
     fn read(&mut self, data: &mut [u8]) -> Result<usize, ReadError> {
-        match self.upload.as_mut() {
-            Some(file) => file.read(data).map_err(|_| ReadError::Abort),
-            None => Ok(0),
-        }
+        self.attached.read(data)
     }
 
     fn header(&mut self, data: &[u8]) -> bool {
@@ -889,15 +881,11 @@ fn recycle(mut easy: Easy2<Transfer>, pool: &mut Vec<Easy2<Transfer>>) {
     transfer.events = None;
     transfer.graphql = None;
     transfer.body = None;
-    transfer.upload = None;
     transfer.recorder = None;
     transfer.tls = None;
     transfer.headers.clear();
     transfer.set_cookies.clear();
-    #[cfg(windows)]
-    {
-        transfer.identity = None;
-    }
+    transfer.attached = Attached::default();
     easy.reset();
     if pool.len() < MAX_IDLE_HANDLES {
         pool.push(easy);
@@ -926,8 +914,22 @@ fn configure(
     {
         easy.get_mut().handle = crate::curl_info::Handle::of(&easy);
     }
-    match apply(&mut easy, req, proxy) {
-        Ok(()) => Ok(easy),
+    let options = [
+        easy.progress(true),
+        easy.verbose(req.inspect.is_some()),
+        // Toujours : la connexion peut resservir à un envoi inspecté.
+        easy.certinfo(true),
+    ];
+    let attached = options
+        .into_iter()
+        .collect::<Result<(), _>>()
+        .map_err(curl_error)
+        .and_then(|()| apply(&mut easy, &req, proxy));
+    match attached {
+        Ok(attached) => {
+            easy.get_mut().attached = attached;
+            Ok(easy)
+        }
         Err(error) => {
             let transfer = easy.get_mut();
             let sink = std::mem::replace(&mut transfer.sink, Box::new(|_| {}));
@@ -936,11 +938,46 @@ fn configure(
     }
 }
 
-fn apply(
-    easy: &mut Easy2<Transfer>,
-    req: ResolvedRequest,
+/// Ce que libcurl lit pendant un envoi, à garder avec la poignée.
+#[derive(Debug, Default)]
+pub struct Attached {
+    upload: Option<File>,
+    /// Certificat client, supprimé de Windows à la fin de l'envoi.
+    #[cfg(windows)]
+    identity: Option<crate::identity::Identity>,
+}
+
+impl Attached {
+    /// Suite du body lu dans un fichier.
+    pub fn read(&mut self, data: &mut [u8]) -> Result<usize, ReadError> {
+        match self.upload.as_mut() {
+            Some(file) => file.read(data).map_err(|_| ReadError::Abort),
+            None => Ok(0),
+        }
+    }
+}
+
+/// Règle une poignée qui n'est pas celle du moteur (tests de charge, plan 62) comme
+/// pour un envoi ordinaire. Le [`Attached`] rendu doit vivre aussi longtemps que la
+/// poignée, et répondre à sa lecture du body.
+pub fn attach<H: Handler>(
+    easy: &mut Easy2<H>,
+    request: &ResolvedRequest,
+) -> Result<Attached, CoreError> {
+    apply(easy, request, system_proxy(request))
+}
+
+/// Erreur de libcurl, avec un code stable.
+pub fn error_of(error: &curl::Error) -> CoreError {
+    map_error(error)
+}
+
+fn apply<H: Handler>(
+    easy: &mut Easy2<H>,
+    req: &ResolvedRequest,
     system: Option<SystemProxy>,
-) -> Result<(), CoreError> {
+) -> Result<Attached, CoreError> {
+    let mut attached = Attached::default();
     let s = &req.settings;
     if let Some(digest) = &req.digest {
         if !digest.username.is_empty() || digest.kind != crate::auth::CurlAuthKind::Negotiate {
@@ -963,10 +1000,6 @@ fn apply(
     }
     easy.signal(false).map_err(curl_error)?;
     easy.url(&req.url).map_err(curl_error)?;
-    easy.progress(true).map_err(curl_error)?;
-    easy.verbose(req.inspect.is_some()).map_err(curl_error)?;
-    // Toujours : la connexion peut resservir à un envoi inspecté.
-    easy.certinfo(true).map_err(curl_error)?;
 
     let mut headers = List::new();
     let mut has_expect = false;
@@ -995,21 +1028,21 @@ fn apply(
 
     let method = req.method.trim().to_ascii_uppercase();
     let has_body = req.body != RequestBody::None;
-    match req.body {
+    match &req.body {
         RequestBody::None => {}
         RequestBody::Bytes(bytes) => {
             easy.post(true).map_err(curl_error)?;
-            easy.post_fields_copy(&bytes).map_err(curl_error)?;
+            easy.post_fields_copy(bytes).map_err(curl_error)?;
         }
         RequestBody::File(path) => {
-            let file = File::open(&path).map_err(|e| body_file_error(&path, &e))?;
+            let file = File::open(path).map_err(|e| body_file_error(path, &e))?;
             let len = file
                 .metadata()
-                .map_err(|e| body_file_error(&path, &e))?
+                .map_err(|e| body_file_error(path, &e))?
                 .len();
             easy.post(true).map_err(curl_error)?;
             easy.post_field_size(len).map_err(curl_error)?;
-            easy.get_mut().upload = Some(file);
+            attached.upload = Some(file);
         }
         RequestBody::Form(parts) => {
             let mut form = Form::new();
@@ -1091,7 +1124,7 @@ fn apply(
     if let Some(cert) = &req.client_cert {
         let identity = crate::identity::Identity::load(cert)?;
         easy.ssl_cert(&identity.location).map_err(curl_error)?;
-        easy.get_mut().identity = Some(identity);
+        attached.identity = Some(identity);
     }
     #[cfg(not(windows))]
     if let Some(cert) = &req.client_cert {
@@ -1163,7 +1196,7 @@ fn apply(
     if let Some(list) = resolve_list(s).map_err(curl_error)? {
         easy.resolve(list).map_err(curl_error)?;
     }
-    Ok(())
+    Ok(attached)
 }
 
 /// Proxy des paramètres du système, si la requête les suit ; sinon, ou sans eux,

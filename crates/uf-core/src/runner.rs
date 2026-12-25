@@ -112,14 +112,10 @@ pub struct PostScripts {
     kept: Option<Arc<Kept>>,
 }
 
-/// Ce qu'il reste à faire après la réponse : scripts, validations, cookies,
-/// historique. Produit par [`Pipeline::prepare`], consommé par [`complete`].
-#[derive(Debug)]
-pub struct Tail {
-    pub secret_values: Vec<String>,
-    pub cookies_enabled: bool,
-    pub post: Option<PostScripts>,
-    /// Validation sans script (`expect:`) après la réponse (plan 27).
+/// Validations d'une réponse qui n'ont pas besoin de script.
+#[derive(Debug, Default)]
+pub struct Checks {
+    /// `expect:` de la requête (plan 27).
     pub expect: Option<Expect>,
     /// Chemin de la requête source pour ses snapshots (absent au rejeu exact).
     pub snapshot_path: Option<String>,
@@ -131,8 +127,20 @@ pub struct Tail {
     pub soap: Option<crate::soap::ResponseCheck>,
     /// Contrat OpenAPI de l'opération liée (plan 54).
     pub contract: Option<crate::contract::ResponseCheck>,
+}
+
+/// Ce qu'il reste à faire après la réponse : scripts, validations, cookies,
+/// historique. Produit par [`Pipeline::prepare`], consommé par [`complete`].
+#[derive(Debug)]
+pub struct Tail {
+    pub secret_values: Vec<String>,
+    pub cookies_enabled: bool,
+    pub post: Option<PostScripts>,
+    pub checks: Checks,
     /// `mcp:<client>` pour l'envoi d'un agent (plan 52).
     pub origin: Option<String>,
+    /// Ne rien garder de cet envoi, ni cookies ni historique.
+    pub ephemeral: bool,
 }
 
 impl Default for Tail {
@@ -141,13 +149,9 @@ impl Default for Tail {
             secret_values: Vec::new(),
             cookies_enabled: true,
             post: None,
-            expect: None,
-            snapshot_path: None,
-            update_snapshots: false,
-            graphql: None,
-            soap: None,
-            contract: None,
+            checks: Checks::default(),
             origin: None,
+            ephemeral: false,
         }
     }
 }
@@ -216,6 +220,8 @@ pub struct Overrides {
     pub guard: Option<Guard>,
     /// Qui envoie, pour l'historique ; absent : l'utilisateur.
     pub origin: Option<String>,
+    /// N'écrire ni historique, ni cookies, ni rapport (tests de charge, plan 62).
+    pub ephemeral: bool,
 }
 
 /// Limites des envois faits pour un agent (plan 52).
@@ -614,23 +620,26 @@ impl Pipeline<'_> {
                 secret_values,
                 cookies_enabled,
                 post,
-                expect: crate::request::expectation(item).cloned(),
-                snapshot_path: Some(path.to_owned()),
-                update_snapshots: self.overrides.update_snapshots,
-                graphql: crate::graphql::ResponseCheck::of(item, self.tree.storage(), &loaded)?,
-                soap: crate::soap::ResponseCheck::of(item, self.tree.storage()),
-                contract: crate::contract::ResponseCheck::of(
-                    self.tree,
-                    path,
-                    item,
-                    self.settings
-                        .resolve_for(self.tree.root(), Vec::new())
-                        .settings
-                        .contracts
-                        .and_then(|c| c.fail_on_mismatch)
-                        .unwrap_or(false),
-                )?,
+                checks: Checks {
+                    expect: crate::request::expectation(item).cloned(),
+                    snapshot_path: Some(path.to_owned()),
+                    update_snapshots: self.overrides.update_snapshots,
+                    graphql: crate::graphql::ResponseCheck::of(item, self.tree.storage(), &loaded)?,
+                    soap: crate::soap::ResponseCheck::of(item, self.tree.storage()),
+                    contract: crate::contract::ResponseCheck::of(
+                        self.tree,
+                        path,
+                        item,
+                        self.settings
+                            .resolve_for(self.tree.root(), Vec::new())
+                            .settings
+                            .contracts
+                            .and_then(|c| c.fail_on_mismatch)
+                            .unwrap_or(false),
+                    )?,
+                },
                 origin: self.overrides.origin.clone(),
+                ephemeral: self.overrides.ephemeral,
             },
             skip,
             next_request,
@@ -703,26 +712,26 @@ fn allowed_origins(root: &std::path::Path) -> Vec<String> {
 /// Validations sans script d'une réponse : `expect:` puis snapshot.
 pub(crate) fn validations(
     root: &std::path::Path,
-    tail: &Tail,
+    checks: &Checks,
     meta: &ResponseMeta,
     body: &[u8],
 ) -> Vec<TestResult> {
     let mut found = Vec::new();
-    if let Some(expect) = &tail.expect {
+    if let Some(expect) = &checks.expect {
         found.extend(crate::assertion::validate_expect(expect, meta, body));
     }
-    if let Some(check) = &tail.graphql {
+    if let Some(check) = &checks.graphql {
         found.extend(check.run(body));
     }
-    if let Some(check) = &tail.soap {
-        found.extend(check.run(tail.expect.as_ref(), meta, body));
+    if let Some(check) = &checks.soap {
+        found.extend(check.run(checks.expect.as_ref(), meta, body));
     }
-    if let Some(check) = &tail.contract {
+    if let Some(check) = &checks.contract {
         found.extend(check.run(meta, body));
     }
-    if let Some(path) = &tail.snapshot_path {
+    if let Some(path) = &checks.snapshot_path {
         let actual = crate::snapshot::response(meta, body);
-        let compared = if tail.update_snapshots {
+        let compared = if checks.update_snapshots {
             crate::snapshot::update_at(root, path, &actual)
         } else {
             crate::snapshot::evaluate_at(root, path, &actual)
@@ -760,7 +769,7 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
         tail,
     } = input;
     let mut out = Completed::default();
-    let extra = validations(root, &tail, meta, body);
+    let extra = validations(root, &tail.checks, meta, body);
     if !extra.is_empty() {
         report(ScriptReport {
             phase: Some(Phase::PostResponse),
@@ -796,6 +805,9 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
             out.outputs = result.outputs.clone();
             report(bilan);
         }
+    }
+    if tail.ephemeral {
+        return out;
     }
     let opened = match db {
         Some(_) => None,

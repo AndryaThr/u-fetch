@@ -305,6 +305,16 @@ export const tauriTransport: Transport = {
   runCancel: commands.runCancel,
   runReport: (runId, format) => commands.runReport(runId, format),
   runPickData: commands.runPickData,
+  loadState: commands.loadState,
+  loadSave: commands.loadSave,
+  loadDelete: async (collectionId, path) => {
+    await commands.loadDelete(collectionId, path);
+  },
+  loadStart: (collectionId, draft, label, onEvent) =>
+    commands.loadStart(collectionId, draft, label, channelOf(onEvent)),
+  loadCompare: commands.loadCompare,
+  loadExport: commands.loadExport,
+  loadK6: commands.loadK6,
   watchStart: (collectionId, run, onEvent) =>
     commands.watchStart(collectionId, run, channelOf(onEvent)),
   watchStop: async (watchId) => {

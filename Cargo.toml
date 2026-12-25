@@ -29,6 +29,7 @@ uf-auth = { path = "crates/uf-auth" }
 uf-proto = { path = "crates/uf-proto" }
 uf-soap = { path = "crates/uf-soap" }
 uf-runner = { path = "crates/uf-runner" }
+uf-load = { path = "crates/uf-load" }
 uf-testkit = { path = "crates/uf-testkit" }
 
 curl = { version = "0.4", features = ["static-curl", "static-ssl", "http2", "ntlm", "poll_7_68_0"] }

@@ -139,6 +139,14 @@ export type BranchRow = {
 	behind: number,
 };
 
+/**  Limite franchie. */
+export type Breach = {
+	/**  `errorRate`, `p50`, `p90`, `p99` ou `rps`. */
+	metric: string,
+	value: number | null,
+	limit: number | null,
+};
+
 /**  Ligne du journal. Les nombres sont des `f64` : l'UI n'a pas d'entier 64 bits. */
 export type Capture = {
 	id: number,
@@ -322,6 +330,19 @@ export type CommitRow = {
 	date: number | null,
 	message: string,
 	refs: string[],
+};
+
+/**  Écart d'une mesure entre deux rapports. */
+export type ComparisonRow = {
+	/**  Requête concernée ; `None` : toutes. */
+	request?: string | null,
+	/**  `rps`, `p50`, `p90`, `p99` ou `errorRate`. */
+	metric: string,
+	before: number | null,
+	after: number | null,
+	/**  Écart relatif (0,1 : 10 % de plus) ; absent si `before` est nul. */
+	change?: number | null,
+	regression: boolean,
 };
 
 /**  Champ modifié des deux côtés. `None` : absent de cette version. */
@@ -991,6 +1012,16 @@ export type LaneRow = {
 	width: number,
 };
 
+/**  Latences en millisecondes des réponses reçues. */
+export type Latency = {
+	min: number | null,
+	mean: number | null,
+	p50: number | null,
+	p90: number | null,
+	p99: number | null,
+	max: number | null,
+};
+
 /**  Niveaux, du plus faible au plus fort. */
 export type Layer = "builtin" | "install" | "user" | "collection" | "folder" | "request" | "cli";
 
@@ -1029,6 +1060,76 @@ export type LlmReply = {
 	estimated: boolean,
 	/**  Coût d'après les prix du fichier. */
 	cost?: number | null,
+};
+
+/**  Total depuis le départ, envoyé plusieurs fois par seconde. */
+export type LoadBatch = {
+	/**  Millisecondes depuis le départ. */
+	elapsed: number | null,
+	active: number,
+	total: RequestReport,
+	/**  Échecs par code : statut HTTP, code d'erreur, ou `test:<nom>`. */
+	failures: { [key in string]: number | null },
+	/**  Point à ajouter à la chronologie. */
+	sample?: LoadSample | null,
+};
+
+export type LoadComparison = {
+	rows: ComparisonRow[],
+	regressions: number,
+};
+
+/**  Avancement d'un test, pour l'interface. */
+export type LoadEvent = { event: "progress"; batch: LoadBatch } | { event: "finished"; report: LoadReport } | { event: "failed"; error: CoreError };
+
+/**  Rapport d'une campagne : ce qui est gardé, comparé et exporté. */
+export type LoadReport = {
+	format: number,
+	id: string,
+	name: string,
+	scenario: string,
+	/**  Version mesurée (branche, étiquette…), pour s'y retrouver en comparant. */
+	label?: string | null,
+	/**  Millisecondes Unix. */
+	startedAt: number | null,
+	/**  Durée en millisecondes. */
+	duration: number | null,
+	/**  Plus grand nombre d'utilisateurs virtuels. */
+	vus: number,
+	/**  Débit demandé, en requêtes par seconde. */
+	rate?: number | null,
+	/**  Passages complets du scénario. */
+	iterations: number | null,
+	/**  Départs abandonnés : tous les utilisateurs virtuels étaient pris. */
+	dropped: number | null,
+	total: RequestReport,
+	requests: RequestReport[],
+	statuses: { [key in string]: number | null },
+	failures: { [key in string]: number | null },
+	timeline: LoadSample[],
+	realtime?: RealtimeReport | null,
+	breaches: Breach[],
+	/**  Arrêtée par l'utilisateur. */
+	stopped: boolean,
+};
+
+/**  Un instant de la campagne : ce qui s'est passé depuis l'instant précédent. */
+export type LoadSample = {
+	/**  Millisecondes depuis le départ. */
+	at: number | null,
+	/**  Utilisateurs virtuels au travail. */
+	active: number,
+	rps: number | null,
+	errors: number | null,
+	p50: number | null,
+	p99: number | null,
+};
+
+/**  Tests de charge enregistrés et rapports gardés d'une collection (plan 62). */
+export type LoadState = {
+	saved: SavedLoad[],
+	/**  Du plus récent au plus ancien. */
+	past: LoadReport[],
 };
 
 /**  Ligne de la console d'un script. */
@@ -1200,6 +1301,21 @@ export type Provided = {
 	description: string,
 };
 
+/**  Connexions d'une campagne temps réel. */
+export type RealtimeReport = {
+	/**  Connexions ouvertes, reconnexions comprises. */
+	connections: number | null,
+	refused: number | null,
+	/**  Connexions perdues avant la fin. */
+	disconnections: number | null,
+	/**  Part des connexions perdues, entre 0 et 1. */
+	disconnectionRate: number | null,
+	sent: number | null,
+	received: number | null,
+	/**  Messages reçus par seconde. */
+	messageRate: number | null,
+};
+
 /**  Aperçu du résultat d'un rebase interactif, sans rien exécuter. */
 export type RebasePreview = {
 	/**  Les commits qui resteront, du plus ancien au plus récent. */
@@ -1274,6 +1390,18 @@ export type ReplaceSkip = {
 export type RepoExtras = {
 	lfs: boolean,
 	submodules: string[],
+};
+
+/**  Mesures d'une requête du scénario, ou de toutes. */
+export type RequestReport = {
+	name: string,
+	requests: number | null,
+	errors: number | null,
+	/**  Requêtes par seconde. */
+	rps: number | null,
+	/**  Octets de body reçus. */
+	bytes: number | null,
+	latency: Latency,
 };
 
 /**  Mode d'un git reset. */
@@ -1417,6 +1545,12 @@ export type RunnerTest = {
 	passed: boolean,
 	skipped?: boolean,
 	error?: string | null,
+};
+
+/**  Test de charge enregistré dans la collection. */
+export type SavedLoad = {
+	path: string,
+	draft: JsonValue,
 };
 
 /**  Résultat d'un scan : les détections et le nombre de fichiers lus. */

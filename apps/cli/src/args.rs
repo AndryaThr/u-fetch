@@ -149,6 +149,7 @@ pub struct Global {
 pub enum Action {
     Send(Box<SendArgs>),
     Run(Box<RunArgs>),
+    Load(Box<LoadArgs>),
     Import(ImportArgs),
     Export(ExportArgs),
     Convert(ConvertArgs),
@@ -286,6 +287,58 @@ pub fn duration(text: &str) -> Result<Duration, String> {
         .filter(|ms| *ms > 0)
         .ok_or_else(String::new)?;
     Ok(Duration::from_millis(ms))
+}
+
+/// `30s:50` : cible atteinte à la fin du palier.
+fn stage(text: &str) -> Result<(Duration, f64), String> {
+    let (length, target) = text.split_once(':').ok_or_else(String::new)?;
+    let target: f64 = target.trim().parse().map_err(|_| String::new())?;
+    if !target.is_finite() || target < 0.0 {
+        return Err(String::new());
+    }
+    Ok((duration(length)?, target))
+}
+
+#[derive(Debug, Args)]
+pub struct LoadArgs {
+    #[arg(value_hint = ValueHint::AnyPath)]
+    pub target: String,
+    #[command(flatten)]
+    pub context: ContextArgs,
+    #[arg(short = 'u', long)]
+    pub vus: Option<u32>,
+    #[arg(short = 'd', long, value_parser = duration)]
+    pub duration: Option<Duration>,
+    #[arg(short = 'n', long)]
+    pub iterations: Option<u64>,
+    #[arg(short, long)]
+    pub rate: Option<f64>,
+    #[arg(short, long, value_parser = stage)]
+    pub stage: Vec<(Duration, f64)>,
+    #[arg(long)]
+    pub threads: Option<u32>,
+    #[arg(long)]
+    pub max_error_rate: Option<f64>,
+    #[arg(long)]
+    pub max_p50: Option<f64>,
+    #[arg(long)]
+    pub max_p90: Option<f64>,
+    #[arg(long)]
+    pub max_p99: Option<f64>,
+    #[arg(long)]
+    pub min_rps: Option<f64>,
+    #[arg(long)]
+    pub label: Option<String>,
+    #[arg(long, value_hint = ValueHint::FilePath)]
+    pub reporter_json_export: Option<PathBuf>,
+    #[arg(long, value_hint = ValueHint::FilePath)]
+    pub reporter_html_export: Option<PathBuf>,
+    #[arg(long, value_hint = ValueHint::FilePath)]
+    pub compare: Option<PathBuf>,
+    #[arg(long, default_value = "10")]
+    pub tolerance: f64,
+    #[arg(long, value_hint = ValueHint::FilePath)]
+    pub export_k6: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]

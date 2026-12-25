@@ -4,6 +4,7 @@ pub mod configure;
 mod convert;
 mod docs;
 mod files;
+mod load;
 mod manage;
 mod mcp;
 mod mock;
@@ -26,6 +27,7 @@ pub fn dispatch(ui: &Ui, parsed: Parsed) -> Result<(), Stop> {
     match &parsed.cli.action {
         Action::Send(args) => send::send(ui, args),
         Action::Run(args) => run::run(ui, args),
+        Action::Load(args) => load::load(ui, args),
         Action::Import(args) => convert::import(ui, args),
         Action::Export(args) => convert::export(ui, args),
         Action::Convert(args) => convert::convert(ui, args),

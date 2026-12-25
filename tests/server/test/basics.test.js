@@ -20,6 +20,13 @@ describe("index et santé", () => {
     assert.deepEqual((await t.json("/health")).body, { status: "ok" });
   });
 
+  it("GET /load/ok", async () => {
+    const { status, headers, body } = await t.json("/load/ok");
+    assert.equal(status, 200);
+    assert.equal(headers.get("content-length"), "11");
+    assert.deepEqual(body, { ok: true });
+  });
+
   it("route inconnue : 404, méthode refusée : 405", async () => {
     assert.equal((await t.json("/nope")).status, 404);
     assert.equal((await t.json("/health", { method: "DELETE" })).status, 405);

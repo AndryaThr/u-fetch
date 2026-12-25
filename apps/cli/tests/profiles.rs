@@ -50,13 +50,27 @@ fn sample(arg: &Arg, dir: &Path) -> (Vec<String>, Value) {
     let texts: Vec<String> = if !possible.is_empty() {
         let last = possible.iter().rev().take(2);
         last.map(|value| value.get_name().to_owned()).collect()
-    } else if key_of(arg) == "timeout-request"
-        || key_of(arg) == "iterations"
-        || key_of(arg) == "delay-request"
-        || key_of(arg) == "messages"
-        || key_of(arg) == "port"
+    } else if [
+        "timeout-request",
+        "iterations",
+        "delay-request",
+        "messages",
+        "port",
+        "vus",
+        "rate",
+        "threads",
+        "max-error-rate",
+        "max-p50",
+        "max-p90",
+        "max-p99",
+        "min-rps",
+        "tolerance",
+    ]
+    .contains(&key_of(arg).as_str())
     {
         return (vec!["7".into()], json!(7));
+    } else if key_of(arg) == "stage" {
+        vec!["10s:5".into(), "1m:0".into()]
     } else if ["interval", "duration"].contains(&key_of(arg).as_str()) {
         return (vec!["10s".into()], json!("10s"));
     } else {

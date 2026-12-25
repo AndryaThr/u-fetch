@@ -8,7 +8,7 @@ publish.workspace = true
 
 [features]
 # Dérive `specta::Type` sur les types exposés à l'UI (génération des types TypeScript).
-specta = ["dep:specta", "dep:specta-typescript", "uf-model/specta", "uf-db/specta", "uf-store/specta", "uf-exec/specta", "uf-git/specta", "uf-script/specta", "uf-runner/specta"]
+specta = ["dep:specta", "dep:specta-typescript", "uf-model/specta", "uf-db/specta", "uf-store/specta", "uf-exec/specta", "uf-git/specta", "uf-script/specta", "uf-runner/specta", "uf-load/specta"]
 
 [dependencies]
 uf-model.workspace = true
@@ -21,6 +21,7 @@ uf-convert.workspace = true
 uf-script.workspace = true
 uf-auth.workspace = true
 uf-runner.workspace = true
+uf-load.workspace = true
 uf-proto.workspace = true
 uf-plugin.workspace = true
 uf-soap.workspace = true

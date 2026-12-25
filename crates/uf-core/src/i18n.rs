@@ -67,6 +67,7 @@ impl Lang {
                     include_str!(concat!("../../../locales/", $lang, "/convert.ftl")),
                     include_str!(concat!("../../../locales/", $lang, "/scan.ftl")),
                     include_str!(concat!("../../../locales/", $lang, "/mcp-server.ftl")),
+                    include_str!(concat!("../../../locales/", $lang, "/load.ftl")),
                 ]
             };
         }

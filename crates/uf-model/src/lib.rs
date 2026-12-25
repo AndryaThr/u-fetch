@@ -9,6 +9,7 @@ pub mod collection;
 pub mod error;
 pub mod expect;
 pub mod id;
+pub mod load;
 pub mod mock;
 pub mod node;
 pub mod order;

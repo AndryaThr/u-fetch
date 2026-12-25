@@ -20,6 +20,7 @@ pub mod i18n;
 pub mod import;
 pub mod lint;
 pub mod llm;
+pub mod load;
 pub mod matrix;
 pub mod oauth;
 pub mod oauth_tokens;

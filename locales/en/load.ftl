@@ -1,0 +1,92 @@
+# Load tests (plan 62): reports, HTML export and dialog.
+load-title = Load test
+load-request = Request
+load-all = All requests
+load-stopped = This run was stopped before its end.
+load-limit = limit
+load-failures = Failures
+load-before = Before
+load-after = After
+load-change = Change
+load-metric-requests = Requests
+load-metric-errors = Errors
+load-metric-rps = Requests per second
+load-metric-errorRate = Error rate
+load-metric-p50 = p50
+load-metric-p90 = p90
+load-metric-p99 = p99
+load-metric-max = Max
+load-metric-duration = Duration
+load-metric-vus = Virtual users
+load-metric-dropped = Dropped starts
+load-metric-connections = Connections
+load-metric-messages = Messages received per second
+load-metric-disconnections = Connections lost
+load-intro = Choose what to send and how fast, then start. The last 50 reports of this collection are kept on this computer.
+load-new-name = Load test
+load-test = Test
+load-new = New test
+load-name = Name
+load-scenario = What to send
+load-whole-collection = Whole collection
+load-folders = Folders
+load-single-requests = Requests
+load-automations = Automations
+load-message = Message sent
+load-message-hint = { "{{loadId}}" } becomes a unique identifier: the reply that contains it is the acknowledgement. Without it, the first message received is.
+load-pace = Pace
+load-pace-users = Virtual users in a loop
+load-pace-rate = Fixed rate
+load-rate = Requests per second
+load-max-users = Virtual users, at most
+load-length = Length
+load-length-duration = Duration
+load-length-iterations = Number of passes
+load-length-stages = Stages
+load-seconds = Seconds
+load-iterations = Passes of the scenario
+load-stages-hint-users = Each stage moves steadily to its number of virtual users.
+load-stages-hint-rate = Each stage moves steadily to its rate, in requests per second.
+load-stage-seconds = Duration of stage { $rank }, in seconds
+load-stage-seconds-short = Seconds
+load-stage-target = Target of stage { $rank }
+load-stage-target-short = Target
+load-stage-remove = Remove stage { $rank }
+load-stage-add = Add a stage
+load-limits = Limits
+load-limits-hint = The test fails beyond them. Without an error rate, no failure is accepted.
+load-limit-maxErrorRate = Error rate, at most (%)
+load-limit-maxP50Ms = p50, at most (ms)
+load-limit-maxP90Ms = p90, at most (ms)
+load-limit-maxP99Ms = p99, at most (ms)
+load-limit-minRps = Requests per second, at least
+load-label = Measured version
+load-save = Save the test
+load-saved = Test saved: { $path }
+load-delete = Delete the test
+load-delete-confirm = Delete { $path }? Its reports are kept.
+load-k6 = Export to k6…
+load-export-html = Export as HTML…
+load-export-json = Export as JSON…
+load-exported = File saved.
+load-start = Start
+load-stop = Stop
+load-running = { $count ->
+    [one] Running: one active user
+   *[other] Running: { $count } active users
+}
+load-report = Report
+load-compare = Compare with
+load-none = None
+load-latency = Latency
+load-requests = Results by request
+load-passed = No limit was crossed.
+load-breach = { $metric }: { $value } (limit { $limit })
+load-comparison = Comparison
+load-metric-column = Measure
+load-regression = (regression)
+load-regressions = { $count ->
+    [0] No regression beyond 10%.
+    [one] One regression beyond 10%.
+   *[other] { $count } regressions beyond 10%.
+}

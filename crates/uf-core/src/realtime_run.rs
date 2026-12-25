@@ -15,7 +15,7 @@ use crate::realtime::{
     Draft, Live, LiveUpdate, exchange, is_message, json_path, name_matches, open, outcome,
 };
 use crate::request::render_text;
-use crate::runner::{Pipeline, SendContext, Tail, validations};
+use crate::runner::{Checks, Pipeline, SendContext, validations};
 use crate::scripts::ScriptReport;
 use crate::send::Exchange;
 use crate::variables::LoadedVariables;
@@ -393,12 +393,17 @@ pub fn play(
     for bilan in talk.reports() {
         report(bilan);
     }
-    let tail = Tail {
+    let checks = Checks {
         snapshot_path: Some(path.to_owned()),
         update_snapshots: pipeline.overrides.update_snapshots,
-        ..Tail::default()
+        ..Checks::default()
     };
-    let tests = validations(pipeline.tree.root(), &tail, &exchange.meta, &exchange.body);
+    let tests = validations(
+        pipeline.tree.root(),
+        &checks,
+        &exchange.meta,
+        &exchange.body,
+    );
     if !tests.is_empty() {
         report(ScriptReport {
             tests,

@@ -6,5 +6,7 @@
   "cli/binary_size": { "value": 30000000, "unit": "bytes" },
   "automation/export_1m_jsonl_rss": { "value": 100000000, "unit": "bytes" },
   "automation/export_1m_csv_rss": { "value": 100000000, "unit": "bytes" },
-  "mock/throughput": { "value": 10000, "unit": "req/s", "better": "higher" }
+  "mock/throughput": { "value": 10000, "unit": "req/s", "better": "higher" },
+  "load/throughput": { "value": 10000, "unit": "req/s", "better": "higher" },
+  "load/latency_vs_oha": { "value": 0.2, "unit": "ratio" }
 }

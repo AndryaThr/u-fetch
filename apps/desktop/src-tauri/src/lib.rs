@@ -44,6 +44,8 @@ use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery};
 use uf_core::i18n::{Lang, Localizer};
 use uf_core::import::ImportSummary;
 use uf_core::lint::Diagnostic;
+use uf_core::load::report::{LoadComparison, LoadReport};
+use uf_core::load::{self, LoadEvent, SavedLoad};
 use uf_core::oauth::{CallbackPage, Interaction, OAuthProgress, OAuthTokenInfo, Session};
 use uf_core::realtime::{ArchivedSession, Draft, Live, LiveUpdate, Realtime, SequenceRow};
 use uf_core::request::{
@@ -1391,6 +1393,153 @@ fn run_cancel(runs: State<'_, Runs>, run_id: String) {
     }
 }
 
+/// Tests de charge enregistrés et rapports gardés d'une collection (plan 62).
+#[derive(serde::Serialize, specta::Type)]
+struct LoadState {
+    saved: Vec<SavedLoad>,
+    /// Du plus récent au plus ancien.
+    past: Vec<LoadReport>,
+}
+
+#[tauri::command]
+async fn load_state(app: tauri::AppHandle, collection_id: String) -> Result<LoadState, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        Ok(LoadState {
+            saved: load::saved(&tree),
+            past: load::past(&tree),
+        })
+    })
+    .await
+}
+
+/// Enregistre un test dans `path`, ou dans un nouveau fichier ; rend le chemin.
+#[tauri::command]
+async fn load_save(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: Option<String>,
+    draft: JsonValue,
+) -> Result<String, CoreError> {
+    tree_edit(app, collection_id, move |tree| {
+        load::save(tree, &draft.0, path.as_deref())
+    })
+    .await
+}
+
+/// Supprime un test enregistré.
+#[tauri::command]
+async fn load_delete(
+    app: tauri::AppHandle,
+    collection_id: String,
+    path: String,
+) -> Result<(), CoreError> {
+    tree_edit(app, collection_id, move |tree| load::delete(tree, &path)).await
+}
+
+/// Lance un test de charge ; rend son identifiant aussitôt (voir `run_cancel`),
+/// l'avancement et le rapport arrivent par `on_event`.
+#[tauri::command]
+async fn load_start(
+    app: tauri::AppHandle,
+    collection_id: String,
+    draft: JsonValue,
+    label: Option<String>,
+    on_event: Channel<LoadEvent>,
+) -> Result<String, CoreError> {
+    let test = load::from_draft(&draft.0)?;
+    let run_id = uf_core::collections::new_id();
+    let (tree, _) = {
+        let app = app.clone();
+        let id = collection_id.clone();
+        blocking(move || open_tree(&app, &id, None)).await?
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    app.state::<Runs>()
+        .cancels
+        .lock()
+        .expect("verrou")
+        .insert(run_id.clone(), cancel.clone());
+    let id = run_id.clone();
+    std::thread::spawn(move || {
+        let ran = load::run(
+            &pipeline(&app, &tree, &collection_id),
+            &test,
+            label,
+            &cancel,
+            &mut |batch| {
+                let _ = on_event.send(LoadEvent::Progress {
+                    batch: batch.clone(),
+                });
+            },
+        );
+        app.state::<Runs>()
+            .cancels
+            .lock()
+            .expect("verrou")
+            .remove(&id);
+        // Un rapport qui n'a pas pu être gardé est un échec : il manquerait aux
+        // comparaisons.
+        let event = match ran.and_then(|report| load::keep(&tree, &report).map(|()| report)) {
+            Ok(report) => LoadEvent::Finished {
+                report: Box::new(report),
+            },
+            Err(error) => LoadEvent::Failed { error },
+        };
+        let _ = on_event.send(event);
+    });
+    Ok(run_id)
+}
+
+/// Compare deux rapports gardés ; `tolerance` : 0,1 pour 10 %.
+#[tauri::command]
+async fn load_compare(
+    app: tauri::AppHandle,
+    collection_id: String,
+    before: String,
+    after: String,
+    tolerance: f64,
+) -> Result<LoadComparison, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        load::compare(&tree, &before, &after, tolerance)
+    })
+    .await
+}
+
+/// Rapport gardé, en `json` ou en `html`.
+#[tauri::command]
+async fn load_export(
+    app: tauri::AppHandle,
+    collection_id: String,
+    report_id: String,
+    format: String,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let lang = Lang::from_settings(&app.state::<Settings>().store.resolve().settings);
+        load::export(&tree, &report_id, &format, &Localizer::new(lang))
+    })
+    .await
+}
+
+/// Script k6 d'un brouillon.
+#[tauri::command]
+async fn load_k6(
+    app: tauri::AppHandle,
+    collection_id: String,
+    draft: JsonValue,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        load::k6(
+            &pipeline(&app, &tree, &collection_id),
+            &load::from_draft(&draft.0)?,
+        )
+    })
+    .await
+}
+
 /// Rapport d'une exécution terminée : `cli`, `json`, `junit` ou `html`.
 #[tauri::command]
 fn run_report(
@@ -2372,7 +2521,6 @@ async fn history_replay(
                 resolved: uf_core::history::replay_exact(&db, id)?,
                 tail: Tail {
                     cookies_enabled: false,
-                    snapshot_path: None,
                     ..Tail::default()
                 },
                 skip: false,
@@ -5091,6 +5239,13 @@ fn builder() -> Builder<tauri::Wry> {
                 run_start,
                 run_cancel,
                 run_report,
+                load_state,
+                load_save,
+                load_delete,
+                load_start,
+                load_compare,
+                load_export,
+                load_k6,
                 automation_read,
                 automation_save,
                 automation_check,
@@ -5238,6 +5393,9 @@ pub fn bindings() -> Result<Bindings, Box<dyn std::error::Error>> {
         .register::<RunData>()
         .register::<RunEvent>()
         .register::<RunReport>()
+        .register::<LoadEvent>()
+        .register::<LoadState>()
+        .register::<LoadComparison>()
         .register::<AutoEvent>()
         .register::<AutomationAction>()
         .register::<AutomationStart>()

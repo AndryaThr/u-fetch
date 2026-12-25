@@ -560,6 +560,22 @@ export const commands = {
 	runCancel: (runId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("run_cancel", { runId }, options),
 	/** Rapport d'une exécution terminée : `cli`, `json`, `junit` ou `html`. */
 	runReport: (runId: string, format: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("run_report", { runId, format }, options),
+	loadState: (collectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<LoadState_Serialize>("load_state", { collectionId }, options),
+	/** Enregistre un test dans `path`, ou dans un nouveau fichier ; rend le chemin. */
+	loadSave: (collectionId: string, path: string | null, draft: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<string>("load_save", { collectionId, path, draft }, options),
+	/** Supprime un test enregistré. */
+	loadDelete: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("load_delete", { collectionId, path }, options),
+	/**
+	 * Lance un test de charge ; rend son identifiant aussitôt (voir `run_cancel`),
+	 * l'avancement et le rapport arrivent par `on_event`.
+	 */
+	loadStart: (collectionId: string, draft: JsonValue, label: string | null, onEvent: Channel<LoadEvent_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<string>("load_start", { collectionId, draft, label, onEvent }, options),
+	/** Compare deux rapports gardés ; `tolerance` : 0,1 pour 10 %. */
+	loadCompare: (collectionId: string, before: string, after: string, tolerance: number | null, options?: InvokeOptions) => __TAURI_INVOKE<LoadComparison_Serialize>("load_compare", { collectionId, before, after, tolerance }, options),
+	/** Rapport gardé, en `json` ou en `html`. */
+	loadExport: (collectionId: string, reportId: string, format: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("load_export", { collectionId, reportId, format }, options),
+	/** Script k6 d'un brouillon. */
+	loadK6: (collectionId: string, draft: JsonValue, options?: InvokeOptions) => __TAURI_INVOKE<string>("load_k6", { collectionId, draft }, options),
 	/** Automatisation au format du fichier, pour l'éditeur. */
 	automationRead: (collectionId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<JsonValue>("automation_read", { collectionId, path }, options),
 	/** Enregistre une automatisation éditée (forme canonique). */
@@ -899,6 +915,14 @@ export type BranchRow_Serialize = {
 	upstream: string | null,
 	ahead: number,
 	behind: number,
+};
+
+/**  Limite franchie. */
+export type Breach = {
+	/**  `errorRate`, `p50`, `p90`, `p99` ou `rps`. */
+	metric: string,
+	value: number | null,
+	limit: number | null,
 };
 
 /**  Ligne du journal. Les nombres sont des `f64` : l'UI n'a pas d'entier 64 bits. */
@@ -1243,6 +1267,35 @@ export type CommitRow = {
 	date: number | null,
 	message: string,
 	refs: string[],
+};
+
+/**  Écart d'une mesure entre deux rapports. */
+export type ComparisonRow = ComparisonRow_Serialize | ComparisonRow_Deserialize;
+
+/**  Écart d'une mesure entre deux rapports. */
+export type ComparisonRow_Deserialize = {
+	/**  Requête concernée ; `None` : toutes. */
+	request?: string | null,
+	/**  `rps`, `p50`, `p90`, `p99` ou `errorRate`. */
+	metric: string,
+	before: number | null,
+	after: number | null,
+	/**  Écart relatif (0,1 : 10 % de plus) ; absent si `before` est nul. */
+	change?: number | null,
+	regression: boolean,
+};
+
+/**  Écart d'une mesure entre deux rapports. */
+export type ComparisonRow_Serialize = {
+	/**  Requête concernée ; `None` : toutes. */
+	request: string | null,
+	/**  `rps`, `p50`, `p90`, `p99` ou `errorRate`. */
+	metric: string,
+	before: number | null,
+	after: number | null,
+	/**  Écart relatif (0,1 : 10 % de plus) ; absent si `before` est nul. */
+	change: number | null,
+	regression: boolean,
 };
 
 /**  Champ modifié des deux côtés. `None` : absent de cette version. */
@@ -2419,6 +2472,16 @@ export type LaneRow = {
 	width: number,
 };
 
+/**  Latences en millisecondes des réponses reçues. */
+export type Latency = {
+	min: number | null,
+	mean: number | null,
+	p50: number | null,
+	p90: number | null,
+	p99: number | null,
+	max: number | null,
+};
+
 /**  Niveaux, du plus faible au plus fort. */
 export type Layer = "builtin" | "install" | "user" | "collection" | "folder" | "request" | "cli";
 
@@ -2486,6 +2549,148 @@ export type LlmReply_Serialize = {
 	estimated: boolean,
 	/**  Coût d'après les prix du fichier. */
 	cost: number | null,
+};
+
+/**  Total depuis le départ, envoyé plusieurs fois par seconde. */
+export type LoadBatch = LoadBatch_Serialize | LoadBatch_Deserialize;
+
+/**  Total depuis le départ, envoyé plusieurs fois par seconde. */
+export type LoadBatch_Deserialize = {
+	/**  Millisecondes depuis le départ. */
+	elapsed: number | null,
+	active: number,
+	total: RequestReport,
+	/**  Échecs par code : statut HTTP, code d'erreur, ou `test:<nom>`. */
+	failures: { [key in string]: number | null },
+	/**  Point à ajouter à la chronologie. */
+	sample?: LoadSample | null,
+};
+
+/**  Total depuis le départ, envoyé plusieurs fois par seconde. */
+export type LoadBatch_Serialize = {
+	/**  Millisecondes depuis le départ. */
+	elapsed: number | null,
+	active: number,
+	total: RequestReport,
+	/**  Échecs par code : statut HTTP, code d'erreur, ou `test:<nom>`. */
+	failures: { [key in string]: number | null },
+	/**  Point à ajouter à la chronologie. */
+	sample: LoadSample | null,
+};
+
+export type LoadComparison = LoadComparison_Serialize | LoadComparison_Deserialize;
+
+export type LoadComparison_Deserialize = {
+	rows: ComparisonRow_Deserialize[],
+	regressions: number,
+};
+
+export type LoadComparison_Serialize = {
+	rows: ComparisonRow_Serialize[],
+	regressions: number,
+};
+
+/**  Avancement d'un test, pour l'interface. */
+export type LoadEvent = LoadEvent_Serialize | LoadEvent_Deserialize;
+
+/**  Avancement d'un test, pour l'interface. */
+export type LoadEvent_Deserialize = { event: "progress"; batch: LoadBatch_Deserialize } | { event: "finished"; report: LoadReport_Deserialize } | { event: "failed"; error: CoreError };
+
+/**  Avancement d'un test, pour l'interface. */
+export type LoadEvent_Serialize = { event: "progress"; batch: LoadBatch_Serialize } | { event: "finished"; report: LoadReport_Serialize } | { event: "failed"; error: CoreError };
+
+/**  Rapport d'une campagne : ce qui est gardé, comparé et exporté. */
+export type LoadReport = LoadReport_Serialize | LoadReport_Deserialize;
+
+/**  Rapport d'une campagne : ce qui est gardé, comparé et exporté. */
+export type LoadReport_Deserialize = {
+	format: number,
+	id: string,
+	name: string,
+	scenario: string,
+	/**  Version mesurée (branche, étiquette…), pour s'y retrouver en comparant. */
+	label?: string | null,
+	/**  Millisecondes Unix. */
+	startedAt: number | null,
+	/**  Durée en millisecondes. */
+	duration: number | null,
+	/**  Plus grand nombre d'utilisateurs virtuels. */
+	vus: number,
+	/**  Débit demandé, en requêtes par seconde. */
+	rate?: number | null,
+	/**  Passages complets du scénario. */
+	iterations: number | null,
+	/**  Départs abandonnés : tous les utilisateurs virtuels étaient pris. */
+	dropped: number | null,
+	total: RequestReport,
+	requests: RequestReport[],
+	statuses: { [key in string]: number | null },
+	failures: { [key in string]: number | null },
+	timeline: LoadSample[],
+	realtime?: RealtimeReport | null,
+	breaches: Breach[],
+	/**  Arrêtée par l'utilisateur. */
+	stopped: boolean,
+};
+
+/**  Rapport d'une campagne : ce qui est gardé, comparé et exporté. */
+export type LoadReport_Serialize = {
+	format: number,
+	id: string,
+	name: string,
+	scenario: string,
+	/**  Version mesurée (branche, étiquette…), pour s'y retrouver en comparant. */
+	label: string | null,
+	/**  Millisecondes Unix. */
+	startedAt: number | null,
+	/**  Durée en millisecondes. */
+	duration: number | null,
+	/**  Plus grand nombre d'utilisateurs virtuels. */
+	vus: number,
+	/**  Débit demandé, en requêtes par seconde. */
+	rate: number | null,
+	/**  Passages complets du scénario. */
+	iterations: number | null,
+	/**  Départs abandonnés : tous les utilisateurs virtuels étaient pris. */
+	dropped: number | null,
+	total: RequestReport,
+	requests: RequestReport[],
+	statuses: { [key in string]: number | null },
+	failures: { [key in string]: number | null },
+	timeline: LoadSample[],
+	realtime: RealtimeReport | null,
+	breaches: Breach[],
+	/**  Arrêtée par l'utilisateur. */
+	stopped: boolean,
+};
+
+/**  Un instant de la campagne : ce qui s'est passé depuis l'instant précédent. */
+export type LoadSample = {
+	/**  Millisecondes depuis le départ. */
+	at: number | null,
+	/**  Utilisateurs virtuels au travail. */
+	active: number,
+	rps: number | null,
+	errors: number | null,
+	p50: number | null,
+	p99: number | null,
+};
+
+/**  Tests de charge enregistrés et rapports gardés d'une collection (plan 62). */
+export type LoadState = LoadState_Serialize | LoadState_Deserialize;
+
+/**  Tests de charge enregistrés et rapports gardés d'une collection (plan 62). */
+export type LoadState_Deserialize = {
+	saved: SavedLoad[],
+	/**  Du plus récent au plus ancien. */
+	past: LoadReport_Deserialize[],
+};
+
+/**  Tests de charge enregistrés et rapports gardés d'une collection (plan 62). */
+export type LoadState_Serialize = {
+	saved: SavedLoad[],
+	/**  Du plus récent au plus ancien. */
+	past: LoadReport_Serialize[],
 };
 
 /**  Ligne de la console d'un script. */
@@ -2816,6 +3021,21 @@ export type Provided = {
 	description: string,
 };
 
+/**  Connexions d'une campagne temps réel. */
+export type RealtimeReport = {
+	/**  Connexions ouvertes, reconnexions comprises. */
+	connections: number | null,
+	refused: number | null,
+	/**  Connexions perdues avant la fin. */
+	disconnections: number | null,
+	/**  Part des connexions perdues, entre 0 et 1. */
+	disconnectionRate: number | null,
+	sent: number | null,
+	received: number | null,
+	/**  Messages reçus par seconde. */
+	messageRate: number | null,
+};
+
 /**  Aperçu du résultat d'un rebase interactif, sans rien exécuter. */
 export type RebasePreview = {
 	/**  Les commits qui resteront, du plus ancien au plus récent. */
@@ -2901,6 +3121,18 @@ export type ReplaceSkip = {
 export type RepoExtras = {
 	lfs: boolean,
 	submodules: string[],
+};
+
+/**  Mesures d'une requête du scénario, ou de toutes. */
+export type RequestReport = {
+	name: string,
+	requests: number | null,
+	errors: number | null,
+	/**  Requêtes par seconde. */
+	rps: number | null,
+	/**  Octets de body reçus. */
+	bytes: number | null,
+	latency: Latency,
 };
 
 /**  Mode d'un git reset. */
@@ -3118,6 +3350,12 @@ export type RunnerTest_Serialize = {
 	passed: boolean,
 	skipped: boolean,
 	error: string | null,
+};
+
+/**  Test de charge enregistré dans la collection. */
+export type SavedLoad = {
+	path: string,
+	draft: JsonValue,
 };
 
 /**  Résultat d'un scan : les détections et le nombre de fichiers lus. */

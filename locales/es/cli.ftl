@@ -282,3 +282,33 @@ cli-plugin-disabled = Plugin { $id } desactivado.
 cli-plugin-state-everywhere = activo en todas partes
 cli-plugin-state-collection = activo en la colección
 cli-plugin-state-off = inactivo
+# pruebas de carga
+cli-command-load = Ejecuta una prueba de carga sobre una solicitud, una carpeta, una automatización o una URL.
+cli-option-load-target = Solicitud, carpeta, automatización, archivo *.load.yaml o URL. Un informe JSON se vuelve a leer sin enviar nada.
+cli-option-load-vus = Usuarios virtuales que trabajan al mismo tiempo.
+cli-option-load-duration = Duración de la prueba: 30s, 5m, 1h.
+cli-option-load-iterations = Número de pasadas completas del escenario, repartidas entre los usuarios virtuales.
+cli-option-load-rate = Solicitudes que se inician por segundo, sean cuales sean los tiempos de respuesta.
+cli-option-load-stage = Etapa de la rampa, como duración:objetivo (30s:50). Repítala para encadenar etapas. El objetivo es un número de usuarios virtuales, o una tasa con --rate.
+cli-option-load-threads = Hilos de envío. Por defecto, uno por núcleo.
+cli-option-load-max-error-rate = Tasa de fallos aceptada, en porcentaje. 0 por defecto.
+cli-option-load-max-p50 = Latencia p50 aceptada, en milisegundos.
+cli-option-load-max-p90 = Latencia p90 aceptada, en milisegundos.
+cli-option-load-max-p99 = Latencia p99 aceptada, en milisegundos.
+cli-option-load-min-rps = Tasa mínima aceptada, en solicitudes por segundo.
+cli-option-load-label = Nombre de la versión medida (rama, etiqueta…), guardado en el informe.
+cli-option-load-reporter-json-export = Archivo donde escribir el informe JSON.
+cli-option-load-reporter-html-export = Archivo donde escribir el informe HTML.
+cli-option-load-compare = Informe JSON con el que comparar el resultado. Una regresión hace fallar el comando.
+cli-option-load-tolerance = Diferencia aceptada al comparar, en porcentaje.
+cli-option-load-export-k6 = Escribe la prueba como script de k6 en este archivo, sin enviar nada.
+cli-load-progress = { $seconds } s — { $requests } solicitudes, { $rps }/s, { $errors } fallos, { $active } activos
+cli-load-done = { $seconds } s, { $vus } usuarios virtuales, { $iterations } pasadas, { $size } recibidos
+cli-load-realtime = { $connections } conexiones abiertas, { $refused } rechazadas, { $lost } perdidas, { $rate } mensajes recibidos por segundo
+cli-load-dropped = { $count } inicios descartados: todos los usuarios virtuales estaban ocupados. Aumente --vus para alcanzar la tasa pedida.
+cli-load-breach = ✗ { $metric }: { $value } (límite { $limit })
+cli-load-regressions = { $count ->
+    [0] Ninguna regresión.
+    [one] Una regresión.
+   *[other] { $count } regresiones.
+}

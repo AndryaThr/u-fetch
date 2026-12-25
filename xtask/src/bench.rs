@@ -201,11 +201,12 @@ pub fn compare(current: &Measures, baseline: &Measures, budgets: &Measures) -> V
             let base = baseline.get(name).map(|m| m.value);
             let budget = budgets.get(name).map(|m| m.value);
             let higher = budgets.get(name).and_then(|m| m.better) == Some(Better::Higher);
-            // Les écarts (`overhead`) peuvent être négatifs : seul le budget compte.
+            // Les écarts (`overhead`, `_vs_`) peuvent être négatifs : seul le budget compte.
             let comparable = |b: f64| {
                 b > 0.0
                     && (value.unit != "ns" || b >= MIN_COMPARABLE_NS)
                     && !name.contains("overhead")
+                    && !name.contains("_vs_")
             };
             let delta = base
                 .filter(|b| comparable(*b))

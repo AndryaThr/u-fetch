@@ -37,6 +37,7 @@ Une clé inconnue ou une valeur invalide donne un 400.
 | Route                                        | Effet                                                                                                      |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `GET /health`                                | `{"status":"ok"}`                                                                                          |
+| `GET /load/ok`                               | `{"ok":true}`, petite réponse fixe pour les tests de charge                                                |
 | `ANY /anything`, `ANY /anything/*`           | Echo : méthode, URL, query, headers, cookies, body (texte, ou base64 s'il est binaire)                     |
 | `ANY /status/:code`                          | Répond avec ce statut (200 à 599)                                                                          |
 | `ANY /delay/:ms`                             | Attend `ms` (≤ 60 000) puis renvoie l'echo                                                                 |

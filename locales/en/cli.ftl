@@ -282,3 +282,33 @@ cli-plugin-disabled = Plugin { $id } deactivated.
 cli-plugin-state-everywhere = active everywhere
 cli-plugin-state-collection = active in the collection
 cli-plugin-state-off = inactive
+# load tests
+cli-command-load = Runs a load test on a request, a folder, an automation or a URL.
+cli-option-load-target = Request, folder, automation, *.load.yaml file or URL. A JSON report is read again without sending anything.
+cli-option-load-vus = Virtual users working at the same time.
+cli-option-load-duration = How long to run: 30s, 5m, 1h.
+cli-option-load-iterations = Number of full passes of the scenario, shared by the virtual users.
+cli-option-load-rate = Requests per second to start, whatever the response times are.
+cli-option-load-stage = Ramp stage, as duration:target (30s:50). Repeat it to chain stages. The target is a number of virtual users, or a rate with --rate.
+cli-option-load-threads = Sending threads. By default, one per core.
+cli-option-load-max-error-rate = Highest error rate accepted, in percent. 0 by default.
+cli-option-load-max-p50 = Highest p50 latency accepted, in milliseconds.
+cli-option-load-max-p90 = Highest p90 latency accepted, in milliseconds.
+cli-option-load-max-p99 = Highest p99 latency accepted, in milliseconds.
+cli-option-load-min-rps = Lowest rate accepted, in requests per second.
+cli-option-load-label = Name of the measured version (branch, tag…), kept in the report.
+cli-option-load-reporter-json-export = File to write the JSON report to.
+cli-option-load-reporter-html-export = File to write the HTML report to.
+cli-option-load-compare = JSON report to compare the result with. A regression makes the command fail.
+cli-option-load-tolerance = Change accepted when comparing, in percent.
+cli-option-load-export-k6 = Writes the test as a k6 script to this file, and sends nothing.
+cli-load-progress = { $seconds } s — { $requests } requests, { $rps }/s, { $errors } errors, { $active } active
+cli-load-done = { $seconds } s, { $vus } virtual users, { $iterations } iterations, { $size } received
+cli-load-realtime = { $connections } connections opened, { $refused } refused, { $lost } lost, { $rate } messages received per second
+cli-load-dropped = { $count } starts dropped: every virtual user was busy. Raise --vus to reach the requested rate.
+cli-load-breach = ✗ { $metric }: { $value } (limit { $limit })
+cli-load-regressions = { $count ->
+    [0] No regression.
+    [one] One regression.
+   *[other] { $count } regressions.
+}

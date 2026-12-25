@@ -52,6 +52,11 @@ function jsonItem(i) {
 export function basicRoutes(router) {
   router
     .add("GET", "/health", "Santé du serveur", (ctx) => sendJson(ctx.res, 200, { status: "ok" }))
+    .add("GET", "/load/ok", "Petite réponse fixe, pour les tests de charge", (ctx) =>
+      ctx.res
+        .writeHead(200, { "content-type": "application/json", "content-length": "11" })
+        .end('{"ok":true}'),
+    )
     .add("ANY", "/anything", "Echo de la requête", (ctx) => sendJson(ctx.res, 200, echo(ctx)))
     .add("ANY", "/anything/*", "Echo de la requête (tout sous-chemin)", (ctx) =>
       sendJson(ctx.res, 200, echo(ctx)),

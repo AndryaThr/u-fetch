@@ -4126,6 +4126,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hdrhistogram"
+version = "7.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f49d1053f4708f0af3cf9fc5bffc7e68a914a3c45becb231c80068c9c3f78bea"
+dependencies = [
+ "byteorder",
+ "num-traits",
+]
+
+[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7106,7 +7116,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.13.0",
+ "itertools 0.14.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -9994,9 +10004,13 @@ dependencies = [
  "criterion",
  "curl",
  "gix",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "rquickjs",
  "serde_json",
  "sysinfo",
+ "tokio",
  "uf-core",
  "uf-model",
  "uf-store",
@@ -10061,6 +10075,7 @@ dependencies = [
  "uf-db",
  "uf-exec",
  "uf-git",
+ "uf-load",
  "uf-model",
  "uf-plugin",
  "uf-proto",
@@ -10164,6 +10179,21 @@ dependencies = [
  "specta",
  "uf-model",
  "uf-store",
+]
+
+[[package]]
+name = "uf-load"
+version = "0.1.0"
+dependencies = [
+ "curl",
+ "hdrhistogram",
+ "serde",
+ "serde_json",
+ "specta",
+ "uf-exec",
+ "uf-model",
+ "uf-runner",
+ "uf-testkit",
 ]
 
 [[package]]
@@ -10384,6 +10414,7 @@ dependencies = [
  "strsim",
  "tempfile",
  "uf-core",
+ "uf-load",
  "uf-mcp",
  "uf-mock",
  "uf-model",

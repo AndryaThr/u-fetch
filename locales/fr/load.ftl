@@ -1,0 +1,92 @@
+# Tests de charge (plan 62) : rapports, export HTML et fenêtre.
+load-title = Test de charge
+load-request = Requête
+load-all = Toutes les requêtes
+load-stopped = Ce test a été arrêté avant la fin.
+load-limit = limite
+load-failures = Échecs
+load-before = Avant
+load-after = Après
+load-change = Écart
+load-metric-requests = Requêtes
+load-metric-errors = Échecs
+load-metric-rps = Requêtes par seconde
+load-metric-errorRate = Part d’échecs
+load-metric-p50 = p50
+load-metric-p90 = p90
+load-metric-p99 = p99
+load-metric-max = Max
+load-metric-duration = Durée
+load-metric-vus = Utilisateurs virtuels
+load-metric-dropped = Départs abandonnés
+load-metric-connections = Connexions
+load-metric-messages = Messages reçus par seconde
+load-metric-disconnections = Connexions perdues
+load-intro = Choisissez ce qu’il faut envoyer et à quel rythme, puis démarrez. Les 50 derniers rapports de la collection sont gardés sur cet ordinateur.
+load-new-name = Test de charge
+load-test = Test
+load-new = Nouveau test
+load-name = Nom
+load-scenario = À envoyer
+load-whole-collection = Toute la collection
+load-folders = Dossiers
+load-single-requests = Requêtes
+load-automations = Automatisations
+load-message = Message envoyé
+load-message-hint = { "{{loadId}}" } devient un identifiant unique : la réponse qui le contient est l’accusé. Sans lui, c’est le premier message reçu.
+load-pace = Rythme
+load-pace-users = Utilisateurs virtuels en boucle
+load-pace-rate = Débit fixe
+load-rate = Requêtes par seconde
+load-max-users = Utilisateurs virtuels, au plus
+load-length = Longueur
+load-length-duration = Durée
+load-length-iterations = Nombre de passages
+load-length-stages = Paliers
+load-seconds = Secondes
+load-iterations = Passages du scénario
+load-stages-hint-users = Chaque palier rejoint régulièrement son nombre d’utilisateurs virtuels.
+load-stages-hint-rate = Chaque palier rejoint régulièrement son débit, en requêtes par seconde.
+load-stage-seconds = Durée du palier { $rank }, en secondes
+load-stage-seconds-short = Secondes
+load-stage-target = Cible du palier { $rank }
+load-stage-target-short = Cible
+load-stage-remove = Retirer le palier { $rank }
+load-stage-add = Ajouter un palier
+load-limits = Limites
+load-limits-hint = Le test échoue au-delà. Sans part d’échecs, aucun échec n’est toléré.
+load-limit-maxErrorRate = Part d’échecs, au plus (%)
+load-limit-maxP50Ms = p50, au plus (ms)
+load-limit-maxP90Ms = p90, au plus (ms)
+load-limit-maxP99Ms = p99, au plus (ms)
+load-limit-minRps = Requêtes par seconde, au moins
+load-label = Version mesurée
+load-save = Enregistrer le test
+load-saved = Test enregistré : { $path }
+load-delete = Supprimer le test
+load-delete-confirm = Supprimer { $path } ? Ses rapports sont gardés.
+load-k6 = Exporter vers k6…
+load-export-html = Exporter en HTML…
+load-export-json = Exporter en JSON…
+load-exported = Fichier enregistré.
+load-start = Démarrer
+load-stop = Arrêter
+load-running = { $count ->
+    [one] En cours : { $count } utilisateur actif
+   *[other] En cours : { $count } utilisateurs actifs
+}
+load-report = Rapport
+load-compare = Comparer à
+load-none = Aucun
+load-latency = Latence
+load-requests = Résultats par requête
+load-passed = Aucune limite franchie.
+load-breach = { $metric } : { $value } (limite { $limit })
+load-comparison = Comparaison
+load-metric-column = Mesure
+load-regression = (régression)
+load-regressions = { $count ->
+    [0] Aucune régression au-delà de 10 %.
+    [one] Une régression au-delà de 10 %.
+   *[other] { $count } régressions au-delà de 10 %.
+}

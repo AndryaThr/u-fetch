@@ -522,7 +522,7 @@ fn bench(args: &[String]) -> Result {
             .join(format!("uf-desktop{}", std::env::consts::EXE_SUFFIX));
         measures.extend(run_measure(&["startup", &exe.to_string_lossy(), "3"])?);
     }
-    if wants("cli") || wants("automation") || wants("mock") {
+    if wants("cli") || wants("automation") || wants("mock") || wants("load") {
         println!("cargo xtask bench : ufetch (build release-cli)");
         run_status(
             "cargo",
@@ -534,13 +534,16 @@ fn bench(args: &[String]) -> Result {
         if wants("cli") || wants("automation") {
             measures.extend(run_measure(&["cli", &exe.to_string_lossy()])?);
         }
-        if wants("mock") {
+        if wants("mock") || wants("load") {
             let oha = std::process::Command::new("oha").arg("--version").output();
-            if oha.is_ok_and(|out| out.status.success()) {
-                println!("cargo xtask bench : mock (débit oha, budget 10 000 req/s)");
-                measures.extend(run_measure(&["mock", &exe.to_string_lossy()])?);
-            } else {
-                println!("cargo xtask bench : oha absent, mesure mock/throughput ignorée");
+            let known = oha.is_ok_and(|out| out.status.success());
+            for group in ["mock", "load"].into_iter().filter(|group| wants(group)) {
+                if known {
+                    println!("cargo xtask bench : {group} (avec oha)");
+                    measures.extend(run_measure(&[group, &exe.to_string_lossy()])?);
+                } else {
+                    println!("cargo xtask bench : oha absent, mesures {group} ignorées");
+                }
             }
         }
     }

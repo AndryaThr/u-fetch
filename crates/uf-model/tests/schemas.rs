@@ -10,6 +10,7 @@ use uf_model::automation::Automation;
 use uf_model::collection::{
     Environment, Example, Folder, GraphqlRequest, Manifest, Request, SoapRequest,
 };
+use uf_model::load::LoadTest;
 use uf_model::mock::MockRule;
 use uf_model::protocol::{
     GrpcRequest, LlmRequest, McpRequest, MqttRequest, SioRequest, SseRequest, WsRequest,
@@ -76,6 +77,7 @@ fn json_schemas_are_up_to_date() {
         ("llm", render::<LlmRequest>()),
         ("mcp", render::<McpRequest>()),
         ("automation", render::<Automation>()),
+        ("load", render::<LoadTest>()),
         ("mock", render::<MockRule>()),
         ("environment", render::<Environment>()),
         ("example", render::<Example>()),

@@ -72,7 +72,7 @@ Règles :
 - [x] Clé inconnue ou secret dans un profil : code 2 et message qui pointe la ligne.
 - [x] `profile.schema.json` régénéré au build ; `cargo xtask check` échoue s'il diffère.
 - [x] `docs_sync` passe en en, fr et es.
-- [x] Binaire < 30 Mo, sans dépendance à l'exécution (musl sous Linux). Windows : 12,3 Mo ; Linux musl : 18,5 Mo, `ldd` « statically linked », suite de tests du CLI verte sur cette cible.
+- [ ] Binaire < 30 Mo, sans dépendance à l'exécution (musl sous Linux). Windows : 12,3 Mo ; Linux musl : 18,5 Mo, `ldd` « statically linked », suite de tests du CLI verte sur cette cible. Dépassé depuis (P5, 25/12/2026) : 41,6 Mo sous Windows, dont 8 Mo environ pour Wasmtime (plan 64) et 7 Mo de tables de déroulement de pile. `panic = "abort"` les retirerait, mais une panique dans un script, un plugin ou un outil MCP arrêterait alors tout le processus. Revoir le budget ou retirer les plugins du CLI reste à décider.
 
 ## À cocher ailleurs une fois fait
 Plan 06 (erreur traduite dans le CLI), plan 15 (`secret-missing` code 1), plan 27 (`ufetch run` code 1 sur snapshot), plan 24 (structure avec `ufetch.exe`).

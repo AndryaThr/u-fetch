@@ -180,7 +180,11 @@ pub fn entry_of(path: &str, file: &ItemFile) -> Option<IndexEntry> {
         }),
         Item::Example(e) => Some(entry(EntryKind::Example, &e.id, e.name.clone(), &e.order)),
         Item::Automation(a) => Some(entry(EntryKind::Automation, &a.id, a.name.clone(), &None)),
-        Item::Manifest(_) | Item::Environment(_) | Item::Snapshot(_) | Item::Mock(_) => None,
+        Item::Manifest(_)
+        | Item::Environment(_)
+        | Item::Snapshot(_)
+        | Item::Mock(_)
+        | Item::Load(_) => None,
     }
 }
 
@@ -709,6 +713,7 @@ fn reidentify(item: &mut Item, id: String) {
         Item::Snapshot(i) => i.id = id,
         Item::Automation(i) => i.id = id,
         Item::Mock(i) => i.id = id,
+        Item::Load(i) => i.id = id,
         request => {
             if let Some(head) = request.head_mut() {
                 *head.id = id;

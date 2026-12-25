@@ -366,6 +366,194 @@
       "additionalProperties": false
     },
     {
+      "title": "load",
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "command": {
+          "const": "load"
+        },
+        "target": {
+          "type": "string",
+          "description": "Request, folder, automation, *.load.yaml file or URL. A JSON report is read again without sending anything."
+        },
+        "environment": {
+          "type": "string",
+          "description": "Environment to use: a name, an identifier or a file."
+        },
+        "globals": {
+          "type": "string",
+          "description": "File of global variables."
+        },
+        "env-var": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets an environment variable of the request: name=value. Repeatable."
+        },
+        "env-var-from-env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets a secret variable from a system variable: name=VARIABLE. Repeatable."
+        },
+        "global-var": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Sets a global variable: name=value. Repeatable."
+        },
+        "timeout-request": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum time of a request, in milliseconds."
+        },
+        "insecure": {
+          "type": "boolean",
+          "description": "Does not check the TLS certificates."
+        },
+        "trust": {
+          "type": "boolean",
+          "description": "Allows the scripts for this run only."
+        },
+        "persist-variables": {
+          "type": "boolean",
+          "description": "Saves the variables changed by the scripts."
+        },
+        "update-snapshots": {
+          "type": "boolean",
+          "description": "Replaces the snapshots instead of comparing them."
+        },
+        "vus": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Virtual users working at the same time."
+        },
+        "duration": {
+          "type": "string",
+          "description": "How long to run: 30s, 5m, 1h."
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of full passes of the scenario, shared by the virtual users."
+        },
+        "rate": {
+          "type": "string",
+          "description": "Requests per second to start, whatever the response times are."
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Ramp stage, as duration:target (30s:50). Repeat it to chain stages. The target is a number of virtual users, or a rate with --rate."
+        },
+        "threads": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sending threads. By default, one per core."
+        },
+        "max-error-rate": {
+          "type": "string",
+          "description": "Highest error rate accepted, in percent. 0 by default."
+        },
+        "max-p50": {
+          "type": "string",
+          "description": "Highest p50 latency accepted, in milliseconds."
+        },
+        "max-p90": {
+          "type": "string",
+          "description": "Highest p90 latency accepted, in milliseconds."
+        },
+        "max-p99": {
+          "type": "string",
+          "description": "Highest p99 latency accepted, in milliseconds."
+        },
+        "min-rps": {
+          "type": "string",
+          "description": "Lowest rate accepted, in requests per second."
+        },
+        "label": {
+          "type": "string",
+          "description": "Name of the measured version (branch, tag…), kept in the report."
+        },
+        "reporter-json-export": {
+          "type": "string",
+          "description": "File to write the JSON report to."
+        },
+        "reporter-html-export": {
+          "type": "string",
+          "description": "File to write the HTML report to."
+        },
+        "compare": {
+          "type": "string",
+          "description": "JSON report to compare the result with. A regression makes the command fail."
+        },
+        "tolerance": {
+          "type": "string",
+          "description": "Change accepted when comparing, in percent. [10]"
+        },
+        "export-k6": {
+          "type": "string",
+          "description": "Writes the test as a k6 script to this file, and sends nothing."
+        },
+        "lang": {
+          "enum": [
+            "en",
+            "fr",
+            "es"
+          ],
+          "description": "Language of the messages."
+        },
+        "output-format": {
+          "enum": [
+            "human",
+            "json",
+            "jsonl"
+          ],
+          "description": "Format of the result: text, one JSON document, or one JSON object per line. [human]"
+        },
+        "no-color": {
+          "type": "boolean",
+          "description": "Prints without colors."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Prints only the result and the failures."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Prints more details."
+        }
+      },
+      "additionalProperties": false
+    },
+    {
       "title": "import",
       "type": "object",
       "properties": {

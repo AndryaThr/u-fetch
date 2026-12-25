@@ -5,6 +5,7 @@
 //!   libcurl (handle réutilisé) contre `curl` en ligne de commande ; p50 de chacun.
 //! - `measure cli <ufetch>` : taille du binaire, mémoire d'un export d'un million
 //!   d'éléments (écart avec un export de 1 000).
+//! - `measure load <ufetch>` : débit de `ufetch load`, et latences comparées à `oha`.
 //! - `measure startup <binaire> [runs]` : lancement jusqu'à `UF_UI_READY`, puis somme
 //!   des RSS de l'arbre de process 2 s après.
 
@@ -308,6 +309,95 @@ fn mock(binary: &str) {
     }
 }
 
+/// Serveur minimal : la réponse de `GET /load/ok`, sans rien d'autre à payer.
+fn load_target() -> u16 {
+    use http_body_util::Full;
+    use hyper::body::Bytes;
+    use hyper::header::{CONTENT_TYPE, HeaderValue};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async move {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    continue;
+                };
+                let _ = stream.set_nodelay(true);
+                let service = hyper::service::service_fn(|_request| async {
+                    let mut response =
+                        hyper::Response::new(Full::new(Bytes::from_static(b"{\"ok\":true}")));
+                    response
+                        .headers_mut()
+                        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                    Ok::<_, std::convert::Infallible>(response)
+                });
+                tokio::spawn(
+                    hyper::server::conn::http1::Builder::new()
+                        .serve_connection(hyper_util::rt::TokioIo::new(stream), service),
+                );
+            }
+        });
+    });
+    port
+}
+
+/// Débit, p50 et p99 (ms) d'une commande qui écrit son rapport JSON.
+fn load_run(command: &mut Command, pointers: [&str; 3]) -> [f64; 3] {
+    let output = command.output().expect("lancement du test de charge");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|error| panic!("{error} : {}", String::from_utf8_lossy(&output.stderr)));
+    pointers.map(|pointer| {
+        report
+            .pointer(pointer)
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or_else(|| panic!("{pointer} absent du rapport"))
+    })
+}
+
+/// `ufetch load` contre `oha`, chacun son tour sur la même cible et avec autant de
+/// connexions : débit maximal, et écart de latence, dans un sens ou dans l'autre.
+fn load(binary: &str) {
+    const CONNECTIONS: &str = "50";
+    const ROUNDS: usize = 5;
+    let url = format!("http://127.0.0.1:{}/load/ok", load_target());
+    let (mut rates, mut p50, mut p99) = (Vec::new(), Vec::new(), Vec::new());
+    for round in 1..=ROUNDS {
+        let ours = load_run(
+            Command::new(binary)
+                .args(["load", &url, "--vus", CONNECTIONS, "--duration", "3s"])
+                .args(["--output-format", "json", "--quiet"]),
+            ["/total/rps", "/total/latency/p50", "/total/latency/p99"],
+        );
+        let theirs = load_run(
+            Command::new("oha")
+                .args(["--no-tui", "-z", "3s", "-c", CONNECTIONS])
+                .args(["--output-format", "json"])
+                .arg(&url),
+            [
+                "/summary/requestsPerSec",
+                "/latencyPercentiles/p50",
+                "/latencyPercentiles/p99",
+            ],
+        );
+        // `oha` compte en secondes.
+        let theirs = [theirs[0], theirs[1] * 1_000.0, theirs[2] * 1_000.0];
+        eprintln!("tour {round} (req/s, p50 ms, p99 ms) : {ours:.3?}, oha {theirs:.3?}");
+        rates.push(ours[0]);
+        p50.push(ours[1] / theirs[1] - 1.0);
+        p99.push(ours[2] / theirs[2] - 1.0);
+    }
+    let gap = median(p50).abs().max(median(p99).abs());
+    emit("load/throughput", median(rates), "req/s");
+    emit("load/latency_vs_oha", gap, "ratio");
+}
+
 fn find_rps(value: &serde_json::Value) -> Option<f64> {
     match value {
         serde_json::Value::Object(map) => {
@@ -343,9 +433,10 @@ fn main() {
         ),
         Some("cli") => cli(args.get(1).expect("chemin de ufetch")),
         Some("mock") => mock(args.get(1).expect("chemin de ufetch")),
+        Some("load") => load(args.get(1).expect("chemin de ufetch")),
         _ => {
             eprintln!(
-                "usage : measure http [n] | measure startup <binaire> [runs] | measure cli <ufetch> | measure mock <ufetch>"
+                "usage : measure load <ufetch> | measure http [n] | measure startup <binaire> [runs] | measure cli <ufetch> | measure mock <ufetch>"
             );
             std::process::exit(2);
         }
