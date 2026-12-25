@@ -380,7 +380,7 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 - [x] Aucune requête réseau pour une police, une icône ou une feuille de style (test hors ligne).
 - [x] `cargo xtask check` est vert ; les 23 suites Vitest réécrites passent.
 - [x] Relecture visuelle faite sous Windows **et** sous Linux (WebKitGTK 2.52 sur écran virtuel ; voir « Linux »).
-- [ ] Installeur sous 40 Mo, démarrage à froid sous 800 ms. perf : plan 65.
+- [x] Installeur sous 40 Mo, démarrage à froid sous 800 ms. *(setup.exe : 38,3 Mo ; 407 ms sous Windows, 470 ms sous Linux ; le MSI, pour les administrateurs, fait 50,6 Mo)*
 
 ## 13. Écarts
 

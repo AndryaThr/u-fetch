@@ -29,7 +29,7 @@ Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre,
 ### Intégration dans l'hôte (fait)
 - `uf_core::runner` : `Pipeline::prepare` (variables, portée `data`, environnement imposé, scripts pre-request) puis `complete` (`expect:`, snapshots, post-response, cookies, historique). L'app desktop et le runner partagent ce chemin ; l'envoi réseau est injecté (`send`), jamais ouvert par le cœur.
 - Historique : chaque envoi d'une exécution porte un `run_id` (migration 6 de `local.db`), filtrable par `HistoryQuery.run`.
-- Commandes livrées : `run_start`, `run_cancel`, `run_report`, `run_pick_data` ; écran `RunnerDialog` (sélection, ordre par boutons ↑/↓ — le glisser-déposer reste à faire —, itérations, données, délai, persistance, arrêt au premier échec, progression, filtre « échecs », relance des échecs, export des quatre rapports).
+- Commandes livrées : `run_start`, `run_cancel`, `run_report`, `run_pick_data` ; écran `RunnerDialog` (sélection, ordre par glisser-déposer ou boutons ↑/↓, itérations, données, délai, persistance, arrêt au premier échec, progression, filtre « échecs », relance des échecs, export des quatre rapports).
 
 ## Banc
 `runner/1000_requests_with_tests` : collection de 1 000 requêtes avec un test chacune, contre le backend local ; budget 5 s.

@@ -451,6 +451,15 @@ describe("outils de la collection", () => {
     });
     const dialog = await openTool(context, "Run collection");
     await user.click(within(dialog).getByRole("button", { name: "Move up Health" }));
+    const rows = () => within(within(dialog).getByRole("list")).getAllByRole("listitem");
+    const swap = () => {
+      fireEvent.dragStart(rows()[0]!, { dataTransfer: { setData: () => {} } });
+      fireEvent.drop(rows()[1]!);
+    };
+    expect(rows()[0]!.textContent).toContain("Health");
+    swap();
+    expect(rows()[1]!.textContent).toContain("Health");
+    swap();
     await user.click(within(dialog).getByRole("button", { name: "Select all" }));
     await user.click(within(dialog).getByRole("button", { name: "Start the run" }));
     await waitFor(() => expect(plans).toHaveLength(1));

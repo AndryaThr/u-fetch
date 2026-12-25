@@ -29,6 +29,7 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
   const { t } = i18n;
   const runnable = useSignal(trees.get(collectionId).entries).filter((e) => isRequestKind(e.kind));
   const [order, setOrder] = useState<readonly string[]>([]);
+  const [drag, setDrag] = useState<number>();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [iterations, setIterations] = useState(1);
   const [delayMs, setDelayMs] = useState(0);
@@ -51,9 +52,9 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
     ...runnable.filter((entry) => !order.includes(entry.path)),
   ];
 
-  const move = (index: number, by: 1 | -1) => {
+  const move = (from: number, to: number) => {
     const next = rows.map((entry) => entry.path);
-    next.splice(index + by, 0, ...next.splice(index, 1));
+    next.splice(to, 0, ...next.splice(from, 1));
     setOrder(next);
   };
   const start = (items: string[]) => {
@@ -131,7 +132,26 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
             </div>
             <ol tabIndex={0} className="min-h-0 flex-1 overflow-auto">
               {rows.map((entry, index) => (
-                <li key={entry.path} className="flex h-row items-center gap-1">
+                <li
+                  key={entry.path}
+                  draggable
+                  onDragStart={(event) => {
+                    setDrag(index);
+                    event.dataTransfer.setData("text/plain", entry.name);
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(event) => drag !== undefined && event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (drag !== undefined) move(drag, index);
+                    setDrag(undefined);
+                  }}
+                  onDragEnd={() => setDrag(undefined)}
+                  className={cn(
+                    "flex h-row items-center gap-1",
+                    drag === index && "bg-bg-selected",
+                  )}
+                >
                   <label className="flex min-w-0 flex-1 items-center gap-2">
                     <input
                       type="checkbox"
@@ -150,7 +170,7 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
                     size="icon"
                     disabled={index === 0}
                     aria-label={`${t("runner-move-up")} ${entry.name}`}
-                    onClick={() => move(index, -1)}
+                    onClick={() => move(index, index - 1)}
                   >
                     ↑
                   </Button>
@@ -159,7 +179,7 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
                     size="icon"
                     disabled={index === rows.length - 1}
                     aria-label={`${t("runner-move-down")} ${entry.name}`}
-                    onClick={() => move(index, 1)}
+                    onClick={() => move(index, index + 1)}
                   >
                     ↓
                   </Button>

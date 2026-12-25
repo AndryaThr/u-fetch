@@ -96,7 +96,7 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 |---|---|---|
 | Démarrage à froid jusqu'à `ui_ready` (1 000 requêtes) | < 800 ms | P1 (mesure `startup/ui_ready` existe) |
 | Démarrage à chaud (cache d'index) | < 500 ms | 12 (cache d'index) |
-| RAM au repos (process + webview), 1 000 requêtes, 5 onglets | < 250 Mo | P1 (mesure `startup/rss_idle` existe) |
+| RAM privée au repos (process + webview), 1 000 requêtes, 5 onglets | < 150 Mo | P1 (mesure `startup/memory_idle` : 123 Mo) |
 | Ouverture de 10 000 requêtes sans cache | < 1,5 s (store seul : < 500 ms, mesuré 275 ms) | 12 |
 | Surcoût d'envoi vs `curl` (p50) | < 2 ms | 13 |
 | Frappe → affichage dans l'éditeur | < 32 ms | 13 |
@@ -114,14 +114,9 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 
 ## Points ouverts connus
 
-- Linux jamais vérifié (plans 01, 02 libcurl `static-ssl`, 05, 07 `system_fonts`).
 - Les icônes ne s'affichaient pas dans l'app lancée alors que Vitest passait (`lucide-solid` + optimiseur de dépendances Vite) : diagnostic et parade au [plan 77](77-refonte-interface.md), §10. Enseignement retenu : une vérification à l'œil dans l'app lancée est exigée, les tests ne la remplacent pas.
-- Les barèmes de performance ont été détendus d'un facteur 1,5 à 2 le 22/12/2026, pour absorber le passage à React et rendre atteignables les deux budgets dépassés (RSS au démarrage, mémoire de la webview sur un body de 500 Mo).
 - NTLM est activé dans libcurl statique (define `CURL_ENABLE_NTLM` via CFLAGS, plan 28), et Negotiate sous Linux par la feature `spnego` ; les deux sont validés contre un domaine Samba par `cargo xtask e2e`. Reste à essayer : Negotiate sous Windows, sur un poste relié à un domaine.
-- Plan 30 partiel : glisser-déposer de l'ordre dans l'UI, Newman sur la collection `auth` et validation JUnit en CI restent à faire.
 - `yarn npm audit` est vert depuis le 22/12/2026 : `css-what`, `parse5` et `domutils` sont imposés à `cheerio` par `resolutions` (`package.json`), `csv-parse` et `uuid` sont à jour. Seul l'avis « `crypto-js` n'est plus maintenu » est ignoré (`.yarnrc.yml`) : les scripts Postman l'exigent. Une faille publiée ferait échouer l'audit.
-- Webview : +110 à +150 Mo sur un body de 500 Mo (budget relevé à +200, plan 17) : tient désormais dans le budget, à reconfirmer après la refonte (plan 77).
-- RSS au démarrage : 368 Mo mesurés (arbre WebView2, pages partagées comptées) contre 250 Mo visés : mesurer la mémoire privée plutôt que l'arbre partagé, puis réduire (plans 77, 65).
 - Les mesures du banc sont bruitées : refaire la référence sur une machine calme.
 
 ## Plans

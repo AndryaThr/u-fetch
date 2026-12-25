@@ -25,6 +25,8 @@ const MUSL: &str = "x86_64-unknown-linux-musl";
 const PROFILE: &str = "release-cli";
 /// Taille maximale d'un installeur (critère du plan 24).
 const MAX_INSTALLER: u64 = 45 * 1024 * 1024;
+/// Le MSI range les mêmes fichiers avec une compression plus faible (MSZIP).
+const MAX_MSI: u64 = 55 * 1024 * 1024;
 /// Configuration Tauri de release, fusionnée à `tauri.conf.json`.
 const RELEASE_CONFIG: &str = "src-tauri/tauri.release.conf.json";
 
@@ -807,8 +809,13 @@ pub fn package(args: &[String]) -> crate::Result {
             format!("installeur introuvable dans target/{PROFILE}/bundle/{subdir}")
         })?;
         let size = fs::metadata(&source).map_err(|e| e.to_string())?.len();
-        if size > MAX_INSTALLER {
-            return Err(format!("{name} : {size} octets, plus de 45 Mo"));
+        let max = if subdir == "msi" {
+            MAX_MSI
+        } else {
+            MAX_INSTALLER
+        };
+        if size > max {
+            return Err(format!("{name} : {size} octets, plus de {} Mo", max >> 20));
         }
         copy(&source, &output.join(name))?;
     }

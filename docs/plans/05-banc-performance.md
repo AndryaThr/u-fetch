@@ -29,3 +29,7 @@ Mesurer en local dès le premier jour ; une régression > 20 % ou un budget dép
 - [x] `cargo xtask bench` tourne sous Windows et sous Linux et compare à la référence. *(Windows vérifié ; Linux à vérifier.)*
 - [x] Une régression artificielle de 15 % fait échouer la commande.
 - [x] Les mesures des spikes (plan 02) sont les premières entrées de la référence.
+
+## Révision du plan 65
+
+`startup/rss_idle` est remplacée par `startup/memory_idle` : mémoire privée de l'arbre de processus, sur une copie portable à 1 000 requêtes et 5 onglets. Résultat : 123 Mo pour 150. `cargo xtask bench --only ui` mesure la fluidité dans la vraie application.
