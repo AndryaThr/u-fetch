@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use uf_model::CoreError;
 
-use crate::{failed, git, identity, operation, resolve, run, spawn_error};
+use crate::{backend, failed, identity, operation, resolve, run};
 
 /// Action d'une ligne de la todo list de rebase.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,7 +102,8 @@ pub(crate) fn cleanup(dir: &Path) {
 }
 
 /// Chemin tel que git le passe au shell : entre guillemets simples.
-fn editor_command(path: &Path) -> String {
+#[cfg_attr(any(target_os = "wasi", feature = "builtin"), allow(dead_code))]
+pub(crate) fn editor_command(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");
     format!("'{}'", text.replace('\'', "'\\''"))
 }
@@ -288,16 +289,17 @@ fn executable(path: &Path) {
 #[cfg(not(unix))]
 fn executable(_path: &Path) {}
 
-/// Construit l'environnement qui pilote les éditeurs de git.
-fn editor_env(cmd: &mut std::process::Command, state: &Path) {
-    cmd.env(
-        "GIT_SEQUENCE_EDITOR",
-        editor_command(&state.join("sequence-editor.sh")),
-    );
-    cmd.env(
-        "GIT_EDITOR",
-        editor_command(&state.join("message-editor.sh")),
-    );
+/// Lance un rebase avec les éditeurs du plan.
+fn drive(dir: &Path, state: &Path, args: &[&str]) -> Result<(), CoreError> {
+    let mut all = identity(dir)?;
+    all.extend(args.iter().map(|arg| (*arg).to_owned()));
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    let out = backend::rebase(dir, &all, state)?;
+    if out.success() {
+        Ok(())
+    } else {
+        Err(failed(args, out.stderr))
+    }
 }
 
 /// Lance `git rebase --continue` avec l'éditeur de messages du plan si le rebase
@@ -305,27 +307,7 @@ fn editor_env(cmd: &mut std::process::Command, state: &Path) {
 pub(crate) fn continue_rebase(dir: &Path) -> Result<(), CoreError> {
     let state = state_dir(dir).filter(|state| state.join("message-editor.sh").exists());
     let result = match state.as_deref() {
-        Some(state) => {
-            let mut args = identity(dir)?;
-            args.extend(["rebase".to_owned(), "--continue".to_owned()]);
-            let mut cmd = git(dir);
-            cmd.args(&args);
-            cmd.env(
-                "GIT_EDITOR",
-                editor_command(&state.join("message-editor.sh")),
-            );
-            let out = cmd
-                .output()
-                .map_err(|e| spawn_error(&["rebase", "--continue"], e))?;
-            if out.status.success() {
-                Ok(())
-            } else {
-                Err(failed(
-                    &["rebase", "--continue"],
-                    String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-                ))
-            }
-        }
+        Some(state) => drive(dir, state, &["rebase", "--continue"]),
         None => crate::run_committing(dir, &["rebase", "--continue"]).map(drop),
     };
     if result.is_ok() && operation(dir).is_none() {
@@ -373,30 +355,12 @@ pub fn rebase_interactive(dir: &Path, base: &str, plan: &[TodoItem]) -> Result<(
         }
     }
     write(&state.join("next"), b"0")?;
-    let mut args = identity(dir)?;
-    args.extend([
-        "rebase".to_owned(),
-        "--interactive".to_owned(),
-        "--no-autosquash".to_owned(),
-        base.clone(),
-    ]);
-    let mut cmd = git(dir);
-    cmd.args(&args);
-    editor_env(&mut cmd, &state);
-    let out = cmd
-        .output()
-        .map_err(|e| spawn_error(&["rebase", "--interactive"], e))?;
-    if out.status.success() {
-        if operation(dir).is_none() {
-            cleanup(dir);
-        }
-        return Ok(());
-    }
-    let message = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+    let args = ["rebase", "--interactive", "--no-autosquash", &base];
+    let result = drive(dir, &state, &args);
     if operation(dir).is_none() {
         cleanup(dir);
     }
-    Err(failed(&["rebase", "--interactive", &base], message))
+    result
 }
 
 #[cfg(test)]

@@ -1,14 +1,25 @@
-//! Git minimal par la CLI `git` (credential helpers et agent SSH gérés par git).
+//! Git : dépôt, historique, branches et changements d'une collection.
 //!
-//! Crate de **plateforme** : non compilée pour le web. Le plan 21 y ajoute le reste.
+//! Les fonctions parlent la langue de la CLI `git`. Sur un poste, c'est elle qui
+//! répond ([`cli`]) ; dans le navigateur, où aucun programme ne se lance, c'est
+//! `builtin`, qui comprend les mêmes arguments avec libgit2. La fonctionnalité
+//! `builtin` le met aussi sur un poste : les tests de la crate le vérifient ainsi.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::atomic::AtomicBool;
 
 use uf_model::CoreError;
+
+#[cfg(any(target_os = "wasi", feature = "builtin"))]
+mod builtin;
+#[cfg(any(target_os = "wasi", feature = "builtin"))]
+use builtin as backend;
+#[cfg(any(target_os = "wasi", feature = "builtin"))]
+pub use builtin::{HttpAnswer, HttpAsk, Web, set_web};
+#[cfg(not(any(target_os = "wasi", feature = "builtin")))]
+mod cli;
+#[cfg(not(any(target_os = "wasi", feature = "builtin")))]
+use cli as backend;
 
 pub mod conventional;
 pub mod forge;
@@ -34,20 +45,18 @@ pub use scan::{Finding, ScanFile, fingerprint, scan};
 const FALLBACK_NAME: &str = "u-fetch";
 const FALLBACK_EMAIL: &str = "u-fetch@localhost";
 
-/// Commande `git` en locale `C`, sans invite de terminal ni fenêtre de console.
-fn git(dir: &Path) -> Command {
-    let mut cmd = Command::new("git");
-    cmd.current_dir(dir)
-        .env("LC_ALL", "C")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+/// Ce qu'une commande git a répondu.
+#[derive(Debug, Default)]
+pub(crate) struct Output {
+    pub code: i32,
+    pub stdout: Vec<u8>,
+    pub stderr: String,
+}
+
+impl Output {
+    fn success(&self) -> bool {
+        self.code == 0
     }
-    cmd
 }
 
 fn failed(args: &[&str], message: impl Into<String>) -> CoreError {
@@ -56,31 +65,24 @@ fn failed(args: &[&str], message: impl Into<String>) -> CoreError {
         .arg("message", message.into())
 }
 
-fn spawn_error(args: &[&str], err: std::io::Error) -> CoreError {
-    if err.kind() == std::io::ErrorKind::NotFound {
-        CoreError::new("git-not-found")
-    } else {
-        failed(args, err.to_string())
-    }
+fn output(dir: &Path, args: &[&str]) -> Result<Output, CoreError> {
+    backend::output(dir, args, &[])
 }
 
-fn output(dir: &Path, args: &[&str]) -> Result<Output, CoreError> {
-    git(dir)
-        .args(args)
-        .output()
-        .map_err(|e| spawn_error(args, e))
+/// Lance `git args` avec `input` sur son entrée ; une sortie en erreur est une erreur.
+fn checked_output(dir: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, CoreError> {
+    let out = backend::output(dir, args, input)?;
+    if out.success() {
+        Ok(out.stdout)
+    } else {
+        Err(failed(args, out.stderr))
+    }
 }
 
 /// Lance `git args` dans `dir` et renvoie stdout, sans le saut de ligne final.
 fn run(dir: &Path, args: &[&str]) -> Result<String, CoreError> {
-    let out = output(dir, args)?;
-    if !out.status.success() {
-        return Err(failed(
-            args,
-            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
+    let out = checked_output(dir, args, &[])?;
+    Ok(String::from_utf8_lossy(&out).trim_end().to_owned())
 }
 
 /// `git init` (crée `dir` au besoin).
@@ -120,9 +122,7 @@ pub fn has_unpushed(dir: &Path) -> Result<bool, CoreError> {
     if !run(dir, &["status", "--porcelain"])?.is_empty() {
         return Ok(true);
     }
-    let has_head = output(dir, &["rev-parse", "--verify", "--quiet", "HEAD"])?
-        .status
-        .success();
+    let has_head = output(dir, &["rev-parse", "--verify", "--quiet", "HEAD"])?.success();
     Ok(has_head
         && !run(
             dir,
@@ -158,78 +158,7 @@ pub fn clone(
     mut progress: impl FnMut(Progress),
     cancel: &AtomicBool,
 ) -> Result<(), CoreError> {
-    let parent = dir.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(parent).map_err(|e| failed(&["clone"], e.to_string()))?;
-    let target = dir.to_string_lossy().into_owned();
-    let args = ["clone", "--progress", "--", url, &target];
-    let mut child = git(parent)
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| spawn_error(&args, e))?;
-    let mut stderr = child.stderr.take().expect("stderr capturé");
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
-    let reader = std::thread::spawn(move || {
-        let mut buf = [0u8; 4096];
-        let mut pending = Vec::new();
-        let mut all = String::new();
-        while let Ok(n) = stderr.read(&mut buf) {
-            if n == 0 {
-                break;
-            }
-            for &b in &buf[..n] {
-                if b == b'\r' || b == b'\n' {
-                    let line = String::from_utf8_lossy(&pending).into_owned();
-                    pending.clear();
-                    if !line.is_empty() {
-                        all.push_str(&line);
-                        all.push('\n');
-                        let _ = tx.send(line);
-                    }
-                } else {
-                    pending.push(b);
-                }
-            }
-        }
-        all.push_str(&String::from_utf8_lossy(&pending));
-        all
-    });
-    let status = loop {
-        while let Ok(line) = rx.try_recv() {
-            if let Some(p) = parse_progress(&line) {
-                progress(p);
-            }
-        }
-        if cancel.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = reader.join();
-            let _ = std::fs::remove_dir_all(dir);
-            return Err(CoreError::new("git-cancelled"));
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-            Err(e) => return Err(failed(&args, e.to_string())),
-        }
-    };
-    let log = reader.join().unwrap_or_default();
-    while let Ok(line) = rx.try_recv() {
-        if let Some(p) = parse_progress(&line) {
-            progress(p);
-        }
-    }
-    if status.success() {
-        Ok(())
-    } else {
-        let message = log
-            .lines()
-            .filter(|l| parse_progress(l).is_none())
-            .collect::<Vec<_>>()
-            .join("\n");
-        Err(failed(&args[..2], message.trim().to_owned()))
-    }
+    backend::clone(url, dir, &mut progress, cancel)
 }
 
 /// Fichier modifié vu par `git status`.
@@ -391,7 +320,7 @@ fn commit_row(record: &str) -> Option<CommitRow> {
 /// Branches locales avec leur suivi ; `ahead`/`behind` lus depuis `%(upstream:track)`.
 pub fn branches(dir: &Path) -> Result<Vec<BranchRow>, CoreError> {
     let format =
-        "--format=%(HEAD)\u{1f}%(refname:short)\u{1f}%(upstream:short)\u{1f}%(upstream:track)"
+        "--format=%(HEAD)\u{1f}%(refname:short)\u{1f}%(upstream:short)\u{1f}%(upstream:track,nobracket)"
             .to_owned();
     let text = run(dir, &["branch", &format])?;
     let mut rows = Vec::new();
@@ -629,7 +558,7 @@ pub fn prefix(dir: &Path) -> Result<String, CoreError> {
 
 /// Options d'identité, seulement si git n'en a aucune de configurée.
 fn identity(dir: &Path) -> Result<Vec<String>, CoreError> {
-    if output(dir, &["config", "user.email"])?.status.success() {
+    if output(dir, &["config", "user.email"])?.success() {
         return Ok(Vec::new());
     }
     Ok(vec![
@@ -804,53 +733,37 @@ pub fn unmerged(dir: &Path) -> Result<Vec<Unmerged>, CoreError> {
 /// Contenus lus par un seul `git cat-file --batch` : un identifiant de blob, ou
 /// `<commit>:<chemin>`. `None` : absent.
 pub fn blobs(dir: &Path, names: &[String]) -> Result<Vec<Option<Vec<u8>>>, CoreError> {
-    use std::io::{BufRead, BufReader, Read, Write};
-    const ARGS: &[&str] = &["cat-file", "--batch"];
     if names.is_empty() {
         return Ok(Vec::new());
     }
-    let mut child = git(&top(dir))
-        .args(ARGS)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| spawn_error(ARGS, e))?;
-    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-        return Err(failed(ARGS, "no pipe"));
-    };
+    const ARGS: &[&str] = &["cat-file", "--batch"];
     // Un nom par ligne : un saut de ligne décalerait toutes les réponses.
     let input: String = names
         .iter()
         .map(|name| format!("{}\n", name.replace('\n', " ")))
         .collect();
-    // Écrit à part : les deux tubes pourraient se remplir et se bloquer.
-    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let mut reader = BufReader::new(stdout);
-    let mut read = || -> std::io::Result<Vec<Option<Vec<u8>>>> {
-        let mut out = Vec::with_capacity(names.len());
-        for _ in names {
-            let mut line = String::new();
-            if reader.read_line(&mut line)? == 0 {
-                return Err(std::io::ErrorKind::UnexpectedEof.into());
-            }
-            let mut fields = line.trim_end().rsplit(' ');
-            let Some(size) = fields.next().and_then(|size| size.parse::<usize>().ok()) else {
-                out.push(None);
-                continue;
-            };
-            let blob = fields.next() == Some("blob");
-            let mut bytes = vec![0; size + 1];
-            reader.read_exact(&mut bytes)?;
-            bytes.pop();
-            out.push(blob.then_some(bytes));
+    let answer = checked_output(&top(dir), ARGS, input.as_bytes())?;
+    let mut rest = answer.as_slice();
+    let mut out = Vec::with_capacity(names.len());
+    let cut = || failed(ARGS, "unexpected end of output");
+    for _ in names {
+        let end = rest.iter().position(|b| *b == b'\n').ok_or_else(cut)?;
+        let line = String::from_utf8_lossy(&rest[..end]);
+        let mut fields = line.rsplit(' ');
+        let size = fields.next().and_then(|size| size.parse::<usize>().ok());
+        let blob = fields.next() == Some("blob");
+        rest = &rest[end + 1..];
+        let Some(size) = size else {
+            out.push(None);
+            continue;
+        };
+        if rest.len() <= size {
+            return Err(cut());
         }
-        Ok(out)
-    };
-    let result = read().map_err(|e| failed(ARGS, e.to_string()));
-    let _ = writer.join();
-    let _ = child.wait();
-    result
+        out.push(blob.then(|| rest[..size].to_vec()));
+        rest = &rest[size + 1..];
+    }
+    Ok(out)
 }
 
 /// Poursuit le merge, le rebase ou le cherry-pick une fois les conflits résolus.
@@ -863,11 +776,7 @@ pub fn proceed(dir: &Path, operation: &str) -> Result<(), CoreError> {
         // Le rebase interactif garde son éditeur de messages dans `<git-dir>/uf-rebase`.
         "rebase" => return crate::rebase::continue_rebase(dir),
         // Rien à committer : tout vient de la branche courante.
-        "cherry-pick"
-            if output(dir, &["diff", "--cached", "--quiet"])?
-                .status
-                .success() =>
-        {
+        "cherry-pick" if output(dir, &["diff", "--cached", "--quiet"])?.success() => {
             run(dir, &["cherry-pick", "--skip"])
         }
         "cherry-pick" => run_committing(dir, &["cherry-pick", "--continue"]),
@@ -965,8 +874,8 @@ pub fn files_with(dir: &Path, commit: &str, text: &str) -> Result<Vec<String>, C
     ];
     let out = output(&top(dir), &args)?;
     // Code 1 : rien trouvé.
-    if !out.status.success() && out.status.code() != Some(1) {
-        return Err(failed(&args, String::from_utf8_lossy(&out.stderr).trim()));
+    if !out.success() && out.code != 1 {
+        return Err(failed(&args, out.stderr));
     }
     Ok(String::from_utf8_lossy(&out.stdout)
         .lines()
@@ -1058,11 +967,8 @@ fn raw_diff(dir: &Path, path: &str, staged: bool) -> Result<String, CoreError> {
     args.push("--");
     args.push(path);
     let out = output(dir, &args)?;
-    if !out.status.success() {
-        return Err(failed(
-            &args,
-            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        ));
+    if !out.success() {
+        return Err(failed(&args, out.stderr));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -1108,49 +1014,18 @@ pub fn file_patch(dir: &Path, path: &str, staged: bool) -> Result<patch::FilePat
     Ok(patch::to_file_patch(&text, path, staged))
 }
 
-/// Lance git avec un texte sur son entrée standard.
-fn run_input(dir: &Path, args: &[&str], input: &str) -> Result<String, CoreError> {
-    use std::io::Write;
-    let mut child = git(dir)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| spawn_error(args, e))?;
-    let Some(mut stdin) = child.stdin.take() else {
-        return Err(failed(args, "no stdin"));
-    };
-    let input = input.to_owned();
-    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let out = child
-        .wait_with_output()
-        .map_err(|e| failed(args, e.to_string()))?;
-    let _ = writer.join();
-    if !out.status.success() {
-        return Err(failed(
-            args,
-            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
-}
-
 /// Applique un patch partiel à l'index seulement (la copie de travail ne bouge pas).
-fn apply_to_index(dir: &Path, patch_text: &str, reverse: bool) -> Result<(), CoreError> {
-    let mut args = vec![
+fn apply_to_index(dir: &Path, patch_text: &str) -> Result<(), CoreError> {
+    let args = [
         "-c",
         "core.quotepath=false",
         "apply",
         "--cached",
         "--recount",
         "--whitespace=nowarn",
+        "-",
     ];
-    if reverse {
-        args.push("--reverse");
-    }
-    args.push("-");
-    run_input(dir, &args, patch_text).map(drop)
+    checked_output(dir, &args, patch_text.as_bytes()).map(drop)
 }
 
 /// Indexe exactement les lignes choisies (identifiants de [patch::DiffLine]) d'un
@@ -1176,7 +1051,7 @@ pub fn stage_lines(dir: &Path, path: &str, lines: &[u32]) -> Result<(), CoreErro
     let Some(partial) = patch::partial_patch(&diff, lines)? else {
         return Err(CoreError::new("git-nothing-selected"));
     };
-    apply_to_index(&top_dir, &partial, false)
+    apply_to_index(&top_dir, &partial)
 }
 
 /// Fichier de l'index, prêt pour le scan de secrets avant commit (plan 38).
@@ -1318,7 +1193,11 @@ pub fn branch_unmerged(dir: &Path, name: &str) -> Result<u32, CoreError> {
 pub fn remote_branches(dir: &Path) -> Result<Vec<String>, CoreError> {
     let text = run(
         dir,
-        &["for-each-ref", "--format=%(refname:short)", "refs/remotes"],
+        &[
+            "for-each-ref",
+            "--format=%(refname:lstrip=2)",
+            "refs/remotes",
+        ],
     )?;
     Ok(text
         .lines()
@@ -1503,11 +1382,8 @@ fn numstat(dir: &Path, from: &str) -> Result<Vec<FileStat>, CoreError> {
             "--",
         ],
     )?;
-    if !out.status.success() {
-        return Err(failed(
-            &["diff", "--numstat", "-z", from],
-            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        ));
+    if !out.success() {
+        return Err(failed(&["diff", "--numstat", "-z", from], out.stderr));
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let fields: Vec<&str> = text.split('\0').collect();
@@ -1606,11 +1482,8 @@ pub fn reflog(dir: &Path, limit: u32) -> Result<Vec<ReflogEntry>, CoreError> {
     let limit = limit.clamp(1, 500).to_string();
     let format = "--format=%H\u{1f}%h\u{1f}%gs\u{1f}%gD";
     let out = output(&top(dir), &["reflog", "--date=unix", format, "-n", &limit])?;
-    if !out.status.success() {
-        return Err(failed(
-            &["reflog"],
-            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        ));
+    if !out.success() {
+        return Err(failed(&["reflog"], out.stderr));
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let mut entries = Vec::new();
@@ -1871,11 +1744,8 @@ fn stash_selector(index: u32) -> String {
 pub fn stash_show(dir: &Path, index: u32) -> Result<String, CoreError> {
     let selector = stash_selector(index);
     let out = output(dir, &["stash", "show", "-p", &selector])?;
-    if !out.status.success() {
-        return Err(failed(
-            &["stash", "show", "-p", &selector],
-            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        ));
+    if !out.success() {
+        return Err(failed(&["stash", "show", "-p", &selector], out.stderr));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -2028,7 +1898,7 @@ mod tests {
         let source = root.join("source");
         repo_with_commit(&source);
         let bare = root.join("bare.git");
-        run(&root, &["clone", "--quiet", "--bare", "source", "bare.git"]).unwrap();
+        git_ok(&root, &["clone", "--quiet", "--bare", "source", "bare.git"]);
         let target = root.join("deep/copy");
         let mut steps = Vec::new();
         clone(
@@ -2123,7 +1993,7 @@ mod tests {
         let source = root.join("source");
         repo_with_commit(&source);
         let bare = root.join("bare.git");
-        run(&root, &["clone", "--quiet", "--bare", "source", "bare.git"]).unwrap();
+        git_ok(&root, &["clone", "--quiet", "--bare", "source", "bare.git"]);
         let target = root.join("copy");
         clone(
             &bare.to_string_lossy(),
@@ -2142,8 +2012,18 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// La vraie CLI, pour préparer ou vérifier un dépôt quel que soit le moteur testé.
     fn git_ok(dir: &Path, args: &[&str]) {
-        run(dir, args).unwrap();
+        let out = std::process::Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     #[test]
@@ -2258,7 +2138,7 @@ mod tests {
         commit_all(&dir, "feat: b").unwrap();
         let started = std::time::Instant::now();
         let view = overview(&dir).unwrap();
-        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
         assert_eq!(view.upstream, Some(format!("origin/{main}")));
         assert_eq!((view.ahead, view.behind), (1, 0));
         // Aucun fetch : pas de FETCH_HEAD, la ref distante n'a pas bougé.

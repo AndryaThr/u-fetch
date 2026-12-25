@@ -7,9 +7,12 @@ repository.workspace = true
 publish.workspace = true
 
 [features]
+# Moteur git intégré à la place de la CLI, sur un poste (il est toujours là pour WASI).
+builtin = ["dep:git2"]
 specta = ["dep:specta"]
 
 [dependencies]
+git2 = { workspace = true, optional = true }
 uf-model.workspace = true
 uf-store.workspace = true
 regex = "1"
@@ -17,5 +20,15 @@ serde.workspace = true
 sha2 = "0.10"
 specta = { workspace = true, optional = true }
 
-[lints]
-workspace = true
+# Le moteur intégré est la seule réponse là où aucun programme ne se lance.
+[target.'cfg(target_os = "wasi")'.dependencies]
+git2.workspace = true
+
+# Règles de l'espace de travail, mais `unsafe` permis un par un : libgit2 a des
+# réglages globaux (voir `builtin/net.rs`).
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

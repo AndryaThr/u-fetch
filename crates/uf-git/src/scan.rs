@@ -371,51 +371,19 @@ fn collect_scalars(node: &Node, in_context: bool, out: &mut Vec<String>) {
     }
 }
 
-/// Contenu de l'index git à scanner (`git diff --cached`), sans E/S de plus.
-/// Seuls les ajouts, modifications et renommages sont lus ; les binaires et les
-/// fichiers non UTF-8 sont ignorés.
+/// Contenu de l'index git à scanner. Seuls les ajouts, modifications et renommages
+/// sont lus ; les binaires et les fichiers non UTF-8 sont ignorés.
 pub fn staged_files(dir: &Path) -> Result<Vec<ScanFile>, CoreError> {
-    let root = crate::top(dir);
-    let listing = git_bytes(
-        &root,
-        &[
-            "diff",
-            "--cached",
-            "--name-only",
-            "--diff-filter=ACMR",
-            "-z",
-        ],
-    )?;
-    let mut files = Vec::new();
-    for path in String::from_utf8_lossy(&listing)
-        .split('\0')
-        .filter(|path| !path.is_empty())
-    {
-        let spec = format!(":{path}");
-        let blob = git_bytes(&root, &["show", &spec])?;
-        if blob.contains(&0) {
-            continue;
-        }
-        let Ok(text) = String::from_utf8(blob) else {
-            continue;
-        };
-        files.push(ScanFile::new(path, text));
-    }
-    Ok(files)
-}
-
-fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, CoreError> {
-    let out = crate::git(dir)
-        .args(args)
-        .output()
-        .map_err(|error| crate::spawn_error(args, error))?;
-    if !out.status.success() {
-        return Err(crate::failed(
-            args,
-            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        ));
-    }
-    Ok(out.stdout)
+    Ok(crate::staged_files(dir)?
+        .into_iter()
+        .filter(|file| !file.content.contains(&0))
+        .filter_map(|file| {
+            Some(ScanFile::new(
+                file.path,
+                String::from_utf8(file.content).ok()?,
+            ))
+        })
+        .collect())
 }
 
 #[cfg(test)]

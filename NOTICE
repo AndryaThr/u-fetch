@@ -11,3 +11,8 @@ sont listés avec leur licence dans THIRD-PARTY.txt.
 Les règles du scan de secrets (crates/uf-git/src/rules.rs, plan 38) s'inspirent
 de gitleaks (https://github.com/gitleaks/gitleaks, © 2019 Zachary Rice et
 contributeurs, licence MIT reproduite dans crates/uf-git/LICENSE-GITLEAKS.txt).
+
+Le cœur de la version web contient libgit2 (https://libgit2.org), sous licence GPL
+version 2 avec une exception d'édition de liens qui autorise son usage dans un
+programme sous une autre licence. vendor/git2 est une copie modifiée de git2
+(https://github.com/rust-lang/git2-rs), sous licence MIT ou Apache 2.0.
