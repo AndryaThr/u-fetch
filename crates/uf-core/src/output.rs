@@ -53,15 +53,29 @@ pub fn place(root: &Path, file: &str, trusted: bool) -> Result<PathBuf, CoreErro
     if path.file_name().is_none() || path == root {
         return refused("automation-output-file");
     }
-    // Un lien symbolique peut mener ailleurs : c'est le vrai dossier qui compte.
-    let real_root = root.canonicalize().map_err(|e| io_error(root, &e))?;
-    let real = real_path(&path)?;
-    let Ok(inside) = real.strip_prefix(&real_root) else {
-        return if trusted {
-            Ok(path)
-        } else {
-            refused("automation-output-outside")
-        };
+    match location(root, &path)? {
+        Location::Inside => Ok(path),
+        Location::Outside if trusted => Ok(path),
+        Location::Outside => refused("automation-output-outside"),
+        Location::Protected => refused("automation-output-protected"),
+    }
+}
+
+/// Où mène un chemin, liens symboliques suivis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Location {
+    Inside,
+    Outside,
+    /// `.git` ou `.ufetch` : jetons d'accès, historique, cookies.
+    Protected,
+}
+
+/// Situe `path` par rapport à la collection. Un lien symbolique peut mener
+/// ailleurs : c'est le vrai dossier qui compte.
+pub(crate) fn location(root: &Path, path: &Path) -> Result<Location, CoreError> {
+    let real = real_path(path)?;
+    let Ok(inside) = real.strip_prefix(real_path(root)?).map(Path::to_owned) else {
+        return Ok(Location::Outside);
     };
     let protected = inside.components().next().is_some_and(|first| {
         let first = first.as_os_str().to_string_lossy();
@@ -71,10 +85,11 @@ pub fn place(root: &Path, file: &str, trusted: bool) -> Result<PathBuf, CoreErro
             .iter()
             .any(|name| first.eq_ignore_ascii_case(name))
     });
-    if protected {
-        return refused("automation-output-protected");
-    }
-    Ok(path)
+    Ok(if protected {
+        Location::Protected
+    } else {
+        Location::Inside
+    })
 }
 
 /// Chemin réel d'un fichier qui peut ne pas exister encore.
@@ -84,9 +99,14 @@ fn real_path(path: &Path) -> Result<PathBuf, CoreError> {
     loop {
         // `symlink_metadata` voit aussi un lien dont la cible manque.
         if std::fs::symlink_metadata(existing).is_ok() {
-            let mut real = existing
-                .canonicalize()
-                .map_err(|error| io_error(existing, &error))?;
+            let mut real = match existing.canonicalize() {
+                Ok(real) => real,
+                // Navigateur (WASI) : pas de liens symboliques à suivre.
+                Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {
+                    return Ok(path.to_owned());
+                }
+                Err(error) => return Err(io_error(existing, &error)),
+            };
             real.extend(missing.iter().rev());
             return Ok(real);
         }

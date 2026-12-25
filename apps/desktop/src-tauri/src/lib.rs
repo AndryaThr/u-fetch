@@ -106,6 +106,18 @@ fn frame() -> tauri::http::Response<Vec<u8>> {
     response
 }
 
+/// Origine qui peut lire une réponse : celle de l'application. Une page isolée
+/// (`frame.html`) a l'origine `null` : elle ne lit pas les réponses des autres
+/// requêtes, même si la collection ajoute `uf.localhost` à ses origines.
+#[cfg_attr(feature = "spike", allow(dead_code))]
+fn readable_by(request: &tauri::http::Request<Vec<u8>>) -> tauri::http::HeaderValue {
+    let origin = request.headers().get("Origin");
+    origin
+        .filter(|origin| *origin != "null")
+        .cloned()
+        .unwrap_or_else(|| tauri::http::HeaderValue::from_static("tauri://localhost"))
+}
+
 /// Protocole `uf://…/body/{exec_id}` et `uf://…/lines/{exec_id}` : lit les réponses
 /// sans passer par l'IPC. `X-Body-Size` donne la taille totale d'un body. `uf://…/frame`
 /// est la page isolée des contenus à scripts.
@@ -121,10 +133,11 @@ fn body_protocol(
         return;
     }
     let app = ctx.app_handle().state::<App>().inner().clone();
+    let origin = readable_by(&request);
     std::thread::spawn(move || {
         let uri = request.uri();
         let mut response = Response::builder()
-            .header("Access-Control-Allow-Origin", "*")
+            .header("Access-Control-Allow-Origin", origin)
             .header("Access-Control-Expose-Headers", "X-Body-Size");
         let response = match uf_app::read_body(&app, uri.path(), uri.query().unwrap_or("")) {
             Ok(Some(chunk)) => {
@@ -259,6 +272,12 @@ mod tests {
             "sandbox allow-scripts"
         );
         assert!(String::from_utf8_lossy(response.body()).contains("uf-frame"));
+        let from = |origin| {
+            let request = tauri::http::Request::builder().header("Origin", origin);
+            readable_by(&request.body(Vec::new()).expect("request"))
+        };
+        assert_eq!(from("http://tauri.localhost"), "http://tauri.localhost");
+        assert_eq!(from("null"), "tauri://localhost");
     }
 
     #[test]

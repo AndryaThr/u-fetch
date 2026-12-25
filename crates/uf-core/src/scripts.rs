@@ -643,7 +643,9 @@ impl ScriptHost for Host {
         if file.extension().is_none() {
             file.set_extension("js");
         }
-        std::fs::read_to_string(file).ok()
+        // Un lien symbolique ne sort pas non plus de la collection.
+        (crate::output::location(&self.root, &file).ok()? == crate::output::Location::Inside)
+            .then(|| std::fs::read_to_string(file).ok())?
     }
 }
 

@@ -1389,22 +1389,25 @@ pub fn add_cookie_header(request: &mut EffectiveRequest, cookie: &str) {
     }
 }
 
-/// Fichier référencé par la collection (`./collection/…`), qui doit y rester.
+/// Fichier référencé par la collection (`./collection/…`), qui doit y rester :
+/// une collection clonée ne fait lire ni un fichier de l'utilisateur, même par un
+/// lien symbolique, ni les jetons de `.git` ou l'historique de `.ufetch`.
 pub fn collection_file(root: &Path, src: &str) -> Result<std::path::PathBuf, CoreError> {
-    let relative = Path::new(src);
-    let mut depth = 0i32;
-    for component in relative.components() {
+    let outside = || CoreError::new("http-body-outside").arg("path", src);
+    let mut relative = std::path::PathBuf::new();
+    for component in Path::new(src).components() {
         match component {
-            Component::Normal(_) => depth += 1,
+            Component::Normal(name) => relative.push(name),
             Component::CurDir => {}
-            Component::ParentDir => depth -= 1,
-            Component::RootDir | Component::Prefix(_) => depth = -1,
-        }
-        if depth < 0 {
-            return Err(CoreError::new("http-body-outside").arg("path", src));
+            Component::ParentDir if relative.pop() => {}
+            _ => return Err(outside()),
         }
     }
-    Ok(root.join(relative))
+    let path = root.join(relative);
+    match crate::output::location(root, &path)? {
+        crate::output::Location::Inside => Ok(path),
+        _ => Err(outside()),
+    }
 }
 
 /// Requête prête pour le moteur HTTP : URL encodée, headers implicites utiles
@@ -1774,6 +1777,34 @@ mod tests {
                 "http-body-outside",
                 "{bad}"
             );
+        }
+    }
+
+    #[test]
+    fn body_files_never_reach_the_local_state_or_a_link_target() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("shop");
+        for file in [
+            "shop/.git/config",
+            "shop/.ufetch/local.db",
+            "key",
+            "shop/a.bin",
+        ] {
+            let file = temp.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "secret").unwrap();
+        }
+        assert!(collection_file(&root, "missing/../a.bin").is_ok());
+        assert!(collection_file(&root, "missing/a.bin").is_ok());
+        let mut refused = vec![".git/config", "./.ufetch/local.db"];
+        if cfg!(unix) {
+            refused.push("link");
+            #[cfg(unix)]
+            std::os::unix::fs::symlink("../key", root.join("link")).unwrap();
+        }
+        for bad in refused {
+            let error = collection_file(&root, bad).unwrap_err();
+            assert_eq!(error.code, "http-body-outside", "{bad}");
         }
     }
 
