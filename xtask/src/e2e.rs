@@ -78,6 +78,7 @@ fn newman() -> Result {
 fn web() -> Result {
     println!("cargo xtask e2e : version web");
     crate::web_core::web_core()?;
+    crate::web_core::test_scripts()?;
     run_status("yarn", &["web:build"])?;
     run_status("cargo", &["build", "-p", "ufetch"])?;
     run_status("yarn", &["workspace", "@u-fetch/web", "e2e"])

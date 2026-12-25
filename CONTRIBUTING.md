@@ -9,6 +9,7 @@ Merci de votre intérêt ! Ce document décrit l'environnement et les convention
   - Sous **Linux**, les paquets requis par Tauri 2 (WebKitGTK 4.1, etc.) : voir les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/), et les en-têtes Kerberos pour l'authentification Negotiate (`libkrb5-dev` sous Debian et Ubuntu, `krb5-devel` sous Fedora).
 - **Node ≥ 22** avec **Corepack** activé (`corepack enable`) : la version de Yarn est fixée par `package.json`.
 - **wasi-sdk 35**, pour le cœur de la version web (son C : SQLite, QuickJS, libgit2) : décompresser [la version de votre plateforme](https://github.com/WebAssembly/wasi-sdk/releases) dans `target/wasi/sdk`, ou donner son dossier par `WASI_SDK_PATH`.
+- **wasmtime 36**, pour rejouer les suites de scripts dans le cœur web (`cargo xtask web-core --test`) : les versions plus récentes n'ont plus les fils d'exécution WASI.
 - **cargo-deny** : `cargo install cargo-deny --locked`.
 
 ## Vérification locale

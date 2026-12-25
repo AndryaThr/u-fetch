@@ -38,6 +38,7 @@ usage : cargo xtask <commande>
             (Docker requis ; --newman : Newman seul)
   icons     génère icônes et images (ICO, PNG, BMP, favicon, PWA) depuis assets/*.svg
   web-core  construit le cœur WASM de la version web (wasi-sdk requis)
+            --test : ses suites de scripts, avec wasmtime
   package [--test] [--cli] [--docker]  construit les paquets et leurs SHA256 (--cli : le CLI seul)
   fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
   hooks     installe les hooks git facultatifs (pre-commit, pre-push)";
@@ -50,6 +51,7 @@ fn main() -> ExitCode {
         Some("bench") => bench(&args[1..]),
         Some("e2e") => e2e::e2e(args.iter().any(|arg| arg == "--newman")),
         Some("icons") => icons(),
+        Some("web-core") if args.iter().any(|arg| arg == "--test") => web_core::test_scripts(),
         Some("web-core") => web_core::web_core(),
         Some("package") => package::package(&args[1..]),
         Some("fuzz") => fuzz(args.get(1).map(String::as_str)),

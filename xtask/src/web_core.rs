@@ -6,8 +6,9 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use crate::{Result, command, root};
+use crate::{Result, command, require_tool, root};
 
 const TARGET: &str = "wasm32-wasip1-threads";
 /// Même version pour tous : le clang de Rust et celui du SDK doivent s'entendre.
@@ -35,7 +36,8 @@ fn slashes(path: &Path) -> String {
     path.display().to_string().replace('\\', "/")
 }
 
-pub fn web_core() -> Result {
+/// `cargo <args>` pour le navigateur, avec le C de wasi-sdk.
+fn cargo(args: &[&str]) -> std::result::Result<Command, String> {
     let sdk = sdk()?;
     let exe = if cfg!(windows) { ".exe" } else { "" };
     let sysroot = format!("--sysroot={}", slashes(&sdk.join("share/wasi-sysroot")));
@@ -60,17 +62,10 @@ pub fn web_core() -> Result {
         &std::env::var_os("PATH").unwrap_or_default(),
     ));
     let paths = std::env::join_paths(paths).map_err(|e| e.to_string())?;
-    let args = [
-        "build",
-        "--profile",
-        "web",
-        "--target",
-        TARGET,
-        "-p",
-        "uf-core-wasm",
-    ]
-    .map(str::to_owned);
-    let status = command("cargo", &args)
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+    let mut cargo = command("cargo", &args);
+    cargo
+        .args(["--target", TARGET])
         .env("WASI_SDK_PATH", &sdk)
         .env("WASI_SDK", &sdk)
         .env("LIBCLANG_PATH", sdk.join("bin"))
@@ -84,7 +79,12 @@ pub fn web_core() -> Result {
             sdk.join(format!("bin/llvm-ar{exe}")),
         )
         .env("CFLAGS_wasm32_wasip1_threads", cflags)
-        .env("BINDGEN_EXTRA_CLANG_ARGS", bindgen)
+        .env("BINDGEN_EXTRA_CLANG_ARGS", bindgen);
+    Ok(cargo)
+}
+
+pub fn web_core() -> Result {
+    let status = cargo(&["build", "--profile", "web", "-p", "uf-core-wasm"])?
         .status()
         .map_err(|e| format!("cargo build : {e}"))?;
     if !status.success() {
@@ -95,4 +95,32 @@ pub fn web_core() -> Result {
     let size = fs::copy(&built, &wanted).map_err(|e| format!("{} : {e}", built.display()))?;
     println!("{} : {} Ko", wanted.display(), size / 1024);
     Ok(())
+}
+
+/// Suites des scripts (`pm-compat`, bac à sable) et du moteur des automatisations,
+/// telles que le navigateur les exécute.
+pub fn test_scripts() -> Result {
+    let hint = "wasmtime 36 (les versions récentes n'ont plus les fils WASI) : https://github.com/bytecodealliance/wasmtime/releases";
+    require_tool("wasmtime", &["--version"], hint)?;
+    // Les tests lisent leurs cas sous ce chemin, tel qu'il est écrit dans le code.
+    let tests = root().join("tests");
+    let seen = root()
+        .join("crates")
+        .join("uf-script")
+        .display()
+        .to_string()
+        + "/../../tests";
+    let runner = format!(
+        "wasmtime run -W threads=y -S threads=y --dir {}::{seen}",
+        slashes(&tests)
+    );
+    let status = cargo(&["test", "-p", "uf-script", "-p", "uf-runner"])?
+        .env("CARGO_TARGET_WASM32_WASIP1_THREADS_RUNNER", runner)
+        .status()
+        .map_err(|e| format!("cargo test : {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("les scripts ne donnent pas les mêmes résultats en WASM".to_owned())
+    }
 }
