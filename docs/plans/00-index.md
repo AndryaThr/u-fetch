@@ -233,6 +233,9 @@ Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'appli
 - [ ] [72 Signature et canaux](72-signature-canaux.md)
 - [ ] [73 Déploiement web](73-deploiement-web.md)
 
+### P9 : ouverture au public
+- [ ] [78 Site public, version web ouverte à tous, retouches de l'interface](78-site-web-public-et-interface.md)
+
 ## Références
 
 - [74 Architecture](74-reference-architecture.md) : stack, threads, cycle d'envoi, conception pour la performance, ADR.
