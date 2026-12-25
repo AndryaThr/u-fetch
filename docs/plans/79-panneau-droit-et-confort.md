@@ -33,7 +33,12 @@ B et D d'abord : petits, et utiles tous les jours. Puis C, E, F, G et A.
 ### Notes d'équipe
 - [ ] Une note vise le projet, un dossier, une requête, une automatisation, ou un champ précis (URL, en-tête, body).
 - [ ] Une note par fichier, `notes/<ulid>.note.yaml` : deux personnes qui écrivent en même temps n'ont pas de conflit. Elle désigne son élément par son `id`, donc suit un renommage ou un déplacement.
-- [ ] Texte en markdown, réponses, « Résolue » ; filtres : ouvertes, résolues, tout le projet.
+- [ ] Réponses, « Résolue » ; filtres : ouvertes, résolues, tout le projet.
+- [ ] Éditeur riche pour les notes et les réponses : gras, italique, barré, titres, listes, cases à cocher, citations, liens, code en ligne et blocs de code colorés, tableaux. Petite barre d'outils, menu `/`, raccourcis habituels ; le markdown tapé ou collé est mis en forme aussitôt.
+- [ ] `@` cite une personne (auteurs du dépôt), `#` une requête ou un dossier, `{{` une variable. Une citation d'élément suit son renommage et s'ouvre au clic.
+- [ ] Le fichier garde du markdown lisible dans une revue de code, jamais du HTML. Ouvrir une note sans la modifier ne change pas son fichier ; ce que l'éditeur ne sait pas représenter reste intact, et un bouton montre le markdown.
+- [ ] Un brouillon non envoyé est conservé si le panneau ou l'application se ferme.
+- [ ] Un collage est nettoyé : ni script, ni style, ni image distante. Un lien demande confirmation avant d'ouvrir le navigateur.
 - [ ] L'auteur et la date viennent de git, pas du fichier ; une note non commitée est marquée « pas encore partagée ». Hors d'un dépôt, elle reste locale au dossier.
 - [ ] Les notes se partagent par commit et push ; après un pull, les nouvelles sont signalées.
 - [ ] La recherche de secrets avant commit lit aussi les notes, et l'interface rappelle qu'elles sont visibles par tous.
@@ -82,7 +87,7 @@ Aujourd'hui, la ligne vide d'ajout répète les titres des colonnes et se confon
 Le champ `docs` existe déjà dans les fichiers et dans la documentation générée, mais rien ne permet de l'écrire dans l'application.
 
 - [ ] Description en markdown pour une collection, un dossier, une requête de tout protocole et une automatisation. Le format des fichiers ne change pas.
-- [ ] Modifiable dans la vue de la collection et dans la section « Infos » ; aperçu, puis édition au clic.
+- [ ] Modifiable dans la vue de la collection et dans la section « Infos », avec le même éditeur riche que les notes ; lecture, puis édition au clic.
 - [ ] Première ligne en infobulle dans l'arbre ; texte trouvé par la recherche.
 - [ ] Les descriptions importées (Postman, OpenAPI) s'affichent au même endroit.
 
@@ -103,11 +108,13 @@ La version web réduite (plan 78, lot I) reprend les lots B, C, D, E et F. Son p
 - [ ] Textes et aide en trois langues ; clavier et axe-core sur chaque nouvel écran, en clair et en sombre.
 - [ ] Un fichier qui contient des variables, ouvert puis enregistré sans changement, reste identique à l'octet près.
 - [ ] Notes : deux clones écrivent chacun une note, commit, push, pull ; aucun conflit, les deux notes sont visibles des deux côtés.
+- [ ] Éditeur riche : aller-retour sans perte d'un corpus de markdown (dont des descriptions importées de Postman et d'OpenAPI), collage hostile, clavier et lecteur d'écran.
 - [ ] Aperçu : serveur de test avec images, styles, polices, `<base>`, redirection et lien vers une adresse locale (refusé).
 - [ ] Frappe et défilement aussi rapides qu'avant avec 200 en-têtes contenant des variables, et avec le panneau ouvert.
 
 ## Décisions
 - **Description et note** : la description dit ce qu'est l'élément et reste dans son fichier ; une note est une discussion qu'on peut résoudre, dans un fichier à part.
+- **Éditeur riche** : Tiptap (ProseMirror, licence MIT), habillé avec les composants shadcn et chargé seulement à la première édition. CodeMirror reste l'éditeur du code. À confirmer au début du lot par l'essai d'aller-retour en markdown ; s'il perd du texte, choisir une autre bibliothèque.
 - **Pas de date dans les fichiers** : règle du format. L'auteur et la date d'une note viennent de git ; un historique réécrit peut donc les changer.
 - **Panneau, pas fenêtres** : le générateur de code quitte sa fenêtre ; l'historique complet et git gardent la leur, ouverte depuis le panneau.
 - **Aperçu fermé par défaut** : ouvrir une réponse ne doit pas prévenir un tiers.
