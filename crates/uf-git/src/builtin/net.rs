@@ -285,11 +285,11 @@ impl Ctx {
     }
 
     pub(super) fn pull(&self, args: &[&str]) -> Done {
-        let (mut rebase, mut ff_only, mut remote) = (None, false, None);
+        let (mut rebase, mut remote) = (false, None);
         for arg in args {
             match *arg {
-                "--rebase" => rebase = Some(true),
-                "--ff-only" => ff_only = true,
+                "--rebase" => rebase = true,
+                "--no-rebase" => rebase = false,
                 name if !name.starts_with('-') => remote = Some(name.to_owned()),
                 _ => return Err(unknown("pull", args)),
             }
@@ -306,23 +306,9 @@ impl Ctx {
             .upstream(&branch)
             .map_err(|_| error("There is no tracking information for the current branch."))?;
         let other = self.commit_of(&upstream)?;
-        if rebase.is_none() && !ff_only {
-            rebase = self
-                .setting("pull.rebase")
-                .and_then(|value| value.parse().ok());
-        }
         if let Some(head) = self.head()? {
             let (ahead, behind) = self.repo.graph_ahead_behind(head.id(), other.id())?;
-            let diverged = ahead > 0 && behind > 0;
-            if diverged && ff_only {
-                return Err(fatal("Not possible to fast-forward, aborting."));
-            }
-            if diverged && rebase.is_none() {
-                return Err(fatal(
-                    "Need to specify how to reconcile divergent branches.",
-                ));
-            }
-            if diverged && rebase == Some(true) {
+            if rebase && ahead > 0 && behind > 0 {
                 self.rebase_onto(&other)?;
                 return Ok(String::new());
             }

@@ -6,6 +6,7 @@
 //! `builtin` le met aussi sur un poste : les tests de la crate le vérifient ainsi.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
 
 use uf_model::CoreError;
@@ -44,6 +45,27 @@ pub use scan::{Finding, ScanFile, fingerprint, scan};
 /// Identité utilisée seulement si git n'en a aucune de configurée.
 const FALLBACK_NAME: &str = "u-fetch";
 const FALLBACK_EMAIL: &str = "u-fetch@localhost";
+
+/// Réglages de l'application qui passent avant la configuration de git.
+#[derive(Debug, Clone, Default)]
+pub struct Preferences {
+    pub name: Option<String>,
+    pub email: Option<String>,
+    /// Branche des nouveaux dépôts.
+    pub branch: Option<String>,
+}
+
+type Source = Box<dyn Fn() -> Preferences + Send + Sync>;
+static PREFERENCES: OnceLock<Source> = OnceLock::new();
+
+/// Donne une fois où lire ces réglages, relus à chaque commande qui s'en sert.
+pub fn set_preferences(source: Source) {
+    let _ = PREFERENCES.set(source);
+}
+
+fn preferences() -> Preferences {
+    PREFERENCES.get().map(|source| source()).unwrap_or_default()
+}
 
 /// Ce qu'une commande git a répondu.
 #[derive(Debug, Default)]
@@ -88,7 +110,11 @@ fn run(dir: &Path, args: &[&str]) -> Result<String, CoreError> {
 /// `git init` (crée `dir` au besoin).
 pub fn init(dir: &Path) -> Result<(), CoreError> {
     std::fs::create_dir_all(dir).map_err(|e| failed(&["init"], e.to_string()))?;
-    run(dir, &["init", "--quiet"]).map(drop)
+    let mut args = vec!["init".to_owned(), "--quiet".to_owned()];
+    if let Some(branch) = preferences().branch {
+        args.push(format!("--initial-branch={branch}"));
+    }
+    run_owned(dir, &args).map(drop)
 }
 
 /// Indexe tout et crée un commit. Sans identité git configurée, commit au nom d'u-fetch.
@@ -556,17 +582,23 @@ pub fn prefix(dir: &Path) -> Result<String, CoreError> {
     run(dir, &["rev-parse", "--show-prefix"])
 }
 
-/// Options d'identité, seulement si git n'en a aucune de configurée.
+/// Options d'identité : celle des réglages, sinon celle de git, sinon celle d'u-fetch.
 fn identity(dir: &Path) -> Result<Vec<String>, CoreError> {
-    if output(dir, &["config", "user.email"])?.success() {
-        return Ok(Vec::new());
+    let known = output(dir, &["config", "user.email"])?.success();
+    let or = |value: Option<String>, fallback: &str| {
+        value.or_else(|| (!known).then(|| fallback.to_owned()))
+    };
+    let Preferences { name, email, .. } = preferences();
+    let mut args = Vec::new();
+    for (key, value) in [
+        ("user.name", or(name, FALLBACK_NAME)),
+        ("user.email", or(email, FALLBACK_EMAIL)),
+    ] {
+        if let Some(value) = value {
+            args.extend(["-c".to_owned(), format!("{key}={value}")]);
+        }
     }
-    Ok(vec![
-        "-c".to_owned(),
-        format!("user.name={FALLBACK_NAME}"),
-        "-c".to_owned(),
-        format!("user.email={FALLBACK_EMAIL}"),
-    ])
+    Ok(args)
 }
 
 /// Commande qui peut créer un commit, avec une identité et sans éditeur.
@@ -669,13 +701,11 @@ pub fn fetch(dir: &Path, remote: Option<&str>) -> Result<String, CoreError> {
     }
 }
 
-/// `git pull [--rebase] [remote]`.
+/// `git pull [remote]` : avance rapide si possible, sinon fusion ou rebase.
 pub fn pull(dir: &Path, rebase: bool, remote: Option<&str>) -> Result<String, CoreError> {
-    let mut args: Vec<&str> = vec!["pull"];
-    if rebase {
-        args.push("--rebase");
-    }
+    let mut args = vec!["pull", if rebase { "--rebase" } else { "--no-rebase" }];
     if let Some(remote) = remote {
+        check_name(remote)?;
         args.push(remote);
     }
     run_committing(dir, &args)
@@ -1653,16 +1683,6 @@ pub fn fetch_prune(dir: &Path, remote: Option<&str>, prune: bool) -> Result<Stri
         args.push(remote);
     }
     run(dir, &args)
-}
-
-/// git pull --ff-only : jamais de merge ni de rebase implicite.
-pub fn pull_ff_only(dir: &Path, remote: Option<&str>) -> Result<String, CoreError> {
-    let mut args: Vec<&str> = vec!["pull", "--ff-only"];
-    if let Some(remote) = remote {
-        check_name(remote)?;
-        args.push(remote);
-    }
-    run_committing(dir, &args)
 }
 
 /// Le seul push forcé de l'API : force-with-lease, qui refuse d'écraser des

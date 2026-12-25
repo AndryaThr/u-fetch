@@ -405,10 +405,9 @@ mod http {
             push_force_with_lease(&two, None).is_err(),
             "le distant a bougé"
         );
-        assert!(pull_ff_only(&two, None).is_err());
         pull(&two, true, None).unwrap();
         push(&two, None, false).unwrap();
-        pull_ff_only(&one, None).unwrap();
+        pull(&one, false, None).unwrap();
         assert_eq!(read(&one, "c.txt").trim_end(), "c");
         git(&root.join("depot.git"), &["fsck", "--strict"]);
 

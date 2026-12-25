@@ -377,7 +377,7 @@ fn annulation_par_reflog_commit_merge_reset_et_rebase() {
 }
 
 #[test]
-fn remotes_fetch_prune_pull_ff_only_et_force_with_lease() {
+fn remotes_fetch_prune_pull_et_force_with_lease() {
     let root = temp("remotes");
     let origin = root.join("origin.git");
     std::fs::create_dir_all(&origin).unwrap();
@@ -393,6 +393,11 @@ fn remotes_fetch_prune_pull_ff_only_et_force_with_lease() {
     assert_eq!(remotes(&one).unwrap()[0].name, "origin");
     push(&one, None, true).unwrap();
     let main = branch(&one).unwrap();
+    // Le nom par défaut de git dépend du poste : le dépôt nu suit celui de la copie.
+    git(
+        &origin,
+        &["symbolic-ref", "HEAD", &format!("refs/heads/{main}")],
+    );
     let clone = root.join("clone");
     clone_repo(&origin, &clone);
     git(&clone, &["config", "user.email", "test@example.test"]);
@@ -404,7 +409,7 @@ fn remotes_fetch_prune_pull_ff_only_et_force_with_lease() {
             .any(|name| name.contains(&main))
     );
 
-    // Fetch et pull ff-only.
+    // Fetch et pull.
     write(&one, "b.txt", "b\n");
     commit_all(&one, "feat: b");
     push(&one, None, false).unwrap();
@@ -415,16 +420,14 @@ fn remotes_fetch_prune_pull_ff_only_et_force_with_lease() {
             .iter()
             .any(|name| name.ends_with(&main))
     );
-    pull_ff_only(&clone, None).unwrap();
+    pull(&clone, false, None).unwrap();
     assert!(clone.join("b.txt").exists());
-    // Une copie divergée ne peut pas être avalée par ff-only.
     write(&clone, "c.txt", "c\n");
     commit_all(&clone, "feat: local");
     write(&one, "d.txt", "d\n");
     commit_all(&one, "feat: distant");
     push(&one, None, false).unwrap();
     fetch_prune(&clone, Some("origin"), false).unwrap();
-    assert!(pull_ff_only(&clone, None).is_err());
 
     // Un push ordinaire refuse la divergence ; force-with-lease écrase le
     // commit distant que la copie connaît (elle a fait fetch).

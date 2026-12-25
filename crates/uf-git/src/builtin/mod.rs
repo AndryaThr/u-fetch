@@ -84,8 +84,8 @@ pub(crate) fn output(dir: &Path, args: &[&str], input: &[u8]) -> Result<Output, 
         }
         rest = tail;
     }
-    let done = if let ["init", ..] = rest {
-        init(dir).map(|()| Vec::new())
+    let done = if let ["init", options @ ..] = rest {
+        init(dir, options).map(|()| Vec::new())
     } else {
         open(dir).and_then(|repo| {
             let ctx = Ctx {
@@ -136,12 +136,17 @@ fn open(dir: &Path) -> Done<Repository> {
     })
 }
 
-fn init(dir: &Path) -> Done<()> {
+fn init(dir: &Path, args: &[&str]) -> Done<()> {
     let mut options = git2::RepositoryInitOptions::new();
+    let asked = args
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--initial-branch="));
     // Nom de GitHub et GitLab ; celui de la configuration passe avant.
-    let head = git2::Config::open_default()
-        .and_then(|config| config.get_string("init.defaultBranch"))
-        .unwrap_or_else(|_| "main".to_owned());
+    let head = asked.map(str::to_owned).unwrap_or_else(|| {
+        git2::Config::open_default()
+            .and_then(|config| config.get_string("init.defaultBranch"))
+            .unwrap_or_else(|_| "main".to_owned())
+    });
     options.initial_head(&head).external_template(false);
     Repository::init_opts(dir, &options)?;
     Ok(())
@@ -213,13 +218,12 @@ impl Ctx {
 
     /// Auteur des nouveaux commits.
     fn me(&self) -> Done<Signature<'static>> {
-        match (&self.name, &self.email) {
-            (Some(name), Some(email)) => Ok(Signature::now(name, email)?),
-            _ => self
-                .repo
-                .signature()
-                .map_err(|_| fatal("unable to auto-detect email address")),
-        }
+        let or = |value: &Option<String>, key: &str| {
+            let found = value.clone().or_else(|| self.setting(key));
+            found.ok_or_else(|| fatal("unable to auto-detect email address"))
+        };
+        let name = or(&self.name, "user.name")?;
+        Ok(Signature::now(&name, &or(&self.email, "user.email")?)?)
     }
 
     fn find(&self, spec: &str) -> Done<Object<'_>> {
