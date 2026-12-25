@@ -21,6 +21,8 @@ const USAGE: &str =
 --docker  construit `ufetch` pour Linux dans un conteneur (apps/cli/Dockerfile)";
 /// Cible statique de `ufetch` sous Linux.
 const MUSL: &str = "x86_64-unknown-linux-musl";
+/// Profil cargo des binaires livrés.
+const PROFILE: &str = "release-cli";
 /// Taille maximale d'un installeur (critère du plan 24).
 const MAX_INSTALLER: u64 = 25 * 1024 * 1024;
 /// Configuration Tauri de release, fusionnée à `tauri.conf.json`.
@@ -354,7 +356,7 @@ fn stage(root: &Path, staging: &Path, exe: &Path, cli: &Path, third_party: &Path
 
 /// Binaire `ufetch` de cette plateforme (profil `release-cli`), statique sous Linux.
 fn build_cli(root: &Path, skip_build: bool) -> Result<PathBuf, String> {
-    let mut args = vec!["build", "--profile", "release-cli", "-p", "ufetch"];
+    let mut args = vec!["build", "--profile", PROFILE, "-p", "ufetch"];
     let mut dir =
         std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
     if !cfg!(windows) {
@@ -366,7 +368,7 @@ fn build_cli(root: &Path, skip_build: bool) -> Result<PathBuf, String> {
         crate::run_status("cargo", &args)?;
     }
     let exe = dir
-        .join("release-cli")
+        .join(PROFILE)
         .join(format!("ufetch{}", std::env::consts::EXE_SUFFIX));
     if exe.is_file() {
         Ok(exe)
@@ -742,6 +744,8 @@ pub fn package(args: &[String]) -> crate::Result {
         } else {
             tauri_args.extend(["deb".into(), "rpm".into(), "appimage".into()]);
         }
+        // Même profil que `ufetch` : LTO et symboles retirés, deux fois plus petit.
+        tauri_args.extend(["--".into(), "--profile".into(), PROFILE.into()]);
         let status = super::command("yarn", &tauri_args)
             .status()
             .map_err(|e| format!("tauri build : {e}"))?;
@@ -753,12 +757,11 @@ pub fn package(args: &[String]) -> crate::Result {
     // Binaire le plus récent (`mainBinaryName` : u-fetch ; ancien nom : uf-desktop).
     let exe = ["u-fetch.exe", "uf-desktop.exe", "u-fetch", "uf-desktop"]
         .iter()
-        .map(|name| root.join("target").join("release").join(name))
+        .map(|name| root.join("target").join(PROFILE).join(name))
         .filter(|path| path.is_file())
         .max_by_key(|path| fs::metadata(path).and_then(|m| m.modified()).ok())
         .ok_or_else(|| {
-            "binaire release introuvable sous target/release (lancer sans --skip-build ?)"
-                .to_owned()
+            format!("binaire introuvable sous target/{PROFILE} (lancer sans --skip-build ?)")
         })?;
 
     // Assemblé hors de `dist` : la copie portable qui s'y trouve a pu servir, et ses
@@ -770,7 +773,7 @@ pub fn package(args: &[String]) -> crate::Result {
     let archive = output.join(artifact_name(version));
     archive_dir(&staging, &archive)?;
 
-    let bundle = root.join("target").join("release").join("bundle");
+    let bundle = root.join("target").join(PROFILE).join("bundle");
     let installers: Vec<(&str, &str, String)> = if cfg!(windows) {
         vec![
             ("nsis", "setup.exe", setup_name(version)),
@@ -788,8 +791,9 @@ pub fn package(args: &[String]) -> crate::Result {
         ]
     };
     for (subdir, suffix, name) in installers {
-        let source = find_with_suffix(&bundle.join(subdir), suffix)
-            .ok_or_else(|| format!("installeur introuvable dans target/release/bundle/{subdir}"))?;
+        let source = find_with_suffix(&bundle.join(subdir), suffix).ok_or_else(|| {
+            format!("installeur introuvable dans target/{PROFILE}/bundle/{subdir}")
+        })?;
         let size = fs::metadata(&source).map_err(|e| e.to_string())?.len();
         if size > MAX_INSTALLER {
             return Err(format!("{name} : {size} octets, plus de 25 Mo"));
