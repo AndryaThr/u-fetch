@@ -493,6 +493,17 @@ fn checksums(output: &Path) -> crate::Result {
 /// données de l'utilisateur d'une copie portable déjà lancée.
 fn refresh(staging: &Path, target: &Path) -> crate::Result {
     fs::create_dir_all(target).map_err(|e| format!("{} : {e}", target.display()))?;
+    // Tout ou rien : un programme ouvert ne se remplace pas, et une copie portable à
+    // moitié vidée perdrait son marqueur, donc ses données.
+    for file in files_under(staging) {
+        let path = target.join(&file);
+        if path.is_file() {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .map_err(|e| format!("{} : {e} (application ouverte ?)", path.display()))?;
+        }
+    }
     for entry in fs::read_dir(target).map_err(|e| format!("{} : {e}", target.display()))? {
         let path = entry.map_err(|e| e.to_string())?.path();
         if path.file_name().is_some_and(|name| name == "data") {
@@ -939,6 +950,19 @@ mod tests {
         ] {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
+        }
+        // Un fichier retenu, comme un programme ouvert : rien n'est touché.
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt as _;
+            let held = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .open(target.join("u-fetch.exe"))
+                .unwrap();
+            assert!(refresh(&staging, &target).is_err());
+            assert!(target.join("schemas/retire.json").is_file());
+            drop(held);
         }
         refresh(&staging, &target).unwrap();
         assert_eq!(
