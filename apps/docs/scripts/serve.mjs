@@ -4,7 +4,7 @@ import { extname, join, normalize, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
-const PORT = Number(process.env.PORT ?? 4173);
+const PORT = Number(process.env.PORT ?? 4174);
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -29,4 +29,4 @@ createServer((request, response) => {
     "content-type": TYPES[extname(path)] ?? "application/octet-stream",
   });
   response.end(readFileSync(path));
-}).listen(PORT, () => console.log(`docs: http://localhost:${PORT}`));
+}).listen(PORT, "localhost", () => console.log(`docs: http://localhost:${PORT}`));

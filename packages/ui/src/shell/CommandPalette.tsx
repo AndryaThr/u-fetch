@@ -28,7 +28,7 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
   const [selected, setSelected] = useState(0);
   // Recherche dont `results` est la réponse ; `Entrée` attend celle en cours.
   const [answered, setAnswered] = useState("");
-  const enter = useRef(false);
+  const answer = useRef<Promise<PaletteEntry | undefined>>(undefined);
 
   const run = (entry: PaletteEntry | undefined) => {
     if (!entry) return;
@@ -38,8 +38,7 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
 
   useEffect(() => {
     let current = true;
-    enter.current = false;
-    void transport
+    answer.current = transport
       .paletteSearch(
         query,
         items.map((e) => e.label),
@@ -53,8 +52,7 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
         setResults(found);
         setSelected(0);
         setAnswered(query);
-        if (enter.current) run(found[0]?.entry);
-        enter.current = false;
+        return found[0]?.entry;
       });
     return () => {
       current = false;
@@ -66,7 +64,7 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
     const count = results.length;
     if (e.key === "ArrowDown" && count) setSelected((selected + 1) % count);
     else if (e.key === "ArrowUp" && count) setSelected((selected - 1 + count) % count);
-    else if (e.key === "Enter" && answered !== query) enter.current = true;
+    else if (e.key === "Enter" && answered !== query) void answer.current?.then(run);
     else if (e.key === "Enter") run(results[selected]?.entry);
     else return;
     e.preventDefault();
