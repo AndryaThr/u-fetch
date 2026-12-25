@@ -1,0 +1,11 @@
+format: 1
+id: 01KDN4MTDSNYVH0458SE96XPGH
+name: Tous les produits GraphQL
+steps:
+  - id: produits
+    request: 01KDQDTESKM7MQ1PED650RCRGS
+    collect: $.data.products.edges[*].node.id
+    paginate:
+      type: relay
+      connection: $.data.products
+      maxPages: 4

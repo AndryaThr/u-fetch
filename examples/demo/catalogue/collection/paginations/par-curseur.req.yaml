@@ -1,0 +1,12 @@
+format: 1
+id: 01KD9CR9VNQW6E4XZ1MFKEFBC3
+name: Par curseur
+order: a1
+method: GET
+url: "{{baseUrl}}/products/cursor"
+params:
+  - name: limit
+    value: "10"
+expect:
+  status:
+    - 200

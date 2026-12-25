@@ -1,0 +1,28 @@
+format: 1
+id: 01KDRDDF9YKACY60T7Q7AV2A3P
+name: Envoi de fichier
+order: a6
+url: "{{baseUrl}}/graphql"
+schema: specs/catalogue.graphql
+transport: multipart
+graphql:
+  query: |
+    mutation Photo($file: Upload!, $note: String) {
+      uploadPhoto(file: $file, note: $note) {
+        name
+        size
+        type
+      }
+    }
+  variables: |
+    {
+      "file": null,
+      "note": "depuis u-fetch"
+    }
+  files:
+    - variable: file
+      src: fixtures/photo.png
+      contentType: image/png
+expect:
+  status:
+    - 200

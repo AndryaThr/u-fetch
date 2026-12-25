@@ -1,0 +1,13 @@
+format: 1
+id: 01KDCX35DJVWH7D886FY3JNQZ4
+name: Digest
+order: a4
+method: GET
+url: "{{baseUrl}}/digest-auth/demo/demo"
+auth:
+  type: digest
+  username: demo
+  password: demo
+expect:
+  status:
+    - 200

@@ -1,0 +1,11 @@
+format: 1
+id: 01KDXBZ13DY88YWCVHY9FD7EZB
+name: Commande inconnue
+order: a1
+url: "{{grpcUrl}}"
+proto: protos/orders.proto
+service: orders.v1.OrderService
+method: GetOrder
+message: |
+  { "id": "missing" }
+docs: NOT_FOUND, avec les détails `google.rpc`.

@@ -1,0 +1,25 @@
+format: 1
+id: 01KDE0V05JTBPNV81C3937AJ9H
+name: Résister à une panne
+docs: Le serveur échoue deux fois ; la troisième tentative passe.
+steps:
+  - id: panne
+    http:
+      method: POST
+      url: "{{baseUrl}}/__admin/faults"
+      body:
+        type: json
+        content: "{ \"path\": \"/health\", \"status\": 503, \"times\": 2 }"
+  - id: sante
+    http:
+      method: GET
+      url: "{{baseUrl}}/health"
+    expect:
+      status:
+        - 200
+    retry:
+      max: 4
+      backoffMs: 100
+      factor: 2
+      onStatus:
+        - 503

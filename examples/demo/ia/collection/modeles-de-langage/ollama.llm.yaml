@@ -1,0 +1,18 @@
+format: 1
+id: 01KD4J0TKERS3PCTDZ7K0GGXXK
+name: Ollama
+order: a2
+provider: ollama
+url: "{{baseUrl}}/llm/ollama"
+model: demo
+params:
+  temperature: 0.2
+  maxTokens: 256
+system: |
+  Tu réponds brièvement.
+messages:
+  - role: user
+    content: Résume les chaises en une phrase.
+pricing:
+  inputPerMTok: 0.5
+  outputPerMTok: 1.5

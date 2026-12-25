@@ -1,0 +1,9 @@
+format: 1
+id: 01KDEN5Q9YD6GSM0JCHHP9WC7E
+name: Discussion
+order: a4
+url: "{{grpcUrl}}"
+proto: protos/orders.proto
+service: orders.v1.OrderService
+method: Chat
+docs: "Ouvrez l'appel, puis écrivez autant de messages que vous voulez : chacun revient."

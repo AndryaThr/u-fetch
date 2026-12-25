@@ -1,0 +1,5 @@
+format: 1
+id: 01KDDR0QJ4C55QHX6HRTZ5ZTPP
+name: Modèles de langage
+order: a0
+docs: Le modèle répète votre message, un mot à la fois. Le résultat donne les tokens, le coût et le temps du premier token.

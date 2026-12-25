@@ -1,0 +1,20 @@
+format: 1
+id: 01KD4CCQC9H0F60NRVDCQNVC8K
+name: Socket.IO 3
+order: a1
+url: "{{baseUrl}}"
+socketio:
+  version: 3
+  path: /sio3
+emits:
+  - name: écho avec accusé
+    event: echo
+    args:
+      - bonjour
+    ack: true
+  - name: rejoindre
+    event: join
+    args:
+      - salon
+      - Ada
+    ack: true

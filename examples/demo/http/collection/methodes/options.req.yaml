@@ -1,0 +1,9 @@
+format: 1
+id: 01KDADXP7F2S4V04VJ5487Q86F
+name: OPTIONS
+order: a6
+method: OPTIONS
+url: "{{baseUrl}}/anything"
+expect:
+  status:
+    - 200

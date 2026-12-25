@@ -1,0 +1,19 @@
+format: 1
+id: 01KDK1Z0AQKHXG5R7MFMF2X8DG
+name: Lancer une tâche
+order: a0
+method: POST
+url: "{{baseUrl}}/jobs"
+body:
+  type: json
+  content: |
+    {
+      "durationMs": 600,
+      "fail": false
+    }
+scripts:
+  postResponse: |
+    pm.collectionVariables.set('tache', pm.response.json().id);
+expect:
+  status:
+    - 202

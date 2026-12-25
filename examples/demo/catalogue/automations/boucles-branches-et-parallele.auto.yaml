@@ -1,0 +1,47 @@
+format: 1
+id: 01KDVG6EM1P5XXH7HNAP1D3AJM
+name: Boucles, branches et parallèle
+steps:
+  - id: categories
+    http:
+      method: GET
+      url: "{{baseUrl}}/categories"
+    extract:
+      premiere:
+        from: body
+        path: $[0].name
+  - id: parNom
+    loop:
+      forEach: "{{steps.categories.body}}"
+      as: categorie
+      maxIterations: 3
+    http:
+      method: GET
+      url: "{{baseUrl}}/anything/{{loop.categorie.name}}"
+  - id: choix
+    branch:
+      - when: "{{ steps.categories.status == 200 }}"
+        steps:
+          - id: oui
+            http:
+              method: GET
+              url: "{{baseUrl}}/status/200"
+      - else: true
+        steps:
+          - id: non
+            http:
+              method: GET
+              url: "{{baseUrl}}/status/500"
+  - id: ensemble
+    parallel:
+      - steps:
+          - id: un
+            http:
+              method: GET
+              url: "{{baseUrl}}/delay/200"
+      - steps:
+          - id: deux
+            http:
+              method: GET
+              url: "{{baseUrl}}/delay/200"
+    join: all

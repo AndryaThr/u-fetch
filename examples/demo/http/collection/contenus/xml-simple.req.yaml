@@ -1,0 +1,9 @@
+format: 1
+id: 01KDFZNQ8G9AZEB2A9X3Z7HFQ0
+name: XML simple
+order: a4
+method: GET
+url: "{{baseUrl}}/xml"
+expect:
+  status:
+    - 200

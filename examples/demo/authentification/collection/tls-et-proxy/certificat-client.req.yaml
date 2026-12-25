@@ -1,0 +1,9 @@
+format: 1
+id: 01KDW7Y2VRQTTEW9JP0BBXS90M
+name: Certificat client
+order: a1
+method: GET
+url: "{{mtlsUrl}}/get"
+expect:
+  status:
+    - 200

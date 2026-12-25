@@ -1,0 +1,9 @@
+format: 1
+id: 01KDNZP2CXTGR91913Z3BYD4SR
+name: Gzip
+order: aD
+method: GET
+url: "{{baseUrl}}/gzip"
+expect:
+  status:
+    - 200

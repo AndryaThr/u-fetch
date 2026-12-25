@@ -1,0 +1,78 @@
+// Service de test (plan 47) : les quatre modes d'appel, les métadonnées et les
+// erreurs avec détails.
+syntax = "proto3";
+
+package orders.v1;
+
+import "common/money.proto";
+import "google/protobuf/timestamp.proto";
+
+service OrderService {
+  // Rend une commande ; NOT_FOUND avec ses détails si l'identifiant est inconnu.
+  rpc GetOrder(GetOrderRequest) returns (Order);
+  // Rend `count` commandes, une toutes les `delay_ms` millisecondes.
+  rpc WatchOrders(WatchOrdersRequest) returns (stream Order);
+  // Additionne les lignes reçues.
+  rpc RecordLines(stream Line) returns (Summary);
+  // Renvoie chaque message.
+  rpc Chat(stream ChatMessage) returns (stream ChatMessage);
+  // Rend les métadonnées reçues, et des trailers.
+  rpc Inspect(InspectRequest) returns (InspectReply);
+}
+
+enum OrderState {
+  ORDER_STATE_UNSPECIFIED = 0;
+  ORDER_STATE_PAID = 1;
+  ORDER_STATE_SHIPPED = 2;
+}
+
+message GetOrderRequest {
+  // Identifiant de la commande.
+  string id = 1;
+}
+
+message Order {
+  string id = 1;
+  OrderState state = 2;
+  common.Money total = 3;
+  repeated Line lines = 4;
+  map<string, string> labels = 5;
+  google.protobuf.Timestamp created_at = 6;
+  int64 sequence = 7;
+}
+
+message Line {
+  string sku = 1;
+  int32 quantity = 2;
+}
+
+message WatchOrdersRequest {
+  int32 count = 1;
+  int32 delay_ms = 2;
+  // Termine le flux par cette erreur.
+  int32 fail_code = 3;
+}
+
+message Summary {
+  int32 lines = 1;
+  int32 quantity = 2;
+}
+
+message ChatMessage {
+  oneof content {
+    string text = 1;
+    bytes data = 2;
+  }
+}
+
+message InspectRequest {
+  // Attente avant de répondre, pour les échéances.
+  int32 delay_ms = 1;
+  // Taille du texte renvoyé.
+  int32 padding = 2;
+}
+
+message InspectReply {
+  map<string, string> metadata = 1;
+  string padding = 2;
+}

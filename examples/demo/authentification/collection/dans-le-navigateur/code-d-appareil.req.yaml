@@ -1,0 +1,16 @@
+format: 1
+id: 01KDCDG75F6METP9T3RQGCB7YD
+name: Code d'appareil
+order: a1
+method: GET
+url: "{{baseUrl}}/oauth/userinfo"
+auth:
+  type: oauth2
+  grant: device_code
+  deviceUrl: "{{baseUrl}}/oauth/device/code"
+  clientId: public-client
+  tokenUrl: "{{baseUrl}}/oauth/token"
+  scope: read
+expect:
+  status:
+    - 200

@@ -1,0 +1,13 @@
+format: 1
+id: 01KD2F0TZCETSDVQHZZFJV9X1W
+name: MQTT sur WebSocket
+order: a3
+broker: "{{mqttWsUrl}}"
+subscriptions:
+  - topic: maison/#
+    qos: 1
+publishes:
+  - name: température
+    topic: maison/cave/temp
+    qos: 1
+    payload: "{ \"t\": 12 }"

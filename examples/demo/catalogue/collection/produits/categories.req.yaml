@@ -1,0 +1,16 @@
+format: 1
+id: 01KDFET24JP77N815VRZ4P0G9M
+name: Catégories
+order: a0
+method: GET
+url: "{{baseUrl}}/categories"
+auth:
+  type: none
+scripts:
+  postResponse: |
+    pm.test("huit catégories", () => {
+      pm.expect(pm.response.json().length).to.eql(8);
+    });
+expect:
+  status:
+    - 200

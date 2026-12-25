@@ -1,0 +1,9 @@
+format: 1
+id: 01KDJFHSYPEHNJF3XY60B87BG6
+name: Spécification OpenAPI
+order: a0
+method: GET
+url: "{{baseUrl}}/openapi.json"
+expect:
+  status:
+    - 200

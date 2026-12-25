@@ -1,0 +1,10 @@
+format: 1
+id: 01KDPTSY9JE3Z540KHV5JQ3Q5J
+name: Trois redirections
+order: a5
+method: GET
+url: "{{baseUrl}}/redirect/3"
+expect:
+  status:
+    - 200
+docs: Les étapes sont dans la chronologie.

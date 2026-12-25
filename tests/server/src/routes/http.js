@@ -1,3 +1,4 @@
+import { describeContent } from "../content.js";
 import { HttpError, badRequest, intParam, sendJson, sleep, write } from "../http.js";
 import { echo } from "./basics.js";
 
@@ -46,6 +47,16 @@ export function httpRoutes(router) {
     .add("GET", "/headers", "Headers reçus", (ctx) =>
       sendJson(ctx.res, 200, { headers: ctx.req.headers }),
     )
+    .add("POST", "/upload", "Décrit le body : champs, fichiers, tailles et SHA-256", (ctx) => {
+      const content = describeContent(ctx.req.headers["content-type"], ctx.body);
+      if (!content) throw badRequest("body vide");
+      sendJson(ctx.res, 200, content);
+    })
+    .add("GET", "/etag/:tag", "304 si If-None-Match vaut l'ETag, sinon 200", (ctx) => {
+      const etag = `"${encodeURIComponent(ctx.params.tag)}"`;
+      if (ctx.req.headers["if-none-match"] === etag) return ctx.res.writeHead(304, { etag }).end();
+      sendJson(ctx.res, 200, { tag: ctx.params.tag }, { etag, "cache-control": "no-cache" });
+    })
     .add("ANY", "/redirect/:n", `n redirections 302 (≤ ${MAX_REDIRECTS}) puis /get`, (ctx) => {
       const n = intParam("n", ctx.params.n, 1, MAX_REDIRECTS);
       const location = n === 1 ? "/get" : `/redirect/${n - 1}`;

@@ -1,0 +1,52 @@
+format: 1
+id: 01KDHA6EFYY32S2Y2M70R4ET79
+name: WebSocket et STOMP
+steps:
+  - id: echo
+    request: 01KDZR57N3ERYCBSBQGKTD1PQG
+    actions:
+      - expect:
+          equals: Bonjour
+          timeoutMs: 5000
+      - message: json
+      - expect:
+          path: $.texte
+          equals: Salut
+          timeoutMs: 5000
+      - close: {}
+  - id: telescripteur
+    request: 01KD1GJ0XPWJHRR3RHT5H4BZTX
+    connection: tic
+    actions:
+      - expect:
+          path: $.tick
+          equals: "2"
+          timeoutMs: 5000
+      - close: {}
+  - id: auth
+    request: 01KDV68VEA3883B21SHCFGN0AP
+    actions:
+      - expect:
+          path: $.type
+          equals: welcome
+          timeoutMs: 5000
+      - close: {}
+  - id: rpc
+    request: 01KD6ZAVA4251QHVB793EVDNFX
+    actions:
+      - message: additionner
+      - expect:
+          path: $.result
+          equals: "42"
+          reply: true
+          timeoutMs: 5000
+      - close: {}
+  - id: stomp
+    request: 01KDT4WDWSFVNCBCPZQ99J29G4
+    actions:
+      - message: salon
+      - expect:
+          path: $.texte
+          equals: Bonjour
+          timeoutMs: 5000
+      - close: {}

@@ -1,0 +1,21 @@
+format: 1
+id: 01KDX2P9TTAHAD7P4N0D1JN4SQ
+name: OAuth 1.0a
+order: a0
+method: GET
+url: "{{baseUrl}}/verify/oauth1"
+params:
+  - name: a
+    value: "1"
+  - name: b
+    value: deux
+auth:
+  type: oauth1
+  consumerKey: ufetch-key
+  consumerSecret: ufetch-secret
+  token: ufetch-token
+  tokenSecret: ufetch-token-secret
+  signatureMethod: HMAC-SHA1
+expect:
+  status:
+    - 200

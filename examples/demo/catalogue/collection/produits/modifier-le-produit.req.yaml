@@ -1,0 +1,23 @@
+format: 1
+id: 01KDBBNBXM4TFPH972GYJ4EJ4K
+name: Modifier le produit
+order: a4
+method: PATCH
+url: "{{baseUrl}}/products/:id"
+pathParams:
+  - name: id
+    value: "{{produitId}}"
+body:
+  type: json
+  content: |
+    {
+      "price": 39.9
+    }
+scripts:
+  postResponse: |
+    pm.test("le prix a baissé", () => {
+      pm.expect(pm.response.json().price).to.eql(39.9);
+    });
+expect:
+  status:
+    - 200

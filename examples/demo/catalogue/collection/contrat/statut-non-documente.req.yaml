@@ -1,0 +1,9 @@
+format: 1
+id: 01KDMTFB097252K9V6G796M8VB
+name: Statut non documenté
+order: a3
+method: GET
+url: "{{baseUrl}}/v2/status"
+expect:
+  status:
+    - 201

@@ -1,0 +1,56 @@
+format: 1
+id: 01KDFPQBJAZES5V7NB232CTX85
+name: Toutes les paginations
+docs: Chaque étape suit sa pagination sur trois pages.
+steps:
+  - id: page
+    http:
+      method: GET
+      url: "{{baseUrl}}/products"
+      params:
+        - name: size
+          value: "10"
+    collect: $.items[*]
+    paginate:
+      type: page
+      param: page
+      start: 1
+      maxPages: 3
+  - id: offset
+    request: 01KDBWEQKBW0N8G8AEKCTVJ4XT
+    collect: $.items[*]
+    paginate:
+      type: offset
+      param: offset
+      limitParam: limit
+      limit: 100
+      maxPages: 3
+  - id: cursor
+    request: 01KD9CR9VNQW6E4XZ1MFKEFBC3
+    collect: $.items[*]
+    paginate:
+      type: cursor
+      param: cursor
+      nextFrom: $.meta.next_cursor
+      maxPages: 3
+  - id: link
+    request: 01KD8XWYQTDGVF4QRB5MVSQ8WC
+    collect: $[*]
+    paginate:
+      type: link-header
+      maxPages: 3
+  - id: next
+    request: 01KDQW063TSVM1MQXY1XH38DGP
+    collect: $.items[*]
+    paginate:
+      type: next-url
+      nextFrom: $.links.next
+      maxPages: 3
+outputs:
+  - from: steps.offset.collected
+    file: exports/produits.csv
+    format: csv
+    columns:
+      - id
+      - name
+      - price

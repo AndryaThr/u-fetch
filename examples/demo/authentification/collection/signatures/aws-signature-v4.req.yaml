@@ -1,0 +1,20 @@
+format: 1
+id: 01KD9GBNC89PX5M7HWMKVM28KN
+name: AWS Signature v4
+order: a1
+method: GET
+url: "{{baseUrl}}/verify/sigv4"
+params:
+  - name: z
+    value: fin
+  - name: a
+    value: debut
+auth:
+  type: awsv4
+  accessKey: AKIDEXAMPLE
+  secretKey: wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY
+  region: us-east-1
+  service: execute-api
+expect:
+  status:
+    - 200

@@ -1,0 +1,15 @@
+format: 1
+id: 01KD0TEV7RSGSFEA15249K55YJ
+name: Montée en charge
+scenario: collection/mesure/reponse-minimale.req.yaml
+environment: Local
+stages:
+  - durationSecs: 5
+    target: 20
+  - durationSecs: 10
+    target: 20
+  - durationSecs: 5
+    target: 0
+thresholds:
+  maxErrorRate: 0.01
+  maxP99Ms: 300

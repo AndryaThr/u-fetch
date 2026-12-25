@@ -1,0 +1,12 @@
+format: 1
+id: 01KDMDKH0ZRYGAM8QHGQQHNEYS
+name: Paramètre de chemin
+order: a3
+method: GET
+url: "{{baseUrl}}/anything/clients/:id"
+pathParams:
+  - name: id
+    value: "42"
+expect:
+  status:
+    - 200

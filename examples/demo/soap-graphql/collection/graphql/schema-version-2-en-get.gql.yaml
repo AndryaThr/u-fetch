@@ -1,0 +1,14 @@
+format: 1
+id: 01KD69S11BDRRJC8XFM5NBY23Q
+name: Schéma version 2 en GET
+order: a9
+url: "{{baseUrl}}/graphql/v2"
+transport: get
+graphql:
+  query: |
+    query Categories {
+      categories(includeHidden: true)
+    }
+expect:
+  status:
+    - 200

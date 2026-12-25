@@ -1,0 +1,5 @@
+format: 1
+id: 01KD84WMNRP1T898NPJ3KZZBPY
+name: 3. Catalogue de produits
+defaultEnvironment: 01KDYS0TQ1J4FHY9G45TRDZT98
+spec: specs/openapi.json

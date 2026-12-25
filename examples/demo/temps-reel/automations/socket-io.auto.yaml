@@ -1,0 +1,88 @@
+format: 1
+id: 01KD9TM4JFMDXKY4NGH19YBY25
+name: Socket.IO
+steps:
+  - id: v4
+    request: 01KDHV6E2DXMM9Y2YYX7PC7SJW
+    actions:
+      - emit:
+          name: écho avec accusé
+          event: echo
+          args:
+            - bonjour
+          ack: true
+      - expect:
+          contains: bonjour
+          reply: true
+          timeoutMs: 8000
+      - close: {}
+  - id: v3
+    request: 01KD4CCQC9H0F60NRVDCQNVC8K
+    actions:
+      - emit:
+          name: écho avec accusé
+          event: echo
+          args:
+            - bonjour
+          ack: true
+      - expect:
+          contains: bonjour
+          reply: true
+          timeoutMs: 8000
+      - close: {}
+  - id: v2
+    request: 01KDAJ55PXMNPZHTYDJEPS5RT2
+    actions:
+      - emit:
+          name: écho avec accusé
+          event: echo
+          args:
+            - bonjour
+          ack: true
+      - expect:
+          contains: bonjour
+          reply: true
+          timeoutMs: 8000
+      - close: {}
+  - id: polling
+    request: 01KDMJT38NJDKDH505559S0QVG
+    actions:
+      - emit:
+          name: écho avec accusé
+          event: echo
+          args:
+            - bonjour
+          ack: true
+      - expect:
+          contains: bonjour
+          reply: true
+          timeoutMs: 8000
+      - close: {}
+  - id: msgpack
+    request: 01KDR7TNTCGT4TFTBREV048ERN
+    actions:
+      - emit:
+          name: écho avec accusé
+          event: echo
+          args:
+            - bonjour
+          ack: true
+      - expect:
+          contains: bonjour
+          reply: true
+          timeoutMs: 8000
+      - close: {}
+  - id: prive
+    request: 01KDD46M1827JEAE8XMG6D1F0Z
+    actions:
+      - emit:
+          name: écho avec accusé
+          event: echo
+          args:
+            - bonjour
+          ack: true
+      - expect:
+          contains: bonjour
+          reply: true
+          timeoutMs: 8000
+      - close: {}

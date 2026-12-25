@@ -1,0 +1,12 @@
+format: 1
+id: 01KDC5597DN0T16ZCXWG25FA58
+name: Lire le produit
+order: a3
+method: GET
+url: "{{baseUrl}}/products/:id"
+pathParams:
+  - name: id
+    value: "{{produitId}}"
+expect:
+  status:
+    - 200

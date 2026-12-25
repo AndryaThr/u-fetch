@@ -1,0 +1,9 @@
+format: 1
+id: 01KDWPYW75C02TT53Z6EKPD1X3
+name: YAML
+order: a6
+method: GET
+url: "{{baseUrl}}/yaml"
+expect:
+  status:
+    - 200

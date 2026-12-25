@@ -1,0 +1,12 @@
+format: 1
+id: 01KDG516PC0TAVFQ9ATB75FAST
+name: Schéma XSD
+order: a1
+method: GET
+url: "{{baseUrl}}/soap"
+params:
+  - name: xsd
+    value: types
+expect:
+  status:
+    - 200

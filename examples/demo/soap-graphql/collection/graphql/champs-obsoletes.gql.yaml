@@ -1,0 +1,22 @@
+format: 1
+id: 01KDS350QVBHRAE57E3R6XGMNH
+name: Champs obsolètes
+order: a7
+url: "{{baseUrl}}/graphql"
+schema: specs/catalogue.graphql
+graphql:
+  query: |
+    query Prix {
+      products(first: 2) {
+        edges {
+          node {
+            id
+            oldPrice
+          }
+        }
+      }
+    }
+expect:
+  status:
+    - 200
+docs: "`oldPrice` est déprécié : l'éditeur le barre."

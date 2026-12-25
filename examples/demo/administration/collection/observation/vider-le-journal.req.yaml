@@ -1,0 +1,9 @@
+format: 1
+id: 01KDH9BDGC74TDW4QBSNPXAR9E
+name: Vider le journal
+order: a1
+method: DELETE
+url: "{{baseUrl}}/__admin/log"
+expect:
+  status:
+    - 200

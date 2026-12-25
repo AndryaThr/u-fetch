@@ -1,0 +1,23 @@
+format: 1
+id: 01KDTRWQKRYB84JY2WGTVTCHYR
+name: Formulaire et fichier
+order: a6
+method: POST
+url: "{{baseUrl}}/upload"
+body:
+  type: form
+  fields:
+    - name: titre
+      value: Ma photo
+    - name: photo
+      type: file
+      src: ./fixtures/photo.png
+      contentType: image/png
+scripts:
+  postResponse: |
+    pm.test("le fichier est arrivé", () => {
+      pm.expect(pm.response.json().fields[1].filename).to.eql('photo.png');
+    });
+expect:
+  status:
+    - 200

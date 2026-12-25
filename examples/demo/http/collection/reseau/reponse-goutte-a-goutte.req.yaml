@@ -1,0 +1,17 @@
+format: 1
+id: 01KDNQTATCGBHGY0YV0DPPXF1R
+name: Réponse goutte à goutte
+order: a3
+method: GET
+url: "{{baseUrl}}/drip"
+params:
+  - name: bytes
+    value: "20000"
+  - name: duration
+    value: "1000"
+  - name: delay
+    value: "200"
+expect:
+  status:
+    - 200
+docs: La chronologie montre l'attente puis le téléchargement.

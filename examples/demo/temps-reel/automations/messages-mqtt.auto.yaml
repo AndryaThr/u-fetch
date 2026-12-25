@@ -1,0 +1,44 @@
+format: 1
+id: 01KDH89QXY2TXQMERRE7DZH9RS
+name: Messages MQTT
+steps:
+  - id: v5
+    request: 01KDV58KJGABBC8VCS3ZE2S5MH
+    actions:
+      - message: température
+      - expect:
+          event: maison/+/temp
+          path: $.t
+          equals: "12"
+          timeoutMs: 5000
+      - close: {}
+  - id: v3
+    request: 01KDAMACPB0M3XVNSX6SJ93CSA
+    actions:
+      - message: température
+      - expect:
+          event: maison/+/temp
+          path: $.t
+          equals: "12"
+          timeoutMs: 5000
+      - close: {}
+  - id: tls
+    request: 01KDN28NGXVX6BAVZN9R4A75TP
+    actions:
+      - message: température
+      - expect:
+          event: maison/+/temp
+          path: $.t
+          equals: "12"
+          timeoutMs: 5000
+      - close: {}
+  - id: ws
+    request: 01KD2F0TZCETSDVQHZZFJV9X1W
+    actions:
+      - message: température
+      - expect:
+          event: maison/+/temp
+          path: $.t
+          equals: "12"
+          timeoutMs: 5000
+      - close: {}

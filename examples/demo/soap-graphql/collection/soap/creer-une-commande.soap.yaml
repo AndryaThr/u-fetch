@@ -1,0 +1,26 @@
+format: 1
+id: 01KDG4KHDX6EGTEZQGWGJW9ZVY
+name: Créer une commande
+order: a4
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.1"
+action: urn:catalog#CreateOrder
+soap:
+  service: CatalogService
+  port: CatalogPort
+  operation: CreateOrder
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:CreateOrderRequest>
+        <cat:customer>Ada</cat:customer>
+        <cat:line productId="1" quantity="2"/>
+        <cat:line productId="7" quantity="1"/>
+      </cat:CreateOrderRequest>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

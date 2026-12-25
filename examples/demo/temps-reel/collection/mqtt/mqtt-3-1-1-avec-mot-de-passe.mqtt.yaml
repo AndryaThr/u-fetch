@@ -1,0 +1,16 @@
+format: 1
+id: 01KDAMACPB0M3XVNSX6SJ93CSA
+name: MQTT 3.1.1 avec mot de passe
+order: a1
+broker: "{{mqttUrl}}"
+version: "3.1.1"
+username: mqtt
+password: mqtt
+subscriptions:
+  - topic: maison/#
+    qos: 1
+publishes:
+  - name: température
+    topic: maison/cave/temp
+    qos: 1
+    payload: "{ \"t\": 12 }"

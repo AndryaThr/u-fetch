@@ -1,0 +1,14 @@
+format: 1
+id: 01KD7PQXW411W5A6EK2N8K68E5
+name: Poser des cookies
+order: a0
+method: GET
+url: "{{baseUrl}}/cookies/set"
+params:
+  - name: theme
+    value: sombre
+  - name: session
+    value: abc
+expect:
+  status:
+    - 200

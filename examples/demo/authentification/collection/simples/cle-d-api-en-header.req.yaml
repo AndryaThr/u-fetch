@@ -1,0 +1,14 @@
+format: 1
+id: 01KD72W3VBA08BKZ43E7TPK5AF
+name: Clé d'API en header
+order: a2
+method: GET
+url: "{{baseUrl}}/api-key"
+auth:
+  type: apikey
+  key: X-Api-Key
+  value: test-api-key
+  in: header
+expect:
+  status:
+    - 200

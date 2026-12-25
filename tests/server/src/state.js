@@ -1,4 +1,5 @@
 import { badRequest, prng } from "./http.js";
+import { seedNotes } from "./routes/notes.js";
 
 export const MAX_LOG_ENTRIES = 10_000;
 export const LOG_BODY_BYTES = 64 * 1024;
@@ -10,6 +11,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   latencyMs: 0,
   failRate: 0,
   rateLimit: null,
+  cors: false,
 });
 
 const isInt = (v) => Number.isInteger(v);
@@ -19,6 +21,7 @@ const VALIDATORS = {
   tokenTtlMs: (v) => isInt(v) && v >= 1000 && v <= 86_400_000,
   productCount: (v) => isInt(v) && v >= 1 && v <= 2_000_000,
   latencyMs: (v) => isInt(v) && v >= 0 && v <= 60_000,
+  cors: (v) => typeof v === "boolean",
   failRate: (v) => typeof v === "number" && v >= 0 && v <= 1,
   rateLimit: (v) =>
     v === null ||
@@ -53,6 +56,7 @@ export function configFromEnv(env) {
   read("LATENCY_MS", "latencyMs");
   read("FAIL_RATE", "failRate");
   read("RATE_LIMIT", "rateLimit", JSON.parse);
+  read("CORS", "cors", (value) => value === "1");
   return { ...DEFAULT_CONFIG, ...validateConfigPatch(patch) };
 }
 
@@ -75,6 +79,8 @@ export class State {
     this.inflight = 0;
     this.inflightMax = 0;
     this.tokens = new Map();
+    this.notes = seedNotes();
+    this.nextNoteId = this.notes.size + 1;
     this.tokenSeq = 0;
     this.oauthSeq = 0;
     this.oauthCodes = new Map();

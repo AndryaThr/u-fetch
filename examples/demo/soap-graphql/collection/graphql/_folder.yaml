@@ -1,0 +1,5 @@
+format: 1
+id: 01KDA5YEPW4NJDB4K7JYCKCVBF
+name: GraphQL
+order: a2
+docs: "Le schéma est dans `specs/catalogue.graphql` : complétion et validation fonctionnent hors ligne."

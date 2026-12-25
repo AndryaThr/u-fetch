@@ -1,0 +1,9 @@
+format: 1
+id: 01KDMM9W5HM0SY25J3TW199JMK
+name: Lister les pannes
+order: a2
+method: GET
+url: "{{baseUrl}}/__admin/faults"
+expect:
+  status:
+    - 200

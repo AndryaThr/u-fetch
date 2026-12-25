@@ -1,0 +1,10 @@
+format: 1
+id: 01KD8TAQJXKS3TZBTDDA2WH6HV
+name: Suivre les commandes
+order: a2
+url: "{{grpcUrl}}"
+proto: protos/orders.proto
+service: orders.v1.OrderService
+method: WatchOrders
+message: |
+  { "count": 5, "delayMs": 300 }

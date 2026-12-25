@@ -1,0 +1,27 @@
+format: 1
+id: 01KDWDQTDVZCPRB1YVNQ5XMSA0
+name: Paramètres et headers
+order: a2
+method: GET
+url: "{{baseUrl}}/anything/recherche"
+params:
+  - name: q
+    value: chaise
+  - name: langue
+    value: "{{langue}}"
+  - name: brouillon
+    value: "1"
+    enabled: false
+headers:
+  - name: Accept
+    value: application/json
+  - name: X-Trace
+    value: "{{$guid}}"
+scripts:
+  postResponse: |
+    pm.test("les paramètres arrivent", () => {
+      pm.expect(pm.response.json().query).to.eql({ q: 'chaise', langue: 'fr' });
+    });
+expect:
+  status:
+    - 200

@@ -1,0 +1,9 @@
+format: 1
+id: 01KDQVW819NJQJ848YRAE7KFR8
+name: Vider le journal du proxy
+order: a4
+method: DELETE
+url: "{{baseUrl}}/__admin/proxy-log"
+expect:
+  status:
+    - 200

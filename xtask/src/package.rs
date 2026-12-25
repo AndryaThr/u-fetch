@@ -70,7 +70,7 @@ fn find_with_suffix(dir: &Path, suffix: &str) -> Option<PathBuf> {
         })
 }
 
-fn copy(from: &Path, to: &Path) -> crate::Result {
+pub fn copy(from: &Path, to: &Path) -> crate::Result {
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("{} : {e}", parent.display()))?;
     }
@@ -230,7 +230,7 @@ fn third_party(root: &Path) -> Result<PathBuf, String> {
 // Structure
 
 /// Fichiers de `dir` (chemins relatifs, `/`), récursivement.
-fn files_under(dir: &Path) -> BTreeSet<String> {
+pub fn files_under(dir: &Path) -> BTreeSet<String> {
     fn walk(base: &Path, dir: &Path, out: &mut BTreeSet<String>) {
         for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = entry.path();
@@ -704,6 +704,13 @@ fn test_msi(msi: &Path) -> crate::Result {
 
 // ---------------------------------------------------------------------------
 
+/// Dossier de l'application dans `dist` : copie portable (Windows) ou contenu du tar.gz.
+pub fn portable_dir() -> PathBuf {
+    let name = if cfg!(windows) { "portable" } else { "u-fetch" };
+    let version = env!("CARGO_PKG_VERSION");
+    crate::root().join("dist").join(version).join(name)
+}
+
 /// Point d'entrée `cargo xtask package`.
 pub fn package(args: &[String]) -> crate::Result {
     if args.iter().any(|a| a == "--help" || a == "-h") {
@@ -791,10 +798,13 @@ pub fn package(args: &[String]) -> crate::Result {
 
     // Assemblé hors de `dist` : la copie portable qui s'y trouve a pu servir, et ses
     // données ne doivent être ni effacées ni embarquées dans l'archive.
-    let name = if cfg!(windows) { "portable" } else { "u-fetch" };
-    let staging = root.join("target").join("package").join(name);
+    let target = portable_dir();
+    let staging = root
+        .join("target")
+        .join("package")
+        .join(target.file_name().unwrap());
     stage(&root, &staging, &exe, &cli, &third_party)?;
-    refresh(&staging, &output.join(name))?;
+    refresh(&staging, &target)?;
     let archive = output.join(artifact_name(version));
     archive_dir(&staging, &archive)?;
 
@@ -832,6 +842,9 @@ pub fn package(args: &[String]) -> crate::Result {
     }
 
     checksums(&output)?;
+    if cfg!(windows) {
+        crate::demo::install(&target)?;
+    }
 
     if test {
         let expected = if cfg!(windows) {

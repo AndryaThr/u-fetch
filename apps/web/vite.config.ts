@@ -101,7 +101,13 @@ export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss(), offline()],
   publicDir: PUBLIC,
-  server: { port: 1430, strictPort: true, headers: isolated },
+  server: {
+    port: 1430,
+    strictPort: true,
+    headers: isolated,
+    // Vite refuse aussi `*.crt` : les certificats de test des collections de démonstration.
+    fs: { deny: [".env", ".env.*", "**/.git/**"] },
+  },
   preview: { headers },
   worker: { format: "es" },
   build: {

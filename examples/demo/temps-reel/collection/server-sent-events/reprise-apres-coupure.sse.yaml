@@ -1,0 +1,15 @@
+format: 1
+id: 01KD8PQFDBEPN1JXNVHQBNBE3Q
+name: Reprise après coupure
+order: a1
+method: GET
+url: "{{baseUrl}}/sse"
+params:
+  - name: count
+    value: "10"
+  - name: dropAfter
+    value: "3"
+  - name: interval
+    value: "100"
+sse: {}
+docs: Le serveur coupe tous les trois événements ; `Last-Event-ID` reprend au bon endroit.

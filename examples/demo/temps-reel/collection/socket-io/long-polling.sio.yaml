@@ -1,0 +1,21 @@
+format: 1
+id: 01KDMJT38NJDKDH505559S0QVG
+name: Long-polling
+order: a3
+url: "{{baseUrl}}"
+socketio:
+  path: /sio-polling
+  transports:
+    - polling
+emits:
+  - name: écho avec accusé
+    event: echo
+    args:
+      - bonjour
+    ack: true
+  - name: rejoindre
+    event: join
+    args:
+      - salon
+      - Ada
+    ack: true

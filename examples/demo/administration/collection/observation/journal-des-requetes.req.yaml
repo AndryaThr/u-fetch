@@ -1,0 +1,14 @@
+format: 1
+id: 01KDG22Y3KREKTBC8STFMFEDMF
+name: Journal des requêtes
+order: a0
+method: GET
+url: "{{baseUrl}}/__admin/log"
+params:
+  - name: path
+    value: /health
+  - name: limit
+    value: "20"
+expect:
+  status:
+    - 200

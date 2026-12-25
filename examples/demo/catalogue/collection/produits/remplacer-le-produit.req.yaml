@@ -1,0 +1,19 @@
+format: 1
+id: 01KD3T8NY17V79KBPS83V8SR7F
+name: Remplacer le produit
+order: a5
+method: PUT
+url: "{{baseUrl}}/products/:id"
+pathParams:
+  - name: id
+    value: "{{produitId}}"
+body:
+  type: json
+  content: |
+    {
+      "name": "Table",
+      "price": 129
+    }
+expect:
+  status:
+    - 200

@@ -16,6 +16,8 @@
   ],
   "scripts": {
     "tauri": "yarn workspace @u-fetch/desktop tauri",
+    "demo": "node tests/server/src/demo.js",
+    "web:dev": "yarn workspace @u-fetch/web dev",
     "web:build": "yarn workspace @u-fetch/web build",
     "web:preview": "yarn workspace @u-fetch/web preview",
     "lint": "oxlint --deny-warnings && prettier --check .",

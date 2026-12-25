@@ -1,0 +1,36 @@
+format: 1
+id: 01KDW6QFJE868RVMTT2KCMRF05
+name: Événements SSE
+steps:
+  - id: numerotes
+    request: 01KD2FRC9KYJAMFHZYX8C6GHDP
+    actions:
+      - expect:
+          path: $.n
+          equals: "2"
+          timeoutMs: 5000
+      - close: {}
+  - id: reprise
+    request: 01KD8PQFDBEPN1JXNVHQBNBE3Q
+    actions:
+      - expect:
+          path: $.n
+          equals: "10"
+          timeoutMs: 8000
+      - close: {}
+  - id: types
+    request: 01KDY4T2MZ5C7R9X7BCW026SBD
+    actions:
+      - expect:
+          event: order.created
+          path: $.id
+          equals: "1"
+          timeoutMs: 5000
+  - id: post
+    request: 01KDYZF02CT6NYXHAZTP1H5FNS
+    actions:
+      - expect:
+          path: $.n
+          equals: "1"
+          timeoutMs: 5000
+      - close: {}

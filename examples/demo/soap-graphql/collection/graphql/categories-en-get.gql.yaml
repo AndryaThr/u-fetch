@@ -1,0 +1,15 @@
+format: 1
+id: 01KD20WYMW0ND66MZV0VPG7N6C
+name: Catégories en GET
+order: a1
+url: "{{baseUrl}}/graphql"
+schema: specs/catalogue.graphql
+transport: get
+graphql:
+  query: |
+    query Categories {
+      categories
+    }
+expect:
+  status:
+    - 200

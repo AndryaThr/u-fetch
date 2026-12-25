@@ -1,0 +1,15 @@
+format: 1
+id: 01KDX8BBKQPFPFVYBP44P0QJZB
+name: Abonnement par WebSocket
+order: aA
+url: "{{wsUrl}}/graphql"
+schema: specs/catalogue.graphql
+transport: ws
+graphql:
+  query: |
+    subscription Ticks {
+      ticks(count: 5, interval: 300) {
+        n
+        at
+      }
+    }

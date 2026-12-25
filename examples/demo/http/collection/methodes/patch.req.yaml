@@ -1,0 +1,15 @@
+format: 1
+id: 01KD2DASDG5T4RBT36VZDZPEEH
+name: PATCH
+order: a3
+method: PATCH
+url: "{{baseUrl}}/patch"
+body:
+  type: json
+  content: |
+    {
+      "age": 37
+    }
+expect:
+  status:
+    - 200

@@ -9,6 +9,7 @@ use std::{env, fs, thread};
 
 mod bench;
 mod contrast;
+mod demo;
 mod e2e;
 mod i18n;
 mod icons;
@@ -40,6 +41,7 @@ usage : cargo xtask <commande>
   web-core  construit le cœur WASM de la version web (wasi-sdk requis)
             --test : ses suites de scripts, avec wasmtime
   package [--test] [--cli] [--docker]  construit les paquets et leurs SHA256 (--cli : le CLI seul)
+  demo      ajoute les collections de démonstration à la copie portable de dist
   fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
   hooks     installe les hooks git facultatifs (pre-commit, pre-push)";
 
@@ -54,6 +56,7 @@ fn main() -> ExitCode {
         Some("web-core") if args.iter().any(|arg| arg == "--test") => web_core::test_scripts(),
         Some("web-core") => web_core::web_core(),
         Some("package") => package::package(&args[1..]),
+        Some("demo") => demo::install(&package::portable_dir()),
         Some("fuzz") => fuzz(args.get(1).map(String::as_str)),
         Some("hooks") => hooks(),
         _ => {

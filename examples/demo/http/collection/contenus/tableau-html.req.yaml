@@ -1,0 +1,9 @@
+format: 1
+id: 01KDQAJZG62ZAG5FFAPZ42PJMR
+name: Tableau HTML
+order: a2
+method: GET
+url: "{{baseUrl}}/html/table"
+expect:
+  status:
+    - 200

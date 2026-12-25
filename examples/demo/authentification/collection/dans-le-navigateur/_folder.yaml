@@ -1,0 +1,5 @@
+format: 1
+id: 01KD36HFHBR9T8Q9H84EJZRN7D
+name: Dans le navigateur
+order: a4
+docs: "Ouvrez l'onglet Auth, puis demandez le jeton : l'application ouvre la page du serveur, qui accepte seule."

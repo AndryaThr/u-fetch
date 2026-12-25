@@ -1,0 +1,9 @@
+format: 1
+id: 01KDCRKP89R03DQZCK5GETCJRT
+name: Fichier à enregistrer
+order: aC
+method: GET
+url: "{{baseUrl}}/download"
+expect:
+  status:
+    - 200

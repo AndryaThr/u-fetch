@@ -1,0 +1,25 @@
+format: 1
+id: 01KDP58Z63GQQ0FHWHMKQM100F
+name: Lister des produits (SOAP 1.2)
+order: a3
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.2"
+action: urn:catalog#ListProducts
+soap:
+  service: CatalogService
+  port: CatalogPort12
+  operation: ListProducts
+envelope: |
+  <soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:ListProductsRequest>
+        <cat:page>1</cat:page>
+        <cat:pageSize>5</cat:pageSize>
+      </cat:ListProductsRequest>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

@@ -1,0 +1,5 @@
+format: 1
+id: 01KD93RE266ZJKYRVZ7KQYC1Y4
+name: gRPC
+order: a4
+docs: Les messages viennent de `protos/orders.proto` ; la réflexion fonctionne aussi.

@@ -1,0 +1,12 @@
+format: 1
+id: 01KD2GHM928DAE03S35YTG916G
+name: 2. Authentification et TLS
+defaultEnvironment: 01KDRVWH4P7K2P56KYYQTTD0YY
+settings:
+  caCertificates:
+    - path: certs/ca.crt
+  clientCertificates:
+    - hosts:
+        - "127.0.0.1"
+      cert: certs/client.crt
+      key: certs/client.key

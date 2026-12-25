@@ -1,0 +1,14 @@
+format: 1
+id: 01KDBWEQKBW0N8G8AEKCTVJ4XT
+name: Par décalage
+order: a0
+method: GET
+url: "{{baseUrl}}/products/offset"
+params:
+  - name: offset
+    value: "0"
+  - name: limit
+    value: "10"
+expect:
+  status:
+    - 200

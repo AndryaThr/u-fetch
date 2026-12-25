@@ -1,0 +1,13 @@
+format: 1
+id: 01KDG2Q4RXHXHNQFF2X9QED2RY
+name: Supprimer le produit
+order: a6
+method: DELETE
+url: "{{baseUrl}}/products/:id"
+pathParams:
+  - name: id
+    value: "{{produitId}}"
+expect:
+  status:
+    - 200
+    - 204

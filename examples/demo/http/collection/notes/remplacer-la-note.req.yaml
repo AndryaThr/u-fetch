@@ -1,0 +1,19 @@
+format: 1
+id: 01KD9MB99JSXMDJ5NWB0SJEW86
+name: Remplacer la note
+order: a4
+method: PUT
+url: "{{baseUrl}}/notes/:id"
+pathParams:
+  - name: id
+    value: "{{noteId}}"
+body:
+  type: json
+  content: |
+    {
+      "title": "Remplacée",
+      "tags": []
+    }
+expect:
+  status:
+    - 200

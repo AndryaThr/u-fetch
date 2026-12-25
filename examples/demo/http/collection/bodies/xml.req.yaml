@@ -1,0 +1,16 @@
+format: 1
+id: 01KD0HJSN1BGMQYN833JGTEH92
+name: XML
+order: a1
+method: POST
+url: "{{baseUrl}}/anything"
+body:
+  type: xml
+  content: |
+    <?xml version="1.0"?>
+    <client id="1">
+      <nom>Ada</nom>
+    </client>
+expect:
+  status:
+    - 200

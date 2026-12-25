@@ -1,0 +1,14 @@
+format: 1
+id: 01KDG4RV96D0SRMY1MEY730VHH
+name: Clé d'API en paramètre
+order: a3
+method: GET
+url: "{{baseUrl}}/api-key"
+auth:
+  type: apikey
+  key: api_key
+  value: test-api-key
+  in: query
+expect:
+  status:
+    - 200

@@ -1,0 +1,9 @@
+format: 1
+id: 01KDP7V2TXNM1WK59DDSHRMP84
+name: PDF
+order: aB
+method: GET
+url: "{{baseUrl}}/pdf"
+expect:
+  status:
+    - 200

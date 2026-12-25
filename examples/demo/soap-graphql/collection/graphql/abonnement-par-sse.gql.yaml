@@ -1,0 +1,15 @@
+format: 1
+id: 01KDQJN2H1BQS8GKZYTH6RK3TT
+name: Abonnement par SSE
+order: aB
+url: "{{baseUrl}}/graphql"
+schema: specs/catalogue.graphql
+transport: sse
+graphql:
+  query: |
+    subscription Ticks {
+      ticks(count: 5, interval: 300) {
+        n
+        at
+      }
+    }

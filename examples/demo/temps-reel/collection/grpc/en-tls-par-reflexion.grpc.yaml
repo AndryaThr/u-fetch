@@ -1,0 +1,12 @@
+format: 1
+id: 01KDJSDR1BDPX0V4N42RGKWGW0
+name: En TLS, par réflexion
+order: a6
+url: "{{grpcsUrl}}"
+service: orders.v1.OrderService
+method: GetOrder
+settings:
+  tls: true
+  verifyTls: false
+message: |
+  { "id": "order-2" }

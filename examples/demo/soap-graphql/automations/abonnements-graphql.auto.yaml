@@ -1,0 +1,18 @@
+format: 1
+id: 01KDRJK9QKJQDXJH0E80X01M84
+name: Abonnements GraphQL
+steps:
+  - id: ws
+    request: 01KDX8BBKQPFPFVYBP44P0QJZB
+    actions:
+      - expect:
+          contains: "\"n\":3"
+          timeoutMs: 8000
+      - close: {}
+  - id: sse
+    request: 01KDQJN2H1BQS8GKZYTH6RK3TT
+    actions:
+      - expect:
+          contains: "\"n\":3"
+          timeoutMs: 8000
+      - close: {}

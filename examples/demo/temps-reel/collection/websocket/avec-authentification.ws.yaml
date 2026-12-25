@@ -1,0 +1,8 @@
+format: 1
+id: 01KDV68VEA3883B21SHCFGN0AP
+name: Avec authentification
+order: a2
+url: "{{wsUrl}}/ws/auth"
+auth:
+  type: bearer
+  token: token

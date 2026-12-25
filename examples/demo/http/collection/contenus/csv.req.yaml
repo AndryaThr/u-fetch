@@ -1,0 +1,9 @@
+format: 1
+id: 01KDVNANH9YYV80F8TKQ04Q0KD
+name: CSV
+order: a5
+method: GET
+url: "{{baseUrl}}/csv"
+expect:
+  status:
+    - 200

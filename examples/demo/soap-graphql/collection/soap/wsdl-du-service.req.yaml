@@ -1,0 +1,12 @@
+format: 1
+id: 01KDYDRVJCHW9TB2GS43C02A9H
+name: WSDL du service
+order: a0
+method: GET
+url: "{{baseUrl}}/soap"
+params:
+  - name: wsdl
+    value: ""
+expect:
+  status:
+    - 200

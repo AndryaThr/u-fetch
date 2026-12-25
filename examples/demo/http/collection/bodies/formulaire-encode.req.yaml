@@ -1,0 +1,16 @@
+format: 1
+id: 01KDZZRJC8137458W4V5REF1GR
+name: Formulaire encodé
+order: a5
+method: POST
+url: "{{baseUrl}}/anything"
+body:
+  type: urlencoded
+  fields:
+    - name: nom
+      value: Ada Lovelace
+    - name: ville
+      value: Londres
+expect:
+  status:
+    - 200

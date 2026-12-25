@@ -1,0 +1,21 @@
+format: 1
+id: 01KDW0HE0HHNBMNE08B9AAA3DT
+name: OpenAI
+order: a0
+provider: openai
+url: "{{baseUrl}}/llm/openai/v1"
+auth:
+  type: bearer
+  token: cle-de-demo
+model: demo
+params:
+  temperature: 0.2
+  maxTokens: 256
+system: |
+  Tu réponds brièvement.
+messages:
+  - role: user
+    content: Résume les chaises en une phrase.
+pricing:
+  inputPerMTok: 0.5
+  outputPerMTok: 1.5

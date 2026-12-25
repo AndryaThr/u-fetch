@@ -1,0 +1,9 @@
+format: 1
+id: 01KDKCB74ENV48BXG0AQW7TJQD
+name: Lire la configuration
+order: a0
+method: GET
+url: "{{baseUrl}}/__admin/config"
+expect:
+  status:
+    - 200

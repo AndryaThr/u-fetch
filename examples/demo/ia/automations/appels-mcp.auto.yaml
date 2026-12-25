@@ -1,0 +1,36 @@
+format: 1
+id: 01KDF6WJ8568W46QB74KKH3640
+name: Appels MCP
+steps:
+  - id: http
+    request: 01KDAN0PY3PYZSWDPMP403423K
+    connection: mcp
+    actions:
+      - message: météo
+      - expect:
+          path: $.result.structuredContent.temperature
+          equals: "20"
+          reply: true
+          timeoutMs: 8000
+      - close: {}
+  - id: protege
+    request: 01KD7HPTC1NTQM994VZMQ6526V
+    connection: mcp2
+    actions:
+      - message: météo
+      - expect:
+          path: $.result.structuredContent.temperature
+          equals: "20"
+          reply: true
+          timeoutMs: 8000
+      - close: {}
+  - id: stdio
+    request: 01KDTTJSZWK7X8X51AFPFMB1PS
+    connection: mcp3
+    actions:
+      - message: additionner
+      - expect:
+          contains: "42"
+          reply: true
+          timeoutMs: 8000
+      - close: {}

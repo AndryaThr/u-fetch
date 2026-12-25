@@ -1,0 +1,12 @@
+format: 1
+id: 01KDJ9CBRA61H7WM0BFDRTXPAA
+name: HTTPS et HTTP 2
+order: aA
+method: GET
+url: "{{httpsUrl}}/get"
+settings:
+  verifyTls: false
+  httpVersion: "2"
+expect:
+  status:
+    - 200

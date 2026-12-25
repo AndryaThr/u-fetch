@@ -1,0 +1,14 @@
+format: 1
+id: 01KDBTAXRP7M9FX2CPT7JFYDR0
+name: Santé
+order: a1
+method: GET
+url: "{{baseUrl}}/health"
+scripts:
+  postResponse: |
+    pm.test("le serveur répond", () => {
+      pm.expect(pm.response.json().status).to.eql('ok');
+    });
+expect:
+  status:
+    - 200

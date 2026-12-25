@@ -1,0 +1,44 @@
+format: 1
+id: 01KDYTRC5JZ27THTHH3RKN48QR
+name: Appels gRPC
+steps:
+  - id: lire
+    request: 01KDKDJ12BV37HDBS55M07XTYW
+    expect:
+      status:
+        - 200
+    extract:
+      total:
+        from: body
+        path: $.total.units
+  - id: inconnue
+    request: 01KDXBZ13DY88YWCVHY9FD7EZB
+    expect:
+      status:
+        - 404
+  - id: suivre
+    request: 01KD8TAQJXKS3TZBTDDA2WH6HV
+    expect:
+      status:
+        - 200
+  - id: lignes
+    request: 01KDGR34BJGK0SMTDZJG237B8J
+    expect:
+      status:
+        - 200
+  - id: metadonnees
+    request: 01KD2DJ16V9ZS608Y3BCT4V6N6
+    expect:
+      status:
+        - 200
+  - id: discussion
+    request: 01KDEN5Q9YD6GSM0JCHHP9WC7E
+    actions:
+      - send:
+          type: json
+          content: "{ \"text\": \"prix {{steps.lire.total}}\" }"
+      - expect:
+          path: $.text
+          equals: prix 1201
+          timeoutMs: 5000
+      - end: true

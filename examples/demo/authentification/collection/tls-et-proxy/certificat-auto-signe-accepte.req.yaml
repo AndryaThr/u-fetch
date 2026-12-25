@@ -1,0 +1,11 @@
+format: 1
+id: 01KDX25SVTE7H3D6SP1Q40YYA7
+name: Certificat auto-signé accepté
+order: a2
+method: GET
+url: "{{selfSignedUrl}}/get"
+settings:
+  verifyTls: false
+expect:
+  status:
+    - 200

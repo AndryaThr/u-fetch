@@ -1,0 +1,15 @@
+format: 1
+id: 01KDX05FT19ABDET7JFSKSF76N
+name: Note invalide
+order: a7
+method: POST
+url: "{{baseUrl}}/notes"
+body:
+  type: json
+  content: |
+    {
+      "title": ""
+    }
+expect:
+  status:
+    - 400

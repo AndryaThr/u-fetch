@@ -1,0 +1,9 @@
+format: 1
+id: 01KDN7VY2J7D94WMV97FA3GFWY
+name: DELETE
+order: a4
+method: DELETE
+url: "{{baseUrl}}/delete"
+expect:
+  status:
+    - 200

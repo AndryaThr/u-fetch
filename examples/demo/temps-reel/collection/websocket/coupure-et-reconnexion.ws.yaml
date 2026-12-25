@@ -1,0 +1,16 @@
+format: 1
+id: 01KDVQRPPJK5HSRE7EYA4542AV
+name: Coupure et reconnexion
+order: a6
+url: "{{wsUrl}}/ws/flaky"
+params:
+  - name: after
+    value: "2"
+settings:
+  reconnect:
+    maxAttempts: 5
+    backoffMs: 500
+    factor: 2
+messages:
+  - name: ping
+    content: ping

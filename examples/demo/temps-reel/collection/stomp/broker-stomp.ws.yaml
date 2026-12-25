@@ -1,0 +1,28 @@
+format: 1
+id: 01KDT4WDWSFVNCBCPZQ99J29G4
+name: Broker STOMP
+order: a0
+url: "{{wsUrl}}/ws/stomp"
+subprotocols:
+  - v12.stomp
+stomp:
+  host: /
+  login: guest
+  passcode: guest
+  subscriptions:
+    - destination: /topic/salon
+    - destination: /topic/echo
+    - destination: /queue/taches
+      ack: client
+messages:
+  - name: salon
+    type: json
+    content: |
+      { "texte": "Bonjour" }
+    destination: /topic/salon
+  - name: echo
+    content: écho
+    destination: /app/echo
+  - name: tâche
+    content: à faire
+    destination: /queue/taches

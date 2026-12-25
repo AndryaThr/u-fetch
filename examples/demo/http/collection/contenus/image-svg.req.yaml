@@ -1,0 +1,9 @@
+format: 1
+id: 01KDBZ5CQ25PWWW67HEPK0T4E3
+name: Image SVG
+order: aA
+method: GET
+url: "{{baseUrl}}/image/svg"
+expect:
+  status:
+    - 200

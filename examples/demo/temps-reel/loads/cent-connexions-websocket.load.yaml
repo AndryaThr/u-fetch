@@ -1,0 +1,10 @@
+format: 1
+id: 01KDHBFMGKBZ95T9K0XK104RNG
+name: Cent connexions WebSocket
+scenario: collection/websocket/echo.ws.yaml
+environment: Local
+vus: 100
+durationSecs: 10
+realtime:
+  message: bonjour
+  ackTimeoutMs: 5000

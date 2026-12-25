@@ -1,0 +1,9 @@
+format: 1
+id: 01KDVF0RMFJTPCVDGDYSRDG9R1
+name: Image PNG
+order: a9
+method: GET
+url: "{{baseUrl}}/image/png"
+expect:
+  status:
+    - 200

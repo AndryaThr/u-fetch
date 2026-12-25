@@ -1,0 +1,25 @@
+format: 1
+id: 01KD9ZRFBW4V2PE83BYQCCRNGQ
+name: Lire un produit
+order: a2
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.1"
+action: urn:catalog#GetProduct
+soap:
+  service: CatalogService
+  port: CatalogPort
+  operation: GetProduct
+  validateResponse: true
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:GetProductRequest>
+        <cat:id>7</cat:id>
+      </cat:GetProductRequest>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

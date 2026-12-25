@@ -1,0 +1,14 @@
+format: 1
+id: 01KDBY9BG51NF4AG9S2AZ7S2J4
+name: Jeton révoqué refusé
+order: a5
+method: GET
+url: "{{baseUrl}}/oauth/userinfo"
+auth:
+  type: bearer
+  token: "{{acces}}"
+settings:
+  cookieJar: false
+expect:
+  status:
+    - 401

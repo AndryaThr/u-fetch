@@ -1,0 +1,21 @@
+format: 1
+id: 01KD3F0EBADJA16M8ZHC94RE0A
+name: Anthropic
+order: a1
+provider: anthropic
+url: "{{baseUrl}}/llm/anthropic"
+auth:
+  type: bearer
+  token: cle-de-demo
+model: demo
+params:
+  temperature: 0.2
+  maxTokens: 256
+system: |
+  Tu réponds brièvement.
+messages:
+  - role: user
+    content: Résume les chaises en une phrase.
+pricing:
+  inputPerMTok: 0.5
+  outputPerMTok: 1.5

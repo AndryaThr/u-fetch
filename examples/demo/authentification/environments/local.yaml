@@ -1,0 +1,29 @@
+format: 1
+id: 01KDRVWH4P7K2P56KYYQTTD0YY
+name: Local
+color: green
+variables:
+  - name: baseUrl
+    value: http://127.0.0.1:4010
+  - name: wsUrl
+    value: ws://127.0.0.1:4010
+  - name: httpsUrl
+    value: https://127.0.0.1:4011
+  - name: mtlsUrl
+    value: https://127.0.0.1:4012
+  - name: expiredUrl
+    value: https://127.0.0.1:4013
+  - name: selfSignedUrl
+    value: https://127.0.0.1:4014
+  - name: grpcUrl
+    value: grpc://127.0.0.1:4015
+  - name: grpcsUrl
+    value: grpcs://127.0.0.1:4016
+  - name: mqttUrl
+    value: mqtt://127.0.0.1:4017
+  - name: mqttsUrl
+    value: mqtts://127.0.0.1:4018
+  - name: mqttWsUrl
+    value: ws://127.0.0.1:4019
+  - name: proxyUrl
+    value: http://proxy:proxy@127.0.0.1:4020

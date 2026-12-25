@@ -1,0 +1,5 @@
+format: 1
+id: 01KDNCK25GFPVGQF5XAT2AP5EZ
+name: Notes
+order: a3
+docs: "Un CRUD complet, sans authentification. Lancez le dossier entier : la note créée est suivie d'une requête à l'autre."

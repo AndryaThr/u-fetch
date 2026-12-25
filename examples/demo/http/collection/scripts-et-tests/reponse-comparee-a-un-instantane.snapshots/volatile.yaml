@@ -1,0 +1,21 @@
+format: 1
+id: 01KD4MKARP4M3QKHPM8820ECJH
+name: Volatile
+response:
+  status: 200
+  headers:
+    - name: content-type
+      value: application/json; charset=utf-8
+  body: |
+    {
+      "id": "volatile-0",
+      "timestamp": 0,
+      "nested": {
+        "id": 1,
+        "name": "stable"
+      },
+      "name": "Snapshot stable"
+    }
+ignore:
+  - $.timestamp
+  - $..id

@@ -1,0 +1,29 @@
+format: 1
+id: 01KDM2238CT8JPXHAN3VFWB57N
+name: Envoyer une photo (MTOM)
+order: a7
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.1"
+action: urn:catalog#SendPhoto
+soap:
+  service: CatalogService
+  port: CatalogPort
+  operation: SendPhoto
+  mtom: true
+  attachments:
+    - id: photo
+      src: fixtures/photo.png
+      contentType: image/png
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:SendPhotoRequest>
+        <cat:photo>cid:photo</cat:photo>
+      </cat:SendPhotoRequest>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

@@ -1,0 +1,27 @@
+format: 1
+id: 01KDE5ZVHHDVCJABN806FEAV7K
+name: UsernameToken en digest
+order: a1
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.1"
+action: urn:catalog#GetAccount
+soap:
+  service: CatalogService
+  port: CatalogPort
+  operation: GetAccount
+  security:
+    username: demo
+    password: s3cret
+    passwordType: digest
+    timestamp: true
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:GetAccountRequest/>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

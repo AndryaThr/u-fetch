@@ -1,0 +1,22 @@
+format: 1
+id: 01KDKTGF0N74HF5NS032TQ6FAH
+name: Se connecter
+order: a0
+method: POST
+url: "{{baseUrl}}/auth/login"
+body:
+  type: json
+  content: |
+    {
+      "username": "demo",
+      "password": "demo"
+    }
+scripts:
+  postResponse: |
+    pm.collectionVariables.set('jeton', pm.response.json().token ?? pm.response.json().access_token);
+    pm.test("un jeton est rendu", () => {
+      pm.expect(pm.collectionVariables.get('jeton')).to.be.a('string');
+    });
+expect:
+  status:
+    - 200

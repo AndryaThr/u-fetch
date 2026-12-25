@@ -1,0 +1,10 @@
+format: 1
+id: 01KDS6Y1YGWFB1SY9TZP4TA2YV
+name: Débit fixe
+scenario: collection/mesure/reponse-minimale.req.yaml
+environment: Local
+vus: 20
+durationSecs: 10
+rate: 200
+thresholds:
+  minRps: 150

@@ -1,0 +1,16 @@
+format: 1
+id: 01KDB9BB7XFNAD60RJ0N42EKVF
+name: Produit refusé
+order: a7
+method: POST
+url: "{{baseUrl}}/products"
+body:
+  type: json
+  content: |
+    {
+      "name": "",
+      "price": -1
+    }
+expect:
+  status:
+    - 422

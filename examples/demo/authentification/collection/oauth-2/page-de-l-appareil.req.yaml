@@ -1,0 +1,9 @@
+format: 1
+id: 01KD50F75ZS7AE5MPTP75WHGQ0
+name: Page de l'appareil
+order: a7
+method: GET
+url: "{{baseUrl}}/oauth/device"
+expect:
+  status:
+    - 200

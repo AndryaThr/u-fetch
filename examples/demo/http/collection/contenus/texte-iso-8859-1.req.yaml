@@ -1,0 +1,9 @@
+format: 1
+id: 01KDNT96C48W88KHVZ35RWCWHE
+name: Texte ISO-8859-1
+order: a8
+method: GET
+url: "{{baseUrl}}/latin1"
+expect:
+  status:
+    - 200

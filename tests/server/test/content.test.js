@@ -60,4 +60,42 @@ describe("contenus encodés (plan 17)", () => {
     assert.equal(typeof data[0].value, "number");
     assert.ok(Array.isArray(data[0].tags));
   });
+
+  it("sert les formats texte, l'image SVG et le fichier à enregistrer", async () => {
+    const types = {
+      "/csv": "text/csv",
+      "/yaml": "application/yaml",
+      "/ndjson": "application/x-ndjson",
+      "/image/svg": "image/svg+xml",
+      "/html/table": "text/html",
+      "/download": "text/csv",
+    };
+    for (const [path, type] of Object.entries(types)) {
+      const res = await t.fetch(path);
+      assert.equal(res.headers.get("content-type").split(";")[0], type);
+      assert.ok((await res.text()).length > 0);
+    }
+    const file = await t.fetch("/download");
+    assert.match(file.headers.get("content-disposition"), /^attachment; filename="catalogue-ete/);
+    const latin1 = Buffer.from(await (await t.fetch("/latin1")).arrayBuffer());
+    assert.equal(latin1.toString("latin1"), "Déjà vu, été, façade\n");
+  });
+
+  it("décrit un envoi et répond 304 à l'ETag connu", async () => {
+    const body = new FormData();
+    body.set("titre", "photo");
+    body.set("fichier", new Blob(["abc"]), "a.txt");
+    const sent = await t.json("/upload", { method: "POST", body });
+    assert.deepEqual(
+      sent.body.fields.map(({ name, size, filename }) => [name, size, filename]),
+      [
+        ["titre", 5, undefined],
+        ["fichier", 3, "a.txt"],
+      ],
+    );
+    assert.equal((await t.fetch("/upload", { method: "POST" })).status, 400);
+    const first = await t.fetch("/etag/v1");
+    const etag = first.headers.get("etag");
+    assert.equal((await t.fetch("/etag/v1", { headers: { "if-none-match": etag } })).status, 304);
+  });
 });

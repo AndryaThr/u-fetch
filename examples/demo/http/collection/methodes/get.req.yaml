@@ -1,0 +1,9 @@
+format: 1
+id: 01KD7GH3XS4RNPRW0ZR66QH930
+name: GET
+order: a0
+method: GET
+url: "{{baseUrl}}/get"
+expect:
+  status:
+    - 200

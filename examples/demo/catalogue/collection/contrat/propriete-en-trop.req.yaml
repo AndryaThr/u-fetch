@@ -1,0 +1,9 @@
+format: 1
+id: 01KDA8BKRZEBKH8DR6F4282535
+name: Propriété en trop
+order: a4
+method: GET
+url: "{{baseUrl}}/v2/extra"
+expect:
+  status:
+    - 200

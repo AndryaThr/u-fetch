@@ -1,0 +1,9 @@
+format: 1
+id: 01KD1FJY5ZGHS126WH5XHWN8BC
+name: Mauvais type
+order: a2
+method: GET
+url: "{{baseUrl}}/v2/type"
+expect:
+  status:
+    - 200

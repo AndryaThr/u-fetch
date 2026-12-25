@@ -1,0 +1,29 @@
+format: 1
+id: 01KDGTRJGCTGTWSGFHY3N1G5V4
+name: Signature X.509
+order: a2
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.1"
+action: urn:catalog#GetProduct
+soap:
+  service: CatalogService
+  port: CatalogPort
+  operation: GetProduct
+  security:
+    timestamp: true
+    signature:
+      privateKey: certs/client.key
+      certificate: certs/client.crt
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:GetProductRequest>
+        <cat:id>7</cat:id>
+      </cat:GetProductRequest>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

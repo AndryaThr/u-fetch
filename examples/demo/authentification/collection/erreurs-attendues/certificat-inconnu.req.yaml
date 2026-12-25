@@ -1,0 +1,6 @@
+format: 1
+id: 01KDKV591YZEH8JAR82328W89M
+name: Certificat inconnu
+order: a1
+method: GET
+url: "{{selfSignedUrl}}/get"

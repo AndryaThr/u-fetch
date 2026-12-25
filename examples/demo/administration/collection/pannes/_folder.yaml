@@ -1,0 +1,5 @@
+format: 1
+id: 01KDNMBQV4R3JMMHBEKDV53ZFK
+name: Pannes
+order: a1
+docs: Le serveur peut échouer exprès, pour essayer les nouvelles tentatives.

@@ -1,0 +1,12 @@
+format: 1
+id: 01KD848PTNZA4QSB6X2YTSJ4E9
+name: Lire la note
+order: a2
+method: GET
+url: "{{baseUrl}}/notes/:id"
+pathParams:
+  - name: id
+    value: "{{noteId}}"
+expect:
+  status:
+    - 200

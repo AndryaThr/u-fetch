@@ -1,0 +1,12 @@
+format: 1
+id: 01KDGN9GWHBY3B0TR96CYFTQDZ
+name: Utilisateur courant
+order: a1
+method: GET
+url: "{{baseUrl}}/auth/me"
+auth:
+  type: bearer
+  token: "{{jeton}}"
+expect:
+  status:
+    - 200

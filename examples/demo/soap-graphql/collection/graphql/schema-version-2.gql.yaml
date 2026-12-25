@@ -1,0 +1,20 @@
+format: 1
+id: 01KDTFNEX8P85EQ3YYH4S26499
+name: Schéma version 2
+order: a8
+url: "{{baseUrl}}/graphql/v2"
+graphql:
+  query: |
+    query Produits {
+      products(first: 2) {
+        edges {
+          node {
+            id
+            rating
+          }
+        }
+      }
+    }
+expect:
+  status:
+    - 200

@@ -1,0 +1,10 @@
+format: 1
+id: 01KDJ12V30MFQHGWHJ3HRF59KJ
+name: Trames binaires
+order: a4
+url: "{{wsUrl}}/ws/binary"
+messages:
+  - name: trame
+    type: binary
+    encoding: hex
+    content: "00ff10a0"

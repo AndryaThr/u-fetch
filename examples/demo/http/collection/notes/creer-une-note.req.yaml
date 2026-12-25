@@ -1,0 +1,24 @@
+format: 1
+id: 01KDB5V99P3M4D5V6VHJ0G2MFE
+name: Créer une note
+order: a1
+method: POST
+url: "{{baseUrl}}/notes"
+body:
+  type: json
+  content: |
+    {
+      "title": "Écrite depuis u-fetch",
+      "tags": [
+        "demo"
+      ]
+    }
+scripts:
+  postResponse: |
+    pm.collectionVariables.set('noteId', String(pm.response.json().id));
+    pm.test("la note a un identifiant", () => {
+      pm.expect(pm.response.json().id).to.be.a("number");
+    });
+expect:
+  status:
+    - 201

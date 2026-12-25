@@ -1,0 +1,10 @@
+format: 1
+id: 01KDPP9QVZ86RZP898MPSHKHY0
+name: Fermeture par le serveur
+order: a7
+url: "{{wsUrl}}/ws/close"
+params:
+  - name: code
+    value: "4000"
+  - name: reason
+    value: au revoir

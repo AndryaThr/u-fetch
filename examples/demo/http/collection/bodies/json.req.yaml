@@ -1,0 +1,17 @@
+format: 1
+id: 01KDSWXBRYEGDPHRX5YMB0ZCKK
+name: JSON
+order: a0
+method: POST
+url: "{{baseUrl}}/anything"
+body:
+  type: json
+  content: |
+    {
+      "id": "{{$guid}}",
+      "nom": "{{$randomFullName}}",
+      "tags": ["a", "b"]
+    }
+expect:
+  status:
+    - 200

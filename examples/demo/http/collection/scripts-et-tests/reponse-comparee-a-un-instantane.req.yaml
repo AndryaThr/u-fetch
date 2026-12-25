@@ -1,0 +1,10 @@
+format: 1
+id: 01KDJDGDM6EWWAVKZ7Z2E1DK15
+name: Réponse comparée à un instantané
+order: a3
+method: GET
+url: "{{baseUrl}}/volatile"
+expect:
+  status:
+    - 200
+docs: "L'identifiant et l'horodatage changent à chaque envoi : l'instantané les ignore."

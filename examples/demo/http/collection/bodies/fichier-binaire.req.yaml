@@ -1,0 +1,12 @@
+format: 1
+id: 01KDP02C8PVYEEVRC090H7R202
+name: Fichier binaire
+order: a7
+method: POST
+url: "{{baseUrl}}/upload"
+body:
+  type: binary
+  src: ./fixtures/photo.png
+expect:
+  status:
+    - 200

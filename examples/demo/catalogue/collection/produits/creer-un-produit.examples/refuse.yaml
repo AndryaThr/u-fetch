@@ -1,0 +1,17 @@
+format: 1
+id: 01KDS200KJ0MT1FNT1W79XKM6T
+name: Refusé
+request:
+  body:
+    type: json
+    content: |
+      { "name": "", "price": -1 }
+response:
+  status: 422
+  headers:
+    - name: Content-Type
+      value: application/json
+  body: |
+    {
+      "error": { "code": "validation-failed", "message": "Produit invalide" }
+    }

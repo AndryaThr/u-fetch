@@ -1,0 +1,5 @@
+format: 1
+id: 01KDQ3BT6MDPRB49GY57MF3NH2
+name: TLS et proxy
+order: a5
+docs: La collection déclare l'autorité de test et un certificat client dans ses réglages.

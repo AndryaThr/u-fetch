@@ -1,0 +1,9 @@
+format: 1
+id: 01KDHZZKRQQ6S9M3JG8CY59131
+name: Champ manquant
+order: a1
+method: GET
+url: "{{baseUrl}}/v2/missing"
+expect:
+  status:
+    - 200

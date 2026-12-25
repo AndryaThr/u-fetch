@@ -1,0 +1,14 @@
+format: 1
+id: 01KD9PG5PR5PDNBEAEWS5EVHJ5
+name: Texte
+order: a2
+method: POST
+url: "{{baseUrl}}/anything"
+body:
+  type: text
+  content: |
+    Bonjour,
+    ceci est un texte.
+expect:
+  status:
+    - 200

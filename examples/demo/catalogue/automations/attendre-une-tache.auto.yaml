@@ -1,0 +1,19 @@
+format: 1
+id: 01KD6MQ5QKG2BMDC8ZFV3EAPAJ
+name: Attendre une tâche
+docs: Interroge la tâche jusqu'à sa fin.
+steps:
+  - id: lancer
+    request: 01KDK1Z0AQKHXG5R7MFMF2X8DG
+    extract:
+      id:
+        from: body
+        path: $.id
+  - id: attendre
+    loop:
+      until: "{{ steps.attendre.body.$.state == 'done' }}"
+      maxIterations: 30
+      delayMs: 200
+    http:
+      method: GET
+      url: "{{baseUrl}}/jobs/{{steps.lancer.id}}"

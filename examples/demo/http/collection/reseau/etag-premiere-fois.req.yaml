@@ -1,0 +1,12 @@
+format: 1
+id: 01KDCDKR87JX7NQQBEVK9J5SRN
+name: ETag, première fois
+order: a8
+method: GET
+url: "{{baseUrl}}/etag/v1"
+scripts:
+  postResponse: |
+    pm.collectionVariables.set('etag', pm.response.headers.get('ETag'));
+expect:
+  status:
+    - 200

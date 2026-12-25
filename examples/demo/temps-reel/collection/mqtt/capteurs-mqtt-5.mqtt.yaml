@@ -1,0 +1,32 @@
+format: 1
+id: 01KDV58KJGABBC8VCS3ZE2S5MH
+name: Capteurs MQTT 5
+order: a0
+broker: "{{mqttUrl}}"
+will:
+  topic: maison/etat
+  payload: hors ligne
+  qos: 1
+  retain: true
+subscriptions:
+  - topic: maison/#
+    qos: 1
+publishes:
+  - name: température
+    topic: maison/cave/temp
+    qos: 1
+    payload: "{ \"t\": 12 }"
+  - name: avec propriétés
+    topic: maison/salon/temp
+    qos: 2
+    payload: "{ \"t\": 20 }"
+    properties:
+      contentType: application/json
+      responseTopic: maison/ack
+  - name: message retenu
+    topic: maison/etat
+    retain: true
+    payload: en ligne
+  - name: coupure par le broker
+    topic: server/kick
+    payload: ""

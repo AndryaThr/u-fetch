@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wsdl:definitions name="Catalog" targetNamespace="urn:catalog" xmlns:tns="urn:catalog" xmlns:cat="urn:catalog"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:soap12="http://schemas.xmlsoap.org/wsdl/soap12/">
+  <wsdl:types>
+    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+      <xs:import namespace="urn:catalog" schemaLocation="catalog.xsd"/>
+    </xs:schema>
+  </wsdl:types>
+  <wsdl:message name="GetProductIn"><wsdl:part name="body" element="tns:GetProductRequest"/></wsdl:message>
+  <wsdl:message name="GetProductOut"><wsdl:part name="body" element="tns:GetProductResponse"/></wsdl:message>
+  <wsdl:message name="ListProductsIn"><wsdl:part name="body" element="tns:ListProductsRequest"/></wsdl:message>
+  <wsdl:message name="ListProductsOut"><wsdl:part name="body" element="tns:ListProductsResponse"/></wsdl:message>
+  <wsdl:message name="CreateOrderIn"><wsdl:part name="body" element="tns:CreateOrderRequest"/></wsdl:message>
+  <wsdl:message name="CreateOrderOut"><wsdl:part name="body" element="tns:CreateOrderResponse"/></wsdl:message>
+  <wsdl:message name="GetAccountIn"><wsdl:part name="body" element="tns:GetAccountRequest"/></wsdl:message>
+  <wsdl:message name="GetAccountOut"><wsdl:part name="body" element="tns:GetAccountResponse"/></wsdl:message>
+  <wsdl:message name="GetPhotoIn"><wsdl:part name="body" element="tns:GetPhotoRequest"/></wsdl:message>
+  <wsdl:message name="GetPhotoOut"><wsdl:part name="body" element="tns:GetPhotoResponse"/></wsdl:message>
+  <wsdl:message name="SendPhotoIn"><wsdl:part name="body" element="tns:SendPhotoRequest"/></wsdl:message>
+  <wsdl:message name="SendPhotoOut"><wsdl:part name="body" element="tns:SendPhotoResponse"/></wsdl:message>
+  <wsdl:portType name="Catalog">
+    <wsdl:operation name="GetProduct">
+      <wsdl:documentation>Produit par identifiant ; Fault s'il n'existe pas</wsdl:documentation>
+      <wsdl:input message="tns:GetProductIn"/>
+      <wsdl:output message="tns:GetProductOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListProducts">
+      <wsdl:documentation>Page de produits, par numéro ou par jeton</wsdl:documentation>
+      <wsdl:input message="tns:ListProductsIn"/>
+      <wsdl:output message="tns:ListProductsOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="CreateOrder">
+      <wsdl:documentation>Commande d'un ou plusieurs produits</wsdl:documentation>
+      <wsdl:input message="tns:CreateOrderIn"/>
+      <wsdl:output message="tns:CreateOrderOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetAccount">
+      <wsdl:documentation>Compte du UsernameToken</wsdl:documentation>
+      <wsdl:input message="tns:GetAccountIn"/>
+      <wsdl:output message="tns:GetAccountOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetPhoto">
+      <wsdl:documentation>Photo en pièce jointe MTOM</wsdl:documentation>
+      <wsdl:input message="tns:GetPhotoIn"/>
+      <wsdl:output message="tns:GetPhotoOut"/>
+    </wsdl:operation>
+    <wsdl:operation name="SendPhoto">
+      <wsdl:documentation>Empreinte de la photo reçue</wsdl:documentation>
+      <wsdl:input message="tns:SendPhotoIn"/>
+      <wsdl:output message="tns:SendPhotoOut"/>
+    </wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="CatalogSoap11" type="tns:Catalog">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="GetProduct">
+      <soap:operation soapAction="urn:catalog#GetProduct"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ListProducts">
+      <soap:operation soapAction="urn:catalog#ListProducts"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="CreateOrder">
+      <soap:operation soapAction="urn:catalog#CreateOrder"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetAccount">
+      <soap:operation soapAction="urn:catalog#GetAccount"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetPhoto">
+      <soap:operation soapAction="urn:catalog#GetPhoto"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="SendPhoto">
+      <soap:operation soapAction="urn:catalog#SendPhoto"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:binding name="CatalogSoap12" type="tns:Catalog">
+    <soap12:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="GetProduct">
+      <soap12:operation soapAction="urn:catalog#GetProduct"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ListProducts">
+      <soap12:operation soapAction="urn:catalog#ListProducts"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="CreateOrder">
+      <soap12:operation soapAction="urn:catalog#CreateOrder"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetAccount">
+      <soap12:operation soapAction="urn:catalog#GetAccount"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetPhoto">
+      <soap12:operation soapAction="urn:catalog#GetPhoto"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="SendPhoto">
+      <soap12:operation soapAction="urn:catalog#SendPhoto"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="CatalogService">
+    <wsdl:documentation>Catalogue de démonstration</wsdl:documentation>
+    <wsdl:port name="CatalogPort" binding="tns:CatalogSoap11"><soap:address location="http://127.0.0.1:4010/soap"/></wsdl:port>
+    <wsdl:port name="CatalogPort12" binding="tns:CatalogSoap12"><soap12:address location="http://127.0.0.1:4010/soap"/></wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

@@ -1,0 +1,15 @@
+format: 1
+id: 01KDVQMBR3AW1SPV6RWXG8GSXE
+name: Liste des routes
+order: a0
+method: GET
+url: "{{baseUrl}}/"
+scripts:
+  postResponse: |
+    pm.test("des routes sont décrites", () => {
+      pm.expect(pm.response.json().routes.length).to.be.above(50);
+    });
+expect:
+  status:
+    - 200
+docs: Toutes les routes du serveur, avec leur description.

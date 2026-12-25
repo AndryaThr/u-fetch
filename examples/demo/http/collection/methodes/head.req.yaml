@@ -1,0 +1,9 @@
+format: 1
+id: 01KDKD7HN3TGWFXZCRHR9ZGRHP
+name: HEAD
+order: a5
+method: HEAD
+url: "{{baseUrl}}/get"
+expect:
+  status:
+    - 200

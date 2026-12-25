@@ -1,0 +1,12 @@
+format: 1
+id: 01KD4S180NGN93S45WF8XGX1PW
+name: Suivre la tâche
+order: a1
+method: GET
+url: "{{baseUrl}}/jobs/:id"
+pathParams:
+  - name: id
+    value: "{{tache}}"
+expect:
+  status:
+    - 200

@@ -1,0 +1,14 @@
+format: 1
+id: 01KDCHGRMPZDCMH75V622PK8H9
+name: Cookies reçus
+order: a1
+method: GET
+url: "{{baseUrl}}/cookies"
+scripts:
+  postResponse: |
+    pm.test("le cookie est renvoyé", () => {
+      pm.expect(pm.response.json().cookies.theme).to.eql('sombre');
+    });
+expect:
+  status:
+    - 200

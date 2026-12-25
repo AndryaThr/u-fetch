@@ -1,0 +1,13 @@
+format: 1
+id: 01KD7HPTC1NTQM994VZMQ6526V
+name: Serveur MCP protégé
+order: a1
+transport: http
+url: "{{baseUrl}}/mcp/secure"
+auth:
+  type: bearer
+  token: test
+calls:
+  - name: météo
+    target: get_weather
+    arguments: "{ \"city\": \"Antananarivo\", \"unit\": \"c\" }"

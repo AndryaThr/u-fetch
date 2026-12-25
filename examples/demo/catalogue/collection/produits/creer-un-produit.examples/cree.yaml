@@ -1,0 +1,14 @@
+format: 1
+id: 01KD49VH2737FVA9Y8W2WTCB1P
+name: Créé
+response:
+  status: 201
+  headers:
+    - name: Content-Type
+      value: application/json
+  body: |
+    {
+      "id": 1235,
+      "name": "Chaise pliante",
+      "price": 49.9
+    }

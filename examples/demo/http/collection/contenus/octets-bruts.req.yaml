@@ -1,0 +1,12 @@
+format: 1
+id: 01KDPK8Q0ZVXSEHDW6ZH7FVRRP
+name: Octets bruts
+order: aG
+method: GET
+url: "{{baseUrl}}/bytes/4096"
+params:
+  - name: seed
+    value: "7"
+expect:
+  status:
+    - 200

@@ -1,0 +1,23 @@
+format: 1
+id: 01KDT4QTGVR7BQEANDHQ9P0MR6
+name: Modifier la note
+order: a3
+method: PATCH
+url: "{{baseUrl}}/notes/:id"
+pathParams:
+  - name: id
+    value: "{{noteId}}"
+body:
+  type: json
+  content: |
+    {
+      "done": true
+    }
+scripts:
+  postResponse: |
+    pm.test("la note est terminée", () => {
+      pm.expect(pm.response.json().done).to.eql(true);
+    });
+expect:
+  status:
+    - 200

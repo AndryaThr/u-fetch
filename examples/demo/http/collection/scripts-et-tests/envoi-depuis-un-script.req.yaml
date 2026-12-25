@@ -1,0 +1,17 @@
+format: 1
+id: 01KDD6XADB6VZ0EH3GS0YPHT25
+name: Envoi depuis un script
+order: a1
+method: GET
+url: "{{baseUrl}}/get"
+scripts:
+  postResponse: |
+    pm.sendRequest(pm.environment.get('baseUrl') + '/health', (error, response) => {
+      pm.test('la seconde requête répond', () => {
+        pm.expect(error).to.equal(null);
+        pm.expect(response.json().status).to.eql('ok');
+      });
+    });
+expect:
+  status:
+    - 200

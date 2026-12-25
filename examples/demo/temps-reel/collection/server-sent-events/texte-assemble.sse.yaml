@@ -1,0 +1,8 @@
+format: 1
+id: 01KD6DVKHCTGYTSEKPHK6EMX2T
+name: Texte assemblé
+order: a4
+method: POST
+url: "{{baseUrl}}/sse/llm"
+sse:
+  assemble: $.choices[0].delta.content

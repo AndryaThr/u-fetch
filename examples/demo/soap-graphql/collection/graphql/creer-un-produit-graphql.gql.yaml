@@ -1,0 +1,25 @@
+format: 1
+id: 01KDGKPTN2K6YG82DF0BMQQ8CH
+name: Créer un produit GraphQL
+order: a2
+url: "{{baseUrl}}/graphql"
+schema: specs/catalogue.graphql
+graphql:
+  query: |
+    mutation Creer($input: ProductInput!) {
+      createProduct(input: $input) {
+        id
+        name
+      }
+    }
+  variables: |
+    {
+      "input": {
+        "name": "Marteau",
+        "price": 19.9,
+        "category": "TOOLS"
+      }
+    }
+expect:
+  status:
+    - 200

@@ -1,0 +1,28 @@
+format: 1
+id: 01KDYKZ7YP8AMPH1V7YPNWND2C
+name: Jeton à la main
+order: a2
+method: POST
+url: "{{baseUrl}}/oauth/token"
+body:
+  type: urlencoded
+  fields:
+    - name: grant_type
+      value: password
+    - name: client_id
+      value: demo-client
+    - name: client_secret
+      value: demo-secret
+    - name: username
+      value: demo
+    - name: password
+      value: demo
+    - name: scope
+      value: read
+scripts:
+  postResponse: |
+    pm.collectionVariables.set('acces', pm.response.json().access_token);
+    pm.collectionVariables.set('rafraichissement', pm.response.json().refresh_token);
+expect:
+  status:
+    - 200

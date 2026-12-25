@@ -1,0 +1,22 @@
+format: 1
+id: 01KDZR57N3ERYCBSBQGKTD1PQG
+name: Echo
+order: a0
+url: "{{wsUrl}}/ws/echo"
+params:
+  - name: room
+    value: salon
+subprotocols:
+  - chat.v2
+  - chat.v1
+messages:
+  - name: bonjour
+    content: Bonjour
+  - name: json
+    type: json
+    content: |
+      { "type": "message", "texte": "Salut", "id": "{{$guid}}" }
+  - name: headers reçus
+    content: headers
+onOpen:
+  - message: bonjour

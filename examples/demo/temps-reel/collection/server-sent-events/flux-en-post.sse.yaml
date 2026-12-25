@@ -1,0 +1,10 @@
+format: 1
+id: 01KDYZF02CT6NYXHAZTP1H5FNS
+name: Flux en POST
+order: a3
+method: POST
+url: "{{baseUrl}}/sse/post"
+body:
+  type: json
+  content: |
+    { "sujet": "commandes" }

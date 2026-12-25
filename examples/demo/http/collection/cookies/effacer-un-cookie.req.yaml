@@ -1,0 +1,12 @@
+format: 1
+id: 01KD9J9KP5FRD7B6KE2YHA8RQF
+name: Effacer un cookie
+order: a2
+method: GET
+url: "{{baseUrl}}/cookies/delete"
+params:
+  - name: name
+    value: session
+expect:
+  status:
+    - 200

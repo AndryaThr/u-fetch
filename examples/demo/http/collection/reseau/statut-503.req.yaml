@@ -1,0 +1,9 @@
+format: 1
+id: 01KDR1BA9NN3H1AWGXYK7VQFB5
+name: Statut 503
+order: a1
+method: GET
+url: "{{baseUrl}}/status/503"
+expect:
+  status:
+    - 503

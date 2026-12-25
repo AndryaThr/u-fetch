@@ -1,0 +1,9 @@
+format: 1
+id: 01KDB1AGFGT3KYJH81R2ADDEQJ
+name: Sessions MCP ouvertes
+order: a3
+method: GET
+url: "{{baseUrl}}/mcp/sessions"
+expect:
+  status:
+    - 200

@@ -1,0 +1,12 @@
+format: 1
+id: 01KD2CEP6ED89Q06KAGSWRBPNJ
+name: Réponse minimale
+order: a0
+method: GET
+url: "{{baseUrl}}/load/ok"
+auth:
+  type: none
+expect:
+  status:
+    - 200
+docs: Cible des tests de charge.

@@ -1,0 +1,8 @@
+format: 1
+id: 01KDYTKPSKJ7MRNHMZJGHGNWRM
+name: Texte assemblé en GET
+order: a5
+method: GET
+url: "{{baseUrl}}/sse/llm"
+sse:
+  assemble: $.choices[0].delta.content

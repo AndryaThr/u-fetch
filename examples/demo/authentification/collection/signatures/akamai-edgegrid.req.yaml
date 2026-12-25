@@ -1,0 +1,18 @@
+format: 1
+id: 01KDNXSW7V0NCHHG4V0NQATMP6
+name: Akamai EdgeGrid
+order: a3
+method: GET
+url: "{{baseUrl}}/verify/edgegrid"
+headers:
+  - name: X-Test
+    value: Bonjour
+auth:
+  type: edgegrid
+  clientToken: ufetch-client
+  clientSecret: dWZldGNoLWVkZ2VncmlkLXNlY3JldA==
+  accessToken: ufetch-access
+  headersToSign: x-test
+expect:
+  status:
+    - 200

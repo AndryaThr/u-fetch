@@ -1,0 +1,13 @@
+enum Category { BOOKS TOOLS CLOTHING }
+type Product { id: ID! name: String! price: Float! category: Category! oldPrice: Float @deprecated(reason: "Utiliser price") }
+type ProductEdge { node: Product! cursor: String }
+type PageInfo { hasNextPage: Boolean! endCursor: String }
+type ProductConnection { edges: [ProductEdge!]! pageInfo: PageInfo! }
+type Item { id: ID! }
+input ProductInput { name: String! price: Float! category: Category! }
+type Query { products(first: Int = 3, after: String): ProductConnection! categories: [Category!]! flaky: [Item] }
+type Mutation { createProduct(input: ProductInput!): Product! uploadPhoto(file: Upload!, note: String): Photo! }
+type Photo { name: String! size: Int! type: String! note: String }
+type Tick { n: Int! at: Float! }
+type Subscription { ticks(count: Int = 3, interval: Int = 10): Tick! }
+scalar Upload

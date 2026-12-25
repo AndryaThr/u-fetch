@@ -1,0 +1,18 @@
+format: 1
+id: 01KDZ6EHQCKR8YVZP8TGP0EFWF
+name: Révoquer le jeton
+order: a4
+method: POST
+url: "{{baseUrl}}/oauth/revoke"
+body:
+  type: urlencoded
+  fields:
+    - name: token
+      value: "{{acces}}"
+    - name: client_id
+      value: demo-client
+    - name: client_secret
+      value: demo-secret
+expect:
+  status:
+    - 200

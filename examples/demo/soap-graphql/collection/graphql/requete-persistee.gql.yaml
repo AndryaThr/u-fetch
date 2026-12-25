@@ -1,0 +1,32 @@
+format: 1
+id: 01KDFV1MDBCYJ8SE1RSVS1G3G3
+name: Requête persistée
+order: a4
+url: "{{baseUrl}}/graphql"
+schema: specs/catalogue.graphql
+graphql:
+  query: |
+    query Produits($first: Int, $after: String) {
+      products(first: $first, after: $after) {
+        edges {
+          node {
+            id
+            name
+            price
+            category
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  variables: |
+    {
+      "first": 2
+    }
+  persistedQuery: true
+expect:
+  status:
+    - 200

@@ -1,0 +1,13 @@
+format: 1
+id: 01KDTTJSZWK7X8X51AFPFMB1PS
+name: Serveur MCP local (stdio)
+order: a2
+transport: stdio
+command: node
+args:
+  - serveur/stdio.mjs
+calls:
+  - name: additionner
+    target: additionner
+    arguments: "{ \"a\": 40, \"b\": 2 }"
+docs: L'application lance `serveur/stdio.mjs`, un serveur MCP complet en une page de code. Node.js est nécessaire.

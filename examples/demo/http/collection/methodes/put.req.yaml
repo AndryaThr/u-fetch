@@ -1,0 +1,15 @@
+format: 1
+id: 01KDCSR1K6KCJSW616CPDW399Z
+name: PUT
+order: a2
+method: PUT
+url: "{{baseUrl}}/put"
+body:
+  type: json
+  content: |
+    {
+      "nom": "Ada"
+    }
+expect:
+  status:
+    - 200

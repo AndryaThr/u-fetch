@@ -1,0 +1,27 @@
+format: 1
+id: 01KDW1BVJSKXM2FAP0JFSET6HV
+name: Body chiffré
+order: a3
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.1"
+action: urn:catalog#GetProduct
+soap:
+  service: CatalogService
+  port: CatalogPort
+  operation: GetProduct
+  security:
+    encryption:
+      certificate: certs/server.crt
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:GetProductRequest>
+        <cat:id>7</cat:id>
+      </cat:GetProductRequest>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

@@ -1,0 +1,11 @@
+format: 1
+id: 01KD2FRC9KYJAMFHZYX8C6GHDP
+name: Événements numérotés
+order: a0
+method: GET
+url: "{{baseUrl}}/sse"
+params:
+  - name: count
+    value: "8"
+  - name: interval
+    value: "200"

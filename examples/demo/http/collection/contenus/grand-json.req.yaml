@@ -1,0 +1,13 @@
+format: 1
+id: 01KDBYRGQM85HHV0134TRC7B59
+name: Grand JSON
+order: a0
+method: GET
+url: "{{baseUrl}}/json/large"
+params:
+  - name: items
+    value: "5000"
+expect:
+  status:
+    - 200
+docs: La réponse s'affiche sans figer l'application. Montez `items` pour voir.

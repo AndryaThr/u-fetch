@@ -1,0 +1,26 @@
+format: 1
+id: 01KD1S83E6TGGRV28JEZXBGT9B
+name: Fault attendue
+order: a5
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.1"
+action: urn:catalog#GetProduct
+soap:
+  service: CatalogService
+  port: CatalogPort
+  operation: GetProduct
+  acceptFault: true
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:GetProductRequest>
+        <cat:id>999999</cat:id>
+      </cat:GetProductRequest>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 500
+docs: "Un produit inconnu rend une Fault : ici, elle est attendue."

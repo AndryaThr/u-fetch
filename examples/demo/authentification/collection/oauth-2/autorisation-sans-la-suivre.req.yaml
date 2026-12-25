@@ -1,0 +1,26 @@
+format: 1
+id: 01KDFP8HFYVMP2G5QZ8X3XNXN7
+name: Autorisation sans la suivre
+order: a8
+method: GET
+url: "{{baseUrl}}/oauth/authorize"
+params:
+  - name: client_id
+    value: public-client
+  - name: code_challenge
+    value: E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+  - name: code_challenge_method
+    value: S256
+  - name: redirect_uri
+    value: http://127.0.0.1/retour
+  - name: response_type
+    value: code
+  - name: state
+    value: x
+  - name: scope
+    value: read
+settings:
+  followRedirects: false
+expect:
+  status:
+    - 302

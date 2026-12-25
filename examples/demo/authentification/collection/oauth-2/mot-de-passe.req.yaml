@@ -1,0 +1,18 @@
+format: 1
+id: 01KDF62H8X082RQH90VE9D0QE5
+name: Mot de passe
+order: a1
+method: GET
+url: "{{baseUrl}}/oauth/userinfo"
+auth:
+  type: oauth2
+  grant: password
+  clientId: demo-client
+  clientSecret: demo-secret
+  username: ada
+  password: lovelace
+  tokenUrl: "{{baseUrl}}/oauth/token"
+  scope: read
+expect:
+  status:
+    - 200

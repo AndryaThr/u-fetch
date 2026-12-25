@@ -1,0 +1,13 @@
+format: 1
+id: 01KDB14N34T97640BNNATBC733
+name: JavaScript
+order: a4
+method: POST
+url: "{{baseUrl}}/anything"
+body:
+  type: javascript
+  content: |
+    console.log("bonjour");
+expect:
+  status:
+    - 200

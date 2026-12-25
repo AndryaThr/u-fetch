@@ -1,0 +1,12 @@
+format: 1
+id: 01KD1ZVBJRSAQJABDNN2NCWHXE
+name: ETag, pas de changement
+order: a9
+method: GET
+url: "{{baseUrl}}/etag/v1"
+headers:
+  - name: If-None-Match
+    value: "{{etag}}"
+expect:
+  status:
+    - 304

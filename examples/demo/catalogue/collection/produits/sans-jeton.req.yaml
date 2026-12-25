@@ -1,0 +1,11 @@
+format: 1
+id: 01KDZJEW00YP6857PXBKPJETCM
+name: Sans jeton
+order: a8
+method: GET
+url: "{{baseUrl}}/products"
+auth:
+  type: none
+expect:
+  status:
+    - 401

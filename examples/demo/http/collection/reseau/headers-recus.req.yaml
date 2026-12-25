@@ -1,0 +1,9 @@
+format: 1
+id: 01KDCW5QBVRP9WN6MSE2JQFA16
+name: Headers reçus
+order: a4
+method: GET
+url: "{{baseUrl}}/headers"
+expect:
+  status:
+    - 200

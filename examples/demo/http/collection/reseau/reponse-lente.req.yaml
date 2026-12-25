@@ -1,0 +1,15 @@
+format: 1
+id: 01KDVYBFGCKE1PGZSRVCF3G7HC
+name: Réponse lente
+order: a2
+method: GET
+url: "{{baseUrl}}/delay/800"
+scripts:
+  postResponse: |
+    pm.test("au moins 800 ms", () => {
+      pm.expect(pm.response.responseTime).to.be.at.least(790);
+    });
+expect:
+  status:
+    - 200
+  maxTimeMs: 5000

@@ -1,0 +1,11 @@
+format: 1
+id: 01KD1GJ0XPWJHRR3RHT5H4BZTX
+name: Téléscripteur
+order: a1
+url: "{{wsUrl}}/ws/ticker"
+params:
+  - name: interval
+    value: "300"
+  - name: count
+    value: "10"
+docs: Un message toutes les 300 ms, puis fermeture 1000.

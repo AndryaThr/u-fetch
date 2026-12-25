@@ -1,0 +1,20 @@
+format: 1
+id: 01KD2SA548WYV2JMH0Y0SQREW8
+name: Hawk
+order: a2
+method: POST
+url: "{{baseUrl}}/verify/hawk"
+body:
+  type: json
+  content: |
+    {
+      "hello": "world"
+    }
+auth:
+  type: hawk
+  id: ufetch
+  key: ufetch-hawk-key
+  algorithm: sha256
+expect:
+  status:
+    - 200

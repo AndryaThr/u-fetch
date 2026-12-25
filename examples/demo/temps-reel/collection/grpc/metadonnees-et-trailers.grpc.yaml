@@ -1,0 +1,13 @@
+format: 1
+id: 01KD2DJ16V9ZS608Y3BCT4V6N6
+name: Métadonnées et trailers
+order: a5
+url: "{{grpcUrl}}"
+proto: protos/orders.proto
+service: orders.v1.OrderService
+method: Inspect
+metadata:
+  - name: x-tenant
+    value: acme
+message: |
+  { "padding": 10 }

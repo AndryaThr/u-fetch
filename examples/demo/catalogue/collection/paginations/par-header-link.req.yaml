@@ -1,0 +1,12 @@
+format: 1
+id: 01KD8XWYQTDGVF4QRB5MVSQ8WC
+name: Par header Link
+order: a2
+method: GET
+url: "{{baseUrl}}/products/link"
+params:
+  - name: limit
+    value: "10"
+expect:
+  status:
+    - 200

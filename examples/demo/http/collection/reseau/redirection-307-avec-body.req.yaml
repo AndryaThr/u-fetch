@@ -1,0 +1,20 @@
+format: 1
+id: 01KDNVEJG36CC6RDBMMP88CQZW
+name: Redirection 307 avec body
+order: a7
+method: POST
+url: "{{baseUrl}}/redirect-to"
+params:
+  - name: url
+    value: /anything
+  - name: status
+    value: "307"
+body:
+  type: json
+  content: |
+    {
+      "garde": true
+    }
+expect:
+  status:
+    - 200

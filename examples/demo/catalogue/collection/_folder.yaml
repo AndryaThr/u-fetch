@@ -1,0 +1,6 @@
+format: 1
+id: 01KD39XDXHRXH2KE20E6NHNGRW
+auth:
+  type: bearer
+  token: test-token
+docs: "Une API réaliste : jeton hérité, CRUD, paginations, tâches longues, contrat OpenAPI, automatisations et tests de charge."

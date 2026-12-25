@@ -1,0 +1,15 @@
+format: 1
+id: 01KDXR936S7T29H3MNA4F9S6CA
+name: Ajouter 50 ms de latence
+order: a1
+method: PATCH
+url: "{{baseUrl}}/__admin/config"
+body:
+  type: json
+  content: |
+    {
+      "latencyMs": 50
+    }
+expect:
+  status:
+    - 200

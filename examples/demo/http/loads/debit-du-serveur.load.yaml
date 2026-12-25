@@ -1,0 +1,9 @@
+format: 1
+id: 01KDDF87JCRXTSN0ZCP346VSP0
+name: Débit du serveur
+scenario: collection/reseau
+environment: Local
+vus: 10
+durationSecs: 10
+thresholds:
+  maxErrorRate: 0.5

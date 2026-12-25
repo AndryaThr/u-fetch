@@ -1,0 +1,9 @@
+format: 1
+id: 01KDE24T9WHTVB0F7YBJJZG0AG
+name: Hôtes passés par le proxy
+order: a3
+method: GET
+url: "{{baseUrl}}/__admin/proxy-log"
+expect:
+  status:
+    - 200

@@ -1,0 +1,10 @@
+format: 1
+id: 01KD6DQ4HMX24WSCSFTTF3XMHT
+name: Page qui appelle l'API
+order: a3
+method: GET
+url: "{{baseUrl}}/pages/calls"
+expect:
+  status:
+    - 200
+docs: "À ouvrir dans un navigateur pendant une capture : la page fait des appels XHR, GraphQL, SOAP, WebSocket et SSE."

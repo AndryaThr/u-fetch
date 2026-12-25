@@ -1,0 +1,21 @@
+format: 1
+id: 01KD3M4QDM01ZQE6E9YNHK202N
+name: Rafraîchir le jeton
+order: a3
+method: POST
+url: "{{baseUrl}}/auth/refresh"
+body:
+  type: urlencoded
+  fields:
+    - name: refresh_token
+      value: "{{rafraichissement}}"
+    - name: client_id
+      value: demo-client
+    - name: client_secret
+      value: demo-secret
+scripts:
+  postResponse: |
+    pm.collectionVariables.set('acces', pm.response.json().access_token);
+expect:
+  status:
+    - 200

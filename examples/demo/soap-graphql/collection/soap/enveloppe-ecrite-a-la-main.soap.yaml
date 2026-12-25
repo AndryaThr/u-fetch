@@ -1,0 +1,16 @@
+format: 1
+id: 01KDQYY6Q40Q2ZY6Q0CXYPEAMR
+name: Enveloppe écrite à la main
+order: a6
+url: "{{baseUrl}}/soap/raw"
+soapVersion: "1.1"
+action: http://tempuri.org/Add
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+    <soap:Body>
+      <Add xmlns="http://tempuri.org/"><a>1</a><b>2</b></Add>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

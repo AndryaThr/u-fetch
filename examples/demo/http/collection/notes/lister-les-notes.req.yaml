@@ -1,0 +1,24 @@
+format: 1
+id: 01KD9KH9CJCBW75JB6BKWEJ5AE
+name: Lister les notes
+order: a0
+method: GET
+url: "{{baseUrl}}/notes"
+params:
+  - name: tag
+    value: aide
+    enabled: false
+  - name: q
+    value: test
+    enabled: false
+  - name: done
+    value: "false"
+    enabled: false
+scripts:
+  postResponse: |
+    pm.test("au moins trois notes", () => {
+      pm.expect(pm.response.json().total).to.be.at.least(3);
+    });
+expect:
+  status:
+    - 200

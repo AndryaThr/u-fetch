@@ -1,0 +1,9 @@
+format: 1
+id: 01KDNGD1AA93ZABNA6TG52ABRN
+name: Méthode personnalisée
+order: a7
+method: PURGE
+url: "{{baseUrl}}/anything/cache"
+expect:
+  status:
+    - 200

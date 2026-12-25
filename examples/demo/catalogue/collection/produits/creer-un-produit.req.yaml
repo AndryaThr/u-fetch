@@ -1,0 +1,20 @@
+format: 1
+id: 01KDB5BJB9X7F20YZPRE3SHJNF
+name: Créer un produit
+order: a2
+method: POST
+url: "{{baseUrl}}/products"
+body:
+  type: json
+  content: |
+    {
+      "name": "Chaise pliante",
+      "price": 49.9,
+      "stock": 12
+    }
+scripts:
+  postResponse: |
+    pm.collectionVariables.set('produitId', String(pm.response.json().id));
+expect:
+  status:
+    - 201

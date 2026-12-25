@@ -1,0 +1,13 @@
+format: 1
+id: 01KD9RJ0HV2DHW4M7NY4ST3QPJ
+name: Basic
+order: a0
+method: GET
+url: "{{baseUrl}}/basic-auth/ada/secret"
+auth:
+  type: basic
+  username: ada
+  password: secret
+expect:
+  status:
+    - 200

@@ -1,0 +1,12 @@
+format: 1
+id: 01KDPQY40GTXRYYMFZ49VY225F
+headers:
+  - name: X-Demo
+    value: u-fetch
+variables:
+  - name: langue
+    value: fr
+docs: |
+  Méthodes, bodies, headers, cookies, contenus et délais du serveur de test.
+
+  Démarrez-le avec `yarn demo`, puis envoyez.

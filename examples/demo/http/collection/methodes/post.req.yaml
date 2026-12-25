@@ -1,0 +1,16 @@
+format: 1
+id: 01KD109C9D1HDJP0GXKRMA0PGZ
+name: POST
+order: a1
+method: POST
+url: "{{baseUrl}}/post"
+body:
+  type: json
+  content: |
+    {
+      "nom": "Ada",
+      "age": 36
+    }
+expect:
+  status:
+    - 200

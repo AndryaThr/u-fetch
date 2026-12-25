@@ -1,0 +1,20 @@
+format: 1
+id: 01KDNNE462M40CV61W3224BK2F
+name: Injecter une panne
+order: a0
+method: POST
+url: "{{baseUrl}}/__admin/faults"
+body:
+  type: json
+  content: |
+    {
+      "path": "/health",
+      "status": 503,
+      "times": 2
+    }
+scripts:
+  postResponse: |
+    pm.collectionVariables.set('panne', String(pm.response.json().id));
+expect:
+  status:
+    - 201

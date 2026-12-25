@@ -1,0 +1,9 @@
+format: 1
+id: 01KD9GF9C5P9918CFYF0C7EH03
+name: Note inconnue
+order: a6
+method: GET
+url: "{{baseUrl}}/notes/999999"
+expect:
+  status:
+    - 404

@@ -1,0 +1,12 @@
+format: 1
+id: 01KDQW063TSVM1MQXY1XH38DGP
+name: Par adresse suivante
+order: a3
+method: GET
+url: "{{baseUrl}}/products/next"
+params:
+  - name: limit
+    value: "10"
+expect:
+  status:
+    - 200

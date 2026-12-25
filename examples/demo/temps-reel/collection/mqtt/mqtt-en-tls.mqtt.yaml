@@ -1,0 +1,15 @@
+format: 1
+id: 01KDN28NGXVX6BAVZN9R4A75TP
+name: MQTT en TLS
+order: a2
+broker: "{{mqttsUrl}}"
+settings:
+  verifyTls: false
+subscriptions:
+  - topic: maison/#
+    qos: 1
+publishes:
+  - name: température
+    topic: maison/cave/temp
+    qos: 1
+    payload: "{ \"t\": 12 }"

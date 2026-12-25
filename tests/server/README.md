@@ -10,23 +10,28 @@ npm test         # tests node:test (aussi lancés par cargo xtask check)
 
 Depuis Rust, la fixture `uf-testkit` démarre une instance sur un port libre (`PORT=0`) et l'arrête à la fin du test.
 
+## Démonstration
+
+`yarn demo`, depuis la racine, ouvre tous les services sur des ports fixes (4010 à 4020) et autorise les pages web de cette machine. Les collections d'[`examples/demo`](../../examples/demo) appellent chaque route : `cargo xtask demo` les ajoute à la copie portable de `dist`, et `yarn web:dev` les installe dans la version web. Une nouvelle route sans requête de démonstration fait échouer `test/demo.test.js`.
+
 ## Configuration
 
 Au démarrage par variables d'environnement, puis à chaud par `PATCH /__admin/config` :
 
-| Variable        | Clé            | Défaut              | Effet                                                  |
-| --------------- | -------------- | ------------------- | ------------------------------------------------------ |
-| `PORT`, `HOST`  | —              | `4010`, `127.0.0.1` | Adresse d'écoute (`PORT=0` : port libre)               |
-| `TOKEN_TTL_MS`  | `tokenTtlMs`   | `3600000`           | Durée de vie des jetons                                |
-| `PRODUCT_COUNT` | `productCount` | `1234`              | Taille du catalogue (≤ 2 000 000)                      |
-| `LATENCY_MS`    | `latencyMs`    | `0`                 | Latence ajoutée à chaque requête                       |
-| `FAIL_RATE`     | `failRate`     | `0`                 | Probabilité d'un 503 (tirage déterministe)             |
-| `RATE_LIMIT`    | `rateLimit`    | `null`              | `{"requests":N,"windowMs":M}` → 429 + `Retry-After`    |
-| `GRPC_PORT`     | —              | —                   | Ouvre le service gRPC en clair sur ce port (0 : libre) |
-| `GRPCS_PORT`    | —              | —                   | Même service en TLS                                    |
-| `MQTT_PORT`     | —              | —                   | Ouvre le broker MQTT en TCP sur ce port (0 : libre)    |
-| `MQTTS_PORT`    | —              | —                   | Même broker en TLS                                     |
-| `MQTTWS_PORT`   | —              | —                   | Même broker sur WebSocket                              |
+| Variable        | Clé            | Défaut              | Effet                                                         |
+| --------------- | -------------- | ------------------- | ------------------------------------------------------------- |
+| `PORT`, `HOST`  | —              | `4010`, `127.0.0.1` | Adresse d'écoute (`PORT=0` : port libre)                      |
+| `TOKEN_TTL_MS`  | `tokenTtlMs`   | `3600000`           | Durée de vie des jetons                                       |
+| `PRODUCT_COUNT` | `productCount` | `1234`              | Taille du catalogue (≤ 2 000 000)                             |
+| `LATENCY_MS`    | `latencyMs`    | `0`                 | Latence ajoutée à chaque requête                              |
+| `FAIL_RATE`     | `failRate`     | `0`                 | Probabilité d'un 503 (tirage déterministe)                    |
+| `RATE_LIMIT`    | `rateLimit`    | `null`              | `{"requests":N,"windowMs":M}` → 429 + `Retry-After`           |
+| `CORS`          | `cors`         | `false`             | `CORS=1` : répond aux pages web de `localhost` et `127.0.0.1` |
+| `GRPC_PORT`     | —              | —                   | Ouvre le service gRPC en clair sur ce port (0 : libre)        |
+| `GRPCS_PORT`    | —              | —                   | Même service en TLS                                           |
+| `MQTT_PORT`     | —              | —                   | Ouvre le broker MQTT en TCP sur ce port (0 : libre)           |
+| `MQTTS_PORT`    | —              | —                   | Même broker en TLS                                            |
+| `MQTTWS_PORT`   | —              | —                   | Même broker sur WebSocket                                     |
 
 Une clé inconnue ou une valeur invalide donne un 400.
 
@@ -34,19 +39,24 @@ Une clé inconnue ou une valeur invalide donne un 400.
 
 `GET /` liste toutes les routes avec leur description.
 
-| Route                                        | Effet                                                                                                      |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `GET /health`                                | `{"status":"ok"}`                                                                                          |
-| `GET /load/ok`                               | `{"ok":true}`, petite réponse fixe pour les tests de charge                                                |
-| `ANY /anything`, `ANY /anything/*`           | Echo : méthode, URL, query, headers, cookies, body (texte, ou base64 s'il est binaire)                     |
-| `ANY /status/:code`                          | Répond avec ce statut (200 à 599)                                                                          |
-| `ANY /delay/:ms`                             | Attend `ms` (≤ 60 000) puis renvoie l'echo                                                                 |
-| `GET /bytes/:n?seed=`                        | `n` octets déterministes (≤ 100 Mo)                                                                        |
-| `GET /json/large?items=`                     | Tableau JSON produit en flux (≤ 10 000 000 éléments, défaut 1 000)                                         |
-| `GET /openapi.json`                          | Spécification OpenAPI 3.1 des routes publiques (serveur = origine de la requête)                           |
-| `GET /categories`, `GET /products?category=` | Les 8 catégories ; catalogue paginé (Bearer requis), entier ou d'une catégorie                             |
-| `GET /products/{offset,cursor,link,next}`    | Même catalogue par décalage, curseur, header `Link` ou URL complète (Bearer requis)                        |
-| `POST /jobs`, `GET /jobs/:id`                | Tâche longue : `{"durationMs","fail"}` → 202 + `Location`, puis `pending` → `running` → `done` ou `failed` |
+| Route                                                                  | Effet                                                                                                      |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                          | `{"status":"ok"}`                                                                                          |
+| `GET /load/ok`                                                         | `{"ok":true}`, petite réponse fixe pour les tests de charge                                                |
+| `ANY /anything`, `ANY /anything/*`                                     | Echo : méthode, URL, query, headers, cookies, body (texte, ou base64 s'il est binaire)                     |
+| `ANY /status/:code`                                                    | Répond avec ce statut (200 à 599)                                                                          |
+| `ANY /delay/:ms`                                                       | Attend `ms` (≤ 60 000) puis renvoie l'echo                                                                 |
+| `GET /bytes/:n?seed=`                                                  | `n` octets déterministes (≤ 100 Mo)                                                                        |
+| `GET /json/large?items=`                                               | Tableau JSON produit en flux (≤ 10 000 000 éléments, défaut 1 000)                                         |
+| `GET /openapi.json`                                                    | Spécification OpenAPI 3.1 des routes publiques (serveur = origine de la requête)                           |
+| `GET /categories`, `GET /products?category=`                           | Les 8 catégories ; catalogue paginé (Bearer requis), entier ou d'une catégorie                             |
+| `GET /products/{offset,cursor,link,next}`                              | Même catalogue par décalage, curseur, header `Link` ou URL complète (Bearer requis)                        |
+| `POST /jobs`, `GET /jobs/:id`                                          | Tâche longue : `{"durationMs","fail"}` → 202 + `Location`, puis `pending` → `running` → `done` ou `failed` |
+| `GET, POST /notes`, `GET, PUT, PATCH, DELETE /notes/:id`               | CRUD sans authentification ; `?q=`, `?tag=`, `?done=` filtrent la liste                                    |
+| `GET /csv`, `/yaml`, `/ndjson`, `/latin1`, `/image/svg`, `/html/table` | Un contenu fixe par format                                                                                 |
+| `GET /download`                                                        | CSV à enregistrer (`Content-Disposition`)                                                                  |
+| `POST /upload`                                                         | Champs et fichiers reçus, avec leur taille et leur SHA-256                                                 |
+| `GET /etag/:tag`                                                       | 304 si `If-None-Match` vaut l'ETag                                                                         |
 
 ### gRPC
 

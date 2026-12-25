@@ -1,0 +1,11 @@
+format: 1
+id: 01KDZC95BRAETADWZ97GVSNTZB
+name: Par un proxy authentifié
+order: a3
+method: GET
+url: "{{httpsUrl}}/get"
+settings:
+  proxy: "{{proxyUrl}}"
+expect:
+  status:
+    - 200

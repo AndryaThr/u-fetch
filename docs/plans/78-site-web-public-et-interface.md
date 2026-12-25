@@ -46,8 +46,8 @@ Domaine prévu : `https://u-fetch.herilanto.com`. Le déploiement se fera plus t
 - [ ] L'application web est construite dans `/app/` du même site.
 
 ## Lot F : serveur de test et données de démonstration
-- [ ] Le serveur de test couvre tout ce que l'application sait faire.
-- [ ] Des collections de démonstration appellent chacun de ses endpoints ; elles sont livrées dans `dist` et présentes sur le web en développement.
+- [x] Le serveur de test couvre tout ce que l'application sait faire.
+- [x] Des collections de démonstration appellent chacun de ses endpoints ; elles sont livrées dans `dist` et présentes sur le web en développement.
 
 ## Lot G : builds et déploiement (préparés, non lancés)
 - [ ] Workflows et actions sur le modèle de turbodl : `package`, `deploy-docs`, `release`, `nightly`, `vps-ssh`, `publish-downloads`, `versions.json`.
@@ -60,3 +60,9 @@ Domaine prévu : `https://u-fetch.herilanto.com`. Le déploiement se fera plus t
 - **Git sur le web** : absent de la page seule ; un relais d'équipe, qui joint les dépôts, le rend.
 - **Adresses relatives** : la même construction du web vit à la racine d'un agent et sous `/app/` du site.
 - **Rechargement du web** : les fichiers encore tenus par la page qui se ferme sont attendus ; avant, la liste des collections pouvait paraître vide.
+- **Serveur de test** : `yarn demo` l'ouvre sur des ports fixes (4010 à 4020). Il accepte alors les pages web de cette machine seulement ; ailleurs, CORS reste fermé.
+- **Démonstration** : sept collections dans `examples/demo`. Un test échoue si une route du serveur n'y est pas appelée ; un autre joue chaque requête et chaque automatisation avec `ufetch run`. gRPC, MQTT et MCP y passent par des automatisations.
+- **Démonstration dans `dist`** : `cargo xtask demo`, appelé à la fin de `cargo xtask package`, les copie dans `portable/data/demo` si elles n'y sont pas. Les archives et les installeurs ne les contiennent pas.
+
+## État au 26/12/2026
+En pause, à la demande : lots A, B, C, D et F terminés ; lots E (site) et G (déploiement) à faire. Restent aussi les vérifications finales (tests complets, tests de bout en bout du bureau) et la reconstruction de `dist`, dont l'application date d'avant ce plan. Rien n'a été vérifié sous Linux.

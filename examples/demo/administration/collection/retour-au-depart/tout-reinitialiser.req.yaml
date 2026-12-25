@@ -1,0 +1,9 @@
+format: 1
+id: 01KDEA5VACY74R9QT87W67QMVA
+name: Tout réinitialiser
+order: a0
+method: POST
+url: "{{baseUrl}}/__admin/reset"
+expect:
+  status:
+    - 200

@@ -1,0 +1,22 @@
+format: 1
+id: 01KDYYSWSV0VPSJ974JYAM3AP1
+name: Lister les produits
+order: a1
+method: GET
+url: "{{baseUrl}}/products"
+params:
+  - name: page
+    value: "1"
+  - name: size
+    value: "5"
+  - name: category
+    value: Books
+    enabled: false
+scripts:
+  postResponse: |
+    pm.test("cinq produits", () => {
+      pm.expect(pm.response.json().items.length).to.eql(5);
+    });
+expect:
+  status:
+    - 200

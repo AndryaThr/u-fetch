@@ -1,0 +1,20 @@
+format: 1
+id: 01KDAN0PY3PYZSWDPMP403423K
+name: Serveur MCP en HTTP
+order: a0
+transport: http
+url: "{{baseUrl}}/mcp"
+calls:
+  - name: météo
+    target: get_weather
+    arguments: "{ \"city\": \"Antananarivo\", \"unit\": \"c\" }"
+  - name: lent
+    target: slow
+    arguments: "{ \"steps\": 3 }"
+  - name: accueil
+    kind: resource
+    target: test://accueil
+  - name: saluer
+    kind: prompt
+    target: saluer
+    arguments: "{ \"nom\": \"Ada\" }"

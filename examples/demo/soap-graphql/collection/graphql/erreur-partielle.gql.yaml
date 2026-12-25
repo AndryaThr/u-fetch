@@ -1,0 +1,17 @@
+format: 1
+id: 01KDV1FHFC3ZYJYNC7Y6WN0EAT
+name: Erreur partielle
+order: a3
+url: "{{baseUrl}}/graphql"
+schema: specs/catalogue.graphql
+graphql:
+  query: |
+    query Instable {
+      flaky {
+        id
+      }
+    }
+expect:
+  status:
+    - 200
+docs: Des données et une erreur dans la même réponse.

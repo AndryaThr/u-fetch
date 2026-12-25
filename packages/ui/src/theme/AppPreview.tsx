@@ -90,11 +90,11 @@ export function AppPreview({ scheme, className }: { scheme?: Scheme; className?:
             </div>
             <pre data-zone="output" className="min-h-0 flex-1 overflow-hidden px-2">
               {"{\n  "}
-              <Token name="property">"id"</Token>: <Token name="number">42</Token>
+              <Token name="property">{'"id"'}</Token>: <Token name="number">42</Token>
               {",\n  "}
-              <Token name="property">"name"</Token>: <Token name="string">"Ada"</Token>
+              <Token name="property">{'"name"'}</Token>: <Token name="string">{'"Ada"'}</Token>
               {",\n  "}
-              <Token name="property">"admin"</Token>: <Token name="keyword">true</Token>{" "}
+              <Token name="property">{'"admin"'}</Token>: <Token name="keyword">{"true"}</Token>{" "}
               <Token name="comment">{"// fi => !="}</Token>
               {"\n}"}
             </pre>

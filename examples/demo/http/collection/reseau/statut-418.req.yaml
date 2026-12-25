@@ -1,0 +1,9 @@
+format: 1
+id: 01KDKYE3M2S233QJWW9SZ3YCMN
+name: Statut 418
+order: a0
+method: GET
+url: "{{baseUrl}}/status/418"
+expect:
+  status:
+    - 418

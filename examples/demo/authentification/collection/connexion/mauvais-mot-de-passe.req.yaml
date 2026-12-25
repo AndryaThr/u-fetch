@@ -1,0 +1,16 @@
+format: 1
+id: 01KDXVZ9E63YDE5FJCB7V41B63
+name: Mauvais mot de passe
+order: a2
+method: POST
+url: "{{baseUrl}}/auth/login"
+body:
+  type: json
+  content: |
+    {
+      "username": "demo",
+      "password": "non"
+    }
+expect:
+  status:
+    - 401

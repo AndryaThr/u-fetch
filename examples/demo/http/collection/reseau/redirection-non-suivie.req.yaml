@@ -1,0 +1,16 @@
+format: 1
+id: 01KDTVEVMYY7WM5SRSXCHTEBPN
+name: Redirection non suivie
+order: a6
+method: GET
+url: "{{baseUrl}}/redirect-to"
+params:
+  - name: url
+    value: /get
+  - name: status
+    value: "302"
+settings:
+  followRedirects: false
+expect:
+  status:
+    - 302

@@ -1,0 +1,11 @@
+format: 1
+id: 01KDY4T2MZ5C7R9X7BCW026SBD
+name: Événements typés
+order: a2
+method: GET
+url: "{{baseUrl}}/sse/typed"
+sse:
+  events:
+    - order.created
+    - order.paid
+  showComments: true

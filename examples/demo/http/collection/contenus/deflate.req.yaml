@@ -1,0 +1,9 @@
+format: 1
+id: 01KDPFHA3KXWBS4FP6X36Q7473
+name: Deflate
+order: aE
+method: GET
+url: "{{baseUrl}}/deflate"
+expect:
+  status:
+    - 200

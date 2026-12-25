@@ -1,0 +1,21 @@
+format: 1
+id: 01KDX96PEVS9R91S859E624KHV
+name: Pré-requête
+order: a0
+method: POST
+url: "{{baseUrl}}/anything"
+body:
+  type: json
+  content: |
+    { "envoyé": "{{horodatage}}" }
+scripts:
+  preRequest: |
+    pm.variables.set('horodatage', new Date().toISOString());
+    pm.request.headers.add({ key: 'X-Signature', value: 'calculée' });
+  postResponse: |
+    pm.test("le header ajouté est arrivé", () => {
+      pm.expect(pm.response.json().headers['x-signature']).to.be.a('string');
+    });
+expect:
+  status:
+    - 200

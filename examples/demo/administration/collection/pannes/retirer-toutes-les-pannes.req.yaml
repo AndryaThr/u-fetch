@@ -1,0 +1,9 @@
+format: 1
+id: 01KDQEH8EQS9R2H7H1JSYBF1KQ
+name: Retirer toutes les pannes
+order: a4
+method: DELETE
+url: "{{baseUrl}}/__admin/faults"
+expect:
+  status:
+    - 200

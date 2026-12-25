@@ -15,3 +15,5 @@ schemas/
 crates/uf-plugin-sdk/template/
 # Écrit par tests/pm-compat/oracle.mjs.
 tests/pm-compat/cases/oracle.yaml
+# Mis en forme par `ufetch fmt` (vérifié par `apps/cli/tests/demo.rs`).
+examples/demo/

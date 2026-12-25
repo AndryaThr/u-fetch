@@ -1,0 +1,13 @@
+format: 1
+id: 01KDR2FRVT8XZRDRGM4RHXE1YT
+name: HTML
+order: a3
+method: POST
+url: "{{baseUrl}}/anything"
+body:
+  type: html
+  content: |
+    <p>Bonjour</p>
+expect:
+  status:
+    - 200

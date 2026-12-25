@@ -1,0 +1,20 @@
+format: 1
+id: 01KDR7TNTCGT4TFTBREV048ERN
+name: MessagePack
+order: a4
+url: "{{baseUrl}}"
+socketio:
+  path: /sio-msgpack
+  parser: msgpack
+emits:
+  - name: écho avec accusé
+    event: echo
+    args:
+      - bonjour
+    ack: true
+  - name: rejoindre
+    event: join
+    args:
+      - salon
+      - Ada
+    ack: true

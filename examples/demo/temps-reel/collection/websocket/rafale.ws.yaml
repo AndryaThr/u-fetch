@@ -1,0 +1,11 @@
+format: 1
+id: 01KD72DFAQF1C4R8R6WJBSYTZD
+name: Rafale
+order: a8
+url: "{{wsUrl}}/ws/flood"
+params:
+  - name: count
+    value: "6000"
+  - name: rate
+    value: "2000"
+docs: "2 000 messages par seconde : le journal reste fluide."

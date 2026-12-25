@@ -1,0 +1,12 @@
+format: 1
+id: 01KDBYGEA1ED2MZX8ZGK9FDEAZ
+name: Bearer
+order: a1
+method: GET
+url: "{{baseUrl}}/bearer"
+auth:
+  type: bearer
+  token: test-token
+expect:
+  status:
+    - 200

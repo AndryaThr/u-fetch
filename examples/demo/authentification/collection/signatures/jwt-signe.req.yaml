@@ -1,0 +1,14 @@
+format: 1
+id: 01KD43YGVE2PQFMM6R4EY8J6A1
+name: JWT signé
+order: a4
+method: GET
+url: "{{baseUrl}}/verify/jwt"
+auth:
+  type: jwt
+  algorithm: HS256
+  secret: ufetch-jwt-secret
+  payload: "{\"sub\":\"ada\",\"role\":\"admin\"}"
+expect:
+  status:
+    - 200

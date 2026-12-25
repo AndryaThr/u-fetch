@@ -1,0 +1,9 @@
+format: 1
+id: 01KDQSS2DDTYFQQA4P2A79PDSW
+name: Subir la panne
+order: a1
+method: GET
+url: "{{baseUrl}}/health"
+expect:
+  status:
+    - 503

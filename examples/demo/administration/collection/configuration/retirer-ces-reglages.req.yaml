@@ -1,0 +1,16 @@
+format: 1
+id: 01KD0KY50RN9NF2YNW3TCK6VBQ
+name: Retirer ces réglages
+order: a3
+method: PATCH
+url: "{{baseUrl}}/__admin/config"
+body:
+  type: json
+  content: |
+    {
+      "latencyMs": 0,
+      "rateLimit": null
+    }
+expect:
+  status:
+    - 200

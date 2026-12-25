@@ -1,0 +1,9 @@
+format: 1
+id: 01KDDVTV15B824CAX9V088NEZW
+name: Lignes JSON
+order: a7
+method: GET
+url: "{{baseUrl}}/ndjson"
+expect:
+  status:
+    - 200

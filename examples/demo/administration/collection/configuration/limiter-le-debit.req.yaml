@@ -1,0 +1,19 @@
+format: 1
+id: 01KD3PV8DCEQVVK8W7MY2YK13B
+name: Limiter le débit
+order: a2
+method: PATCH
+url: "{{baseUrl}}/__admin/config"
+body:
+  type: json
+  content: |
+    {
+      "rateLimit": {
+        "requests": 100,
+        "windowMs": 1000
+      }
+    }
+expect:
+  status:
+    - 200
+docs: Au-delà, le serveur répond 429 avec `Retry-After`.

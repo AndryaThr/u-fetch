@@ -1,0 +1,12 @@
+format: 1
+id: 01KD7KN4X77BMAWYNJKZV0AGDW
+name: Supprimer la note
+order: a5
+method: DELETE
+url: "{{baseUrl}}/notes/:id"
+pathParams:
+  - name: id
+    value: "{{noteId}}"
+expect:
+  status:
+    - 204

@@ -1,0 +1,17 @@
+format: 1
+id: 01KDF8K8PWAJC8RAZ2TZ3W6B3M
+name: Code d'autorisation avec PKCE
+order: a0
+method: GET
+url: "{{baseUrl}}/oauth/userinfo"
+auth:
+  type: oauth2
+  grant: authorization_code
+  authUrl: "{{baseUrl}}/oauth/authorize"
+  clientId: public-client
+  pkce: true
+  tokenUrl: "{{baseUrl}}/oauth/token"
+  scope: read
+expect:
+  status:
+    - 200

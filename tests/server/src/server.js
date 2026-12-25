@@ -21,6 +21,7 @@ import { mqttBroker } from "./routes/mqtt.js";
 import { openapiRoutes } from "./routes/openapi.js";
 import { pagesRoutes } from "./routes/pages.js";
 import { productsRoutes } from "./routes/products.js";
+import { notesRoutes } from "./routes/notes.js";
 import { oauthRoutes } from "./routes/oauth.js";
 import { signatureRoutes } from "./routes/signatures.js";
 import { soapRoutes } from "./routes/soap.js";
@@ -57,6 +58,7 @@ export function createTestServer(options = {}) {
   catalogRoutes(router);
   pagesRoutes(router);
   productsRoutes(router);
+  notesRoutes(router);
   oauthRoutes(router);
   signatureRoutes(router);
   soapRoutes(router);
@@ -136,6 +138,8 @@ export function createTestServer(options = {}) {
         aborted,
       });
     });
+
+    if (state.config.cors && allowOrigin(req, res)) return res.writeHead(204).end();
 
     ctx.body = await readBody(req);
 
@@ -322,6 +326,22 @@ export function createTestServer(options = {}) {
       });
     });
   }
+}
+
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+
+/** Ouvre la réponse aux pages de cette machine ; `true` pour un contrôle préalable. */
+function allowOrigin(req, res) {
+  const { origin } = req.headers;
+  if (!origin || !LOCAL_ORIGIN.test(origin)) return false;
+  res.setHeader("access-control-allow-origin", origin);
+  res.setHeader("access-control-expose-headers", "*");
+  res.setHeader("vary", "origin");
+  if (req.method !== "OPTIONS" || !req.headers["access-control-request-method"]) return false;
+  res.setHeader("access-control-allow-methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
+  const headers = req.headers["access-control-request-headers"];
+  if (headers) res.setHeader("access-control-allow-headers", headers);
+  return true;
 }
 
 function fail(res, err) {

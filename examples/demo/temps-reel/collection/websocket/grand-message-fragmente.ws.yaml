@@ -1,0 +1,10 @@
+format: 1
+id: 01KDHQCF95YEXCG3C7XK826QAY
+name: Grand message fragmenté
+order: a5
+url: "{{wsUrl}}/ws/large"
+params:
+  - name: size
+    value: "200000"
+  - name: fragments
+    value: "8"

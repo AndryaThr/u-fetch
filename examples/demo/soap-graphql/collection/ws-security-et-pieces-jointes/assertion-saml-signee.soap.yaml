@@ -1,0 +1,37 @@
+format: 1
+id: 01KD98TEES43XJ8HVFNNFY9G25
+name: Assertion SAML signée
+order: a4
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.1"
+action: urn:catalog#GetProduct
+soap:
+  service: CatalogService
+  port: CatalogPort
+  operation: GetProduct
+  security:
+    signature:
+      privateKey: certs/client.key
+      certificate: certs/client.crt
+    saml:
+      issuer: https://client.example/idp
+      audience: urn:catalog
+      subject: demo
+      recipient: "{{baseUrl}}/soap"
+      sign: true
+      attributes:
+        - name: role
+          value: admin
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:GetProductRequest>
+        <cat:id>7</cat:id>
+      </cat:GetProductRequest>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

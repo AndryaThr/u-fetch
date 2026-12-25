@@ -1,0 +1,9 @@
+format: 1
+id: 01KD99P114ZY8M3XMW92PBEFPX
+name: Requêtes simultanées
+order: a2
+method: GET
+url: "{{baseUrl}}/__admin/inflight-max"
+expect:
+  status:
+    - 200

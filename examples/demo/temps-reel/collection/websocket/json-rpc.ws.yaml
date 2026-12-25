@@ -1,0 +1,18 @@
+format: 1
+id: 01KD6ZAVA4251QHVB793EVDNFX
+name: JSON-RPC
+order: a3
+url: "{{wsUrl}}/ws/jsonrpc"
+messages:
+  - name: additionner
+    type: json
+    content: |
+      { "jsonrpc": "2.0", "id": 1, "method": "add", "params": [1, 2, 39] }
+  - name: lent
+    type: json
+    content: |
+      { "jsonrpc": "2.0", "id": 2, "method": "slow", "params": { "ms": 500 } }
+correlation:
+  request: $.id
+  response: $.id
+  jsonRpc: true

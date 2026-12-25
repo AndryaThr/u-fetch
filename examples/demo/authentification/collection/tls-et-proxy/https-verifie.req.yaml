@@ -1,0 +1,9 @@
+format: 1
+id: 01KD8BV43XB6FDN9SDA47ZCHBA
+name: HTTPS vérifié
+order: a0
+method: GET
+url: "{{httpsUrl}}/get"
+expect:
+  status:
+    - 200

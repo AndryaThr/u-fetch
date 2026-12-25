@@ -1,0 +1,20 @@
+format: 1
+id: 01KDAJ55PXMNPZHTYDJEPS5RT2
+name: Socket.IO 2
+order: a2
+url: "{{baseUrl}}"
+socketio:
+  version: 2
+  path: /sio2
+emits:
+  - name: écho avec accusé
+    event: echo
+    args:
+      - bonjour
+    ack: true
+  - name: rejoindre
+    event: join
+    args:
+      - salon
+      - Ada
+    ack: true

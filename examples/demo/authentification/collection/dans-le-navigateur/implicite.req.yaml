@@ -1,0 +1,15 @@
+format: 1
+id: 01KDKCDEK0457462TPJXV7WK3F
+name: Implicite
+order: a2
+method: GET
+url: "{{baseUrl}}/oauth/userinfo"
+auth:
+  type: oauth2
+  grant: implicit
+  authUrl: "{{baseUrl}}/oauth/authorize"
+  clientId: public-client
+  scope: read
+expect:
+  status:
+    - 200

@@ -130,9 +130,11 @@ if (agent) {
   await welcome(pairDirect);
   if (!crossOriginIsolated) await install().catch(console.error);
   const { startCore, TAKEN } = await import("./transport-wasm");
+  const seed = import.meta.env.DEV ? await (await import("./demo")).demo() : null;
   for (;;) {
     try {
       const { transport, closed } = await startCore(savedRelay(), () => corsBanner(pairDirect));
+      await seed?.(transport);
       mount(transport);
       void storageBanner();
       // Après le démarrage, pour ne pas le ralentir.

@@ -1,0 +1,19 @@
+format: 1
+id: 01KDVWBVKC0PVAJDNKA68GCFZ3
+name: Retoucher la spécification
+order: a0
+method: PATCH
+url: "{{baseUrl}}/__admin/openapi"
+body:
+  type: json
+  content: |
+    {
+      "set": {},
+      "remove": [
+        "GET /v2/extra"
+      ]
+    }
+expect:
+  status:
+    - 200
+docs: La spécification servie change ; comparez-la à celle de la collection « Catalogue ».

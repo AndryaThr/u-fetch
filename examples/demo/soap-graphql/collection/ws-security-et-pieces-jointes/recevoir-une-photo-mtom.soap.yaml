@@ -1,0 +1,24 @@
+format: 1
+id: 01KDNP42JXB7M5CKVK6QRH2W41
+name: Recevoir une photo (MTOM)
+order: a6
+url: "{{baseUrl}}/soap"
+wsdl: specs/catalog.wsdl
+soapVersion: "1.1"
+action: urn:catalog#GetPhoto
+soap:
+  service: CatalogService
+  port: CatalogPort
+  operation: GetPhoto
+envelope: |
+  <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cat="urn:catalog">
+    <soap:Header/>
+    <soap:Body>
+      <cat:GetPhotoRequest>
+        <cat:id>1</cat:id>
+      </cat:GetPhotoRequest>
+    </soap:Body>
+  </soap:Envelope>
+expect:
+  status:
+    - 200

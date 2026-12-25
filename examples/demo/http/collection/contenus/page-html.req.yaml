@@ -1,0 +1,9 @@
+format: 1
+id: 01KDTHP3M9E9PXG1B3ABTNSRW5
+name: Page HTML
+order: a1
+method: GET
+url: "{{baseUrl}}/html"
+expect:
+  status:
+    - 200

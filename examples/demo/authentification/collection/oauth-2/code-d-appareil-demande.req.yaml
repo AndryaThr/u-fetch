@@ -1,0 +1,16 @@
+format: 1
+id: 01KD5W4KT6F8C9V5CMFD7H1M87
+name: Code d'appareil demandé
+order: a6
+method: POST
+url: "{{baseUrl}}/oauth/device/code"
+body:
+  type: urlencoded
+  fields:
+    - name: client_id
+      value: public-client
+    - name: scope
+      value: read
+expect:
+  status:
+    - 200

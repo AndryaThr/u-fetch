@@ -1,0 +1,9 @@
+format: 1
+id: 01KD3QDH801SM0FGJ5CXEVQ5GV
+name: Brotli
+order: aF
+method: GET
+url: "{{baseUrl}}/brotli"
+expect:
+  status:
+    - 200

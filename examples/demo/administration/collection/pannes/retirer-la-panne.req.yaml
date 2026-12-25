@@ -1,0 +1,12 @@
+format: 1
+id: 01KDVFPTQCS7525PFCST5H607T
+name: Retirer la panne
+order: a3
+method: DELETE
+url: "{{baseUrl}}/__admin/faults/:id"
+pathParams:
+  - name: id
+    value: "{{panne}}"
+expect:
+  status:
+    - 200
