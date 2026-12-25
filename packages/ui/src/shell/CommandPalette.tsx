@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useApp } from "../context";
 import { Icon, type IconName } from "../icons";
 import { cn } from "../ui/cn";
@@ -26,9 +26,19 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
     items.map((entry) => ({ entry, positions: new Set<number>() })),
   );
   const [selected, setSelected] = useState(0);
+  // Recherche dont `results` est la réponse ; `Entrée` attend celle en cours.
+  const [answered, setAnswered] = useState("");
+  const enter = useRef(false);
+
+  const run = (entry: PaletteEntry | undefined) => {
+    if (!entry) return;
+    onClose();
+    entry.run();
+  };
 
   useEffect(() => {
     let current = true;
+    enter.current = false;
     void transport
       .paletteSearch(
         query,
@@ -36,13 +46,15 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
       )
       .then((matches) => {
         if (!current) return; // une frappe plus récente l'emporte
-        setResults(
-          matches.flatMap((m) => {
-            const entry = items[m.index];
-            return entry ? [{ entry, positions: new Set(m.positions) }] : [];
-          }),
-        );
+        const found = matches.flatMap((m) => {
+          const entry = items[m.index];
+          return entry ? [{ entry, positions: new Set(m.positions) }] : [];
+        });
+        setResults(found);
         setSelected(0);
+        setAnswered(query);
+        if (enter.current) run(found[0]?.entry);
+        enter.current = false;
       });
     return () => {
       current = false;
@@ -50,15 +62,11 @@ export function CommandPalette({ entries, onClose }: { entries: PaletteEntry[]; 
   }, [query, items, transport]);
 
   const optionId = (index: number) => `${id}-${index}`;
-  const run = (entry: PaletteEntry | undefined) => {
-    if (!entry) return;
-    onClose();
-    entry.run();
-  };
   const onKeyDown = (e: KeyboardEvent) => {
     const count = results.length;
     if (e.key === "ArrowDown" && count) setSelected((selected + 1) % count);
     else if (e.key === "ArrowUp" && count) setSelected((selected - 1 + count) % count);
+    else if (e.key === "Enter" && answered !== query) enter.current = true;
     else if (e.key === "Enter") run(results[selected]?.entry);
     else return;
     e.preventDefault();

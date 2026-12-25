@@ -395,7 +395,11 @@ export function AppShell({
                       id={collectionOf(active)!}
                       onOpen={openCollection}
                       onOpenRequest={(entry) => openItem(collectionOf(active)!, entry)}
-                      onRemoved={() => tabs.close(active.key)}
+                      onRemoved={() => {
+                        // Ses requêtes ouvertes n'ont plus rien à montrer.
+                        for (const tab of list)
+                          if (collectionOf(tab) === collectionOf(active)) tabs.close(tab.key);
+                      }}
                     />
                   )}
                   {active.kind === "request" && (

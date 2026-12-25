@@ -839,6 +839,10 @@ describe("collections", () => {
     const context = setup();
     const { user, collections } = context;
     const main = await shop(context);
+    // Une requête ouverte se ferme avec sa collection.
+    await user.click(await screen.findByRole("treeitem", { name: /Health/ }));
+    await screen.findByRole("tab", { name: /Health/ });
+    await user.click(screen.getByRole("tab", { name: /Shop/ }));
     await user.click(within(main).getByRole("button", { name: "Remove" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox"));
@@ -852,7 +856,7 @@ describe("collections", () => {
     await user.click(confirm);
     await waitFor(() => expect(collections.calls).toContainEqual(["remove", "C1", true]));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.queryByRole("tab", { name: /Shop/ })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Shop|Health/ })).toBeNull();
   });
 
   it("clone un dépôt et l'ouvre", async () => {

@@ -49,7 +49,7 @@ fn main() -> ExitCode {
         Some("check") => check(),
         Some("gen") => generate(),
         Some("bench") => bench(&args[1..]),
-        Some("e2e") => e2e::e2e(args.iter().any(|arg| arg == "--newman")),
+        Some("e2e") => e2e::e2e(args.get(1).map(String::as_str)),
         Some("icons") => icons(),
         Some("web-core") if args.iter().any(|arg| arg == "--test") => web_core::test_scripts(),
         Some("web-core") => web_core::web_core(),
@@ -452,6 +452,33 @@ fn run_status(program: &str, args: &[&str]) -> Result {
     }
 }
 
+/// `target/release/uf-desktop`, avec son interface.
+fn build_desktop() -> Result {
+    run_status("yarn", &["workspace", "@u-fetch/desktop", "build"])?;
+    let build = ["build", "-q", "--release", "-p", "uf-desktop"];
+    run_status(
+        "cargo",
+        &[&build[..], &["--features", "custom-protocol"]].concat(),
+    )
+}
+
+/// Programme qui ouvre des fenêtres. Sous Windows, elles vont sur un bureau à part :
+/// rien ne s'affiche et aucune ne prend le focus.
+fn unseen(program: &str, args: &[String]) -> Command {
+    if !cfg!(windows) {
+        return command(program, args);
+    }
+    let line = std::iter::once(program)
+        .chain(args.iter().map(String::as_str))
+        .map(|arg| format!("\"{arg}\""))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let powershell = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"];
+    let script = "apps/desktop/e2e/hidden.ps1";
+    let args = powershell.into_iter().chain([script, &line]);
+    command("powershell", &args.map(str::to_owned).collect::<Vec<_>>())
+}
+
 fn run_measure(args: &[&str]) -> std::result::Result<bench::Measures, String> {
     let mut all = vec![
         "run",
@@ -465,7 +492,12 @@ fn run_measure(args: &[&str]) -> std::result::Result<bench::Measures, String> {
     ];
     all.extend(args);
     let all: Vec<String> = all.iter().map(|a| a.to_string()).collect();
-    let out = command("cargo", &all).output().map_err(|e| e.to_string())?;
+    let mut run = if args.first() == Some(&"startup") {
+        unseen("cargo", &all)
+    } else {
+        command("cargo", &all)
+    };
+    let out = run.output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         return Err(format!(
             "measure {args:?} : {}",
@@ -526,19 +558,7 @@ fn bench(args: &[String]) -> Result {
     }
     if wants("startup") {
         println!("cargo xtask bench : démarrage de l'app (build release)");
-        run_status("yarn", &["workspace", "@u-fetch/desktop", "build"])?;
-        run_status(
-            "cargo",
-            &[
-                "build",
-                "-q",
-                "--release",
-                "-p",
-                "uf-desktop",
-                "--features",
-                "custom-protocol",
-            ],
-        )?;
+        build_desktop()?;
         let exe = root()
             .join("target/release")
             .join(format!("uf-desktop{}", std::env::consts::EXE_SUFFIX));

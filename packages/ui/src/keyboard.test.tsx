@@ -66,6 +66,26 @@ describe("sans souris", () => {
     expect(within(tree).getByRole("treeitem", { selected: true }).textContent).toContain("Users");
   });
 
+  it("palette : Entrée attend la réponse à ce qui vient d'être tapé", async () => {
+    let answer = () => {};
+    const { user } = setup({
+      paletteSearch: (query, items) =>
+        new Promise((done) => {
+          const matches = items
+            .map((label, index) => ({ index, label }))
+            .filter(({ label }) => label.toLowerCase().includes(query.toLowerCase()))
+            .map(({ index }) => ({ index, positions: [] }));
+          answer = () => done(matches);
+        }),
+    });
+    await user.keyboard("{Control>}k{/Control}");
+    await user.type(await screen.findByRole("combobox"), "settings{Enter}");
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    answer();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByRole("tab", { name: /Settings/, selected: true })).toBeDefined();
+  });
+
   it("palette : la recherche garde le focus qu'elle vient de prendre", async () => {
     const { user } = setup();
     await screen.findByRole("heading", { name: "Collections", level: 1 });

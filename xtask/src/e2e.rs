@@ -1,7 +1,8 @@
 //! `cargo xtask e2e` : tests qui exigent un outil téléchargé ou un service en
 //! conteneur, donc hors de `check` : parité avec Newman (plans 30, 33 et 35), version
-//! web dans un navigateur sans fenêtre (plans 66 à 68), puis NTLM et Negotiate contre
-//! `tests/samba` (plan 28). `--newman` s'arrête à Newman.
+//! web dans un navigateur sans fenêtre (plans 66 à 68), application de bureau (plan 65),
+//! puis NTLM et Negotiate contre `tests/samba` (plan 28). `--newman`, `--web` ou
+//! `--desktop` : cette partie seule.
 
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -84,12 +85,37 @@ fn web() -> Result {
     run_status("yarn", &["workspace", "@u-fetch/web", "e2e"])
 }
 
-pub fn e2e(only_newman: bool) -> Result {
-    newman()?;
-    if only_newman {
-        return Ok(());
+/// Application de bureau : construite, puis parcourue sans se montrer. Sous Linux,
+/// aussi sans réseau (`offline.sh`) ; il faut `xvfb-run` et `WebKitWebDriver`.
+fn desktop() -> Result {
+    println!("cargo xtask e2e : application de bureau");
+    crate::build_desktop()?;
+    let test = "apps/desktop/e2e/desktop.test.mjs";
+    let mut run = if cfg!(windows) {
+        crate::unseen("node", &["--test".to_owned(), test.to_owned()])
+    } else {
+        let args = ["apps/desktop/e2e/offline.sh", "node", "--test", test];
+        command("sh", &args.map(str::to_owned))
+    };
+    let status = run.status().map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("échec du parcours de l'application de bureau".into())
     }
+}
+
+pub fn e2e(only: Option<&str>) -> Result {
+    match only {
+        Some("--newman") => return newman(),
+        Some("--web") => return web(),
+        Some("--desktop") => return desktop(),
+        Some(other) => return Err(format!("option inconnue : {other}")),
+        None => {}
+    }
+    newman()?;
     web()?;
+    desktop()?;
     require_tool("docker", &["version"], "Docker, puis démarrer son moteur")?;
     println!("cargo xtask e2e : domaine Samba");
     // Compilés avant de démarrer le conteneur, qui n'attend ainsi personne.

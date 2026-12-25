@@ -1,62 +1,62 @@
 {
   "body/index_500mb": {
-    "unit": "ns",
-    "value": 333923850.0
+    "value": 333923850.0,
+    "unit": "ns"
   },
   "body/read_window": {
-    "unit": "ns",
-    "value": 99648.1262327416
+    "value": 99648.1262327416,
+    "unit": "ns"
   },
   "git/log_first_screen": {
-    "unit": "ns",
-    "value": 5978838.888888889
+    "value": 5978838.888888889,
+    "unit": "ns"
   },
   "git/walk_100k": {
-    "unit": "ns",
-    "value": 430507950.0
+    "value": 430507950.0,
+    "unit": "ns"
   },
   "http/curl_cli_p50": {
-    "unit": "ns",
-    "value": 235000.0
+    "value": 235000.0,
+    "unit": "ns"
   },
   "http/libcurl_p50": {
-    "unit": "ns",
-    "value": 215600.0
+    "value": 215600.0,
+    "unit": "ns"
   },
   "http/overhead_vs_curl_p50": {
-    "unit": "ns",
-    "value": -19400.0
+    "value": -19400.0,
+    "unit": "ns"
   },
   "js/context": {
-    "unit": "ns",
-    "value": 72078.13299232736
+    "value": 72078.13299232736,
+    "unit": "ns"
   },
   "js/context_with_chai_lodash": {
-    "unit": "ns",
-    "value": 2899115.0
+    "value": 2899115.0,
+    "unit": "ns"
   },
-  "startup/rss_idle": {
-    "unit": "bytes",
-    "value": 368005120.0
+  "startup/memory_idle": {
+    "value": 122474496.0,
+    "unit": "bytes"
   },
   "startup/ui_ready": {
-    "unit": "ns",
-    "value": 437596300.0
+    "value": 448167600.0,
+    "unit": "ns"
   },
   "store/emit_request": {
-    "unit": "ns",
-    "value": 12658.709219858156
+    "value": 12658.709219858156,
+    "unit": "ns"
   },
   "store/load_1000": {
-    "unit": "ns",
-    "value": 26833175.0
+    "value": 26833175.0,
+    "unit": "ns"
   },
   "store/load_10000": {
-    "unit": "ns",
-    "value": 275951250.0
+    "value": 275951250.0,
+    "unit": "ns"
   },
   "store/parse_request": {
-    "unit": "ns",
-    "value": 27556.11648214564
+    "value": 27556.11648214564,
+    "unit": "ns"
   }
 }

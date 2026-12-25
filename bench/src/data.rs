@@ -55,7 +55,8 @@ pub fn sample_request() -> String {
     request(42)
 }
 
-pub(crate) fn data_dir(name: &str) -> PathBuf {
+/// Dossier de données de banc `name`.
+pub fn data_dir(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../target/bench-data")
         .join(name)

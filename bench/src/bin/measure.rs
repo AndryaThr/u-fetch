@@ -8,8 +8,8 @@
 //! - `measure cli <ufetch>` : taille du binaire, mémoire d'un export d'un million
 //!   d'éléments (écart avec un export de 1 000).
 //! - `measure load <ufetch>` : débit de `ufetch load`, et latences comparées à `oha`.
-//! - `measure startup <binaire> [runs]` : lancement jusqu'à `UF_UI_READY`, puis somme
-//!   des RSS de l'arbre de process 2 s après.
+//! - `measure startup <binaire> [runs]` : lancement jusqu'à `UF_UI_READY`, puis mémoire
+//!   privée de l'arbre de process 30 s après (1 000 requêtes, 5 onglets).
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -75,28 +75,60 @@ fn http(n: usize) {
     emit("http/overhead_vs_curl_p50", ours - cli, "ns");
 }
 
-fn tree_rss(root: sysinfo::Pid) -> u64 {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let Ok(mut sys) = System::new() else { return 0 };
-    sys.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
-        ProcessRefreshKind::nothing().with_memory(),
-    );
-    let mut stack = vec![root];
-    let mut total = 0;
-    while let Some(pid) = stack.pop() {
-        if let Some(p) = sys.process(pid) {
-            total += p.memory();
-        }
-        stack.extend(
+/// Mémoire privée de chaque processus, en octets : les pages partagées (code de
+/// WebView2 ou de WebKitGTK) ne comptent pas dix fois.
+fn private_memory(pids: &[u32]) -> u64 {
+    if cfg!(windows) {
+        let script = "Get-CimInstance Win32_PerfRawData_PerfProc_Process | \
+                      ForEach-Object { \"$($_.IDProcess) $($_.WorkingSetPrivate)\" }";
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .output()
+            .expect("compteurs de mémoire");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|line| line.trim().split_once(' '))
+            .filter(|(pid, _)| pid.parse().is_ok_and(|pid| pids.contains(&pid)))
+            .filter_map(|(_, bytes)| bytes.parse::<u64>().ok())
+            .sum()
+    } else {
+        // Kio : ce que le processus a écrit, sans les pages de fichiers, partagées
+        // comme sous Windows entre toutes les apps qui chargent WebKitGTK.
+        let own = ["Pss_Anon:", "Pss_Shmem:"];
+        pids.iter()
+            .filter_map(|pid| std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok())
+            .flat_map(|text| {
+                text.lines()
+                    .filter_map(|l| own.iter().find_map(|name| l.strip_prefix(name)))
+                    .filter_map(|l| l.split_whitespace().next()?.parse::<u64>().ok())
+                    .collect::<Vec<_>>()
+            })
+            .sum::<u64>()
+            * 1024
+    }
+}
+
+/// Le processus `root` et tous ses descendants.
+fn tree(root: u32) -> Vec<u32> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let Ok(mut sys) = System::new() else {
+        return Vec::new();
+    };
+    // Sans les threads, que Linux présente comme des processus.
+    let kind = ProcessRefreshKind::nothing().without_tasks();
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+    let mut pids = vec![Pid::from_u32(root)];
+    let mut next = 0;
+    while let Some(&pid) = pids.get(next) {
+        next += 1;
+        pids.extend(
             sys.processes()
                 .iter()
                 .filter(|(_, p)| p.parent() == Some(pid))
                 .map(|(c, _)| *c),
         );
     }
-    total
+    pids.into_iter().map(Pid::as_u32).collect()
 }
 
 fn kill_tree(pid: u32) {
@@ -112,12 +144,51 @@ fn kill_tree(pid: u32) {
     }
 }
 
+/// Copie portable de l'app, dans un dossier neuf : une collection de 1 000 requêtes
+/// et 5 onglets ouverts, sans toucher aux données de l'utilisateur.
+fn profile(binary: &Path) -> std::path::PathBuf {
+    use uf_core::collections::Collections;
+    let dir = uf_bench::data::data_dir("startup");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    let app = dir.join(binary.file_name().expect("nom du binaire"));
+    std::fs::copy(binary, &app).expect("copie de l'app");
+    std::fs::write(dir.join(uf_core::paths::PORTABLE_MARKER), "").unwrap();
+    let db = uf_core::db::Db::open(&dir.join("data/global.db")).unwrap();
+    let collections = Collections::new(db);
+    let added = collections.add(&uf_bench::data::collection(1_000)).unwrap();
+    let id = added.collection.row.id;
+    let tabs: Vec<_> = (0..5)
+        .map(|i| {
+            serde_json::json!({
+                "key": format!("request:{id}:01JBENCH{i:018}"), "kind": "request",
+                "pinned": false, "preview": false, "title": format!("Requête {i}"),
+            })
+        })
+        .collect();
+    let state = serde_json::json!({ "tabs": { "active": tabs[0]["key"], "tabs": tabs } });
+    collections
+        .set_ui_state("shell", &state.to_string())
+        .unwrap();
+    app
+}
+
 fn startup(binary: &str, runs: usize) {
-    let (mut times, mut rss) = (Vec::new(), Vec::new());
-    for _ in 0..runs {
+    let app = profile(Path::new(binary));
+    let (mut times, mut memory) = (Vec::new(), Vec::new());
+    // Le premier lancement crée le profil du moteur web : il ne compte pas.
+    for run in 0..=runs {
+        let mut command = Command::new(&app);
+        // Sans carte graphique, WebKitGTK charge un rendu OpenGL logiciel : +160 Mo
+        // que ne paie aucune machine de bureau.
+        if cfg!(target_os = "linux") && !Path::new("/dev/dri").exists() {
+            command.env("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
         let start = Instant::now();
-        let mut child = Command::new(binary)
+        let mut child = command
             .env("UF_BENCH", "1")
+            // Un moteur web à part : jamais celui d'une app déjà ouverte.
+            .env("WEBVIEW2_USER_DATA_FOLDER", app.with_file_name("webview"))
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -128,14 +199,21 @@ fn startup(binary: &str, runs: usize) {
             .map_while(Result::ok)
             .any(|l| l.contains("UF_UI_READY"));
         assert!(ready, "l'app s'est arrêtée sans signaler ui-ready");
-        times.push(start.elapsed().as_secs_f64() * 1e9);
-        std::thread::sleep(Duration::from_secs(2));
-        rss.push(tree_rss(sysinfo::Pid::from_u32(child.id())) as f64);
+        let elapsed = start.elapsed();
+        std::thread::sleep(Duration::from_secs(30));
+        if run > 0 {
+            times.push(elapsed.as_secs_f64() * 1e9);
+            memory.push(private_memory(&tree(child.id())) as f64);
+            eprintln!(
+                "tour {run} : {elapsed:.0?}, {:.0} Mo",
+                memory[run - 1] / 1e6
+            );
+        }
         kill_tree(child.id());
         let _ = child.wait();
     }
     emit("startup/ui_ready", median(times), "ns");
-    emit("startup/rss_idle", median(rss), "bytes");
+    emit("startup/memory_idle", median(memory), "bytes");
 }
 
 /// Collection avec une automatisation qui exporte `/products` page par page.

@@ -16,13 +16,13 @@ Merci de votre intérêt ! Ce document décrit l'environnement et les convention
 
 Tout se vérifie en local avec `cargo xtask` :
 
-| Commande               | Rôle                                                                                                                                           |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cargo xtask check`    | Format, clippy, tests Rust et TS, lint TS, portabilité wasm du cœur, licences et audits. **À passer avant chaque commit.**                     |
-| `cargo xtask gen`      | Régénère les types TypeScript depuis les types Rust (après toute modification d'une commande ou d'un type exposé à l'UI)                       |
-| `cargo xtask e2e`      | Parité avec Newman, version web dans un navigateur sans fenêtre, puis NTLM et Negotiate contre un domaine Samba en conteneur (Docker démarré). |
-| `cargo xtask web-core` | Construit le cœur WASM de la version web, avant `yarn web:build` ou `yarn workspace @u-fetch/web dev`.                                         |
-| `cargo xtask hooks`    | Installe les hooks git facultatifs (`pre-commit` : format, lint et corpus du scan de secrets ; `pre-push` : `check`)                           |
+| Commande               | Rôle                                                                                                                                                                                                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo xtask check`    | Format, clippy, tests Rust et TS, lint TS, portabilité wasm du cœur, licences et audits. **À passer avant chaque commit.**                                                                                                                                                                               |
+| `cargo xtask gen`      | Régénère les types TypeScript depuis les types Rust (après toute modification d'une commande ou d'un type exposé à l'UI)                                                                                                                                                                                 |
+| `cargo xtask e2e`      | Parité avec Newman, version web dans un navigateur sans fenêtre, application de bureau sans la montrer (sous Linux : `xvfb-run`, `WebKitWebDriver`, sans réseau), puis NTLM et Negotiate contre un domaine Samba en conteneur (Docker démarré). `--newman`, `--web` ou `--desktop` : cette partie seule. |
+| `cargo xtask web-core` | Construit le cœur WASM de la version web, avant `yarn web:build` ou `yarn workspace @u-fetch/web dev`.                                                                                                                                                                                                   |
+| `cargo xtask hooks`    | Installe les hooks git facultatifs (`pre-commit` : format, lint et corpus du scan de secrets ; `pre-push` : `check`)                                                                                                                                                                                     |
 
 ## Règles d'architecture
 

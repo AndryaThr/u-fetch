@@ -2,6 +2,8 @@
   "store/load_10000": { "value": 500000000, "unit": "ns" },
   "js/context": { "value": 1000000, "unit": "ns" },
   "js/context_with_chai_lodash": { "value": 10000000, "unit": "ns" },
+  "startup/ui_ready": { "value": 800000000, "unit": "ns" },
+  "startup/memory_idle": { "value": 150000000, "unit": "bytes" },
   "tree/open_10000_cold": { "value": 1500000000, "unit": "ns" },
   "tree/open_10000_warm": { "value": 500000000, "unit": "ns" },
   "history/search_100k": { "value": 100000000, "unit": "ns" },

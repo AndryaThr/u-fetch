@@ -3,10 +3,12 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import { extname, join } from "node:path";
 
-async function listen(handler) {
-  const server = http.createServer(handler);
+/** HTTP, ou HTTPS avec `tls` (`cert`, `key`). */
+async function listen(handler, tls) {
+  const server = tls ? https.createServer(tls, handler) : http.createServer(handler);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return {
@@ -74,8 +76,8 @@ export const api = () =>
     response.end(JSON.stringify({ path: request.url, headers: request.headers }));
   });
 
-/** Dépôts git de `dir` en HTTP, pour qui donne `user` et `token`. */
-export const gitServer = (dir, user, token) => {
+/** Dépôts git de `dir` en HTTP ou en HTTPS, pour qui donne `user` et `token`. */
+export const gitServer = (dir, user, token, tls) => {
   const backend = join(
     spawnSync("git", ["--exec-path"], { encoding: "utf8" }).stdout.trim(),
     "git-http-backend",
@@ -118,5 +120,5 @@ export const gitServer = (dir, user, token) => {
       }
       response.writeHead(status).end(all.subarray(end + 4));
     });
-  });
+  }, tls);
 };
