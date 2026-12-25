@@ -16,6 +16,22 @@ describe("contraste WCAG des schémas", () => {
     }
   });
 
+  // Les palettes reprises d'ailleurs gardent leurs couleurs ; les nôtres restent
+  // lisibles sur une ligne survolée ou choisie de l'arbre.
+  it("nos schémas gardent les couleurs de l'arbre lisibles sur chaque fond", () => {
+    for (const id of SCHEMES.filter((name) => /^(u-fetch|high-contrast)-/.test(name))) {
+      const scheme = resolveScheme(id);
+      const weak = Object.keys(scheme)
+        .filter((key) => /^(method|status|git)\.|^(accent|danger|warning|success)$/.test(key))
+        .flatMap((key) =>
+          ["bg-subtle", "bg-hover", "bg-selected"]
+            .filter((bg) => contrastRatio(scheme[key], scheme[bg])! < 4.5)
+            .map((bg) => `${key} / ${bg}`),
+        );
+      expect(weak, id).toEqual([]);
+    }
+  });
+
   it("signale les paires insuffisantes", () => {
     const scheme = resolveScheme("u-fetch-light");
     const weak = { ...scheme, "fg-muted": "#999999" };

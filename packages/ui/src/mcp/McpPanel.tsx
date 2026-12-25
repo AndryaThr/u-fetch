@@ -239,7 +239,10 @@ export function McpPanel({ state, ...props }: ComposerProps & { state: LiveState
             </Button>
           </div>
           {known?.description && (
-            <p className="max-h-24 shrink-0 overflow-auto border-b border-border p-2 whitespace-pre-wrap text-fg-muted">
+            <p
+              tabIndex={0}
+              className="max-h-24 shrink-0 overflow-auto border-b border-border p-2 whitespace-pre-wrap text-fg-muted"
+            >
               {known.description}
             </p>
           )}

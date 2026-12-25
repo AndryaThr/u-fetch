@@ -35,7 +35,7 @@ export function DiagnosticsDialog({
         </p>
       )}
       {!!diagnostics?.length && (
-        <ul className="min-h-0 overflow-auto">
+        <ul tabIndex={0} className="min-h-0 overflow-auto">
           {diagnostics.map((diagnostic, index) => (
             <li key={index} className="border-b border-border py-2">
               <p>{t(`lint-${diagnostic.code}`, diagnostic.args)}</p>

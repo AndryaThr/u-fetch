@@ -56,7 +56,10 @@ export function FieldBlameDialog({
           <p className="text-fg-muted">
             {new Date((current.date ?? 0) * 1000).toLocaleString(language)} · {current.message}
           </p>
-          <pre className="max-h-64 overflow-auto rounded-sm border border-border bg-bg-raised p-2 font-output break-all whitespace-pre-wrap">
+          <pre
+            tabIndex={0}
+            className="max-h-64 overflow-auto rounded-sm border border-border bg-bg-raised p-2 font-output break-all whitespace-pre-wrap"
+          >
             {current.value}
           </pre>
           <div className="flex flex-wrap items-center gap-2">

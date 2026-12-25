@@ -165,7 +165,10 @@ export default function InspectionView({ execId }: { execId: number }) {
                 </span>
               </button>
               {selected === index && detail && (
-                <pre className="max-h-96 overflow-auto border-l border-border p-2 pl-4 whitespace-pre-wrap select-text">
+                <pre
+                  tabIndex={0}
+                  className="max-h-96 overflow-auto border-l border-border p-2 pl-4 whitespace-pre-wrap select-text"
+                >
                   {contentOf(detail)}
                 </pre>
               )}

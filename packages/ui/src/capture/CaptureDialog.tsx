@@ -451,7 +451,7 @@ function Side({
   const content = pretty(body?.content ?? "");
   return (
     <div className="grid h-full grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-2 pt-1">
-      <dl className="min-h-0 overflow-auto font-editor select-text">
+      <dl tabIndex={0} className="min-h-0 overflow-auto font-editor select-text">
         {headers.map(({ name, value }, index) => (
           <div key={index} className="flex gap-2">
             <dt className="shrink-0 text-fg-muted">{name}</dt>

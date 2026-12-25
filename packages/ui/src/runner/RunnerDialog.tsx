@@ -129,7 +129,7 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
                 {t("runner-select-none")}
               </Button>
             </div>
-            <ol className="min-h-0 flex-1 overflow-auto">
+            <ol tabIndex={0} className="min-h-0 flex-1 overflow-auto">
               {rows.map((entry, index) => (
                 <li key={entry.path} className="flex h-row items-center gap-1">
                   <label className="flex min-w-0 flex-1 items-center gap-2">

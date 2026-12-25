@@ -356,13 +356,15 @@ export function AppShell({
                   setSidebar((s) => (s.width === width ? s : { ...s, width }));
                 }}
               >
-                <TreePane
-                  key={current?.id ?? ""}
-                  collection={current}
-                  openedId={isItem(active) ? itemTarget(active.key).itemId : undefined}
-                  onOpenCollection={openCollection}
-                  onOpenItem={openItem}
-                />
+                <aside aria-label={t("collections-title")} className="flex min-w-0 flex-1">
+                  <TreePane
+                    key={current?.id ?? ""}
+                    collection={current}
+                    openedId={isItem(active) ? itemTarget(active.key).itemId : undefined}
+                    onOpenCollection={openCollection}
+                    onOpenItem={openItem}
+                  />
+                </aside>
               </Panel>
               <PanelHandle orientation="horizontal" aria-label={t("sidebar-resize")} />
             </>

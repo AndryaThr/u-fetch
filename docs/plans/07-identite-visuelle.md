@@ -54,7 +54,7 @@ Plusieurs fenêtres : `WebviewWindowBuilder` côté Rust, commande `open_window`
 - [x] Les quatre zones ont leur police par défaut et se règlent séparément, avec effet instantané (Vitest ; rendu à l'œil dans l'app à faire).
 - [x] Aucune requête réseau pour charger une police ou une icône (test hors ligne).
 - [x] Aucun écran n'importe Lucide directement (lint).
-- [ ] Onglets, palette et raccourcis fonctionnent au clavier seul ; contrôle `axe-core` sans erreur. (Vérifié sur la coque SolidJS ; à revérifier sur la coque du plan 77.)
+- [x] Onglets, palette et raccourcis fonctionnent au clavier seul ; contrôle `axe-core` sans erreur. (Coque du plan 77 : `keyboard.test.tsx`, et `apps/web/e2e/accessibility.test.mjs`, qui ouvre chaque élément, onglet et outil dans un vrai navigateur, en clair et en sombre, contrastes compris.)
 
 ## Pièges
 - Le contrôle de texte en dur (`xtask/src/i18n.rs`) s'applique à tous les nouveaux composants : textes via `t()`.

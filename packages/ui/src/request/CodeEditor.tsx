@@ -90,7 +90,11 @@ export function CodeEditor({
           mode.current.of(initialMode()),
           initialExtensions(),
           EditorState.readOnly.of(readOnly),
-          EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "false" }),
+          EditorView.contentAttributes.of({
+            "aria-label": label,
+            spellcheck: "false",
+            tabindex: "0",
+          }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !syncing.current) changed(update.state.doc.toString());
           }),

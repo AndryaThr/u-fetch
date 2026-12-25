@@ -127,12 +127,15 @@ export function AgentConfirm() {
           collection: ask.collection,
         })}
       </p>
-      <pre className="min-h-0 overflow-auto rounded-md border border-border p-2 whitespace-pre-wrap">
+      <pre
+        tabIndex={0}
+        className="min-h-0 overflow-auto rounded-md border border-border p-2 whitespace-pre-wrap"
+      >
         {pretty(ask.summary)}
       </pre>
       <DialogActions>
-        {/* Premier : il reçoit le focus, une touche en trop ne vaut pas un accord. */}
-        <Button onClick={refuse}>{t("mcp-server-confirm-refuse")}</Button>
+        {/* Il reçoit le focus : une touche en trop ne vaut pas un accord. */}
+        <Button autoFocus onClick={refuse}>{t("mcp-server-confirm-refuse")}</Button>
         <Button variant="primary" onClick={() => agents.answer(ask.id, true)}>
           {t("mcp-server-confirm-allow")}
         </Button>

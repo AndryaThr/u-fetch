@@ -137,7 +137,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [06 Internationalisation](06-i18n.md)
 
 ### P1 : MVP HTTP + git
-- [ ] [07 Identité visuelle et coque](07-identite-visuelle.md) (rouvert : jetons et polices conservés, coque et styles refaits par le [plan 77](77-refonte-interface.md))
+- [x] [07 Identité visuelle et coque](07-identite-visuelle.md) (coque et styles refaits par le [plan 77](77-refonte-interface.md))
 - [ ] [08 Icônes et images](08-icones-images.md) (fait sauf vérifications Linux, installeurs au plan 24, site au plan 25)
 - [x] [09 Paramètres](09-parametres.md)
 - [x] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
@@ -155,7 +155,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 - [x] [22 Import / export (socle)](22-import-export-socle.md) (collection Postman générée de 520 requêtes ; export Postman réel à rejouer ; Bruno, import incrémental, glisser-déposer : voir écarts ; app lancée à vérifier)
 - [x] [23 Génération de code, lot 1](23-generation-code.md#lot-1-p1) (curl, fetch, python-requests)
 - [x] [24 Installeurs (build local)](24-packaging-local.md) (Windows : NSIS installé/lancé/désinstallé par `--test` ; MSI (admin) et Linux à vérifier ; PATH, protocole, menu dossier : voir écarts)
-- [ ] [25 Site de documentation](25-site-documentation.md) (site statique trilingue et build faits ; stack React/Vite et recherche à faire)
+- [x] [25 Site de documentation](25-site-documentation.md)
 - [ ] [77 Refonte de l'interface : React + shadcn, design Postman](77-refonte-interface.md) (en cours : socle React, jetons Tailwind, coque, écrans, aides à la saisie, nettoyage, parcours au clavier et relecture Linux faits ; reste la comparaison Postman ; rouvre 07 ; bloque tous les plans qui touchent un écran)
 
 Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ; cloner → modifier → commiter → pousser dans l'app ; budgets P1 tenus ; installeurs testés sur Windows et Linux ; site en 3 langues ; zéro appel réseau non initié.
