@@ -9,6 +9,7 @@ import { Dialog, DialogActions } from "../ui/dialog";
 import { Field, Input } from "../ui/field";
 import { ErrorText } from "../ui/notice";
 import { DataTable } from "../ui/table";
+import { Split } from "../ui/split";
 
 const EXTENSION = { json: "json", junit: "xml", html: "html", cli: "txt" } as const;
 type Format = keyof typeof EXTENSION;
@@ -115,8 +116,8 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
         if (!running) onClose();
       }}
     >
-      <div className="flex min-h-0 flex-1 gap-3">
-        <div className="flex w-88 shrink-0 flex-col overflow-auto border-r border-border pr-3">
+      <Split id="runner" size={352}>
+        <div className="flex min-w-0 flex-1 flex-col overflow-auto pr-3">
           <section className={cn(section, "min-h-48 flex-1")}>
             <div className="flex items-center gap-2">
               <h3 className="flex-1 font-semibold">{t("runner-requests")}</h3>
@@ -232,7 +233,7 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
             {check("runner-bail", bail, setBail)}
           </section>
         </div>
-        <section className="flex min-w-0 flex-1 flex-col gap-2">
+        <section className="flex min-w-0 flex-1 flex-col gap-2 pl-3">
           <div className="flex flex-wrap items-center gap-2">
             {running ? (
               <Button
@@ -337,7 +338,7 @@ export function RunnerDialog({ collectionId, onClose }: { collectionId: string; 
             </div>
           )}
         </section>
-      </div>
+      </Split>
       <DialogActions>
         <Button disabled={running} onClick={onClose}>
           {t("diagnostics-close")}

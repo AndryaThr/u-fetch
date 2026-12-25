@@ -129,12 +129,12 @@ export function CollectionView({
             <li key={entry.path} className="flex border-r border-b border-border">
               <button
                 type="button"
-                className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 p-3 text-left hover:bg-bg-hover"
+                className="flex min-w-0 flex-1 cursor-pointer flex-col justify-center gap-1.5 p-3 text-left hover:bg-bg-hover"
                 onClick={() => onOpenRequest(entry)}
               >
                 <span className="flex w-full items-center gap-2">
                   <Method method={entry.method ?? "POST"} />
-                  <span className="truncate font-semibold">{entry.name}</span>
+                  <span className="truncate leading-none font-semibold">{entry.name}</span>
                 </span>
                 <span className="w-full truncate text-fg-muted">{entry.url}</span>
               </button>

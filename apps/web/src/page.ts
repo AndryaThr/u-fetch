@@ -27,6 +27,7 @@ export interface Link {
   upload(file: File): Promise<string | null>;
   download(id: string): Promise<Blob>;
   pickFolder(refused: string | null): Promise<string | null>;
+  missing?: Transport["missing"];
 }
 
 export interface Connection {
@@ -84,6 +85,7 @@ export function connectPage(link: Link) {
       }),
     readBody: link.readBody,
     frame: "/frame.html",
+    missing: link.missing,
   });
 
   return {

@@ -45,7 +45,7 @@ export function RequestView({
   onSplitToggle(): void;
   onSplitResize(size: number): void;
 }) {
-  const { i18n, transport, settings, runs, environments: allEnvironments } = useApp();
+  const { i18n, transport, settings, runs, features, environments: allEnvironments } = useApp();
   const { t } = i18n;
   const { path, draft, edit, save, saveState, saveError, loadError, missing } = useDraft(
     collectionId,
@@ -60,6 +60,7 @@ export function RequestView({
   const [comparing, setComparing] = useState(false);
   const [matrix, setMatrix] = useState(false);
   const [blamePath, setBlamePath] = useState<string>();
+  const showBlame = (field: string) => features.guard("git", () => setBlamePath(field));
   const [error, setError] = useState<CoreError>();
 
   if (!draft || !path) {
@@ -194,7 +195,7 @@ export function RequestView({
           </Button>
         </div>
         <div className="flex items-center gap-2">
-          <RequestBar draft={draft} edit={edit} onError={setError} onBlame={setBlamePath} />
+          <RequestBar draft={draft} edit={edit} onError={setError} onBlame={showBlame} />
           {sending ? (
             <Button className="h-9 min-w-28" onClick={run.cancel}>
               {t("request-cancel")}
@@ -233,7 +234,7 @@ export function RequestView({
               draft={draft}
               edit={edit}
               answeredId={response.phase === "done" ? execId : undefined}
-              onBlame={setBlamePath}
+              onBlame={showBlame}
             />
           </Pane>
         </Panel>

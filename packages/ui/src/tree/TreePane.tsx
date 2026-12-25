@@ -133,7 +133,7 @@ function Tree({
   openedId?: string;
   onOpenItem(entry: IndexEntry): void;
 }) {
-  const { i18n, transport, trees, settings } = useApp();
+  const { i18n, transport, trees, settings, features } = useApp();
   const { t } = i18n;
   const tree = trees.get(collection.id);
   const entries = useSignal(tree.entries);
@@ -320,7 +320,7 @@ function Tree({
           }
         >
           {CREATED.map((kind) => (
-            <MenuItem key={kind} onSelect={() => create(kind, null)}>
+            <MenuItem key={kind} onSelect={() => features.guard(kind, () => create(kind, null))}>
               <Icon name={iconOf(kind, false)} />
               {t(`tree-new-${kind}`)}
             </MenuItem>
@@ -441,7 +441,7 @@ function Tree({
                     <span className="w-3.5" />
                   )}
                   {entry.kind === "request" && entry.method ? (
-                    <Method method={entry.method} className="w-10" />
+                    <Method method={entry.method} />
                   ) : (
                     <Icon name={iconOf(entry.kind, isOpen)} className="text-fg-muted" />
                   )}
@@ -515,7 +515,12 @@ function Tree({
                         <Icon name="action.duplicate" />
                         {t("tree-duplicate")}
                       </MenuItem>
-                      <MenuItem onSelect={() => (afterMenu.current = () => setVersions(entry))}>
+                      <MenuItem
+                        onSelect={() =>
+                          (afterMenu.current = () =>
+                            features.guard("git", () => setVersions(entry)))
+                        }
+                      >
                         <Icon name="app.history" />
                         {t("git-item-history")}
                       </MenuItem>

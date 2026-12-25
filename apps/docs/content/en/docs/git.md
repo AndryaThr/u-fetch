@@ -4,6 +4,8 @@ A collection is a folder in a Git repository: its own, or the one of your projec
 
 ## Every day
 
+The bar at the bottom shows the repository of the collection, the branch, the staged or changed files, and the commits to pull or push. Click it to open the **Git** tool; the buttons on the right fetch, pull or push.
+
 Open the **Git** tool:
 
 1. **Changes** lists the modified files. Tick files, or only some lines.

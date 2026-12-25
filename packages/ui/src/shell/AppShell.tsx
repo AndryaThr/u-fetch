@@ -4,14 +4,16 @@ import type { AppInfo, CollectionInfo, CoreError, IndexEntry } from "../bindings
 import { collectionRef } from "../collections/store";
 import { useApp } from "../context";
 import { Icon, type IconName } from "../icons";
-import { useAutoFetch } from "../git/useAutoFetch";
+import { GitBar } from "../git/GitBar";
 import { useSignal } from "../reactive";
 import { RequestView } from "../request/RequestView";
 import { AgentConfirm } from "../settings/AgentServer";
 import { SettingsView } from "../settings/SettingsView";
+import { siteUrl } from "../site";
 import { zoneOf } from "../theme/fonts";
 import { TreePane } from "../tree/TreePane";
 import { Button } from "../ui/button";
+import { cn } from "../ui/cn";
 import { Pane } from "../ui/pane";
 import { Empty } from "../ui/empty";
 import { Method } from "../ui/method";
@@ -83,7 +85,8 @@ export function AppShell({
   persist: boolean;
   collection?: string;
 }) {
-  const { i18n, transport, fonts, settings, collections, runs, automations } = useApp();
+  const { i18n, transport, fonts, settings, collections, runs, automations, features, language } =
+    useApp();
   const { t } = i18n;
   const [tabs] = useState(() => createTabs(initial.tabs));
   const list = useSignal(tabs.tabs);
@@ -93,6 +96,7 @@ export function AppShell({
   useSignal(settings.effective);
   const [sidebar, setSidebar] = useState(initial.sidebar);
   const [split, setSplit] = useState(initial.requestSplit);
+  const [rail, setRail] = useState(initial.rail);
   const [tool, setTool] = useState<Tool>();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notice, setNotice] = useState<CoreError>();
@@ -101,11 +105,12 @@ export function AppShell({
     if (!persist) return;
     const state: UiState = {
       tabs: { tabs: [...list], active: activeKey },
+      rail,
       sidebar,
       requestSplit: split,
     };
     transport.uiStateSet(UI_STATE_KEY, JSON.stringify(state)).catch(ignore);
-  }, [persist, transport, list, activeKey, sidebar, split]);
+  }, [persist, transport, list, activeKey, rail, sidebar, split]);
 
   // Un onglet fermé libère sa réponse.
   useEffect(() => {
@@ -127,7 +132,6 @@ export function AppShell({
   const [last, setLast] = useState(ofTab);
   if (ofTab && ofTab !== last) setLast(ofTab);
   const current = known.find((c) => c.id === (ofTab ?? last));
-  useAutoFetch(current?.id);
 
   const showCollection = (c: CollectionInfo) =>
     tabs.open({ key: `${COLLECTION_TAB}${c.id}`, kind: "collection", title: c.name });
@@ -205,6 +209,12 @@ export function AppShell({
   const label = (action: Action) => t(`action-${action.replace(".", "-")}`);
   const hint = (action: Action) =>
     keymap[action] ? `${label(action)} (${keymap[action]})` : label(action);
+  const openTool = (id: Tool) => features.guard(id, () => setTool(id));
+  const openHelp = () => {
+    transport
+      .openExternal(siteUrl(language, "docs/getting-started/"))
+      .catch((error: CoreError) => setNotice(error));
+  };
   // Outils de la collection courante ; sans collection, il n'y a rien à ouvrir.
   const tools = current && !current.missing ? TOOLS : [];
   const entries: PaletteEntry[] = [
@@ -219,8 +229,9 @@ export function AppShell({
       id,
       label: t(text),
       icon,
-      run: () => setTool(id),
+      run: () => openTool(id),
     })),
+    { id: "help", label: t("app-help"), icon: "app.help", run: openHelp },
   ];
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
@@ -314,28 +325,58 @@ export function AppShell({
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label={t("sidebar-label")}
-          className="flex shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-border p-1.5"
+          className={cn(
+            "uf-zone flex shrink-0 flex-col gap-1 overflow-y-auto border-r border-border bg-bg p-1.5",
+            rail && "w-52",
+          )}
         >
-          <RailButton icon="app.home" label={t("tab-start")} onClick={openStart} />
+          <RailButton
+            icon={rail ? "rail.collapse" : "rail.expand"}
+            label={t(rail ? "rail-collapse" : "rail-expand")}
+            expanded={rail}
+            onClick={() => setRail(!rail)}
+          />
+          <RailButton icon="app.home" label={t("tab-start")} text={rail} onClick={openStart} />
           <RailButton
             icon="app.collections"
-            label={hint("sidebar.toggle")}
+            label={t("rail-collections")}
+            hint={hint("sidebar.toggle")}
+            text={rail}
             pressed={sidebar.visible}
             onClick={handlers["sidebar.toggle"]}
           />
           <RailButton
             icon="action.search"
-            label={hint("search.open")}
+            label={t("rail-search")}
+            hint={hint("search.open")}
+            text={rail}
             onClick={handlers["search.open"]}
           />
           {tools.length > 0 && <hr className="my-1 w-full border-border" />}
           {tools.map(({ id, icon, label: text }) => (
-            <RailButton key={id} icon={icon} label={t(text)} onClick={() => setTool(id)} />
+            <RailButton
+              key={id}
+              icon={icon}
+              label={t(text)}
+              text={rail}
+              onClick={() => openTool(id)}
+            />
           ))}
           <span className="flex-1" />
+          {transport.missing && (
+            <RailButton
+              icon="status.info"
+              label={t("feature-list-title")}
+              text={rail}
+              onClick={() => features.show("all")}
+            />
+          )}
+          <RailButton icon="app.help" label={t("app-help")} text={rail} onClick={openHelp} />
           <RailButton
             icon="app.settings"
-            label={hint("settings.open")}
+            label={t("rail-settings")}
+            hint={hint("settings.open")}
+            text={rail}
             onClick={handlers["settings.open"]}
           />
         </nav>
@@ -356,7 +397,7 @@ export function AppShell({
                   setSidebar((s) => (s.width === width ? s : { ...s, width }));
                 }}
               >
-                <aside aria-label={t("collections-title")} className="flex min-w-0 flex-1">
+                <aside aria-label={t("collections-title")} className="uf-zone flex min-w-0 flex-1">
                   <TreePane
                     key={current?.id ?? ""}
                     collection={current}
@@ -370,7 +411,7 @@ export function AppShell({
             </>
           )}
           <Panel id="content" minSize={320} className="flex">
-            <main className="flex min-w-0 flex-1 flex-col bg-bg">
+            <main className="uf-zone flex min-w-0 flex-1 flex-col bg-bg">
               <TabStrip
                 tabs={tabs}
                 title={(tab) => tab.title ?? t(`tab-${tab.kind}`)}
@@ -432,6 +473,14 @@ export function AppShell({
           </Panel>
         </PanelGroup>
       </div>
+      {current && !current.missing && features.has("git") && (
+        <GitBar
+          key={current.id}
+          dialogOpen={tool === "git"}
+          collection={current}
+          onOpen={() => setTool("git")}
+        />
+      )}
       {tool && current && (
         <ToolDialog tool={tool} collectionId={current.id} onClose={() => setTool(undefined)} />
       )}
@@ -441,27 +490,38 @@ export function AppShell({
   );
 }
 
+/** Bouton du rail : son icône, et son libellé si `text`. */
 function RailButton({
   icon,
   label,
+  hint = label,
+  text = false,
   pressed,
+  expanded,
   onClick,
 }: {
   icon: IconName;
   label: string;
+  /** Bulle d'aide, quand elle en dit plus que le libellé (raccourci). */
+  hint?: string;
+  text?: boolean;
   pressed?: boolean;
+  expanded?: boolean;
   onClick(): void;
 }) {
   return (
     <Button
       variant="ghost"
       size="icon"
-      aria-label={label}
-      title={label}
+      className={cn(text && "w-full justify-start gap-2.5 px-2")}
+      aria-label={text ? undefined : hint}
+      title={hint}
       aria-pressed={pressed}
+      aria-expanded={expanded}
       onClick={onClick}
     >
       <Icon name={icon} />
+      {text && <span className="truncate">{label}</span>}
     </Button>
   );
 }

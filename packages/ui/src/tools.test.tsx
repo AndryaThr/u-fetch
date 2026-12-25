@@ -914,7 +914,7 @@ describe("collections", () => {
     const context = setup({ importText: async () => summary, importFetch, importApply });
     const { user } = context;
     const main = await shop(context);
-    await user.click(within(main).getByRole("button", { name: "Import…" }));
+    await user.click(within(main).getByRole("button", { name: "Import" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getAllByRole("textbox").at(-1)!, { target: { value: "{}" } });
     await user.click(within(dialog).getByRole("button", { name: "Preview" }));
@@ -940,7 +940,7 @@ describe("collections", () => {
     const context = setup({ collectionExport });
     const { user } = context;
     const main = await shop(context);
-    await user.click(within(main).getByRole("button", { name: "Export…" }));
+    await user.click(within(main).getByRole("button", { name: "Export" }));
     const dialog = await screen.findByRole("dialog");
     await user.selectOptions(within(dialog).getByRole("combobox"), "opencollection");
     await user.click(within(dialog).getByRole("button", { name: "Export" }));

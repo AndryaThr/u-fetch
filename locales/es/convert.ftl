@@ -1,4 +1,4 @@
-import-open = Importar…
+import-open = Importar
 import-title = Importar
 import-source-file = Elegir un archivo…
 import-source-url = URL de un archivo (OpenAPI, Postman…)
@@ -21,7 +21,7 @@ import-apply = Importar
 import-back = Volver
 import-cancel = Cancelar
 import-done = Importado en { $name }.
-export-open = Exportar…
+export-open = Exportar
 export-title = Exportar la colección
 export-format = Formato
 export-hint = Los valores secretos nunca se exportan. Un formato con varios archivos va a una carpeta nueva.

@@ -15,16 +15,21 @@ const COLORS: Record<string, string> = {
 
 export const methodColor = (method: string) => COLORS[method.trim().toUpperCase()] ?? "text-fg";
 
-/** Méthode HTTP en couleur, forme courte (`DEL`, `OPT`) pour tenir en colonne. */
+/**
+ * Méthode HTTP dans une pastille à sa couleur, forme courte (`DEL`, `OPT`) pour tenir
+ * en colonne. Le texte prend le fond du schéma : le contraste contrôlé est le même.
+ */
 export function Method({ method, className }: { method: string; className?: string }) {
   const cues = useSignal(themeCues);
   const name = method.trim().toUpperCase();
   const short = { DELETE: "DEL", OPTIONS: "OPT" }[name] ?? name.slice(0, 5);
   const shape = cues.shapes[`method.${name.toLowerCase()}`];
   return (
-    <span className={cn("text-[0.77em] font-bold tracking-wide", methodColor(name), className)}>
-      {shape && <span aria-hidden>{`${shape} `}</span>}
-      {short}
+    <span className={cn("uf-method", methodColor(name), className)}>
+      <span>
+        {shape && <span aria-hidden>{`${shape} `}</span>}
+        {short}
+      </span>
     </span>
   );
 }

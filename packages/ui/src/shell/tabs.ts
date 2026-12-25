@@ -25,6 +25,9 @@ export interface Tabs {
   open(tab: { key: string; kind: TabKind; title?: string }, options?: { preview?: boolean }): void;
   activate(key: string): void;
   close(key: string): void;
+  /** Ferme tous les onglets, sauf les épinglés ; `side` : ceux d'un côté de `key`. */
+  closeAll(): void;
+  closeSide(key: string, side: "left" | "right"): void;
   closeOthers(key: string): void;
   /** Rouvre le dernier onglet fermé, à sa place. */
   reopen(): void;
@@ -74,6 +77,16 @@ export function createTabs(initial: TabsState = { tabs: [] }): Tabs {
     }
   };
 
+  /** Un onglet épinglé ne se ferme qu'un par un. */
+  const removeWhere = (chosen: (tab: Tab, index: number) => boolean) =>
+    remove(
+      new Set(
+        tabs()
+          .filter((t, index) => !t.pinned && chosen(t, index))
+          .map((t) => t.key),
+      ),
+    );
+
   return {
     tabs,
     active,
@@ -98,14 +111,15 @@ export function createTabs(initial: TabsState = { tabs: [] }): Tabs {
     close(key) {
       remove(new Set([key]));
     },
+    closeAll() {
+      removeWhere(() => true);
+    },
+    closeSide(key, side) {
+      const at = tabs().findIndex((t) => t.key === key);
+      removeWhere((_, index) => (side === "left" ? index < at : index > at));
+    },
     closeOthers(key) {
-      remove(
-        new Set(
-          tabs()
-            .filter((t) => t.key !== key && !t.pinned)
-            .map((t) => t.key),
-        ),
-      );
+      removeWhere((t) => t.key !== key);
       setActive(key);
     },
     reopen() {

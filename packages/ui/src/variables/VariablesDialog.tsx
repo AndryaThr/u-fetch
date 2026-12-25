@@ -14,6 +14,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Field, Input } from "../ui/field";
 import { DataTable } from "../ui/table";
+import { Split } from "../ui/split";
 import { SecretInput } from "./SecretPromptDialog";
 import { TeamPanel } from "./TeamPanel";
 
@@ -112,11 +113,8 @@ export function VariablesDialog({
         </p>
       )}
       {state && (
-        <div className="flex min-h-0 flex-1 gap-2">
-          <nav
-            aria-label={t("variables-scopes")}
-            className="w-52 shrink-0 overflow-auto border-r border-border pr-2"
-          >
+        <Split id="variables" size={208}>
+          <nav aria-label={t("variables-scopes")} className="min-w-0 flex-1 overflow-auto pr-2">
             {state.environments.map((env) =>
               scope(
                 env.id,
@@ -149,7 +147,7 @@ export function VariablesDialog({
             {scope(GLOBALS, t("variables-globals"))}
             {scope(TEAM, t("team-title"))}
           </nav>
-          <div className="min-w-0 flex-1 overflow-auto pl-1">
+          <div className="min-w-0 flex-1 overflow-auto pl-3">
             {(environment || selected === NEW) && (
               <EnvironmentEditor
                 // Remonté après un enregistrement : repart de ce qui est écrit.
@@ -197,7 +195,7 @@ export function VariablesDialog({
               />
             )}
           </div>
-        </div>
+        </Split>
       )}
       <DialogActions>
         <Button onClick={onClose}>{t("diagnostics-close")}</Button>

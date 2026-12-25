@@ -10,6 +10,7 @@ import { TemplateEditor } from "../request/TemplateEditor";
 import { fields, valueAt, type Field } from "../settings/settings";
 import { Button } from "../ui/button";
 import { Input, Select, Textarea } from "../ui/field";
+import { Split } from "../ui/split";
 import { catalogOf, listMessage, listsOf, type McpItem } from "./catalog";
 
 const KINDS = ["tool", "resource", "prompt"] as const;
@@ -175,11 +176,8 @@ export function McpPanel({ state, ...props }: ComposerProps & { state: LiveState
           {t("mcp-refresh")}
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1">
-        <nav
-          aria-label={t("mcp-catalog")}
-          className="w-56 shrink-0 overflow-auto border-r border-border p-2"
-        >
+      <Split id="mcp" size={224}>
+        <nav aria-label={t("mcp-catalog")} className="min-w-0 flex-1 overflow-auto p-2">
           {catalog.items.length === 0 && (
             <p className="text-fg-muted">
               {t(canSend ? "mcp-catalog-empty" : "mcp-catalog-closed")}
@@ -281,7 +279,7 @@ export function McpPanel({ state, ...props }: ComposerProps & { state: LiveState
             </div>
           )}
         </div>
-      </div>
+      </Split>
     </div>
   );
 }

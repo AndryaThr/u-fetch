@@ -9,6 +9,7 @@ import { Input, Select } from "../ui/field";
 import { Method } from "../ui/method";
 import { ConfirmDialog, ErrorText } from "../ui/notice";
 import { DataTable } from "../ui/table";
+import { Split } from "../ui/split";
 import { useTask } from "../ui/useTask";
 
 const PAGE = 50;
@@ -146,7 +147,7 @@ export function HistoryDialog({
       <p role="status" className="text-fg-muted empty:hidden">
         {notice}
       </p>
-      <div className="flex min-h-0 flex-1">
+      <Split id="history" size={430} sized="end">
         <div className="min-w-0 flex-1 overflow-auto border-t border-border">
           {rows?.length === 0 && <p className="p-3 text-fg-muted">{t("history-empty")}</p>}
           {!!rows?.length && (
@@ -221,7 +222,7 @@ export function HistoryDialog({
         {detail && (
           <section
             aria-label={t("history-detail")}
-            className="flex w-[42%] shrink-0 flex-col gap-3 overflow-auto border-t border-l border-border p-3"
+            className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto border-t border-border p-3"
           >
             <p className="flex items-center gap-2 break-all">
               <Method method={detail.row.method} />
@@ -278,7 +279,7 @@ export function HistoryDialog({
             )}
           </section>
         )}
-      </div>
+      </Split>
       <DialogActions>
         <Button onClick={onClose}>{t("diagnostics-close")}</Button>
       </DialogActions>

@@ -10,6 +10,7 @@ import { offsetOf } from "../editor/marks";
 import type { I18n } from "../i18n";
 import { CodeEditor } from "../request/CodeEditor";
 import { Method } from "../ui/method";
+import { Split } from "../ui/split";
 import type { Transport } from "../transport";
 import { jsonPlace, yamlPlace } from "./paths";
 
@@ -136,10 +137,10 @@ export default function SpecEditor({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 gap-3">
+    <Split id="specs" size={260}>
       <nav
         aria-label={t("spec-outline")}
-        className="flex w-[260px] shrink-0 flex-col gap-2 overflow-auto"
+        className="flex min-w-0 flex-1 flex-col gap-2 overflow-auto pr-3"
       >
         <input
           type="search"
@@ -173,8 +174,8 @@ export default function SpecEditor({
             ),
         )}
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="min-h-0 flex-1 rounded-md border border-border">
+      <Split id="specs-problems" size={140} sized="end" orientation="vertical">
+        <div className="mb-2 ml-3 min-w-0 flex-1 rounded-md border border-border">
           <CodeEditor
             ref={view}
             value={value}
@@ -184,7 +185,7 @@ export default function SpecEditor({
             onChange={onChange}
           />
         </div>
-        <div className="max-h-[22vh] shrink-0 overflow-auto">
+        <div className="min-w-0 flex-1 overflow-auto pt-2 pl-3">
           <p role="status" className="text-fg-muted">
             {t("spec-diagnostics", { count: report.diagnostics.length })}
           </p>
@@ -214,7 +215,7 @@ export default function SpecEditor({
             ))}
           </ul>
         </div>
-      </div>
-    </div>
+      </Split>
+    </Split>
   );
 }

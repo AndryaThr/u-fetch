@@ -122,6 +122,7 @@ import type {
   PluginInfo,
   PluginOffer,
 } from "./bindings";
+import type { Feature } from "./features";
 
 /**
  * Seule interface entre l'UI et le cœur. L'UI n'importe jamais Tauri : chaque
@@ -129,6 +130,8 @@ import type {
  * fournit sa propre implémentation.
  */
 export interface Transport {
+  /** Fonctions que cet hôte n'offre pas ; absent : tout y est. */
+  missing?: readonly Feature[];
   appInfo(): Promise<AppInfo>;
   /** Signale que l'interface est affichée et interactive (mesure du démarrage, plan 05). */
   uiReady(): Promise<void>;

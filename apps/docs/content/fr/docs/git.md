@@ -4,6 +4,8 @@ Une collection est un dossier dans un dépôt Git : le sien, ou celui de votre p
 
 ## Au quotidien
 
+La barre du bas montre le dépôt de la collection, la branche, les fichiers indexés ou modifiés, et les commits à tirer ou à pousser. Un clic ouvre l’outil **Git** ; les boutons de droite lancent un fetch, un pull ou un push.
+
 Ouvrez l’outil **Git** :
 
 1. **Changements** liste les fichiers modifiés. Cochez des fichiers, ou seulement des lignes.

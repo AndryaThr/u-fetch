@@ -273,3 +273,21 @@ git-blame-next = Versión siguiente
 git-blame-position = Versión { $index } de { $total }
 git-blame-field = Historial del campo
 git-blame-close = Cerrar
+git-bar = Estado de git de { $name }
+git-bar-clean = Nada que confirmar
+git-bar-staged = { $count ->
+    [one] { $count } preparado
+   *[other] { $count } preparados
+}
+git-bar-unstaged = { $count ->
+    [one] { $count } modificado
+   *[other] { $count } modificados
+}
+git-bar-conflicts = { $count } en conflicto
+git-bar-pull = { $count } por traer
+git-bar-push = { $count } por enviar
+git-bar-synced = Sincronizado con { $upstream }
+git-bar-local = Solo rama local
+git-bar-fetched = Fetch a las { $time }
+git-bar-detached = HEAD separada
+git-bar-open = Abrir git

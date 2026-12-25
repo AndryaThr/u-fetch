@@ -23,6 +23,7 @@ import { Input } from "../ui/field";
 import { Method } from "../ui/method";
 import { ConfirmDialog, ErrorText } from "../ui/notice";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { Split } from "../ui/split";
 import { useTask } from "../ui/useTask";
 
 /** Intervalle de lecture du journal, dialogue ouvert. */
@@ -199,29 +200,33 @@ export default function CaptureDialog({
           {t("capture-clear")}
         </Button>
       </div>
-      <Captures
-        captures={captures}
-        selected={selected}
-        open={open}
-        onToggle={toggle}
-        onOpen={setOpen}
-      />
-      <p className="text-fg-muted">
-        {t("capture-count", {
-          shown: captures.length,
-          total: page?.total ?? 0,
-          selected: chosen.length,
-        })}
-      </p>
-      {shown && (
-        <Detail
-          key={shown.id}
-          // Relu quand l'échange avance.
-          version={`${shown.state} ${shown.requestSize} ${shown.responseSize}`}
-          capture={shown}
-          onClose={() => setOpen(undefined)}
-        />
-      )}
+      <Split id="capture" size={256} sized="end" orientation="vertical">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <Captures
+            captures={captures}
+            selected={selected}
+            open={open}
+            onToggle={toggle}
+            onOpen={setOpen}
+          />
+          <p className="text-fg-muted">
+            {t("capture-count", {
+              shown: captures.length,
+              total: page?.total ?? 0,
+              selected: chosen.length,
+            })}
+          </p>
+        </div>
+        {shown && (
+          <Detail
+            key={shown.id}
+            // Relu quand l'échange avance.
+            version={`${shown.state} ${shown.requestSize} ${shown.responseSize}`}
+            capture={shown}
+            onClose={() => setOpen(undefined)}
+          />
+        )}
+      </Split>
       {chosen.length > 0 && <p className="text-fg-muted">{t("capture-export-note")}</p>}
       <DialogActions>
         <Button onClick={onClose}>{t("capture-close")}</Button>
@@ -332,7 +337,7 @@ function Captures({
                 className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
                 onClick={() => onOpen(capture.id)}
               >
-                <Method method={capture.method} className="w-10 shrink-0" />
+                <Method method={capture.method} />
                 <span
                   className={cn(
                     "w-16 shrink-0 truncate",
@@ -383,7 +388,7 @@ function Detail({
   }, [transport, capture.id, version, setError]);
   const messages = detail?.messages ?? [];
   return (
-    <section aria-label={t("capture-detail")} className="flex h-64 shrink-0 flex-col">
+    <section aria-label={t("capture-detail")} className="flex min-w-0 flex-1 flex-col pt-2">
       <ErrorText error={error} />
       {capture.error && <p className="text-danger select-text">{capture.error}</p>}
       <Tabs defaultValue="response">

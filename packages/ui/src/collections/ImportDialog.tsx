@@ -181,7 +181,7 @@ function Preview({ summary }: { summary: ImportSummary }) {
               className="flex items-center gap-2 py-0.5"
               style={{ paddingLeft: node.depth * 16 }}
             >
-              {node.method && <Method method={node.method} className="w-10" />}
+              {node.method && <Method method={node.method} />}
               <span className="truncate">{node.name}</span>
             </li>
           ))}

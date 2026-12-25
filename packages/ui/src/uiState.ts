@@ -9,12 +9,15 @@ export interface RequestSplit {
 /** État de la coque conservé d'une session à l'autre. */
 export interface UiState {
   tabs: TabsState;
+  /** Libellés des icônes du rail affichés. */
+  rail: boolean;
   sidebar: { visible: boolean; width: number };
   requestSplit: RequestSplit;
 }
 
 export const DEFAULT_UI_STATE: UiState = {
   tabs: { tabs: [{ key: "start-1", kind: "start", pinned: false, preview: false }] },
+  rail: false,
   sidebar: { visible: true, width: 260 },
   requestSplit: { orientation: "horizontal", size: 340 },
 };
@@ -62,6 +65,7 @@ export function parseUiState(text: string | null): UiState {
       active: typeof tabs.active === "string" ? tabs.active : undefined,
     };
   }
+  if (typeof raw.rail === "boolean") state.rail = raw.rail;
   const sidebar = raw.sidebar as Partial<UiState["sidebar"]> | undefined;
   if (typeof sidebar?.visible === "boolean") state.sidebar.visible = sidebar.visible;
   if (typeof sidebar?.width === "number" && Number.isFinite(sidebar.width)) {
@@ -80,4 +84,38 @@ export function parseUiState(text: string | null): UiState {
     state.requestSplit.size = split.size;
   }
   return state;
+}
+
+/** Clé des tailles des zones redimensionnables. */
+export const PANES_KEY = "panes";
+
+/** Tailles des zones redimensionnables, en pixels, gardées d'une session à l'autre. */
+export interface Panes {
+  get(id: string): number | undefined;
+  set(id: string, size: number): void;
+  /** Relit les tailles enregistrées. */
+  load(text: string | null): void;
+}
+
+export function createPanes(save: (text: string) => void): Panes {
+  let sizes: Record<string, number> = {};
+  return {
+    get: (id) => sizes[id],
+    set(id, size) {
+      // 0 : zone pas encore mesurée.
+      if (!size || sizes[id] === size) return;
+      sizes[id] = size;
+      save(JSON.stringify(sizes));
+    },
+    load(text) {
+      try {
+        const value: unknown = JSON.parse(text ?? "{}");
+        sizes = Object.fromEntries(
+          Object.entries(value ?? {}).filter(([, size]) => Number.isFinite(size)),
+        ) as Record<string, number>;
+      } catch {
+        // Illisible : tailles de départ.
+      }
+    },
+  };
 }

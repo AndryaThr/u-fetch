@@ -126,7 +126,7 @@ async function palette(action) {
 
 step("une commande cURL s'importe", async () => {
   await palette("New tab");
-  await app.click("button", "Import…");
+  await app.click("button", "Import");
   await app.fill(
     "Paste a cURL command, JSON, YAML or a GraphQL schema",
     `curl -X POST ${url}/anything/import -d a=1`,

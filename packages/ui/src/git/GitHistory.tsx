@@ -5,6 +5,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Input } from "../ui/field";
 import { ConfirmDialog } from "../ui/notice";
+import { Split } from "../ui/split";
 import { ItemDiffs } from "./Changes";
 import { GraphCell } from "./GitGraph";
 import type { GitPanelProps, GitSnapshot } from "./GitShared";
@@ -156,10 +157,10 @@ export function GitHistory({ collectionId, snapshot, busy, act, run }: GitPanelP
         </Button>
       </form>
 
-      <div className="flex min-h-0 flex-1 gap-3">
+      <Split id="git-history" size={384}>
         <section
           aria-label={t("git-history")}
-          className="flex w-96 shrink-0 flex-col overflow-auto border-r border-border pr-2"
+          className="flex min-w-0 flex-1 flex-col overflow-auto pr-2"
         >
           {snapshot.graph.commits.length === 0 && (
             <p className="text-fg-muted">{t("git-no-commits")}</p>
@@ -197,7 +198,7 @@ export function GitHistory({ collectionId, snapshot, busy, act, run }: GitPanelP
           )}
         </section>
 
-        <section className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-auto pl-3">
           {selected && (
             <div
               aria-label={t("git-commit-actions", { id: selected.short })}
@@ -269,7 +270,7 @@ export function GitHistory({ collectionId, snapshot, busy, act, run }: GitPanelP
           )}
           {!diff && !selected && <p className="text-fg-muted">{t("git-select-hint")}</p>}
         </section>
-      </div>
+      </Split>
 
       {here && (
         <Dialog

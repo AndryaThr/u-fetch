@@ -4,6 +4,7 @@ import type { AppInfo } from "./bindings";
 import { createCollections } from "./collections/store";
 import { AppContext, type AppServices } from "./context";
 import { createEnvironments } from "./environments/store";
+import { createFeatures, FeatureNotice } from "./features";
 import { createI18n, negotiate } from "./i18n";
 import { createSignal, derive, useSignal, watch, type Setter } from "./reactive";
 import { createRuns } from "./request/runs";
@@ -15,7 +16,14 @@ import { createFonts, type FontSettings } from "./theme/fonts";
 import { createThemes } from "./theme/themes";
 import type { Transport } from "./transport";
 import { createTrees } from "./tree/store";
-import { DEFAULT_UI_STATE, parseUiState, UI_STATE_KEY, type UiState } from "./uiState";
+import {
+  createPanes,
+  DEFAULT_UI_STATE,
+  PANES_KEY,
+  parseUiState,
+  UI_STATE_KEY,
+  type UiState,
+} from "./uiState";
 
 const ignore = () => {};
 
@@ -62,6 +70,8 @@ function createRuntime(transport: Transport): Runtime {
     settings,
     agents,
     themes,
+    features: createFeatures(transport.missing),
+    panes: createPanes((text) => void transport.uiStateSet(PANES_KEY, text).catch(ignore)),
     systemFonts,
     setSystemFonts,
     setSystemLanguage,
@@ -95,11 +105,15 @@ export function App({ transport }: { transport: Transport }) {
 
   useEffect(() => {
     const read = collection ? Promise.resolve(null) : transport.uiStateGet(UI_STATE_KEY);
-    void Promise.all([read.catch(() => null), runtime.settings.loaded]).then(([text]) => {
-      const state = parseUiState(text);
-      const empty = runtime.settings.get<string>("general.startup") === "empty";
-      setInitial(empty ? { ...state, tabs: DEFAULT_UI_STATE.tabs } : state);
-    });
+    const panes = transport.uiStateGet(PANES_KEY).catch(() => null);
+    void Promise.all([read.catch(() => null), panes, runtime.settings.loaded]).then(
+      ([text, sizes]) => {
+        runtime.panes.load(sizes);
+        const state = parseUiState(text);
+        const empty = runtime.settings.get<string>("general.startup") === "empty";
+        setInitial(empty ? { ...state, tabs: DEFAULT_UI_STATE.tabs } : state);
+      },
+    );
     transport.appInfo().then((value) => {
       setInfo(value);
       runtime.setSystemLanguage(value.systemLanguage);
@@ -123,6 +137,7 @@ export function App({ transport }: { transport: Transport }) {
         {initial && (
           <AppShell info={info} initial={initial} persist={!collection} collection={collection} />
         )}
+        <FeatureNotice />
       </div>
     </AppContext.Provider>
   );

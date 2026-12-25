@@ -627,7 +627,7 @@ function StepList({
                   <Icon name="automation.group" className="size-4" />
                 </span>
               ) : (
-                <Method method={method} className="w-10 shrink-0" />
+                <Method method={method} />
               )}
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center gap-1.5">
@@ -822,7 +822,7 @@ function RequestPicker({
               className="flex h-row w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left hover:bg-bg-hover"
               onClick={() => onPick(entry)}
             >
-              <Method method={entry.method ?? "POST"} className="w-10 shrink-0" />
+              <Method method={entry.method ?? "POST"} />
               <span className="truncate">{entry.name}</span>
               <span className="min-w-0 flex-1 truncate text-fg-muted">{entry.url}</span>
             </button>

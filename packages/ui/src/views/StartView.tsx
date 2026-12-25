@@ -23,7 +23,7 @@ export function StartView({
   keymap: Record<Action, string | undefined>;
   onOpen(collection: CollectionInfo): void;
 }) {
-  const { i18n, transport, collections } = useApp();
+  const { i18n, transport, collections, features } = useApp();
   const { t } = i18n;
   const list = useSignal(collections.list);
   const favorites = useSignal(collections.favorites);
@@ -155,7 +155,7 @@ export function StartView({
             <Icon name="action.import" />
             {t("import-open")}
           </Button>
-          <Button onClick={() => setDialog("clone")}>
+          <Button onClick={() => features.guard("git", () => setDialog("clone"))}>
             <Icon name="git.branch" />
             {t("collections-clone")}
           </Button>

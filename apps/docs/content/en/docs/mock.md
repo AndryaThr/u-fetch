@@ -3,7 +3,7 @@
 The mock server answers in place of an API that does not exist yet, or that you do not want to call. It only listens on this computer.
 
 1. Save examples in your requests, or link an OpenAPI specification to the collection.
-2. Open the **Mock server** tool and start it.
+2. In a terminal, run [`ufetch mock --collection <folder>`](cli/mock.md).
 3. Use its address as `baseUrl` in an environment.
 
 ## What it answers

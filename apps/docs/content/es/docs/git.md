@@ -4,6 +4,8 @@ Una colección es una carpeta en un repositorio Git: el suyo propio, o el de su 
 
 ## Cada día
 
+La barra inferior muestra el repositorio de la colección, la rama, los archivos preparados o modificados, y los commits por traer o enviar. Un clic abre la herramienta **Git**; los botones de la derecha hacen fetch, pull o push.
+
 Abra la herramienta **Git**:
 
 1. **Cambios** muestra los archivos modificados. Marque archivos, o solo algunas líneas.

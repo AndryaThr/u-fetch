@@ -8,18 +8,18 @@ Rendre u-fetch accessible à tout le monde : une page d'accueil publique, une ve
 Domaine prévu : `https://u-fetch.herilanto.com`. Le déploiement se fera plus tard ; ce plan prépare tout ce qu'il faut (plans 70, 71, 73).
 
 ## Lot A : retouches rapides de l'interface (web et app)
-- [ ] Clic droit sur un onglet : fermer, fermer les autres, à gauche, à droite, tout fermer, épingler.
-- [ ] Le rail se déplie pour afficher le libellé de chaque icône.
-- [ ] Méthodes de l'arbre dans une pastille compacte.
-- [ ] Cases de la vue collection : méthode et nom alignés au centre.
-- [ ] Vue collection : aucun libellé de bouton terminé par des points de suspension.
-- [ ] Icônes distinctes pour la matrice d'environnements et l'orientation requête / réponse.
-- [ ] Le serveur de mock n'est plus proposé dans l'application.
-- [ ] Lien vers l'aide dans l'application de bureau.
-- [ ] Chaque zone de l'interface est redimensionnable, et sa taille est conservée.
+- [x] Clic droit sur un onglet : fermer, fermer les autres, à gauche, à droite, tout fermer, épingler.
+- [x] Le rail se déplie pour afficher le libellé de chaque icône.
+- [x] Méthodes de l'arbre dans une pastille compacte.
+- [x] Cases de la vue collection : méthode et nom alignés au centre.
+- [x] Vue collection : aucun libellé de bouton terminé par des points de suspension.
+- [x] Icônes distinctes pour la matrice d'environnements et l'orientation requête / réponse.
+- [x] Le serveur de mock n'est plus proposé dans l'application.
+- [x] Lien vers l'aide dans l'application de bureau.
+- [x] Chaque zone de l'interface est redimensionnable, et sa taille est conservée.
 
 ## Lot B : git dans une collection (app)
-- [ ] Barre en bas : dépôt, branche, fichiers indexés / modifiés / en conflit ou « à jour », commits à tirer et à pousser, dernier fetch. Un clic ouvre git.
+- [x] Barre en bas : dépôt, branche, fichiers indexés / modifiés / en conflit ou « à jour », commits à tirer et à pousser, dernier fetch. Un clic ouvre git.
 
 ## Lot C : thème et paramètres (web et app)
 - [ ] Un seul sélecteur de schéma ; chaque schéma a une version claire et une version sombre ; le mode (système, clair, sombre) reste à part.

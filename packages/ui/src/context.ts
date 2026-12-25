@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import type { AutomationRuns } from "./automation/runs";
 import type { CollectionsStore } from "./collections/store";
 import type { createEnvironments } from "./environments/store";
+import type { Features } from "./features";
 import type { I18n, Language } from "./i18n";
 import type { Agents } from "./settings/agents";
 import type { Settings } from "./settings/settings";
@@ -11,6 +12,7 @@ import type { Fonts } from "./theme/fonts";
 import type { Themes } from "./theme/themes";
 import type { Trees } from "./tree/store";
 import type { Transport } from "./transport";
+import type { Panes } from "./uiState";
 
 /** Services partagés par tous les écrans, fournis par `App`. */
 export interface AppServices {
@@ -34,6 +36,10 @@ export interface AppServices {
   automations: AutomationRuns;
   /** Environnements et variables par collection. */
   environments: ReturnType<typeof createEnvironments>;
+  /** Ce que cet hôte offre ou non (version web). */
+  features: Features;
+  /** Tailles des zones redimensionnables. */
+  panes: Panes;
   /** Familles installées (vide tant que le cœur n'a pas répondu). */
   systemFonts: Accessor<readonly string[]>;
 }

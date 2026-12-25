@@ -70,6 +70,27 @@
   color: var(--uf-color-fg);
 }
 
+@layer components {
+  /* Pastille d'une méthode HTTP : fond à la couleur de la méthode (`currentColor`). */
+  .uf-method {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 3.6em;
+    block-size: 1.65em;
+    padding-inline: 0.4em;
+    border-radius: var(--uf-radius-sm);
+    background-color: currentcolor;
+    font-size: 0.7em;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .uf-method > span {
+    color: var(--uf-color-bg);
+  }
+}
+
 @layer base {
   body {
     overflow: hidden;

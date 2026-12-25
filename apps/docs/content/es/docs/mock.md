@@ -3,7 +3,7 @@
 El servidor mock responde en lugar de una API que todavía no existe, o que no quiere llamar. Solo escucha en este ordenador.
 
 1. Guarde ejemplos en sus solicitudes, o vincule una especificación OpenAPI a la colección.
-2. Abra la herramienta **Servidor mock** e iníciela.
+2. En un terminal, ejecute [`ufetch mock --collection <carpeta>`](cli/mock.md).
 3. Ponga su dirección en `baseUrl`, en un entorno.
 
 ## Qué responde

@@ -4,6 +4,7 @@ import { useApp } from "../context";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Input, Select, Textarea } from "../ui/field";
+import { Split } from "../ui/split";
 import type { GitPanelProps } from "./GitShared";
 import { GitSecrets } from "./GitSecrets";
 
@@ -98,10 +99,10 @@ export function GitChanges({ collectionId, snapshot, busy, act, run, setError }:
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex min-h-0 flex-1 gap-3">
+      <Split id="git-changes" size={288}>
         <section
           aria-label={t("git-files")}
-          className="flex w-72 shrink-0 flex-col gap-2 overflow-auto border-r border-border pr-3"
+          className="flex min-w-0 flex-1 flex-col gap-2 overflow-auto pr-3"
         >
           {files.length === 0 && <p className="text-fg-muted">{t("git-no-changes")}</p>}
           <ul className="flex flex-col gap-0.5">
@@ -144,7 +145,7 @@ export function GitChanges({ collectionId, snapshot, busy, act, run, setError }:
           </div>
         </section>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-auto pl-3">
           {patch ? (
             <>
               <div className="flex flex-wrap items-center gap-1">
@@ -276,7 +277,7 @@ export function GitChanges({ collectionId, snapshot, busy, act, run, setError }:
             </p>
           )}
         </div>
-      </div>
+      </Split>
 
       <section className="flex flex-col gap-2 border-t border-border pt-3">
         <Textarea

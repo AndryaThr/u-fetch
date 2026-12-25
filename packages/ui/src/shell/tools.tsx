@@ -22,7 +22,6 @@ const DIALOGS = {
   // Emporte l'éditeur YAML : chargé à l'ouverture.
   specs: lazy(() => import("../specs/SpecDialog")),
   load: lazy(() => import("../load/LoadDialog")),
-  mock: lazy(() => import("../mock/MockDialog")),
   capture: lazy(() => import("../capture/CaptureDialog")),
   plugins: lazy(() => import("../plugins/PluginsDialog")),
   assistant: lazy(() => import("../assistant/AssistantDialog")),
@@ -40,7 +39,6 @@ export const TOOLS: readonly { id: Tool; icon: IconName; label: string }[] = [
   { id: "watch", icon: "action.watch", label: "watch-title" },
   { id: "load", icon: "app.load", label: "load-title" },
   { id: "specs", icon: "app.specs", label: "spec-title" },
-  { id: "mock", icon: "app.mock", label: "mock-title" },
   { id: "capture", icon: "app.capture", label: "capture-title" },
   { id: "plugins", icon: "app.plugins", label: "plugins-title" },
   { id: "assistant", icon: "protocol.llm", label: "assistant-title" },

@@ -18,6 +18,7 @@ import { Dialog, DialogActions } from "../ui/dialog";
 import { Field, Input, Select, Textarea } from "../ui/field";
 import { ConfirmDialog, ErrorText } from "../ui/notice";
 import { DataTable } from "../ui/table";
+import { Split } from "../ui/split";
 import { useTask } from "../ui/useTask";
 import { LoadChart } from "./LoadChart";
 import { ALL, emptyForm, scenarios, toDraft, toForm, type LoadForm } from "./model";
@@ -441,11 +442,8 @@ export default function LoadDialog({
         if (!running) onClose();
       }}
     >
-      <div className="flex min-h-0 flex-1 gap-3">
-        <fieldset
-          disabled={running}
-          className="flex w-88 shrink-0 flex-col overflow-auto border-r border-border pr-3"
-        >
+      <Split id="load" size={352}>
+        <fieldset disabled={running} className="flex min-w-0 flex-1 flex-col overflow-auto pr-3">
           <section className={section}>
             <Field label={t("load-test")}>
               <Select value={path} onChange={(e) => open(e.target.value)}>
@@ -603,7 +601,7 @@ export default function LoadDialog({
             </div>
           </section>
         </fieldset>
-        <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto pr-1">
+        <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto pr-1 pl-3">
           <div className="flex flex-wrap items-center gap-3">
             {running ? (
               <Button
@@ -664,7 +662,7 @@ export default function LoadDialog({
             </>
           )}
         </section>
-      </div>
+      </Split>
       <DialogActions>
         <Button disabled={running} onClick={onClose}>
           {t("diagnostics-close")}
