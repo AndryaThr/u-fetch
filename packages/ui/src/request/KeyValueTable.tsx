@@ -9,16 +9,19 @@ import type { KeyValueDraft } from "./model";
 const cell =
   "h-row w-full min-w-0 rounded-sm border border-transparent bg-transparent px-2 placeholder:text-fg-muted hover:border-border";
 
-/** Texte `nom: valeur` par ligne → lignes, champs annexes conservés par nom. */
+/**
+ * Texte `nom: valeur` par ligne → lignes, champs annexes conservés par nom. Un `#` en
+ * tête désactive la ligne.
+ */
 function parseBulk(text: string, previous: readonly KeyValueDraft[]): KeyValueDraft[] {
   return text.split(/\r?\n/).flatMap((raw) => {
-    const line = raw.trim();
-    if (line === "" || line.startsWith("#")) return [];
+    const enabled = !raw.trim().startsWith("#");
+    const line = raw.trim().replace(/^#\s*/, "");
     const at = line.indexOf(":");
     const name = (at < 0 ? line : line.slice(0, at)).trim();
     if (name === "") return [];
     const value = at < 0 ? "" : line.slice(at + 1).trim();
-    return [{ ...previous.find((row) => row.name === name), name, value, enabled: true }];
+    return [{ ...previous.find((row) => row.name === name), name, value, enabled }];
   });
 }
 
@@ -56,15 +59,25 @@ export function KeyValueTable({
     setBulk(
       bulk === undefined
         ? rows
-            .filter((row) => row.enabled !== false && row.name !== "")
-            .map((row) => `${row.name}: ${row.value ?? ""}`)
+            .filter((row) => row.name !== "")
+            .map((row) => `${row.enabled === false ? "# " : ""}${row.name}: ${row.value ?? ""}`)
             .join("\n")
         : undefined,
     );
   const shown: readonly KeyValueDraft[] = fixed ? rows : [...rows, { name: "" }];
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="relative flex flex-col gap-2">
+      {!fixed && (
+        <Button
+          variant="ghost"
+          className="absolute top-0 right-0 h-row"
+          aria-pressed={bulk !== undefined}
+          onClick={toggleBulk}
+        >
+          {t("request-kv-bulk")}
+        </Button>
+      )}
       {bulk === undefined ? (
         <table className="w-full min-w-90 table-fixed" aria-label={label}>
           <thead>
@@ -162,7 +175,9 @@ export function KeyValueTable({
         </table>
       ) : (
         <>
-          <p className="text-fg-muted">{t("request-kv-bulk-hint")}</p>
+          <p className="flex min-h-row items-center pr-28 text-fg-muted">
+            {t("request-kv-bulk-hint")}
+          </p>
           <Textarea
             className="w-full font-editor"
             aria-label={t("request-kv-bulk")}
@@ -174,16 +189,6 @@ export function KeyValueTable({
             }}
           />
         </>
-      )}
-      {!fixed && (
-        <Button
-          variant="ghost"
-          className="self-start"
-          aria-pressed={bulk !== undefined}
-          onClick={toggleBulk}
-        >
-          {t("request-kv-bulk")}
-        </Button>
       )}
       {suggestions && (
         <datalist id={listId}>

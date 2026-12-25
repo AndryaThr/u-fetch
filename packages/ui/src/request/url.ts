@@ -37,19 +37,30 @@ function decode(text: string): string {
   }
 }
 
+/** Encode un texte, sauf ses variables `{{…}}`, remplacées à l'envoi. */
 function encode(text: string): string {
-  return encodeURIComponent(text).replace(/[!'()*]/g, (c) => {
-    return `%${c.charCodeAt(0).toString(16).toUpperCase()}`;
-  });
+  return text
+    .split(/(\{\{.*?\}\})/)
+    .map((part, index) =>
+      index % 2
+        ? part
+        : encodeURIComponent(part).replace(
+            /[!'()*]/g,
+            (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+          ),
+    )
+    .join("");
 }
 
-/** Lignes de la table des paramètres tirées de la requête de l'URL. */
+/**
+ * Lignes de la table des paramètres tirées de la requête de l'URL. Les lignes
+ * désactivées de `previous`, que l'URL ne montre pas, gardent leur place.
+ */
 export function paramsFromUrl(url: string, previous: readonly UrlParam[] = []): UrlParam[] {
   const { query } = splitUrl(url);
-  if (query === null || query === "") return [];
-  const unused = [...previous];
+  const unused = previous.filter((row) => row.enabled !== false);
   const rows: UrlParam[] = [];
-  for (const pair of query.split("&")) {
+  for (const pair of (query ?? "").split("&")) {
     if (pair === "") continue;
     const at = pair.indexOf("=");
     const name = decode(at < 0 ? pair : pair.slice(0, at));
@@ -58,7 +69,26 @@ export function paramsFromUrl(url: string, previous: readonly UrlParam[] = []): 
     const old = index < 0 ? undefined : unused.splice(index, 1)[0];
     rows.push({ ...old, name, value, enabled: true });
   }
+  previous.forEach((row, index) => {
+    if (row.enabled === false) rows.splice(index, 0, row);
+  });
   return rows;
+}
+
+/**
+ * Tous les paramètres d'une requête : un fichier peut les ranger dans l'URL, à part,
+ * ou les deux. Comme à l'envoi, ceux que l'URL porte seule passent devant.
+ */
+export function listedParams(url: string, params: readonly UrlParam[] = []): UrlParam[] {
+  const listed = (name: string) => params.some((p) => p.enabled !== false && p.name === name);
+  return [...paramsFromUrl(url).filter((row) => !listed(row.name)), ...params];
+}
+
+/** URL avec tous ses paramètres actifs ; inchangée si elle les porte déjà. */
+export function fullUrl(url: string, params: readonly UrlParam[] = []): string {
+  const inline = new Set(paramsFromUrl(url).map((row) => row.name));
+  const complete = params.every((p) => p.enabled === false || !p.name || inline.has(p.name));
+  return complete ? url : urlWithParams(url, listedParams(url, params));
 }
 
 /** URL dont la requête est reconstruite depuis les lignes actives (ordre conservé). */

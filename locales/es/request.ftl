@@ -5,6 +5,7 @@ request-saving = Guardando…
 request-saved = Guardado
 request-save-error = No se pudo guardar la solicitud.
 request-method = Método
+request-method-choose = Elegir un método
 request-url = URL
 request-url-placeholder = api.ejemplo.es/usuarios
 request-send = Enviar
@@ -39,7 +40,7 @@ request-kv-unnamed = fila sin nombre
 request-kv-remove = Quitar la fila
 request-kv-add = Añadir una fila
 request-kv-bulk = Edición masiva
-request-kv-bulk-hint = Una pareja `nombre: valor` por línea. Las líneas que empiezan por # se ignoran.
+request-kv-bulk-hint = Una pareja `nombre: valor` por línea. Un # inicial desactiva la línea.
 request-kv-empty = Ninguna fila.
 
 ## Cuerpo

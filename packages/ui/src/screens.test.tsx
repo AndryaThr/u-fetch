@@ -113,3 +113,27 @@ describe("favoris de l'accueil", () => {
     await waitFor(() => expect(names()).toEqual(["Trois", "Deux", "Un", "Zoo"]));
   });
 });
+
+describe("requête HTTP", () => {
+  it("choisit la méthode dans un menu, et suit les paramètres entre URL et tableau", async () => {
+    const context = setup();
+    const { user } = context;
+    const url = (await openRequest(context)) as HTMLInputElement;
+    await user.click(screen.getByRole("button", { name: "Choose a method" }));
+    await user.click(await screen.findByRole("menuitem", { name: "PATCH" }));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Method" }).value).toBe("PATCH");
+
+    fireEvent.change(url, { target: { value: "http://h/p?a=1&b=2" } });
+    await user.click(screen.getByRole("checkbox", { name: "Enable a" }));
+    expect(url.value).toBe("http://h/p?b=2");
+    await user.click(screen.getByRole("button", { name: "Bulk edit" }));
+    const text = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bulk edit" });
+    expect(text.value).toBe("# a: 1\nb: 2");
+    fireEvent.change(text, { target: { value: "a: {{token}}\n# b: 2" } });
+    expect(url.value).toBe("http://h/p?a={{token}}");
+    await user.click(screen.getByRole("button", { name: "Bulk edit" }));
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Enable b" }).checked).toBe(
+      false,
+    );
+  });
+});

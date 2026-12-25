@@ -5,6 +5,7 @@ request-saving = Saving…
 request-saved = Saved
 request-save-error = The request could not be saved.
 request-method = Method
+request-method-choose = Choose a method
 request-url = URL
 request-url-placeholder = api.example.com/users
 request-send = Send
@@ -39,7 +40,7 @@ request-kv-unnamed = unnamed row
 request-kv-remove = Remove row
 request-kv-add = Add row
 request-kv-bulk = Bulk edit
-request-kv-bulk-hint = One name: value pair per line. Lines starting with # are ignored.
+request-kv-bulk-hint = One name: value pair per line. A leading # disables the line.
 request-kv-empty = No rows.
 
 ## Body

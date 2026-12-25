@@ -1,9 +1,10 @@
-import { useEffect, useId, useState, type ClipboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type ClipboardEvent, type ReactNode } from "react";
 import type { CoreError, ImplicitHeader } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
+import { Menu, MenuItem } from "../ui/menu";
 import { methodColor } from "../ui/method";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { AuthTab } from "./AuthTab";
@@ -22,7 +23,7 @@ import {
 } from "./model";
 import { ScriptsTab } from "./ScriptsTab";
 import { SettingsTab } from "./SettingsTab";
-import { paramsFromUrl, syncPathParams, urlWithParams } from "./url";
+import { fullUrl, listedParams, paramsFromUrl, syncPathParams, urlWithParams } from "./url";
 
 type Edit = (change: (draft: AnyRequestDraft) => AnyRequestDraft) => void;
 type TabName = "params" | "auth" | "headers" | "body" | "scripts" | "settings" | "docs";
@@ -54,7 +55,6 @@ export function RequestBar({
 }) {
   const { i18n, transport } = useApp();
   const { t } = i18n;
-  const methodsId = useId();
   const http = isRequest(draft) ? draft : undefined;
   const editHttp = (change: (d: RequestDraft) => RequestDraft) =>
     edit((d) => (isRequest(d) ? change(d) : d));
@@ -64,7 +64,7 @@ export function RequestBar({
         ? {
             ...d,
             url,
-            params: paramsFromUrl(url, d.params),
+            params: paramsFromUrl(url, listedParams(d.url, d.params)),
             pathParams: syncPathParams(url, d.pathParams),
           }
         : isLlm(d)
@@ -101,10 +101,9 @@ export function RequestBar({
       {http ? (
         <input
           className={cn(
-            "h-full w-24 rounded-l-md bg-transparent px-3 font-bold outline-none focus-visible:bg-bg-hover",
+            "h-full w-20 rounded-l-md bg-transparent pl-3 font-bold outline-none focus-visible:bg-bg-hover",
             methodColor(http.method),
           )}
-          list={methodsId}
           aria-label={t("request-method")}
           spellCheck={false}
           autoComplete="off"
@@ -114,11 +113,30 @@ export function RequestBar({
       ) : (
         <span className={cn("w-24 px-3 font-bold", methodColor(fixedMethod))}>{fixedMethod}</span>
       )}
-      <datalist id={methodsId}>
-        {COMMON_METHODS.map((method) => (
-          <option key={method} value={method} />
-        ))}
-      </datalist>
+      {http && (
+        <Menu
+          trigger={
+            <button
+              type="button"
+              className="mr-1 inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-fg-muted hover:bg-bg-hover hover:text-fg"
+              aria-label={t("request-method-choose")}
+              title={t("request-method-choose")}
+            >
+              <Icon name="tree.expand" className="size-3.5 rotate-90" />
+            </button>
+          }
+        >
+          {COMMON_METHODS.map((method) => (
+            <MenuItem
+              key={method}
+              className={cn("font-bold", methodColor(method))}
+              onSelect={() => editHttp((d) => ({ ...d, method }))}
+            >
+              {method}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
       <span className="h-5 w-px bg-border" />
       <input
         className="h-full min-w-0 flex-1 rounded-r-md bg-transparent px-3 font-editor outline-none placeholder:text-fg-muted"
@@ -126,7 +144,7 @@ export function RequestBar({
         placeholder={t(isLlm(draft) ? "llm-url-placeholder" : "request-url-placeholder")}
         spellCheck={false}
         autoComplete="off"
-        value={draft.url ?? ""}
+        value={http ? fullUrl(http.url, http.params) : (draft.url ?? "")}
         onChange={(e) => setUrl(e.target.value)}
         onPaste={onPaste}
       />
@@ -210,7 +228,7 @@ export function RequestTabs({
         <TabsContent value="params" className="flex flex-col gap-4 p-3">
           <KeyValueTable
             label={t("request-tab-params")}
-            rows={http.params ?? []}
+            rows={listedParams(http.url, http.params)}
             onChange={(params) =>
               editHttp((d) => ({ ...d, params, url: urlWithParams(d.url, params) }))
             }

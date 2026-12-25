@@ -5,6 +5,7 @@ request-saving = Enregistrement…
 request-saved = Enregistré
 request-save-error = La requête n’a pas pu être enregistrée.
 request-method = Méthode
+request-method-choose = Choisir une méthode
 request-url = URL
 request-url-placeholder = api.exemple.fr/utilisateurs
 request-send = Envoyer
@@ -39,7 +40,7 @@ request-kv-unnamed = ligne sans nom
 request-kv-remove = Retirer la ligne
 request-kv-add = Ajouter une ligne
 request-kv-bulk = Édition en masse
-request-kv-bulk-hint = Une paire `nom: valeur` par ligne. Les lignes commençant par # sont ignorées.
+request-kv-bulk-hint = Une paire `nom: valeur` par ligne. Un # en tête désactive la ligne.
 request-kv-empty = Aucune ligne.
 
 ## Corps

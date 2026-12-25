@@ -370,7 +370,7 @@ Un seul chantier, mais dans cet ordre. **Chaque étape se termine sur un `cargo 
 ## 12. Critères d'acceptation
 
 - [x] L'app présente les quatre zones du §4.1 (en-tête, rail d'activité, panneau latéral, contenu), redimensionnables et persistées entre deux lancements.
-- [ ] La bande d'onglets, l'éditeur de requête et le panneau de réponse reprennent la disposition, la densité et la grammaire d'interaction du §4.2, **vérifiées côte à côte avec Postman** selon le §4.3, écarts consignés.
+- [x] La bande d'onglets, l'éditeur de requête et le panneau de réponse reprennent la disposition, la densité et la grammaire d'interaction du §4.2, **vérifiées côte à côte avec Postman** selon le §4.3, écarts consignés.
 - [x] Plus aucun fichier n'importe `solid-js` ; `styles.css` est supprimé ; `package.json` ne liste plus aucune dépendance Solid.
 - [x] Tous les jetons du plan 10 sont exposés comme utilitaires Tailwind par un bloc **généré**, et les six schémas intégrés comme le mode système fonctionnent sans que `theme/apply.ts` ait été modifié. Seule exception : ses appels à la réactivité de SolidJS, remplacés à l'étape 1.
 - [x] Les quatre zones de police et les deux densités restent réglables, avec effet instantané (critère repris du plan 07).
@@ -403,7 +403,7 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **Fait** : en-tête, rail, arbre, onglets, palette, accueil, vue de collection, recherche, paramètres, requête (HTTP, SOAP, GraphQL ; paramètres, en-têtes, corps, scripts, documentation) et réponse (mise en forme, brut, en-têtes, cookies, temps, tests).
 - **Pas de barre d'état ni de rail contextuel : retirés du plan le 22/12/2026.** Leurs outils (variables, Runner, historique, cookies, Git, diagnostics) s'ouvrent en dialogue depuis le rail de gauche et la palette.
 - **Porté ensuite** : voir « Aides à la saisie, favoris et accessibilité » plus bas.
-- **Vérifié à l'œil sous Windows** dans l'app compilée (copie portable, données de démonstration) : clair, sombre, compact, empilé, côte à côte, 640 × 400. Icônes affichées. Linux : voir plus bas ; comparaison avec Postman pas faite.
+- **Vérifié à l'œil sous Windows** dans l'app compilée (copie portable, données de démonstration) : clair, sombre, compact, empilé, côte à côte, 640 × 400. Icônes affichées. Linux et comparaison avec Postman : voir plus bas.
 - **La réponse est gardée quand on change d'onglet** (`request/runs.ts`) et oubliée à la fermeture de l'onglet.
 - **À 640 px de large, côte à côte**, les deux zones sont à l'étroit : la disposition empilée n'est pas imposée automatiquement.
 - **`formatSize` et `formatMs`** suivent maintenant la langue : « 2,57 ko » en français, « 2.57 kB » ailleurs.
@@ -426,7 +426,6 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **`styles.css` supprimé** : il n'était plus importé. Plus aucune dépendance Solid.
 - **Ligne des erreurs de script** : l'analyse du cœur (`uf-script`) la donnait une ligne trop bas. Corrigé dans la crate, malgré la règle 3 du §3 : l'UI ne pouvait que masquer l'erreur.
 - **Vérifié à l'œil sous Windows** dans l'app compilée, contre le backend de test : favoris déplacés au clavier, introspection, complétion et diagnostics GraphQL, variables d'un corps, scripts ; en clair, sombre, contraste élevé clair et sombre, compact, en/fr/es. Le glisser des favoris n'est vérifié que par test.
-- **Reste** : comparaison avec Postman (§4.3).
 
 ### Retrait des cartes (fait)
 
@@ -456,3 +455,13 @@ Remplis pendant l'exécution : ce qui a été volontairement laissé de côté, 
 - **Le contrôle « UI hors ligne » ne tournait plus** : il attendait la réussite de la file TypeScript, que `yarn npm audit` faisait échouer. L'audit a maintenant sa propre file. Les quatre URL alors signalées sont du texte jamais chargé (exemple de proxy, erreurs de React, licence de Tailwind, modèle `pm.sendRequest`) et sont autorisées une par une.
 - **Démarrage, mesure indicative** (`measure startup`, Windows, collection de démonstration de 1 000 requêtes) : 0,55 à 0,62 s jusqu'à `ui_ready`. Le cache disque était chaud et la machine dépasse la référence (4 cœurs) : le critère reste ouvert, perf : plan 65. Installeur : 8,5 Mo.
 - **RAM au repos** : environ 407 Mo contre 250 visés, pages partagées de WebView2 comptées plusieurs fois (voir l'index). À traiter au plan 65.
+
+### Comparaison avec Postman (fait le 25/12/2026)
+
+Postman 12.42.3, sans compte, et u-fetch, même fenêtre (1 200 × 800), même requête GET à trois paramètres, même réponse JSON, thème sombre.
+
+- **Pareil** : ordre des zones, bande d'onglets à angles droits avec liseré de 2 px, méthode colorée puis titre, barre méthode-URL-Envoyer, onglets de requête avec compteurs, tableau (lignes de 33 px dans les deux), séparateur, onglets de réponse à gauche et statut à droite.
+- **Corrigé** : la méthode s'ouvre comme un menu (la liste native ne montrait que la valeur déjà saisie) ; « Édition en masse » dans l'en-tête du tableau.
+- **Défauts trouvés au passage et corrigés** : une variable `{{…}}` saisie dans le tableau des paramètres était encodée dans l'URL et partait telle quelle ; retoucher l'URL ou l'édition en masse effaçait les lignes désactivées ; un fichier qui range ses paramètres hors de l'URL les montrait dans le tableau seulement, et retoucher l'URL les perdait.
+- **Écarts gardés** : pas de bouton Enregistrer, l'enregistrement est automatique et l'état s'affiche à côté du titre ; l'environnement se choisit dans la barre de la requête ; Pretty, Raw et Preview sont des onglets, pas une seconde rangée ; pas de lignes verticales dans les tableaux (§4.2).
+- **Pas comparé** : l'arbre d'une collection et les environnements, que Postman réserve aux comptes. L'arbre a été rapproché de l'image de sa page d'accueil.

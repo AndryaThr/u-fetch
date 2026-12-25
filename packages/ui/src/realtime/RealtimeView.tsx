@@ -18,7 +18,13 @@ import { formatMs } from "../request/response";
 import type { Run } from "../request/runs";
 import { ScriptConsole } from "../request/ScriptConsole";
 import { UrlVariables } from "../request/UrlVariables";
-import { paramsFromUrl, syncPathParams, urlWithParams } from "../request/url";
+import {
+  fullUrl,
+  listedParams,
+  paramsFromUrl,
+  syncPathParams,
+  urlWithParams,
+} from "../request/url";
 import type { SaveState } from "../request/useRequest";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
@@ -143,7 +149,8 @@ export default function RealtimeView({
   const manual = stomp?.subscriptions?.some(
     (s) => s.ack && s.ack !== "auto" && s.autoAck === false,
   );
-  const address = String(draft[addressKey] ?? "");
+  const typed = String(draft[addressKey] ?? "");
+  const address = addressKey === "url" ? fullUrl(typed, draft.params) : typed;
   const active = isOpen(state.phase);
   const open = state.phase === "open";
   const connect = () => {
@@ -267,7 +274,7 @@ export default function RealtimeView({
                   [addressKey]: url,
                   ...(["graphql", "grpc", "mqtt", "mcp"].includes(protocol)
                     ? {}
-                    : { params: paramsFromUrl(url, d.params) }),
+                    : { params: paramsFromUrl(url, listedParams(d.url, d.params)) }),
                   ...(protocol === "sse" ? { pathParams: syncPathParams(url, d.pathParams) } : {}),
                 }))
               }
@@ -374,7 +381,7 @@ export default function RealtimeView({
               <TabsContent value="params" className="flex flex-col gap-4 p-3">
                 <KeyValueTable
                   label={t("request-tab-params")}
-                  rows={draft.params ?? []}
+                  rows={listedParams(typed, draft.params)}
                   onChange={(params) =>
                     edit((d) => ({ ...d, params, url: urlWithParams(d.url, params) }))
                   }
