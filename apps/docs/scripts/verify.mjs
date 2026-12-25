@@ -9,6 +9,12 @@ const REQUIRED = [
   "sitemap.xml",
   "robots.txt",
   "og-image.png",
+  "favicon.svg",
+  "favicon.ico",
+  "search.js",
+  "search.json",
+  "docs/format/index.html",
+  "docs/format-reference/index.html",
   "downloads/index.html",
   "fr/index.html",
   "es/index.html",
@@ -48,15 +54,20 @@ export function verifyDist(dist, root) {
   }
   let links = 0;
   const htmlFiles = files(dist).filter((file) => file.endsWith(".html"));
-  for (const file of htmlFiles) {
-    const html = readFileSync(file, "utf8");
+  const pages = new Map(htmlFiles.map((file) => [file, readFileSync(file, "utf8")]));
+  for (const [file, html] of pages) {
     for (const match of html.matchAll(/href="([^"]+)"/g)) {
       const target = match[1];
-      if (!target.startsWith("/") || target.startsWith("//")) continue;
+      if (/^(?:[a-z][a-z+.-]*:|\/\/)/.test(target)) continue;
       links += 1;
-      const path = target.split("#")[0].split("?")[0];
-      const candidate = path.endsWith("/") ? join(dist, path, "index.html") : join(dist, path);
-      if (!existsSync(candidate))
+      const [path, anchor] = target.split("?")[0].split("#");
+      const candidate = !path
+        ? file
+        : path.endsWith("/")
+          ? join(dist, path, "index.html")
+          : join(dist, path);
+      const known = path === "" || (path.startsWith("/") && existsSync(candidate));
+      if (!known || (anchor && !pages.get(candidate)?.includes(`id="${decodeURI(anchor)}"`)))
         throw new Error(`lien interne cassé dans ${relative(dist, file)} : ${target}`);
     }
   }

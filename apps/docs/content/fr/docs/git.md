@@ -1,0 +1,27 @@
+# Git
+
+Une collection est un dossier dans un dépôt Git : le sien, ou celui de votre projet. u-fetch utilise le Git installé sur votre ordinateur, avec vos clés et votre configuration. Rien ne part sans une action de votre part.
+
+## Au quotidien
+
+Ouvrez l’outil **Git** :
+
+1. **Changements** liste les fichiers modifiés. Cochez des fichiers, ou seulement des lignes.
+2. Écrivez un message et committez. Le scan de secrets lit d’abord les fichiers, et arrête le commit s’il trouve un jeton ou un mot de passe.
+3. **Pull**, puis **Push**.
+
+Branches, dépôts distants, étiquettes, remisages, rebase interactif et graphe de l’historique sont dans la même fenêtre. Avant une opération dangereuse, un aperçu dit ce qui sera perdu ; **Annuler** revient une opération en arrière.
+
+## Conflits
+
+Les fichiers sont fusionnés champ par champ, pas ligne par ligne. Si un collègue change l’adresse et vous un en-tête, il n’y a pas de conflit. Quand le même champ a changé des deux côtés, vous choisissez la version, champ par champ.
+
+Pour avoir la même fusion avec `git merge` dans un terminal, choisissez d’installer le driver de fusion.
+
+## Historique d’une requête
+
+Le menu d’une requête montre ses versions, qui a changé chaque champ, et restaure une ancienne version.
+
+## Ce qui n’est jamais committé
+
+Le dossier `.ufetch/` contient l’historique, les cookies et les valeurs courantes des variables. Le fichier `.gitignore` écrit par u-fetch l’exclut. Les secrets sont dans le trousseau du système.

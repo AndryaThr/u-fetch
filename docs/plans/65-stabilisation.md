@@ -19,4 +19,4 @@ Audits, documentation complète, gel du format v1, budgets revérifiés avant la
 ## Critères d'acceptation
 - [ ] Aucun problème bloquant ouvert à l'issue des audits.
 - [ ] Tous les budgets de performance respectés sur Windows et Linux.
-- [ ] Spécification du format v1 ajoutée au site de documentation.
+- [x] Spécification du format v1 ajoutée au site de documentation. `/docs/format/` (règles, engagement de compatibilité) et `/docs/format-reference/` (générée depuis `schemas/`), en trois langues.

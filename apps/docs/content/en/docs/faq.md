@@ -1,0 +1,41 @@
+# Questions and answers
+
+## Do I need an account?
+
+No. There is no account, no server of ours and no telemetry.
+
+## Where is my data?
+
+In the folder of each collection, as text files. The history, the cookies and the current values stay in its `.ufetch/` folder, on this computer. Secrets are in the keychain of your system.
+
+## How do I share a collection?
+
+With Git: push the folder to a repository your team can read. See [Git](git.md).
+
+## Why do the scripts not run?
+
+The collection is not approved yet. Read its scripts, then choose **Approve scripts**. In a terminal: [`ufetch collections trust`](cli/collections.md).
+
+## A certificate is refused
+
+The server uses an authority your system does not know. Add it in the settings, under certificates. Turning the check off hides the problem from you too: avoid it outside a test server.
+
+## Requests fail behind a proxy
+
+u-fetch follows the proxy of the system. Set another one in **Settings > Proxy**, with its exclusions.
+
+## A secret is missing
+
+The value is not in the keychain of this computer. Type it when u-fetch asks for it, or pass `UFETCH_VAR_<name>` in a terminal. On a Linux without a keychain, only the second way is available.
+
+## Can I edit the files by hand?
+
+Yes. The application shows the change at once. A [JSON Schema](format-reference.md) gives completion in your editor, and [`ufetch fmt`](cli/fmt.md) puts a file back in order.
+
+## Will my files still open in future versions?
+
+Yes: see the commitment in [File format](format.md#compatibility).
+
+## Which systems are supported?
+
+Windows and Linux, and a [web version](web.md).

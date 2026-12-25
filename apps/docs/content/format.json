@@ -1,0 +1,1358 @@
+{
+  "Automatisation `automations/*.auto.yaml`.": {
+    "en": "Automation `automations/*.auto.yaml`.",
+    "es": "Automatización `automations/*.auto.yaml`."
+  },
+  "Durée maximale de toute l'exécution : arrêt propre au-delà.": {
+    "en": "Longest duration of the whole run: it stops cleanly beyond it.",
+    "es": "Duración máxima de toda la ejecución: parada limpia al superarla."
+  },
+  "Fichiers écrits à la fin de l'automatisation.": {
+    "en": "Files written at the end of the automation.",
+    "es": "Archivos escritos al final de la automatización."
+  },
+  "Entrée `{{inputs.<nom>}}`, fournie au lancement.": {
+    "en": "Input `{{inputs.<nom>}}`, given at launch.",
+    "es": "Entrada `{{inputs.<nom>}}`, indicada al lanzar."
+  },
+  "Valeur masquée partout.": {
+    "en": "Value masked everywhere.",
+    "es": "Valor oculto en todas partes."
+  },
+  "Réglages communs à toutes les étapes.": {
+    "en": "Settings shared by every step.",
+    "es": "Ajustes comunes a todos los pasos."
+  },
+  "Attente entre la fin d'une requête et le début de la suivante.": {
+    "en": "Wait between the end of a request and the start of the next one.",
+    "es": "Espera entre el final de una solicitud y el inicio de la siguiente."
+  },
+  "Attente en millisecondes, fixe ou tirée au hasard entre deux bornes.": {
+    "en": "Wait in milliseconds, fixed or drawn at random between two bounds.",
+    "es": "Espera en milisegundos, fija o al azar entre dos límites."
+  },
+  "Au plus `requests` requêtes par fenêtre glissante de `perSeconds` secondes.": {
+    "en": "At most `requests` requests per sliding window of `perSeconds` seconds.",
+    "es": "Como máximo `requests` solicitudes por ventana deslizante de `perSeconds` segundos."
+  },
+  "Suite donnée à l'échec d'une étape.": {
+    "en": "What happens when a step fails.",
+    "es": "Qué hacer cuando falla un paso."
+  },
+  "Étape : une requête de la collection (`request`), une requête intégrée (`http`, `graphql`, `soap`) ou un groupe d'étapes (`group`).": {
+    "en": "Step: a request of the collection (`request`), an inline request (`http`, `graphql`, `soap`) or a group of steps (`group`).",
+    "es": "Paso: una solicitud de la colección (`request`), una solicitud integrada (`http`, `graphql`, `soap`) o un grupo de pasos (`group`)."
+  },
+  "Condition `{{ … }}` : fausse, l'étape est ignorée.": {
+    "en": "Condition `{{ … }}`: when false, the step is skipped.",
+    "es": "Condición `{{ … }}`: si es falsa, el paso se omite."
+  },
+  "Répétition de l'étape ou du groupe.": {
+    "en": "Repeats the step or the group.",
+    "es": "Repetición del paso o del grupo."
+  },
+  "Choix conditionnel : la première condition vraie, sinon `else`.": {
+    "en": "Conditional choice: the first true condition, otherwise `else`.",
+    "es": "Elección condicional: la primera condición verdadera; si no, `else`."
+  },
+  "Branches exécutées simultanément, puis réunies.": {
+    "en": "Branches run at the same time, then joined.",
+    "es": "Ramas ejecutadas a la vez y luego reunidas."
+  },
+  "Jonction des branches parallèles : `all` (défaut) ou `any`.": {
+    "en": "How parallel branches join: `all` (default) or `any`.",
+    "es": "Unión de las ramas paralelas: `all` (por defecto) o `any`."
+  },
+  "Identifiant d'une requête de la collection.": {
+    "en": "Identifier of a request of the collection.",
+    "es": "Identificador de una solicitud de la colección."
+  },
+  "Champs remplacés dans la requête référencée ; les listes sont fusionnées par `name`.": {
+    "en": "Fields replaced in the referenced request; lists are merged by `name`.",
+    "es": "Campos reemplazados en la solicitud referenciada; las listas se combinan por `name`."
+  },
+  "Connexions intégrées (plan 41).": {
+    "en": "Inline connections.",
+    "es": "Conexiones integradas."
+  },
+  "Appel gRPC intégré (plan 47).": {
+    "en": "Inline gRPC call.",
+    "es": "Llamada gRPC integrada."
+  },
+  "Connexion MQTT intégrée (plan 48).": {
+    "en": "Inline MQTT connection.",
+    "es": "Conexión MQTT integrada."
+  },
+  "Serveur MCP intégré (plan 51).": {
+    "en": "Inline MCP server.",
+    "es": "Servidor MCP integrado."
+  },
+  "Nom d'une connexion gardée ouverte après l'étape. Sans requête, l'étape reprend cette connexion.": {
+    "en": "Name of a connection kept open after the step. Without a request, the step reuses that connection.",
+    "es": "Nombre de una conexión que sigue abierta después del paso. Sin solicitud, el paso retoma esa conexión."
+  },
+  "Ce que fait l'étape sur sa connexion, dans l'ordre.": {
+    "en": "What the step does on its connection, in order.",
+    "es": "Lo que hace el paso en su conexión, en orden."
+  },
+  "Variables visibles pendant cette étape seulement.": {
+    "en": "Variables visible during this step only.",
+    "es": "Variables visibles solo durante este paso."
+  },
+  "Attente supplémentaire avant cette étape.": {
+    "en": "Extra wait before this step.",
+    "es": "Espera adicional antes de este paso."
+  },
+  "Attente après cette étape, avant la suivante.": {
+    "en": "Wait after this step, before the next one.",
+    "es": "Espera después de este paso, antes del siguiente."
+  },
+  "Éléments à cumuler dans `steps.<id>.collected` : JSONPath, ou XPath (`/…`).": {
+    "en": "Items to gather in `steps.<id>.collected`: JSONPath, or XPath (`/…`).",
+    "es": "Elementos que se acumulan en `steps.<id>.collected`: JSONPath, o XPath (`/…`)."
+  },
+  "Parcours des pages d'une liste.": {
+    "en": "Goes through the pages of a list.",
+    "es": "Recorrido de las páginas de una lista."
+  },
+  "Fichiers écrits à chaque exécution de l'étape.": {
+    "en": "Files written each time the step runs.",
+    "es": "Archivos escritos en cada ejecución del paso."
+  },
+  "Boucle d'une étape ou d'un groupe : un seul de `forEach`, `times`, `while` et `until`.": {
+    "en": "Loop of a step or a group: only one of `forEach`, `times`, `while` and `until`.",
+    "es": "Bucle de un paso o de un grupo: solo uno de `forEach`, `times`, `while` y `until`."
+  },
+  "Nom de l'élément : `{{loop.<as>}}` (par défaut `item`).": {
+    "en": "Name of the item: `{{loop.<as>}}` (`item` by default).",
+    "es": "Nombre del elemento: `{{loop.<as>}}` (`item` por defecto)."
+  },
+  "Condition lue avant chaque itération.": {
+    "en": "Condition read before each iteration.",
+    "es": "Condición leída antes de cada iteración."
+  },
+  "Condition lue après chaque itération.": {
+    "en": "Condition read after each iteration.",
+    "es": "Condición leída después de cada iteración."
+  },
+  "Obligatoire avec `while` et `until`, qui échouent s'il est atteint.": {
+    "en": "Required with `while` and `until`, which fail when it is reached.",
+    "es": "Obligatorio con `while` y `until`, que fallan si se alcanza."
+  },
+  "Attente entre deux itérations et entre deux requêtes d'un groupe.": {
+    "en": "Wait between two iterations and between two requests of a group.",
+    "es": "Espera entre dos iteraciones y entre dos solicitudes de un grupo."
+  },
+  "Condition lue après chaque itération : vraie, la boucle se termine.": {
+    "en": "Condition read after each iteration: when true, the loop ends.",
+    "es": "Condición leída después de cada iteración: si es verdadera, el bucle termina."
+  },
+  "Itérations simultanées (plan 58) ; séquentiel jusque-là.": {
+    "en": "Iterations run at the same time; one by one when absent.",
+    "es": "Iteraciones simultáneas; una a una si falta."
+  },
+  "Expression `{{ … }}`, liste écrite, ou fichier CSV/JSON de la collection.": {
+    "en": "Expression `{{ … }}`, written list, or CSV/JSON file of the collection.",
+    "es": "Expresión `{{ … }}`, lista escrita o archivo CSV/JSON de la colección."
+  },
+  "Suite donnée à l'échec d'une itération. `retry` la rejoue une fois, puis arrête la boucle si elle échoue encore.": {
+    "en": "What happens when an iteration fails. `retry` plays it once more, then stops the loop if it fails again.",
+    "es": "Qué hacer cuando falla una iteración. `retry` la repite una vez y detiene el bucle si vuelve a fallar."
+  },
+  "Étapes répétées ou exécutées ensemble.": {
+    "en": "Steps repeated or run together.",
+    "es": "Pasos repetidos o ejecutados juntos."
+  },
+  "Branche conditionnelle d'une étape `branch` : la première condition vraie l'emporte, sinon `else: true`.": {
+    "en": "Conditional branch of a `branch` step: the first true condition wins, otherwise `else: true`.",
+    "es": "Rama condicional de un paso `branch`: gana la primera condición verdadera; si no, `else: true`."
+  },
+  "Repli quand aucune condition n'est vraie ; doit valoir `true` et venir en dernier.": {
+    "en": "Fallback when no condition is true; must be `true` and come last.",
+    "es": "Alternativa cuando ninguna condición es verdadera; debe valer `true` e ir al final."
+  },
+  "Branche d'une étape `parallel`.": {
+    "en": "Branch of a `parallel` step.",
+    "es": "Rama de un paso `parallel`."
+  },
+  "Condition de réussite d'une jonction de branches parallèles.": {
+    "en": "When joining parallel branches counts as a success.",
+    "es": "Condición de éxito al unir ramas paralelas."
+  },
+  "Requête HTTP `*.req.yaml`. `method` est libre (PURGE, PROPFIND…).": {
+    "en": "HTTP request `*.req.yaml`. `method` is free (PURGE, PROPFIND…).",
+    "es": "Solicitud HTTP `*.req.yaml`. `method` es libre (PURGE, PROPFIND…)."
+  },
+  "Réglages propres à la requête, au-dessus de ceux des dossiers et de la collection.": {
+    "en": "Settings of this request, above those of its folders and of the collection.",
+    "es": "Ajustes propios de la solicitud, por encima de los de sus carpetas y de la colección."
+  },
+  "Attentes vérifiées sans script après la réponse (plan 27).": {
+    "en": "Expectations checked after the response, without a script.",
+    "es": "Expectativas comprobadas después de la respuesta, sin script."
+  },
+  "Paire nom/valeur (paramètre, header, variable de dossier).": {
+    "en": "Name/value pair (parameter, header, folder variable).",
+    "es": "Par nombre/valor (parámetro, cabecera, variable de carpeta)."
+  },
+  "Body d'une requête. `src` : fichier relatif à la collection (binaire, ou body volumineux externalisé dans un fichier voisin).": {
+    "en": "Body of a request. `src`: file relative to the collection (binary, or a large body moved to a neighbouring file).",
+    "es": "Cuerpo de una solicitud. `src`: archivo relativo a la colección (binario, o cuerpo voluminoso guardado en un archivo vecino)."
+  },
+  "Type de body.": {
+    "en": "Body type.",
+    "es": "Tipo de cuerpo."
+  },
+  "Champ d'un body `form` ou `urlencoded`.": {
+    "en": "Field of a `form` or `urlencoded` body.",
+    "es": "Campo de un cuerpo `form` o `urlencoded`."
+  },
+  "Content-Type de la partie (form-data) ; absent : déduit par libcurl.": {
+    "en": "Content-Type of the part (form-data); when absent, deduced by libcurl.",
+    "es": "Content-Type de la parte (form-data); si falta, lo deduce libcurl."
+  },
+  "Type d'un champ de formulaire.": {
+    "en": "Type of a form field.",
+    "es": "Tipo de un campo de formulario."
+  },
+  "Scripts d'un élément (plan 26).": {
+    "en": "Scripts of an item.",
+    "es": "Scripts de un elemento."
+  },
+  "API des scripts : `pm` (défaut), `insomnia`, `bru` ou `jetbrains`.": {
+    "en": "API of the scripts: `pm` (default), `insomnia`, `bru` or `jetbrains`.",
+    "es": "API de los scripts: `pm` (por defecto), `insomnia`, `bru` o `jetbrains`."
+  },
+  "Réglages par défaut des requêtes ; aussi la forme de `settings.requestDefaults` d'une collection, d'un dossier ou d'une requête.": {
+    "en": "Default settings of requests; also the shape of `settings.requestDefaults` of a collection, a folder or a request.",
+    "es": "Ajustes por defecto de las solicitudes; también la forma de `settings.requestDefaults` de una colección, una carpeta o una solicitud."
+  },
+  "Liste de chiffrements au format OpenSSL ; absent : ceux de libcurl.": {
+    "en": "Cipher list in OpenSSL format; when absent, those of libcurl.",
+    "es": "Lista de cifrados en formato OpenSSL; si falta, los de libcurl."
+  },
+  "Passer en HTTP/3 si le serveur l'annonce (`Alt-Svc`), avec `httpVersion: auto`.": {
+    "en": "Move to HTTP/3 when the server announces it (`Alt-Svc`), with `httpVersion: auto`.",
+    "es": "Pasar a HTTP/3 si el servidor lo anuncia (`Alt-Svc`), con `httpVersion: auto`."
+  },
+  "Ne pas ajouter de `Referer` en suivant une redirection.": {
+    "en": "Do not add a `Referer` when following a redirect.",
+    "es": "No añadir `Referer` al seguir una redirección."
+  },
+  "`system`, `none` ou URL du proxy.": {
+    "en": "`system`, `none` or the URL of the proxy.",
+    "es": "`system`, `none` o la URL del proxy."
+  },
+  "Au-delà, le body de réponse est écrit sur disque (Mo).": {
+    "en": "Beyond this size, the response body is written to disk (MB).",
+    "es": "A partir de este tamaño, el cuerpo de la respuesta se escribe en disco (MB)."
+  },
+  "Résolution DNS forcée.": {
+    "en": "Forced DNS resolution.",
+    "es": "Resolución DNS forzada."
+  },
+  "Attentes vérifiées après la réponse, sans script (plan 27). ```yaml expect: status: [200, 201] headers: { Content-Type: application/json } maxTimeMs: 500 ```": {
+    "en": "Expectations checked after the response, without a script. ```yaml expect: status: [200, 201] headers: { Content-Type: application/json } maxTimeMs: 500 ```",
+    "es": "Expectativas comprobadas después de la respuesta, sin script. ```yaml expect: status: [200, 201] headers: { Content-Type: application/json } maxTimeMs: 500 ```"
+  },
+  "Schéma JSON auquel la réponse doit se conformer (plan 54).": {
+    "en": "JSON Schema that the response must follow.",
+    "es": "Esquema JSON que debe cumplir la respuesta."
+  },
+  "Requête GraphQL `*.gql.yaml` : une requête HTTP enrichie, sans body classique.": {
+    "en": "GraphQL request `*.gql.yaml`: an enriched HTTP request, without an ordinary body.",
+    "es": "Solicitud GraphQL `*.gql.yaml`: una solicitud HTTP enriquecida, sin cuerpo clásico."
+  },
+  "Fichier SDL de la collection (`specs/x.graphql`) ; sinon introspection.": {
+    "en": "SDL file of the collection (`specs/x.graphql`); otherwise introspection.",
+    "es": "Archivo SDL de la colección (`specs/x.graphql`); si no, introspección."
+  },
+  "Transport d'une requête GraphQL. `ws` et `sse` ouvrent une session, pour les subscriptions ; `multipart` envoie des fichiers.": {
+    "en": "Transport of a GraphQL request. `ws` and `sse` open a session, for subscriptions; `multipart` sends files.",
+    "es": "Transporte de una solicitud GraphQL. `ws` y `sse` abren una sesión, para las suscripciones; `multipart` envía archivos."
+  },
+  "Requête et variables GraphQL d'un fichier `*.gql.yaml`.": {
+    "en": "GraphQL query and variables of a `*.gql.yaml` file.",
+    "es": "Consulta y variables GraphQL de un archivo `*.gql.yaml`."
+  },
+  "Lot : la réponse est alors un tableau.": {
+    "en": "Batch: the response is then an array.",
+    "es": "Lote: la respuesta es entonces un array."
+  },
+  "N'envoie que l'empreinte de la requête, puis son texte si le serveur ne la connaît pas.": {
+    "en": "Sends only the hash of the query, then its text if the server does not know it.",
+    "es": "Envía solo la huella de la consulta y luego su texto si el servidor no la conoce."
+  },
+  "Compare chaque réponse au schéma (types et nullabilité).": {
+    "en": "Compares each response with the schema (types and nullability).",
+    "es": "Compara cada respuesta con el esquema (tipos y nulabilidad)."
+  },
+  "Contenu de `connection_init` (transport `ws`).": {
+    "en": "Content of `connection_init` (`ws` transport).",
+    "es": "Contenido de `connection_init` (transporte `ws`)."
+  },
+  "Fichier envoyé pour une variable `Upload` (transport `multipart`).": {
+    "en": "File sent for an `Upload` variable (`multipart` transport).",
+    "es": "Archivo enviado para una variable `Upload` (transporte `multipart`)."
+  },
+  "Chemin dans les variables : `input.photo`, `files.0`.": {
+    "en": "Path in the variables: `input.photo`, `files.0`.",
+    "es": "Ruta en las variables: `input.photo`, `files.0`."
+  },
+  "Fichier, relatif à la collection.": {
+    "en": "File, relative to the collection.",
+    "es": "Archivo, relativo a la colección."
+  },
+  "Opération envoyée avec celle du fichier, dans le même lot.": {
+    "en": "Operation sent with the one of the file, in the same batch.",
+    "es": "Operación enviada con la del archivo, en el mismo lote."
+  },
+  "Absent : la requête du fichier.": {
+    "en": "When absent: the query of the file.",
+    "es": "Si falta: la consulta del archivo."
+  },
+  "Requête SOAP `*.soap.yaml` : une enveloppe, guidée par un WSDL s'il y en a un.": {
+    "en": "SOAP request `*.soap.yaml`: an envelope, guided by a WSDL if there is one.",
+    "es": "Solicitud SOAP `*.soap.yaml`: un sobre, guiado por un WSDL si existe."
+  },
+  "Fichier WSDL de la collection (`specs/x.wsdl`).": {
+    "en": "WSDL file of the collection (`specs/x.wsdl`).",
+    "es": "Archivo WSDL de la colección (`specs/x.wsdl`)."
+  },
+  "Version de SOAP.": {
+    "en": "SOAP version.",
+    "es": "Versión de SOAP."
+  },
+  "Opération du WSDL et options d'envoi d'une requête SOAP.": {
+    "en": "WSDL operation and sending options of a SOAP request.",
+    "es": "Operación del WSDL y opciones de envío de una solicitud SOAP."
+  },
+  "Une Fault ne fait plus échouer l'envoi.": {
+    "en": "A Fault no longer makes the request fail.",
+    "es": "Una Fault ya no hace fallar el envío."
+  },
+  "Compare la réponse au schéma du WSDL ; un écart est un test en échec.": {
+    "en": "Compares the response with the schema of the WSDL; a difference is a failed test.",
+    "es": "Compara la respuesta con el esquema del WSDL; una diferencia es una prueba fallida."
+  },
+  "Pièces jointes en XOP ; sinon à côté de l'enveloppe (SwA).": {
+    "en": "Attachments in XOP; otherwise next to the envelope (SwA).",
+    "es": "Adjuntos en XOP; si no, junto al sobre (SwA)."
+  },
+  "WS-Security : `UsernameToken`, `Timestamp`, signature X.509, chiffrement XML-Enc et assertion SAML 2.0. Tous les blocs avancés sont facultatifs.": {
+    "en": "WS-Security: `UsernameToken`, `Timestamp`, X.509 signature, XML-Enc encryption and SAML 2.0 assertion. Every advanced block is optional.",
+    "es": "WS-Security: `UsernameToken`, `Timestamp`, firma X.509, cifrado XML-Enc y aserción SAML 2.0. Todos los bloques avanzados son opcionales."
+  },
+  "Écriture du mot de passe d'un `UsernameToken`.": {
+    "en": "How the password of a `UsernameToken` is written.",
+    "es": "Escritura de la contraseña de un `UsernameToken`."
+  },
+  "Clé et certificat d'une signature XML-DSig enveloppée (lot P5). Un champ peut être un chemin relatif à la collection ou un PEM inline.": {
+    "en": "Key and certificate of an enveloped XML-DSig signature. A field can be a path relative to the collection or an inline PEM.",
+    "es": "Clave y certificado de una firma XML-DSig incluida. Un campo puede ser una ruta relativa a la colección o un PEM escrito en el archivo."
+  },
+  "Clé privée RSA au format PEM (PKCS#8 ou PKCS#1).": {
+    "en": "RSA private key in PEM format (PKCS#8 or PKCS#1).",
+    "es": "Clave privada RSA en formato PEM (PKCS#8 o PKCS#1)."
+  },
+  "Certificat X.509 PEM, envoyé avec la requête (`wsse:BinarySecurityToken`).": {
+    "en": "X.509 certificate in PEM, sent with the request (`wsse:BinarySecurityToken`).",
+    "es": "Certificado X.509 PEM, enviado con la solicitud (`wsse:BinarySecurityToken`)."
+  },
+  "Signe aussi le `Timestamp` présent, ou en ajoute un s'il manque.": {
+    "en": "Also signs the `Timestamp`, or adds one when it is missing.",
+    "es": "Firma también el `Timestamp` presente, o añade uno si falta."
+  },
+  "Algorithme de signature XML-DSig d'une requête SOAP (lot P5).": {
+    "en": "XML-DSig signature algorithm of a SOAP request.",
+    "es": "Algoritmo de firma XML-DSig de una solicitud SOAP."
+  },
+  "RSA-SHA256 (PKCS#1 v1.5), le plus courant.": {
+    "en": "RSA-SHA256 (PKCS#1 v1.5), the most common one.",
+    "es": "RSA-SHA256 (PKCS#1 v1.5), el más habitual."
+  },
+  "RSA-PSS avec SHA-256 et un sel de 32 octets.": {
+    "en": "RSA-PSS with SHA-256 and a 32-byte salt.",
+    "es": "RSA-PSS con SHA-256 y una sal de 32 bytes."
+  },
+  "Chiffrement XML-Enc du contenu du Body par une clé AES jetable, elle-même chiffrée en RSA-OAEP avec le certificat X.509 du destinataire (lot P5).": {
+    "en": "XML-Enc encryption of the content of the Body with a one-time AES key, itself encrypted in RSA-OAEP with the X.509 certificate of the recipient.",
+    "es": "Cifrado XML-Enc del contenido del Body con una clave AES de un solo uso, cifrada a su vez en RSA-OAEP con el certificado X.509 del destinatario."
+  },
+  "Certificat X.509 PEM du destinataire : une clé RSA-OAEP SHA-256.": {
+    "en": "X.509 certificate of the recipient in PEM: an RSA-OAEP SHA-256 key.",
+    "es": "Certificado X.509 PEM del destinatario: una clave RSA-OAEP SHA-256."
+  },
+  "Algorithme de chiffrement XML-Enc d'une requête SOAP (lot P5).": {
+    "en": "XML-Enc encryption algorithm of a SOAP request.",
+    "es": "Algoritmo de cifrado XML-Enc de una solicitud SOAP."
+  },
+  "AES-256-GCM (nonce de 12 octets et marque d'authentification de 16 octets).": {
+    "en": "AES-256-GCM (12-byte nonce and 16-byte authentication tag).",
+    "es": "AES-256-GCM (nonce de 12 bytes y etiqueta de autenticación de 16 bytes)."
+  },
+  "Assertion SAML 2.0 émise dans le header `wsse:Security` (lot P5).": {
+    "en": "SAML 2.0 assertion written in the `wsse:Security` header.",
+    "es": "Aserción SAML 2.0 emitida en la cabecera `wsse:Security`."
+  },
+  "Émetteur de l'assertion (`saml:Issuer`).": {
+    "en": "Issuer of the assertion (`saml:Issuer`).",
+    "es": "Emisor de la aserción (`saml:Issuer`)."
+  },
+  "Audience (`saml:Audience`).": {
+    "en": "Audience (`saml:Audience`).",
+    "es": "Audiencia (`saml:Audience`)."
+  },
+  "Sujet (`saml:NameID`).": {
+    "en": "Subject (`saml:NameID`).",
+    "es": "Sujeto (`saml:NameID`)."
+  },
+  "Destinataire de l'assertion ; absent : l'URL de la requête.": {
+    "en": "Recipient of the assertion; when absent, the URL of the request.",
+    "es": "Destinatario de la aserción; si falta, la URL de la solicitud."
+  },
+  "Format du `NameID` ; absent : `urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified`.": {
+    "en": "Format of the `NameID`; when absent, `urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified`.",
+    "es": "Formato del `NameID`; si falta, `urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified`."
+  },
+  "Durée de validité (NotOnOrAfter) ; défaut : 300 secondes.": {
+    "en": "Validity (NotOnOrAfter); 300 seconds by default.",
+    "es": "Duración de validez (NotOnOrAfter); 300 segundos por defecto."
+  },
+  "Signature de l'assertion avec la clé du bloc `signature`.": {
+    "en": "Signs the assertion with the key of the `signature` block.",
+    "es": "Firma de la aserción con la clave del bloque `signature`."
+  },
+  "Attribut d'une assertion SAML 2.0.": {
+    "en": "Attribute of a SAML 2.0 assertion.",
+    "es": "Atributo de una aserción SAML 2.0."
+  },
+  "WS-Addressing ; `messageId: auto` tire un identifiant à chaque envoi.": {
+    "en": "WS-Addressing; `messageId: auto` draws an identifier for each request.",
+    "es": "WS-Addressing; `messageId: auto` genera un identificador en cada envío."
+  },
+  "Pièce jointe, citée dans l'enveloppe par `cid:<id>`.": {
+    "en": "Attachment, cited in the envelope by `cid:<id>`.",
+    "es": "Adjunto, citado en el sobre con `cid:<id>`."
+  },
+  "WebSocket `*.ws.yaml` (plan 42).": {
+    "en": "WebSocket `*.ws.yaml`.",
+    "es": "WebSocket `*.ws.yaml`."
+  },
+  "`ws://` ou `wss://`.": {
+    "en": "`ws://` or `wss://`.",
+    "es": "`ws://` o `wss://`."
+  },
+  "Sous-protocoles demandés, par préférence.": {
+    "en": "Requested subprotocols, in order of preference.",
+    "es": "Subprotocolos solicitados, por preferencia."
+  },
+  "Présent : la connexion parle STOMP, et chaque message a sa `destination`.": {
+    "en": "When present, the connection speaks STOMP and each message has its `destination`.",
+    "es": "Si está presente, la conexión habla STOMP y cada mensaje tiene su `destination`."
+  },
+  "STOMP sur WebSocket (Spring, RabbitMQ Web-STOMP).": {
+    "en": "STOMP over WebSocket (Spring, RabbitMQ Web-STOMP).",
+    "es": "STOMP sobre WebSocket (Spring, RabbitMQ Web-STOMP)."
+  },
+  "Hôte virtuel ; absent : celui de l'URL.": {
+    "en": "Virtual host; when absent, the one of the URL.",
+    "es": "Host virtual; si falta, el de la URL."
+  },
+  "Battement proposé dans les deux sens ; 0 : aucun.": {
+    "en": "Heartbeat offered in both directions; 0: none.",
+    "es": "Latido propuesto en ambos sentidos; 0: ninguno."
+  },
+  "Headers ajoutés à la trame `CONNECT`.": {
+    "en": "Headers added to the `CONNECT` frame.",
+    "es": "Cabeceras añadidas a la trama `CONNECT`."
+  },
+  "Abonnement STOMP pris à l'ouverture.": {
+    "en": "STOMP subscription made at opening.",
+    "es": "Suscripción STOMP hecha al abrir."
+  },
+  "Accuse chaque message dès sa réception ; sans effet avec `ack: auto`.": {
+    "en": "Acknowledges each message as soon as it arrives; no effect with `ack: auto`.",
+    "es": "Confirma cada mensaje al recibirlo; sin efecto con `ack: auto`."
+  },
+  "Accusés d'un abonnement STOMP.": {
+    "en": "Acknowledgements of a STOMP subscription.",
+    "es": "Confirmaciones de una suscripción STOMP."
+  },
+  "Réglages d'une connexion temps réel. Les réglages réseau absents viennent des dossiers et de la collection.": {
+    "en": "Settings of a real-time connection. Missing network settings come from the folders and the collection.",
+    "es": "Ajustes de una conexión en tiempo real. Los ajustes de red que faltan vienen de las carpetas y de la colección."
+  },
+  "Ping automatique ; 0 : désactivé.": {
+    "en": "Automatic ping; 0: disabled.",
+    "es": "Ping automático; 0: desactivado."
+  },
+  "Compression `permessage-deflate` (WebSocket).": {
+    "en": "`permessage-deflate` compression (WebSocket).",
+    "es": "Compresión `permessage-deflate` (WebSocket)."
+  },
+  "Messages gardés en mémoire ; l'archive locale les garde tous.": {
+    "en": "Messages kept in memory; the local archive keeps them all.",
+    "es": "Mensajes guardados en memoria; el archivo local los guarda todos."
+  },
+  "Reconnexion après une coupure : attente `backoffMs`, multipliée par `factor` à chaque essai.": {
+    "en": "Reconnection after a cut: waits `backoffMs`, multiplied by `factor` at each attempt.",
+    "es": "Reconexión tras un corte: espera `backoffMs`, multiplicada por `factor` en cada intento."
+  },
+  "Message enregistré.": {
+    "en": "Saved message.",
+    "es": "Mensaje guardado."
+  },
+  "Fichier de la collection envoyé tel quel.": {
+    "en": "File of the collection sent as is.",
+    "es": "Archivo de la colección enviado tal cual."
+  },
+  "Destination STOMP.": {
+    "en": "STOMP destination.",
+    "es": "Destino STOMP."
+  },
+  "Headers de la trame STOMP.": {
+    "en": "Headers of the STOMP frame.",
+    "es": "Cabeceras de la trama STOMP."
+  },
+  "Type d'un message enregistré.": {
+    "en": "Type of a saved message.",
+    "es": "Tipo de un mensaje guardado."
+  },
+  "Écriture d'un contenu binaire dans le fichier.": {
+    "en": "How binary content is written in the file.",
+    "es": "Escritura de un contenido binario en el archivo."
+  },
+  "Envoi fait à l'ouverture et à chaque reconnexion : nom d'un message, d'une publication ou d'une émission enregistrés.": {
+    "en": "Sent at opening and at each reconnection: name of a saved message, publication or emission.",
+    "es": "Envío hecho al abrir y en cada reconexión: nombre de un mensaje, una publicación o una emisión guardados."
+  },
+  "Appariement des requêtes et des réponses d'après un champ commun.": {
+    "en": "Matches requests and responses by a common field.",
+    "es": "Emparejamiento de solicitudes y respuestas por un campo común."
+  },
+  "JSONPath de l'identifiant dans un message envoyé.": {
+    "en": "JSONPath of the identifier in a sent message.",
+    "es": "JSONPath del identificador en un mensaje enviado."
+  },
+  "JSONPath de l'identifiant dans un message reçu.": {
+    "en": "JSONPath of the identifier in a received message.",
+    "es": "JSONPath del identificador en un mensaje recibido."
+  },
+  "JSON-RPC 2.0 : `id` numéroté automatiquement s'il manque.": {
+    "en": "JSON-RPC 2.0: `id` numbered automatically when missing.",
+    "es": "JSON-RPC 2.0: `id` numerado automáticamente si falta."
+  },
+  "Scripts déclenchés par les événements d'une session.": {
+    "en": "Scripts started by the events of a session.",
+    "es": "Scripts lanzados por los eventos de una sesión."
+  },
+  "Scripts par nom d'événement (SSE, Socket.IO) ou de topic (MQTT).": {
+    "en": "Scripts by event name (SSE, Socket.IO) or topic (MQTT).",
+    "es": "Scripts por nombre de evento (SSE, Socket.IO) o de tema (MQTT)."
+  },
+  "Flux d'événements `*.sse.yaml` (plan 43).": {
+    "en": "Event stream `*.sse.yaml`.",
+    "es": "Flujo de eventos `*.sse.yaml`."
+  },
+  "Événements enregistrés, venus d'un HAR ou du proxy de capture.": {
+    "en": "Saved events, from a HAR file or from the capture proxy.",
+    "es": "Eventos guardados, procedentes de un HAR o del proxy de captura."
+  },
+  "Lecture d'un flux d'événements.": {
+    "en": "How an event stream is read.",
+    "es": "Lectura de un flujo de eventos."
+  },
+  "Événements gardés ; vide : tous.": {
+    "en": "Events kept; empty: all.",
+    "es": "Eventos conservados; vacío: todos."
+  },
+  "JSONPath d'un fragment : ses valeurs sont mises bout à bout.": {
+    "en": "JSONPath of a fragment: its values are joined end to end.",
+    "es": "JSONPath de un fragmento: sus valores se unen uno tras otro."
+  },
+  "Socket.IO `*.sio.yaml` (plan 44).": {
+    "en": "Socket.IO `*.sio.yaml`.",
+    "es": "Socket.IO `*.sio.yaml`."
+  },
+  "Connexion Socket.IO.": {
+    "en": "Socket.IO connection.",
+    "es": "Conexión Socket.IO."
+  },
+  "Version du protocole : 2, 3 ou 4.": {
+    "en": "Protocol version: 2, 3 or 4.",
+    "es": "Versión del protocolo: 2, 3 o 4."
+  },
+  "Transports essayés dans l'ordre ; vide : WebSocket puis polling.": {
+    "en": "Transports tried in order; empty: WebSocket, then polling.",
+    "es": "Transportes probados en orden; vacío: WebSocket y luego polling."
+  },
+  "Parser du serveur (`socket.io-msgpack-parser`).": {
+    "en": "Parser of the server (`socket.io-msgpack-parser`).",
+    "es": "Parser del servidor (`socket.io-msgpack-parser`)."
+  },
+  "Payload d'authentification du namespace (versions 3 et 4).": {
+    "en": "Authentication payload of the namespace (versions 3 and 4).",
+    "es": "Payload de autenticación del namespace (versiones 3 y 4)."
+  },
+  "Événements écoutés ; vide : tous.": {
+    "en": "Events listened to; empty: all.",
+    "es": "Eventos escuchados; vacío: todos."
+  },
+  "Transport d'Engine.IO.": {
+    "en": "Engine.IO transport.",
+    "es": "Transporte de Engine.IO."
+  },
+  "Écriture des paquets de Socket.IO ; la même des deux côtés.": {
+    "en": "How Socket.IO packets are written; the same on both sides.",
+    "es": "Escritura de los paquetes de Socket.IO; la misma en ambos lados."
+  },
+  "Émission enregistrée.": {
+    "en": "Saved emission.",
+    "es": "Emisión guardada."
+  },
+  "Attendre l'acquittement du serveur.": {
+    "en": "Wait for the acknowledgement of the server.",
+    "es": "Esperar la confirmación del servidor."
+  },
+  "Appel gRPC `*.grpc.yaml` (plan 47).": {
+    "en": "gRPC call `*.grpc.yaml`.",
+    "es": "Llamada gRPC `*.grpc.yaml`."
+  },
+  "Fichier `.proto` de la collection ; absent : server reflection.": {
+    "en": "`.proto` file of the collection; when absent, server reflection.",
+    "es": "Archivo `.proto` de la colección; si falta, server reflection."
+  },
+  "Messages envoyés l'un après l'autre (streaming client).": {
+    "en": "Messages sent one after the other (client streaming).",
+    "es": "Mensajes enviados uno tras otro (streaming del cliente)."
+  },
+  "Réglages d'un appel gRPC.": {
+    "en": "Settings of a gRPC call.",
+    "es": "Ajustes de una llamada gRPC."
+  },
+  "Absent : d'après le schéma de l'URL, TLS sur le port 443.": {
+    "en": "When absent: from the scheme of the URL, TLS on port 443.",
+    "es": "Si falta: según el esquema de la URL, TLS en el puerto 443."
+  },
+  "Client MQTT `*.mqtt.yaml` (plan 48).": {
+    "en": "MQTT client `*.mqtt.yaml`.",
+    "es": "Cliente MQTT `*.mqtt.yaml`."
+  },
+  "`mqtt://`, `mqtts://`, `ws://` ou `wss://`.": {
+    "en": "`mqtt://`, `mqtts://`, `ws://` or `wss://`.",
+    "es": "`mqtt://`, `mqtts://`, `ws://` o `wss://`."
+  },
+  "Publications envoyées à la connexion, une fois les abonnements demandés.": {
+    "en": "Publications sent at connection, once the subscriptions are requested.",
+    "es": "Publicaciones enviadas al conectar, una vez pedidas las suscripciones."
+  },
+  "Version de MQTT.": {
+    "en": "MQTT version.",
+    "es": "Versión de MQTT."
+  },
+  "Message publié par le broker si la connexion est coupée.": {
+    "en": "Message published by the broker if the connection is cut.",
+    "es": "Mensaje publicado por el broker si se corta la conexión."
+  },
+  "Abonnement ; `+` et `#` acceptés.": {
+    "en": "Subscription; `+` and `#` accepted.",
+    "es": "Suscripción; se aceptan `+` y `#`."
+  },
+  "Publication enregistrée.": {
+    "en": "Saved publication.",
+    "es": "Publicación guardada."
+  },
+  "Propriétés MQTT 5 d'une publication.": {
+    "en": "MQTT 5 properties of a publication.",
+    "es": "Propiedades MQTT 5 de una publicación."
+  },
+  "Serveur MCP à tester `*.mcp.yaml` (plan 51).": {
+    "en": "MCP server to test `*.mcp.yaml`.",
+    "es": "Servidor MCP que se prueba `*.mcp.yaml`."
+  },
+  "Transport d'un serveur MCP.": {
+    "en": "Transport of an MCP server.",
+    "es": "Transporte de un servidor MCP."
+  },
+  "Appel enregistré.": {
+    "en": "Saved call.",
+    "es": "Llamada guardada."
+  },
+  "Nom de l'outil ou du prompt, URI de la ressource.": {
+    "en": "Name of the tool or prompt, URI of the resource.",
+    "es": "Nombre de la herramienta o del prompt, URI del recurso."
+  },
+  "Arguments en JSON.": {
+    "en": "Arguments in JSON.",
+    "es": "Argumentos en JSON."
+  },
+  "Élément appelé d'un serveur MCP.": {
+    "en": "What is called on an MCP server.",
+    "es": "Elemento llamado de un servidor MCP."
+  },
+  "Action d'une étape sur sa connexion ; une seule clé par action.": {
+    "en": "Action of a step on its connection; one key per action.",
+    "es": "Acción de un paso en su conexión; una sola clave por acción."
+  },
+  "Message ou émission enregistrés dans la requête, par leur nom.": {
+    "en": "Message or emission saved in the request, by name.",
+    "es": "Mensaje o emisión guardados en la solicitud, por su nombre."
+  },
+  "Publication MQTT.": {
+    "en": "MQTT publication.",
+    "es": "Publicación MQTT."
+  },
+  "Appel à un serveur MCP.": {
+    "en": "Call to an MCP server.",
+    "es": "Llamada a un servidor MCP."
+  },
+  "`true` : plus de messages du client, la réponse suit (streaming gRPC).": {
+    "en": "`true`: no more client messages, the response follows (gRPC streaming).",
+    "es": "`true`: no hay más mensajes del cliente, sigue la respuesta (streaming gRPC)."
+  },
+  "Message attendu : le premier, après le dernier déjà lu, qui remplit toutes les conditions.": {
+    "en": "Expected message: the first one, after the last one read, that meets every condition.",
+    "es": "Mensaje esperado: el primero, después del último leído, que cumple todas las condiciones."
+  },
+  "Nom d'événement (SSE, Socket.IO) ou topic (MQTT).": {
+    "en": "Event name (SSE, Socket.IO) or topic (MQTT).",
+    "es": "Nombre de evento (SSE, Socket.IO) o tema (MQTT)."
+  },
+  "Valeur comparée : JSONPath du contenu ; absent : tout le texte.": {
+    "en": "Compared value: JSONPath of the content; when absent, the whole text.",
+    "es": "Valor comparado: JSONPath del contenido; si falta, todo el texto."
+  },
+  "Expression régulière.": {
+    "en": "Regular expression.",
+    "es": "Expresión regular."
+  },
+  "Attendre la réponse au dernier message envoyé (acquittement ou identifiant commun).": {
+    "en": "Wait for the reply to the last message sent (acknowledgement or common identifier).",
+    "es": "Esperar la respuesta al último mensaje enviado (confirmación o identificador común)."
+  },
+  "5 000 ms par défaut.": {
+    "en": "5,000 ms by default.",
+    "es": "5000 ms por defecto."
+  },
+  "Attente d'une durée (`ms`) ou d'un nombre de messages (`messages`).": {
+    "en": "Waits for a duration (`ms`) or a number of messages (`messages`).",
+    "es": "Espera de una duración (`ms`) o de un número de mensajes (`messages`)."
+  },
+  "Limite de l'attente de `messages` : 30 000 ms par défaut.": {
+    "en": "Limit of the wait for `messages`: 30,000 ms by default.",
+    "es": "Límite de la espera de `messages`: 30 000 ms por defecto."
+  },
+  "Fermeture d'une connexion.": {
+    "en": "Closes a connection.",
+    "es": "Cierre de una conexión."
+  },
+  "Valeur tirée d'une réponse. Sans valeur ni `default`, l'étape échoue.": {
+    "en": "Value taken from a response. Without a value or a `default`, the step fails.",
+    "es": "Valor extraído de una respuesta. Sin valor ni `default`, el paso falla."
+  },
+  "JSONPath du body.": {
+    "en": "JSONPath in the body.",
+    "es": "JSONPath del cuerpo."
+  },
+  "XPath du body XML.": {
+    "en": "XPath in the XML body.",
+    "es": "XPath del cuerpo XML."
+  },
+  "Préfixes du XPath. Ceux de la réponse sont déjà connus.": {
+    "en": "Prefixes of the XPath. Those of the response are already known.",
+    "es": "Prefijos del XPath. Los de la respuesta ya se conocen."
+  },
+  "Nom du header ou du cookie.": {
+    "en": "Name of the header or cookie.",
+    "es": "Nombre de la cabecera o de la cookie."
+  },
+  "Groupe de `pattern` (par défaut : le premier s'il existe).": {
+    "en": "Group of `pattern` (by default, the first one if it exists).",
+    "es": "Grupo de `pattern` (por defecto, el primero si existe)."
+  },
+  "Où lire la valeur extraite.": {
+    "en": "Where to read the extracted value.",
+    "es": "Dónde leer el valor extraído."
+  },
+  "Où enregistrer une valeur extraite, en plus du contexte de l'exécution.": {
+    "en": "Where to store an extracted value, besides the context of the run.",
+    "es": "Dónde guardar un valor extraído, además del contexto de la ejecución."
+  },
+  "Nouvelles tentatives après un statut ou un dépassement de temps.": {
+    "en": "New attempts after a status or a timeout.",
+    "es": "Nuevos intentos tras un estado o un tiempo agotado."
+  },
+  "Multiplicateur de l'attente à chaque tentative (1 : constante).": {
+    "en": "Multiplies the wait at each attempt (1: constant).",
+    "es": "Multiplicador de la espera en cada intento (1: constante)."
+  },
+  "Relance une étape de connexion puis rejoue la requête, une seule fois.": {
+    "en": "Runs a login step again, then replays the request, only once.",
+    "es": "Repite un paso de inicio de sesión y luego la solicitud, una sola vez."
+  },
+  "Statuts qui déclenchent la relance (401 par défaut).": {
+    "en": "Statuses that trigger it (401 by default).",
+    "es": "Estados que lo provocan (401 por defecto)."
+  },
+  "Pagination : l'étape est renvoyée page après page.": {
+    "en": "Pagination: the step is sent again page after page.",
+    "es": "Paginación: el paso se envía de nuevo página tras página."
+  },
+  "Paramètre de requête modifié (`page`, `offset` et `cursor`).": {
+    "en": "Query parameter that changes (`page`, `offset` and `cursor`).",
+    "es": "Parámetro de consulta modificado (`page`, `offset` y `cursor`)."
+  },
+  "Première valeur : 1 pour `page`, 0 pour `offset`.": {
+    "en": "First value: 1 for `page`, 0 for `offset`.",
+    "es": "Primer valor: 1 para `page`, 0 para `offset`."
+  },
+  "Pas de `page` (1 par défaut).": {
+    "en": "Step of `page` (1 by default).",
+    "es": "Incremento de `page` (1 por defecto)."
+  },
+  "Paramètre de requête (ou variable GraphQL, pour `relay`) qui porte `limit`.": {
+    "en": "Query parameter (or GraphQL variable, for `relay`) that carries `limit`.",
+    "es": "Parámetro de consulta (o variable GraphQL, para `relay`) que lleva `limit`."
+  },
+  "Éléments par page. Avec `collect`, une page plus courte est la dernière.": {
+    "en": "Items per page. With `collect`, a shorter page is the last one.",
+    "es": "Elementos por página. Con `collect`, una página más corta es la última."
+  },
+  "Curseur ou URL de la page suivante ; absent de la réponse, c'est la fin.": {
+    "en": "Cursor or URL of the next page; missing from the response, it is the end.",
+    "es": "Cursor o URL de la página siguiente; si falta en la respuesta, es el final."
+  },
+  "`relay` : JSONPath de la connexion, `$.data.products`.": {
+    "en": "`relay`: JSONPath of the connection, `$.data.products`.",
+    "es": "`relay`: JSONPath de la conexión, `$.data.products`."
+  },
+  "`relay` : variable GraphQL du curseur (`after` par défaut).": {
+    "en": "`relay`: GraphQL variable of the cursor (`after` by default).",
+    "es": "`relay`: variable GraphQL del cursor (`after` por defecto)."
+  },
+  "Condition lue après chaque page : vraie, c'était la dernière.": {
+    "en": "Condition read after each page: when true, it was the last one.",
+    "es": "Condición leída después de cada página: si es verdadera, era la última."
+  },
+  "Nombre maximal de pages, obligatoire si rien d'autre ne borne l'étape.": {
+    "en": "Highest number of pages, required if nothing else bounds the step.",
+    "es": "Número máximo de páginas, obligatorio si nada más limita el paso."
+  },
+  "Façon de passer à la page suivante.": {
+    "en": "How to move to the next page.",
+    "es": "Forma de pasar a la página siguiente."
+  },
+  "`param` vaut `start`, puis augmente de `step`.": {
+    "en": "`param` is `start`, then grows by `step`.",
+    "es": "`param` vale `start` y luego aumenta en `step`."
+  },
+  "`param` augmente de `limit`.": {
+    "en": "`param` grows by `limit`.",
+    "es": "`param` aumenta en `limit`."
+  },
+  "`param` reçoit le curseur lu dans la réponse par `nextFrom`.": {
+    "en": "`param` takes the cursor read in the response by `nextFrom`.",
+    "es": "`param` recibe el cursor leído en la respuesta con `nextFrom`."
+  },
+  "Lien `rel=\"next\"` du header `Link` (RFC 8288).": {
+    "en": "`rel=\"next\"` link of the `Link` header (RFC 8288).",
+    "es": "Enlace `rel=\"next\"` de la cabecera `Link` (RFC 8288)."
+  },
+  "URL lue dans la réponse par `nextFrom`.": {
+    "en": "URL read in the response by `nextFrom`.",
+    "es": "URL leída en la respuesta con `nextFrom`."
+  },
+  "Connexion GraphQL (`pageInfo { hasNextPage endCursor }`) : `variable` reçoit le curseur.": {
+    "en": "GraphQL connection (`pageInfo { hasNextPage endCursor }`): `variable` takes the cursor.",
+    "es": "Conexión GraphQL (`pageInfo { hasNextPage endCursor }`): `variable` recibe el cursor."
+  },
+  "JSONPath du body, ou extracteur complet.": {
+    "en": "JSONPath in the body, or a full extractor.",
+    "es": "JSONPath del cuerpo, o extractor completo."
+  },
+  "Fichier écrit par une automatisation ou une étape.": {
+    "en": "File written by an automation or a step.",
+    "es": "Archivo escrito por una automatización o un paso."
+  },
+  "`steps.<id>.collected`, `steps.<id>.body`, `steps.<id>.<extrait>`, ou `all` pour le rapport complet.": {
+    "en": "`steps.<id>.collected`, `steps.<id>.body`, `steps.<id>.<extrait>`, or `all` for the full report.",
+    "es": "`steps.<id>.collected`, `steps.<id>.body`, `steps.<id>.<extrait>`, o `all` para el informe completo."
+  },
+  "Chemin relatif à la collection, ou absolu ; variables autorisées.": {
+    "en": "Path relative to the collection, or absolute; variables allowed.",
+    "es": "Ruta relativa a la colección, o absoluta; se admiten variables."
+  },
+  "D'après l'extension du fichier si absent.": {
+    "en": "From the extension of the file when absent.",
+    "es": "Según la extensión del archivo si falta."
+  },
+  "Colonnes du CSV ; par défaut celles de la première page.": {
+    "en": "Columns of the CSV; by default, those of the first page.",
+    "es": "Columnas del CSV; por defecto, las de la primera página."
+  },
+  "Séparateur du CSV (`,` par défaut).": {
+    "en": "Separator of the CSV (`,` by default).",
+    "es": "Separador del CSV (`,` por defecto)."
+  },
+  "Un fichier par page plutôt qu'un seul pour toutes.": {
+    "en": "One file per page rather than a single one for all.",
+    "es": "Un archivo por página en lugar de uno solo para todas."
+  },
+  "Écrit aussi les valeurs secrètes, masquées sinon.": {
+    "en": "Also writes secret values, masked otherwise.",
+    "es": "Escribe también los valores secretos, ocultos si no."
+  },
+  "Format d'un fichier de sortie.": {
+    "en": "Format of an output file.",
+    "es": "Formato de un archivo de salida."
+  },
+  "Que faire d'un fichier déjà présent. `timestamped` ajoute la date au nom.": {
+    "en": "What to do with a file that already exists. `timestamped` adds the date to the name.",
+    "es": "Qué hacer con un archivo ya presente. `timestamped` añade la fecha al nombre."
+  },
+  "Environnement `environments/*.yaml`.": {
+    "en": "Environment `environments/*.yaml`.",
+    "es": "Entorno `environments/*.yaml`."
+  },
+  "Envoi soumis à confirmation (environnement de production…).": {
+    "en": "Requests need a confirmation (production environment…).",
+    "es": "El envío pide confirmación (entorno de producción…)."
+  },
+  "Variable d'environnement. Une variable `secret` n'a pas de valeur dans le fichier.": {
+    "en": "Environment variable. A `secret` variable has no value in the file.",
+    "es": "Variable de entorno. Una variable `secret` no tiene valor en el archivo."
+  },
+  "Exemple enregistré `<requête>.examples/*.yaml`.": {
+    "en": "Saved example `<requête>.examples/*.yaml`.",
+    "es": "Ejemplo guardado `<requête>.examples/*.yaml`."
+  },
+  "Surcharge facultative de la requête dans un exemple.": {
+    "en": "Optional changes to the request in an example.",
+    "es": "Cambios opcionales de la solicitud en un ejemplo."
+  },
+  "Réponse enregistrée dans un exemple.": {
+    "en": "Response saved in an example.",
+    "es": "Respuesta guardada en un ejemplo."
+  },
+  "Dossier `_folder.yaml` (à la racine `collection/` : réglages de la collection).": {
+    "en": "Folder `_folder.yaml` (at the root, `collection/`: settings of the collection).",
+    "es": "Carpeta `_folder.yaml` (en la raíz, `collection/`: ajustes de la colección)."
+  },
+  "Réglages des requêtes du dossier (à la racine : ceux de la collection, au-dessus de `ufetch.yaml > settings.requestDefaults`).": {
+    "en": "Settings of the requests of the folder (at the root: those of the collection, above `ufetch.yaml > settings.requestDefaults`).",
+    "es": "Ajustes de las solicitudes de la carpeta (en la raíz: los de la colección, por encima de `ufetch.yaml > settings.requestDefaults`)."
+  },
+  "Spécification dont vient le dossier (`specs/openapi.yaml`, plan 53).": {
+    "en": "Specification the folder comes from (`specs/openapi.yaml`).",
+    "es": "Especificación de la que procede la carpeta (`specs/openapi.yaml`)."
+  },
+  "Requête à un modèle de langage `*.llm.yaml` (plan 50).": {
+    "en": "Request to a language model `*.llm.yaml`.",
+    "es": "Solicitud a un modelo de lenguaje `*.llm.yaml`."
+  },
+  "Adresse de base ou complète ; absente : celle du fournisseur.": {
+    "en": "Base or full address; when absent, the one of the provider.",
+    "es": "Dirección base o completa; si falta, la del proveedor."
+  },
+  "Forme de l'API d'un modèle de langage.": {
+    "en": "Shape of the API of a language model.",
+    "es": "Forma de la API de un modelo de lenguaje."
+  },
+  "API d'un autre fournisseur, compatible avec celle d'OpenAI.": {
+    "en": "API of another provider, compatible with the one of OpenAI.",
+    "es": "API de otro proveedor, compatible con la de OpenAI."
+  },
+  "Paramètres de génération ; les autres clés sont envoyées telles quelles.": {
+    "en": "Generation parameters; other keys are sent as is.",
+    "es": "Parámetros de generación; las demás claves se envían tal cual."
+  },
+  "Message d'une conversation.": {
+    "en": "Message of a conversation.",
+    "es": "Mensaje de una conversación."
+  },
+  "Message `assistant` : outils demandés.": {
+    "en": "`assistant` message: tools requested.",
+    "es": "Mensaje `assistant`: herramientas solicitadas."
+  },
+  "Message `tool` : appel auquel il répond.": {
+    "en": "`tool` message: call it answers.",
+    "es": "Mensaje `tool`: llamada a la que responde."
+  },
+  "Auteur d'un message.": {
+    "en": "Author of a message.",
+    "es": "Autor de un mensaje."
+  },
+  "Appel d'outil demandé par le modèle, rappelé dans la conversation.": {
+    "en": "Tool call requested by the model, recalled in the conversation.",
+    "es": "Llamada a una herramienta pedida por el modelo, recordada en la conversación."
+  },
+  "Arguments, en JSON.": {
+    "en": "Arguments, in JSON.",
+    "es": "Argumentos, en JSON."
+  },
+  "Outil proposé au modèle ; jamais exécuté.": {
+    "en": "Tool offered to the model; never run.",
+    "es": "Herramienta propuesta al modelo; nunca se ejecuta."
+  },
+  "JSON Schema des arguments.": {
+    "en": "JSON Schema of the arguments.",
+    "es": "JSON Schema de los argumentos."
+  },
+  "Prix par million de tokens, pour le coût estimé.": {
+    "en": "Price per million tokens, for the estimated cost.",
+    "es": "Precio por millón de tokens, para el coste estimado."
+  },
+  "Test de charge : qui envoie quoi, combien de temps et à quel rythme.": {
+    "en": "Load test: who sends what, for how long and at which pace.",
+    "es": "Prueba de carga: quién envía qué, cuánto tiempo y a qué ritmo."
+  },
+  "Requête, dossier ou automatisation (chemin ou identifiant).": {
+    "en": "Request, folder or automation (path or identifier).",
+    "es": "Solicitud, carpeta o automatización (ruta o identificador)."
+  },
+  "Environnement de la collection (identifiant ou nom).": {
+    "en": "Environment of the collection (identifier or name).",
+    "es": "Entorno de la colección (identificador o nombre)."
+  },
+  "Utilisateurs virtuels : chacun rejoue le scénario en boucle. Avec `rate`, nombre maximal de scénarios en cours.": {
+    "en": "Virtual users: each one repeats the scenario in a loop. With `rate`, highest number of scenarios in progress.",
+    "es": "Usuarios virtuales: cada uno repite el escenario en bucle. Con `rate`, número máximo de escenarios en curso."
+  },
+  "Paliers ; le premier part de `vus` (ou de `rate`).": {
+    "en": "Stages; the first one starts from `vus` (or from `rate`).",
+    "es": "Etapas; la primera parte de `vus` (o de `rate`)."
+  },
+  "Durée sans paliers ; 10 s par défaut, sauf si `iterations` est donné.": {
+    "en": "Duration without stages; 10 s by default, unless `iterations` is given.",
+    "es": "Duración sin etapas; 10 s por defecto, salvo si se indica `iterations`."
+  },
+  "Nombre total de passages du scénario, tous utilisateurs confondus.": {
+    "en": "Total number of passes of the scenario, all users together.",
+    "es": "Número total de pasadas del escenario, con todos los usuarios."
+  },
+  "Requêtes par seconde voulues : les départs n'attendent pas les réponses.": {
+    "en": "Wanted requests per second: starts do not wait for responses.",
+    "es": "Solicitudes por segundo deseadas: las salidas no esperan las respuestas."
+  },
+  "Threads d'envoi ; un par cœur par défaut.": {
+    "en": "Sending threads; one per core by default.",
+    "es": "Hilos de envío; uno por núcleo por defecto."
+  },
+  "Palier : la cible évolue régulièrement jusqu'à `target` pendant `durationSecs`.": {
+    "en": "Stage: the target moves steadily to `target` during `durationSecs`.",
+    "es": "Etapa: el objetivo avanza de forma regular hasta `target` durante `durationSecs`."
+  },
+  "Utilisateurs virtuels à la fin du palier, ou requêtes par seconde si `rate` est donné.": {
+    "en": "Virtual users at the end of the stage, or requests per second if `rate` is given.",
+    "es": "Usuarios virtuales al final de la etapa, o solicitudes por segundo si se indica `rate`."
+  },
+  "Limites à ne pas franchir : le test échoue sinon.": {
+    "en": "Limits not to cross: the test fails otherwise.",
+    "es": "Límites que no se deben superar: si no, la prueba falla."
+  },
+  "Part d'échecs tolérée, entre 0 et 1 ; 0 par défaut.": {
+    "en": "Tolerated share of failures, between 0 and 1; 0 by default.",
+    "es": "Proporción de fallos tolerada, entre 0 y 1; 0 por defecto."
+  },
+  "Débit minimal, en requêtes par seconde.": {
+    "en": "Lowest rate, in requests per second.",
+    "es": "Ritmo mínimo, en solicitudes por segundo."
+  },
+  "Échange d'une connexion WebSocket : un message, puis son accusé.": {
+    "en": "Exchange on a WebSocket connection: a message, then its acknowledgement.",
+    "es": "Intercambio de una conexión WebSocket: un mensaje y su confirmación."
+  },
+  "Texte envoyé ; absent : le premier message enregistré de la requête. `{{loadId}}` y devient un identifiant unique, et l'accusé est alors le message reçu qui le contient ; sinon, le premier message reçu.": {
+    "en": "Text sent; when absent, the first saved message of the request. `{{loadId}}` becomes a unique identifier in it, and the acknowledgement is then the received message that contains it; otherwise, the first message received.",
+    "es": "Texto enviado; si falta, el primer mensaje guardado de la solicitud. `{{loadId}}` se convierte en un identificador único, y la confirmación es entonces el mensaje recibido que lo contiene; si no, el primer mensaje recibido."
+  },
+  "Attente d'un accusé (ms) ; 5 000 par défaut.": {
+    "en": "Wait for an acknowledgement (ms); 5,000 by default.",
+    "es": "Espera de una confirmación (ms); 5000 por defecto."
+  },
+  "Manifeste `ufetch.yaml`.": {
+    "en": "Manifest `ufetch.yaml`.",
+    "es": "Manifiesto `ufetch.yaml`."
+  },
+  "Spécification liée à la collection entière (`specs/openapi.yaml`, plan 53).": {
+    "en": "Specification linked to the whole collection (`specs/openapi.yaml`).",
+    "es": "Especificación vinculada a toda la colección (`specs/openapi.yaml`)."
+  },
+  "Règles de relecture des spécifications : gravité par règle.": {
+    "en": "Review rules of specifications: severity per rule.",
+    "es": "Reglas de revisión de las especificaciones: gravedad por regla."
+  },
+  "Visualiseur : origines distantes autorisées par la collection.": {
+    "en": "Visualizer: remote origins allowed by the collection.",
+    "es": "Visualizador: orígenes remotos autorizados por la colección."
+  },
+  "Plugins WASM activés pour cette collection (plan 64) ; l'activation globale vit dans l'état d'installation (`<config>/plugins`).": {
+    "en": "WASM plugins enabled for this collection; the global state is kept with the installation (`<config>/plugins`).",
+    "es": "Plugins WASM activados para esta colección; la activación global se guarda con la instalación (`<config>/plugins`)."
+  },
+  "Destinataire d'un secret d'équipe `age` (plan 15, P2).": {
+    "en": "Recipient of an `age` team secret.",
+    "es": "Destinatario de un secreto de equipo `age`."
+  },
+  "Exemptions du scan de secrets (plan 38) : empreintes SHA-256 de `rule + valeur` à ne pas signaler.": {
+    "en": "Exemptions of the secret scan: SHA-256 hashes of `rule + valeur` not to report.",
+    "es": "Exenciones del análisis de secretos: huellas SHA-256 de `rule + valeur` que no se señalan."
+  },
+  "`ufetch.yaml > settings` : seulement ce qu'une collection partage (jamais l'apparence).": {
+    "en": "`ufetch.yaml > settings`: only what a collection shares (never the appearance).",
+    "es": "`ufetch.yaml > settings`: solo lo que comparte una colección (nunca la apariencia)."
+  },
+  "CA supplémentaire en plus du magasin système (plan 29).": {
+    "en": "Extra CA besides the system store.",
+    "es": "CA adicional además del almacén del sistema."
+  },
+  "Certificat client PEM (cert + key) ou PKCS#12 (pfx).": {
+    "en": "Client certificate in PEM (cert + key) or PKCS#12 (pfx).",
+    "es": "Certificado de cliente PEM (cert + key) o PKCS#12 (pfx)."
+  },
+  "Valeur directe (tests, import) prioritaire sur le nom de secret.": {
+    "en": "Direct value (tests, import), stronger than the name of a secret.",
+    "es": "Valor directo (pruebas, importación), prioritario sobre el nombre de secreto."
+  },
+  "`system`, `none` ou `custom` avec URL, auth et exclusions (plan 29).": {
+    "en": "`system`, `none` or `custom` with a URL, authentication and exclusions.",
+    "es": "`system`, `none` o `custom` con URL, autenticación y exclusiones."
+  },
+  "Valeur directe (tests, CLI) prioritaire sur le nom de secret.": {
+    "en": "Direct value (tests, CLI), stronger than the name of a secret.",
+    "es": "Valor directo (pruebas, CLI), prioritario sobre el nombre de secreto."
+  },
+  "Contrôle des contrats de réponse (plan 54, `contracts`).": {
+    "en": "Checks of response contracts (`contracts`).",
+    "es": "Control de los contratos de respuesta (`contracts`)."
+  },
+  "Faire échouer le test quand une réponse s'écarte de son contrat.": {
+    "en": "Fail the test when a response strays from its contract.",
+    "es": "Hacer fallar la prueba cuando una respuesta se aparta de su contrato."
+  },
+  "Droits des agents sur la collection.": {
+    "en": "Rights of agents on the collection.",
+    "es": "Permisos de los agentes sobre la colección."
+  },
+  "Environnements permis ; absent : tous, sauf ceux qui sont protégés.": {
+    "en": "Environments allowed; when absent, all of them except protected ones.",
+    "es": "Entornos permitidos; si falta, todos salvo los protegidos."
+  },
+  "Environnements où seuls GET, HEAD et OPTIONS partent.": {
+    "en": "Environments where only GET, HEAD and OPTIONS are sent.",
+    "es": "Entornos donde solo se envían GET, HEAD y OPTIONS."
+  },
+  "Hôtes ajoutés à ceux des environnements pour une requête écrite par un agent ; `*.exemple.fr` : ses sous-domaines.": {
+    "en": "Hosts added to those of the environments for a request written by an agent; `*.exemple.fr`: its subdomains.",
+    "es": "Hosts añadidos a los de los entornos para una solicitud escrita por un agente; `*.exemple.fr`: sus subdominios."
+  },
+  "Actions à confirmer ; absent : toutes.": {
+    "en": "Actions to confirm; when absent, all of them.",
+    "es": "Acciones que se confirman; si falta, todas."
+  },
+  "Ce que les agents peuvent faire (serveur MCP, plan 52).": {
+    "en": "What agents can do (MCP server).",
+    "es": "Lo que pueden hacer los agentes (servidor MCP)."
+  },
+  "Actions d'agent à faire confirmer par l'utilisateur.": {
+    "en": "Agent actions the user must confirm.",
+    "es": "Acciones de un agente que el usuario debe confirmar."
+  },
+  "Créer ou changer un fichier de la collection.": {
+    "en": "Create or change a file of the collection.",
+    "es": "Crear o cambiar un archivo de la colección."
+  },
+  "Envoyer avec un environnement protégé.": {
+    "en": "Send with a protected environment.",
+    "es": "Enviar con un entorno protegido."
+  },
+  "Gravité d'une règle de relecture d'une spécification.": {
+    "en": "Severity of a review rule of a specification.",
+    "es": "Gravedad de una regla de revisión de una especificación."
+  },
+  "Rendus personnalisés (`pm.visualizer`, plan 59).": {
+    "en": "Custom views (`pm.visualizer`).",
+    "es": "Vistas personalizadas (`pm.visualizer`)."
+  },
+  "Origines autorisées pour les ressources distantes du gabarit.": {
+    "en": "Origins allowed for the remote resources of the template.",
+    "es": "Orígenes autorizados para los recursos remotos de la plantilla."
+  },
+  "Règle de mock : `mocks/*.mock.yaml`.": {
+    "en": "Mock rule: `mocks/*.mock.yaml`.",
+    "es": "Regla de mock: `mocks/*.mock.yaml`."
+  },
+  "Latence fixe avant la réponse (ms), cumulée avec `chaos`.": {
+    "en": "Fixed latency before the response (ms), added to `chaos`.",
+    "es": "Latencia fija antes de la respuesta (ms), sumada a `chaos`."
+  },
+  "Décrit un serveur temps réel (WebSocket, SSE, Socket.IO) au lieu d'une réponse HTTP.": {
+    "en": "Describes a real-time server (WebSocket, SSE, Socket.IO) instead of an HTTP response.",
+    "es": "Describe un servidor en tiempo real (WebSocket, SSE, Socket.IO) en lugar de una respuesta HTTP."
+  },
+  "Correspondance d'une règle HTTP : tout ce qui est donné doit correspondre.": {
+    "en": "Match of an HTTP rule: everything given must match.",
+    "es": "Coincidencia de una regla HTTP: todo lo indicado debe coincidir."
+  },
+  "Méthode HTTP attendue ; absente : n'importe laquelle.": {
+    "en": "Expected HTTP method; when absent, any.",
+    "es": "Método HTTP esperado; si falta, cualquiera."
+  },
+  "Chemin attendu, avec paramètres `:id` ou `{id}` ; absent : n'importe lequel.": {
+    "en": "Expected path, with `:id` or `{id}` parameters; when absent, any.",
+    "es": "Ruta esperada, con parámetros `:id` o `{id}`; si falta, cualquiera."
+  },
+  "Paramètres de requête attendus (nom, valeur).": {
+    "en": "Expected query parameters (name, value).",
+    "es": "Parámetros de consulta esperados (nombre, valor)."
+  },
+  "En-têtes attendus (nom, valeur).": {
+    "en": "Expected headers (name, value).",
+    "es": "Cabeceras esperadas (nombre, valor)."
+  },
+  "Expression JSONPath sur le corps JSON : vraie si elle sélectionne une valeur.": {
+    "en": "JSONPath expression on the JSON body: true when it selects a value.",
+    "es": "Expresión JSONPath sobre el cuerpo JSON: verdadera si selecciona un valor."
+  },
+  "Réponse servie par une règle : un exemple nommé et/ou un statut, des en-têtes et un corps gabarit (`{{request.body.$.name}}`, `{{$randomFullName}}`…).": {
+    "en": "Response served by a rule: a named example and/or a status, headers and a template body (`{{request.body.$.name}}`, `{{$randomFullName}}`…).",
+    "es": "Respuesta servida por una regla: un ejemplo con nombre y/o un estado, cabeceras y un cuerpo con plantilla (`{{request.body.$.name}}`, `{{$randomFullName}}`…)."
+  },
+  "Nom de l'exemple à servir (celui d'un fichier `.examples` ou d'une spec).": {
+    "en": "Name of the example to serve (of an `.examples` file or of a specification).",
+    "es": "Nombre del ejemplo que se sirve (de un archivo `.examples` o de una especificación)."
+  },
+  "Corps gabarit ; absent : celui de l'exemple ou la réponse générée.": {
+    "en": "Template body; when absent, the one of the example or the generated response.",
+    "es": "Cuerpo con plantilla; si falta, el del ejemplo o la respuesta generada."
+  },
+  "Perturbations d'un service mock.": {
+    "en": "Disturbances of a mock service.",
+    "es": "Perturbaciones de un servicio mock."
+  },
+  "Latence fixe (ms), cumulée avec la plage aléatoire.": {
+    "en": "Fixed latency (ms), added to the random range.",
+    "es": "Latencia fija (ms), sumada al rango aleatorio."
+  },
+  "Part des requêtes en erreur, entre 0 et 1.": {
+    "en": "Share of requests that fail, between 0 and 1.",
+    "es": "Proporción de solicitudes con error, entre 0 y 1."
+  },
+  "Statut d'une erreur simulée ; 500 par défaut.": {
+    "en": "Status of a simulated error; 500 by default.",
+    "es": "Estado de un error simulado; 500 por defecto."
+  },
+  "Part des requêtes où la connexion est coupée sans réponse complète.": {
+    "en": "Share of requests whose connection is cut without a complete response.",
+    "es": "Proporción de solicitudes cuya conexión se corta sin respuesta completa."
+  },
+  "Serveur temps réel simulé : un chemin WebSocket, SSE ou Socket.IO.": {
+    "en": "Simulated real-time server: a WebSocket, SSE or Socket.IO path.",
+    "es": "Servidor en tiempo real simulado: una ruta WebSocket, SSE o Socket.IO."
+  },
+  "Réponses aux messages reçus, dans l'ordre des règles.": {
+    "en": "Replies to received messages, in the order of the rules.",
+    "es": "Respuestas a los mensajes recibidos, en el orden de las reglas."
+  },
+  "Émissions périodiques.": {
+    "en": "Periodic emissions.",
+    "es": "Emisiones periódicas."
+  },
+  "Message envoyé dès l'ouverture, avant tout le reste.": {
+    "en": "Message sent at opening, before everything else.",
+    "es": "Mensaje enviado al abrir, antes que todo lo demás."
+  },
+  "Protocole du serveur temps réel simulé.": {
+    "en": "Protocol of the simulated real-time server.",
+    "es": "Protocolo del servidor en tiempo real simulado."
+  },
+  "Règle « message reçu qui correspond → réponse après délai ».": {
+    "en": "Rule “received message that matches → reply after a delay”.",
+    "es": "Regla «mensaje recibido que coincide → respuesta tras una espera»."
+  },
+  "Délai avant la réponse (ms) ; 0 par défaut.": {
+    "en": "Delay before the reply (ms); 0 by default.",
+    "es": "Espera antes de la respuesta (ms); 0 por defecto."
+  },
+  "Ce qui déclenche une réponse temps réel dans un message reçu.": {
+    "en": "What triggers a real-time reply in a received message.",
+    "es": "Lo que provoca una respuesta en tiempo real en un mensaje recibido."
+  },
+  "Expression JSONPath sur le message JSON : vraie si elle sélectionne une valeur.": {
+    "en": "JSONPath expression on the JSON message: true when it selects a value.",
+    "es": "Expresión JSONPath sobre el mensaje JSON: verdadera si selecciona un valor."
+  },
+  "Expression régulière cherchée dans le texte du message.": {
+    "en": "Regular expression searched in the text of the message.",
+    "es": "Expresión regular buscada en el texto del mensaje."
+  },
+  "Nom de l'événement (SSE, Socket.IO) attendu.": {
+    "en": "Expected event name (SSE, Socket.IO).",
+    "es": "Nombre del evento esperado (SSE, Socket.IO)."
+  },
+  "Message renvoyé par un serveur temps réel.": {
+    "en": "Message sent back by a real-time server.",
+    "es": "Mensaje devuelto por un servidor en tiempo real."
+  },
+  "Texte envoyé ; un message JSON est envoyé tel quel.": {
+    "en": "Text sent; a JSON message is sent as is.",
+    "es": "Texto enviado; un mensaje JSON se envía tal cual."
+  },
+  "Nom de l'événement (Socket.IO, SSE) ; absent : message simple.": {
+    "en": "Event name (Socket.IO, SSE); when absent, a plain message.",
+    "es": "Nombre del evento (Socket.IO, SSE); si falta, mensaje simple."
+  },
+  "Émission périodique d'un serveur temps réel.": {
+    "en": "Periodic emission of a real-time server.",
+    "es": "Emisión periódica de un servidor en tiempo real."
+  },
+  "Texte émis ; un corps gabarit (faker, requête) est rendu à chaque émission.": {
+    "en": "Text emitted; a template (faker, request) is rendered at each emission.",
+    "es": "Texto emitido; una plantilla (faker, solicitud) se resuelve en cada emisión."
+  },
+  "Nombre d'émissions ; absent : sans fin.": {
+    "en": "Number of emissions; when absent, endless.",
+    "es": "Número de emisiones; si falta, sin fin."
+  },
+  "Rejeu d'une session temps réel archivée (plan 41) au rythme d'origine.": {
+    "en": "Replays an archived real-time session at its original pace.",
+    "es": "Repetición de una sesión en tiempo real archivada, a su ritmo original."
+  },
+  "Identifiant de la session dans `.ufetch/local.db`.": {
+    "en": "Identifier of the session in `.ufetch/local.db`.",
+    "es": "Identificador de la sesión en `.ufetch/local.db`."
+  },
+  "Multiplicateur de vitesse ; 1 par défaut, 2 : deux fois plus vite.": {
+    "en": "Speed multiplier; 1 by default, 2: twice as fast.",
+    "es": "Multiplicador de velocidad; 1 por defecto, 2: el doble de rápido."
+  },
+  "Pannes d'un serveur temps réel.": {
+    "en": "Failures of a real-time server.",
+    "es": "Fallos de un servidor en tiempo real."
+  },
+  "Coupe la connexion après ce nombre de messages reçus.": {
+    "en": "Cuts the connection after this number of received messages.",
+    "es": "Corta la conexión tras este número de mensajes recibidos."
+  },
+  "Code de fermeture propre (1000 par défaut) ; absent : coupure brute.": {
+    "en": "Clean closing code (1000 by default); when absent, a raw cut.",
+    "es": "Código de cierre limpio (1000 por defecto); si falta, corte brusco."
+  },
+  "Latence ajoutée à chaque réponse (ms).": {
+    "en": "Latency added to each reply (ms).",
+    "es": "Latencia añadida a cada respuesta (ms)."
+  },
+  "Référence de réponse d'une requête (plan 27).": {
+    "en": "Reference response of a request.",
+    "es": "Referencia de respuesta de una solicitud."
+  },
+  "Réponse gelée dans un snapshot.": {
+    "en": "Response frozen in a snapshot.",
+    "es": "Respuesta congelada en un snapshot."
+  },
+  "Tolérance numérique sur une valeur JSONPath (`abs` et/ou `rel`).": {
+    "en": "Numeric tolerance on a JSONPath value (`abs` and/or `rel`).",
+    "es": "Tolerancia numérica sobre un valor JSONPath (`abs` y/o `rel`)."
+  }
+}

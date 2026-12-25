@@ -1,0 +1,39 @@
+# Settings and shortcuts
+
+`Ctrl+,` opens the settings. Under each value, u-fetch shows where it comes from and offers to go back to the inherited one.
+
+## Levels
+
+From weakest to strongest:
+
+1. The defaults of the application.
+2. The computer: `config\settings.default.yaml` in the installation folder on Windows, `/etc/u-fetch/settings.yaml` on Linux. An administrator can set a proxy or an authority there.
+3. You: `%APPDATA%\u-fetch\settings.yaml` on Windows, `~/.config/u-fetch/settings.yaml` on Linux.
+4. The collection, then the folder, then the request, for what concerns requests.
+5. The options of the command line.
+
+The file can be edited by hand: a change is applied at once, and an invalid value is ignored with a warning. [`ufetch settings`](cli/settings.md) does the same in a terminal.
+
+## Network accesses
+
+u-fetch contacts no server of its own accord. Automatic fetch and the search for updates are off by default. There is no telemetry.
+
+## Shortcuts
+
+| Shortcut                     | Action                         |
+| ---------------------------- | ------------------------------ |
+| `Ctrl+K`                     | Command palette                |
+| `Ctrl+Enter`                 | Send the request               |
+| `Ctrl+S`                     | Save                           |
+| `Ctrl+T`, `Ctrl+W`           | New tab, close the tab         |
+| `Ctrl+Shift+T`               | Reopen the closed tab          |
+| `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next tab, previous tab         |
+| `Ctrl+Shift+F`               | Search in all the collections  |
+| `Ctrl+1` to `Ctrl+9`         | Favourite collection           |
+| `Ctrl+B`                     | Show or hide the sidebar       |
+| `Ctrl+Alt+L`                 | Response below or beside       |
+| `Ctrl+=`, `Ctrl+-`, `Ctrl+0` | Zoom in, zoom out, normal size |
+| `Ctrl+Shift+N`               | New window                     |
+| `Ctrl+,`                     | Settings                       |
+
+Shortcuts can be changed in **Settings > Shortcuts**.

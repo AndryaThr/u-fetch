@@ -2529,6 +2529,9 @@ __metadata:
 "@u-fetch/docs@workspace:apps/docs":
   version: 0.0.0-use.local
   resolution: "@u-fetch/docs@workspace:apps/docs"
+  dependencies:
+    micromark: "npm:^4.0.2"
+    micromark-extension-gfm: "npm:^3.0.0"
   languageName: unknown
   linkType: soft
 
@@ -5349,7 +5352,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"micromark@npm:^4.0.0":
+"micromark@npm:^4.0.0, micromark@npm:^4.0.2":
   version: 4.0.3
   resolution: "micromark@npm:4.0.3"
   dependencies:

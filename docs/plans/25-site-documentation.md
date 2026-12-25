@@ -1,6 +1,6 @@
 # 25 : Site de documentation (contenu et build local)
 
-**Phase** P1 · **Statut** partiel (site statique trilingue, vérifications et build dans check ; stack React/Vite/Tailwind/recherche non reprise) · **Dépend de** 06, 08 · Chaque plan de fonction ajoute ses pages dans son commit. Déploiement : plan 71.
+**Phase** P1 · **Statut** fait (générateur statique trilingue avec recherche ; stack React/Vite non reprise, voir « Révision du plan 65 ») · **Dépend de** 06, 08 · Chaque plan de fonction ajoute ses pages dans son commit. Déploiement : plan 71.
 
 ## But
 Site statique pré-rendu en/fr/es dans `apps/docs/` (modèle : `turbodl/apps/docs`), contenu de départ, page de téléchargement, schémas JSON à URL stable. Build dans `cargo xtask check`.
@@ -52,3 +52,10 @@ Démarrer (installation Windows/Linux, première collection, première requête,
 - `verifyDist` contrôle les fichiers clés, chaque lien interne, et l'égalité octet pour octet des schémas ; vérifie `profile.schema.json` seulement s'il est généré (plan 34).
 - Scripts racine `docs:dev`, `docs:build`, `docs:preview` ; `yarn docs:build` ajouté à la lane TS de `cargo xtask check`. `yarn typecheck` fait `node --check` sur les scripts, `yarn test` exécute les tests de parité/verify.
 - Le contenu P1 mentionne l'import Postman et les téléchargements sans branchement au plan 70. Les pages avancées (protocoles, CLI, git, import/export, format) restent à ajouter au fil des plans.
+
+## Révision du plan 65
+- Le générateur statique est gardé : pas de React ni de Vite pour des pages sans état. Il lit le Markdown avec `micromark` (GFM), déjà présent dans le dépôt ; l'ancien lecteur maison ne rendait ni les tableaux, ni les listes numérotées, ni les liens `.md`.
+- Recherche : `scripts/search.js`, sans dépendance, sur un `search.json` par langue. Pas de coloration du code.
+- Sommaire, thème clair et sombre, `hreflang`, favicon. Une page absente du sommaire, un lien ou une ancre cassés arrêtent le build.
+- `/docs/format-reference/` est générée depuis `schemas/` (`scripts/format.mjs`). Les descriptions des schémas sont en français dans le code ; `content/format.json` les traduit, et une traduction manquante arrête le build.
+- Guides ajoutés : requêtes, variables, authentification, scripts, automatisations, protocoles, mock, Git, import et export, paramètres, questions, et le passage depuis Postman, Insomnia, Bruno et SoapUI.
