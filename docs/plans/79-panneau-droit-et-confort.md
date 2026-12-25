@@ -1,6 +1,6 @@
 # 79 : Panneau latéral droit, notes d'équipe et confort d'édition
 
-**Phase** P9 · **Statut** à faire · **Dépend de** 17, 18, 21, 37, 77, 78 (lots I et J)
+**Phase** P9 · **Statut** à faire · **Dépend de** 17, 18, 21, 37, 77, 83, 84
 
 ## But
 Garder à portée de main ce qui entoure l'élément ouvert : notes, code, git, historique. Rendre plus lisibles les variables, les tableaux, les erreurs et les réponses.
@@ -49,7 +49,7 @@ B et D d'abord : petits, et utiles tous les jours. Puis C, H, E, F, G et A.
 - [ ] Le bouton qui déplie le rail quitte le menu : petit bouton rond, en position absolue sur la ligne de droite du rail, visible au survol et au focus clavier.
 - [ ] Les onglets ouverts gardent leur largeur quand on en ouvre d'autres.
 - [ ] Quand ils dépassent la largeur, le bouton **+** devient un bouton de liste avec le nombre d'onglets cachés. La liste montre les onglets cachés (icône ou méthode, nom, collection, fermeture), un filtre s'ils sont nombreux, et « Nouvel onglet » en haut.
-- [ ] L'onglet actif reste toujours visible. Compatible avec le glisser-déposer (plan 78, lot J).
+- [ ] L'onglet actif reste toujours visible. Compatible avec le glisser-déposer (plan 84).
 
 ## Lot C : variables et tableaux
 
@@ -126,7 +126,7 @@ Aujourd'hui, sept paramètres se modifient en écrivant du JSON dans une zone de
 - [ ] `ufetch serve` : la fenêtre du système n'existe pas dans un navigateur ; la saisie à la main reste, avec les sous-dossiers proposés pendant la frappe.
 
 ## Version web
-La version web réduite (plan 78, lot I) reprend les lots B, C, D, E et F. Son panneau droit ne garde que « Infos », « Code » et « Historique ».
+La version web réduite (plan 83) reprend les lots B, C, D, E et F. Son panneau droit ne garde que « Infos », « Code » et « Historique ».
 
 ## Vérifications
 - [ ] Listes : un `settings.yaml` existant s'ouvre, se modifie et s'enregistre sans perdre un champ ; raccourcis en conflit, hôte invalide et chemin absent essayés. Aucun test n'ouvre la fenêtre du système.

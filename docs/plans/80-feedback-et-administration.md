@@ -1,13 +1,13 @@
 # 80 : Feedback, serveur du site et administration
 
-**Phase** P9 · **Statut** à faire · **Dépend de** 71, 73, 75, 78 (lots D, E et G)
+**Phase** P9 · **Statut** à faire · **Dépend de** 69, 71, 73, 75, 78, 81
 
 ## But
 Recevoir les retours des utilisateurs depuis l'application de bureau et le web, les trier dans une page d'administration, et suivre les téléchargements et la fréquentation du site. Le tout sur `u-fetch.herilanto.com`, avec un petit serveur, sans service tiers.
 
 | Adresse | Contenu |
 |---|---|
-| `/` | site et documentation (plan 78, lot E) |
+| `/` | site et documentation (plan 81) |
 | `/app/` | application web |
 | `/admin/` | administration |
 | `/api/` | serveur de ce plan |
@@ -92,7 +92,7 @@ Recevoir les retours des utilisateurs depuis l'application de bureau et le web, 
 - [ ] Un test compare les champs réellement enregistrés à la liste publiée : en ajouter un sans mettre la page à jour le fait échouer.
 
 ## Lot G : déploiement (préparé, non lancé)
-- [ ] Le serveur est construit et déployé avec le site et l'application web, par le même workflow (plan 78, lot G), dans une même version.
+- [ ] Le serveur est construit et déployé avec le site et l'application web, par le même workflow (plans 71 et 73), dans une même version.
 - [ ] Données dans `/var/lib/u-fetch`, hors de `/var/www/u-fetch` : l'envoi du site, qui supprime les anciens fichiers, ne peut pas les toucher.
 - [ ] Mise à jour : copie de la base, nouveau binaire, contrôle de l'état ; retour automatique à la version précédente s'il échoue.
 - [ ] Sauvegarde quotidienne chiffrée, avec un essai de restauration documenté.
