@@ -8,7 +8,7 @@ Garder à portée de main ce qui entoure l'élément ouvert : notes, code, git, 
 Composants : ceux de shadcn (Tabs, Resizable, Tooltip, Dropdown Menu, Alert, Dialog, Badge, Collapsible, Scroll Area), repris dans `packages/ui/src/ui` ; ceux qui existent déjà servent d'abord.
 
 ## Ordre
-B et D d'abord : petits, et utiles tous les jours. Puis C, E, F, G et A.
+B et D d'abord : petits, et utiles tous les jours. Puis C, H, E, F, G et A.
 
 ## Lot A : panneau latéral droit
 - [ ] Colonne à droite du contenu, fermée par défaut. Un bouton de l'en-tête et un raccourci l'ouvrent ; largeur, état et section choisie sont conservés.
@@ -101,10 +101,35 @@ Aujourd'hui, l'aperçu de `www.facebook.com` n'a ni image ni style. Deux causes 
 - [ ] Les demandes figurent dans l'inspection réseau, avec celles qui ont échoué.
 - [ ] Web : même chose dans la limite de CORS ; ce qui est refusé est compté et expliqué.
 
+## Lot H : paramètres et choix de fichiers
+
+### Listes sans JSON
+Aujourd'hui, sept paramètres se modifient en écrivant du JSON dans une zone de texte. Chacun devient une liste lisible, avec un bouton **+** qui ouvre les champs à remplir.
+
+- [ ] **Raccourcis clavier** : action choisie dans une liste avec recherche, touches enregistrées en les pressant ; un conflit est signalé avant d'enregistrer. Toutes les actions sont visibles, avec leur raccourci d'origine et « Réinitialiser ».
+- [ ] **Hôtes ignorés** (capture) et **exceptions du proxy** : un hôte par ligne, vérifié à la saisie ; exemple des formes acceptées.
+- [ ] **En-têtes par défaut** : le tableau du lot C.
+- [ ] **Résolution DNS** : hôte et adresse.
+- [ ] **Autorités de certification** : fichier et hôtes concernés.
+- [ ] **Certificats client** : hôtes, puis certificat et clé, ou fichier PFX ; phrase de passe gardée comme secret, jamais affichée.
+- [ ] Un seul composant pour toutes : ajouter, modifier, supprimer avec « Annuler », réordonner si l'ordre compte, liste vide expliquée. Une erreur s'affiche sous le champ concerné et rien n'est enregistré tant qu'elle reste.
+- [ ] Le format de `settings.yaml` ne change pas. « Modifier en JSON » reste disponible pour les longues listes.
+- [ ] Même traitement pour les saisies de ce genre ailleurs : fichiers joints à une requête (SOAP, GraphQL), dossiers et fichiers surveillés, cookies. Relever au début du lot les zones de texte qui attendent une liste.
+
+### Choix d'un fichier ou d'un dossier
+- [ ] Un seul champ partout : chemin écrit à la main, bouton « Parcourir » qui ouvre la fenêtre du système (Windows, macOS, Linux), et glisser-déposer. Types de fichiers filtrés selon l'usage.
+- [ ] **Dossier des collections** : ce champ remplace la saisie seule. La valeur d'origine suit le système : le dossier personnel de l'utilisateur, affiché en entier et non sous la forme `~`.
+- [ ] Le chemin écrit est vérifié : existe, est bien un dossier, accepte l'écriture. S'il n'existe pas, l'application propose de le créer.
+- [ ] Changer ce dossier ne déplace rien : l'interface le dit, et les collections déjà ouvertes le restent.
+- [ ] « Ouvrir dans l'explorateur » et dossiers récents à côté du champ.
+- [ ] Un fichier pris dans une collection s'écrit en chemin relatif. S'il est en dehors, l'application propose de l'y copier, pour que l'équipe l'ait aussi ; jamais pour une clé privée ou un certificat client.
+- [ ] `ufetch serve` : la fenêtre du système n'existe pas dans un navigateur ; la saisie à la main reste, avec les sous-dossiers proposés pendant la frappe.
+
 ## Version web
 La version web réduite (plan 78, lot I) reprend les lots B, C, D, E et F. Son panneau droit ne garde que « Infos », « Code » et « Historique ».
 
 ## Vérifications
+- [ ] Listes : un `settings.yaml` existant s'ouvre, se modifie et s'enregistre sans perdre un champ ; raccourcis en conflit, hôte invalide et chemin absent essayés. Aucun test n'ouvre la fenêtre du système.
 - [ ] Textes et aide en trois langues ; clavier et axe-core sur chaque nouvel écran, en clair et en sombre.
 - [ ] Un fichier qui contient des variables, ouvert puis enregistré sans changement, reste identique à l'octet près.
 - [ ] Notes : deux clones écrivent chacun une note, commit, push, pull ; aucun conflit, les deux notes sont visibles des deux côtés.
