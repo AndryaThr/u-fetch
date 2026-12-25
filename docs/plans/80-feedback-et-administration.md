@@ -12,7 +12,7 @@ Recevoir les retours des utilisateurs depuis l'application de bureau et le web, 
 | `/admin/` | administration |
 | `/api/` | serveur de ce plan |
 
-**Ce qui ne change pas :** l'application de bureau n'envoie rien d'elle-même. Un feedback part seulement quand l'utilisateur l'écrit et clique sur « Envoyer ». Aucune mesure n'est faite dans l'application de bureau, ni dans `ufetch`, ni dans `ufetch serve`.
+**Rien n'est collecté sur l'application de bureau.** Elle n'envoie rien d'elle-même. Un feedback part seulement quand l'utilisateur l'écrit et clique sur « Envoyer ». Aucune mesure n'est faite dans l'application de bureau, ni dans `ufetch`, ni dans `ufetch serve`.
 
 ## Lot A : serveur (`apps/api`)
 - [ ] Un seul binaire Rust (`axum`, déjà employé par `ufetch serve`), avec SQLite embarqué : un seul processus, un seul fichier de données, rien d'autre à installer. Il écoute sur `127.0.0.1` ; le serveur web du VPS lui passe `/api/`.
@@ -26,7 +26,7 @@ Recevoir les retours des utilisateurs depuis l'application de bureau et le web, 
 - [ ] Entrée « Envoyer un feedback » dans l'aide et le rail, dans la palette, sur le site, et dans la fenêtre « Détails » d'une erreur (plan 79, lot D), qui remplit le formulaire.
 - [ ] Type au choix : bug, amélioration, remarque, autre. Titre, message, et e-mail facultatif, demandé seulement pour une réponse.
 - [ ] Pour un bug : étapes, résultat attendu, résultat obtenu.
-- [ ] Informations techniques (version, système, langue) dans une case à part, avec leur valeur exacte affichée avant l'envoi. Jamais d'URL, de requête, de réponse, de variable ni de nom de collection ajoutés automatiquement.
+- [ ] Informations techniques (version, système, langue) dans une case à part, avec leur valeur exacte affichée avant l'envoi. Sur le bureau, cette case est décochée au départ : seul part ce que l'utilisateur a écrit ou coché. Jamais d'URL, de requête, de réponse, de variable ni de nom de collection ajoutés automatiquement.
 - [ ] Un texte qui ressemble à un secret est signalé avant l'envoi (règles de la recherche de secrets existante).
 - [ ] Après l'envoi : un numéro de suivi, à donner pour demander la suppression.
 - [ ] Hors ligne ou serveur absent : le brouillon est gardé et rien ne part plus tard sans un nouveau clic.
@@ -108,6 +108,7 @@ Recevoir les retours des utilisateurs depuis l'application de bureau et le web, 
 ## Décisions
 - **Pas de base de données à installer** : SQLite est compilé dans le binaire du serveur. Ni service, ni port, ni compte à gérer : un seul fichier, créé au premier démarrage. De simples fichiers texte éviteraient SQLite, mais il faudrait réécrire le tri, les filtres, les écritures simultanées et la reprise après une coupure.
 - **Administration dans `apps/web`** : même construction et mêmes composants, mais page séparée du client.
+- **Mesure sur le site seulement** : ni l'application de bureau, ni `ufetch`, ni `ufetch serve` ne comptent quoi que ce soit, même le nombre de lancements ou la version installée.
 - **Collecte réduite** : seulement ce que le tableau de bord montre. « Tout ce qui est collectable » exposerait des données personnelles sans utilité, et demanderait un bandeau de consentement.
 - **Risque accepté** : `/app/` et `/admin/` partagent la même origine, donc une faille du client web pourrait viser une session d'administration ouverte. Les protections du lot E la limitent ; un sous-domaine séparé pour l'administration l'écarterait.
 
