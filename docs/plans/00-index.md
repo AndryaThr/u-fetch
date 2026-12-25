@@ -103,7 +103,7 @@ Machine de référence : 4 cœurs, 16 Go, SSD. Pas une priorité : toutes ces me
 | Précision du délai d'automatisation | < 50 ms | 31 |
 | Export paginé 1 M éléments | mémoire < +100 Mo | 33 |
 | 100 000 messages WebSocket | 30 fps, mémoire bornée, aucune perte | 41 |
-| Binaire `ufetch` | < 400 Mo | 34 |
+| Binaire `ufetch` | < 100 Mo | 34 |
 | Installeur | < 40 Mo | 24 |
 | Mock | > 10 000 req/s | 55 |
 | Moteur de charge | > 10 000 req/s, écart < 20 % avec `oha` | 62 |
@@ -180,7 +180,7 @@ Jalon MVP : collection Postman réelle > 500 requêtes importée et exécutée ;
 - [x] [15 Secrets d'équipe `age`](15-secrets.md#lot-p2--secrets-déquipe-age) (Windows ; Linux et app lancée à vérifier ; édition CLI/UI testée)
 - [x] [23 Génération de code, lot 2](23-generation-code.md#lot-2-p2) (Windows ; tests d'exécution ignorés pour les runtimes/bibliothèques absents)
 
-Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus ; `ufetch` < 400 Mo ; cas de référence des automatisations (login, pagination, délai, timeout, export CSV) ; merge sans conflit de deux champs différents.
+Jalon bêta : `pm-compat` ≥ 95 % ; mêmes résultats que Newman sur le corpus ; `ufetch` < 100 Mo ; cas de référence des automatisations (login, pagination, délai, timeout, export CSV) ; merge sans conflit de deux champs différents.
 
 ### P3 : protocoles et MCP
 - [x] [41 Moteur temps réel](41-moteur-temps-reel.md) (Windows ; débit de l'UI : plan 65)
