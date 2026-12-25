@@ -622,6 +622,12 @@ pub fn update(
     let requests: Vec<&Request> = locals.iter().map(|op| &op.request).collect();
     let theirs: Vec<&Request> = known.iter().map(|op| &op.request).collect();
     let pairs = pair(&requests, &theirs);
+    // Les références se lisent dans la spec telle qu'elle était.
+    let mut spec = Spec {
+        root: base.cloned().unwrap_or_default(),
+        files,
+        external: BTreeMap::new(),
+    };
     for (at, operation) in locals.iter().enumerate() {
         let request = &operation.request;
         let location = operation
@@ -643,11 +649,6 @@ pub fn update(
             continue;
         }
         let path = path_of(&request.url);
-        let mut spec = Spec {
-            root: writer.root.clone(),
-            files,
-            external: BTreeMap::new(),
-        };
         // L'emplacement d'aujourd'hui dans la spec, sous le nom qu'elle lui donne.
         let place = old.and_then(|old| {
             let method = old.method.to_ascii_lowercase();

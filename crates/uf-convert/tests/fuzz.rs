@@ -215,3 +215,53 @@ fn long_campaign() {
     let n = campaign(seed, Duration::from_secs(seconds), u64::MAX);
     eprintln!("fuzz : {n} entrées, aucune panique");
 }
+
+/// Les mêmes propriétés sur de vrais fichiers : tout ce que contient `UF_CORPUS`.
+/// Dit combien de fichiers de chaque format ont été reconnus, et tous les défauts.
+#[test]
+#[ignore = "demande un dossier de fichiers réels : UF_CORPUS"]
+fn real_files() {
+    let mut pending = vec![std::path::PathBuf::from(
+        std::env::var_os("UF_CORPUS").expect("UF_CORPUS"),
+    )];
+    let (mut formats, mut refused, mut faulty) = (std::collections::BTreeMap::new(), 0, 0);
+    while let Some(path) = pending.pop() {
+        if path.is_dir() {
+            let entries = std::fs::read_dir(&path).unwrap();
+            pending.extend(entries.map(|entry| entry.unwrap().path()));
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let input = Input::new(name.as_str(), bytes.as_slice());
+        let Some(format) = uf_convert::detect(&input) else {
+            continue;
+        };
+        let start = Instant::now();
+        let outcome = std::panic::catch_unwind(|| {
+            let read = uf_convert::import(&input, &mut ids());
+            check(&name, &bytes);
+            read.map(|import| import.requests())
+        });
+        let (files, requests) = formats.entry(format.code()).or_insert((0, 0));
+        *files += 1;
+        match outcome {
+            Ok(Ok(n)) => *requests += n,
+            Ok(Err(error)) => {
+                refused += 1;
+                eprintln!("refusé {} : {error:?}", path.display());
+            }
+            Err(_) => {
+                faulty += 1;
+                eprintln!("FAUTIF {}", path.display());
+            }
+        }
+        if start.elapsed() > Duration::from_secs(5) {
+            eprintln!("lent {} : {:?}", path.display(), start.elapsed());
+        }
+    }
+    eprintln!("format : (fichiers, requêtes) {formats:?}, refusés {refused}, fautifs {faulty}");
+    assert_eq!(faulty, 0);
+}
