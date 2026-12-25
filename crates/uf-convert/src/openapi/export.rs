@@ -35,7 +35,12 @@ fn path_of(url: &str) -> String {
         .split('/')
         .map(|segment| match segment.strip_prefix(':') {
             Some(name) => format!("{{{name}}}"),
-            None => segment.replace("{{", "{").replace("}}", "}"),
+            None => super::template_parts(segment, super::VARIABLE)
+                .map(|(text, name)| match name {
+                    Some(name) => format!("{text}{{{name}}}"),
+                    None => text.to_owned(),
+                })
+                .collect(),
         })
         .collect();
     let path = segments.join("/");

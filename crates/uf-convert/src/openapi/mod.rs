@@ -217,29 +217,66 @@ fn media_example(media: &Value) -> Option<Value> {
     media.get("schema").map(|s| sample(s, 0))
 }
 
-/// `{var}` du chemin → `:var` (paramètres de chemin du modèle).
-fn path_template(path: &str) -> String {
-    let mut out = String::new();
-    let mut rest = path;
-    while let Some(start) = rest.find('{') {
-        out.push_str(&rest[..start]);
-        let Some(end) = rest[start..].find('}') else {
-            break;
-        };
-        out.push(':');
-        out.push_str(&rest[start + 1..start + end]);
-        rest = &rest[start + end + 1..];
-    }
-    out.push_str(rest);
-    out
+/// Morceaux d'un chemin : texte, puis nom du `{var}` qui le suit, écrit entre
+/// `open` et `close`. Une accolade qui n'entoure pas un nom de variable
+/// (`{a b}`, `{a/b}`) reste du texte.
+fn template_parts<'p>(
+    path: &'p str,
+    (open, close): (&'static str, &'static str),
+) -> impl Iterator<Item = (&'p str, Option<&'p str>)> {
+    let mut rest = Some(path);
+    std::iter::from_fn(move || {
+        let text = rest?;
+        let variable = text.match_indices('{').find_map(|(start, _)| {
+            let (name, after) = text[start..].strip_prefix(open)?.split_once(close)?;
+            let valid = !name.is_empty()
+                && !name.contains(|c: char| c.is_whitespace() || matches!(c, '{' | '/'));
+            valid.then_some((start, name, after))
+        });
+        rest = variable.map(|(_, _, after)| after);
+        Some(match variable {
+            Some((start, name, _)) => (&text[..start], Some(name)),
+            None => (text, None),
+        })
+    })
 }
+
+/// `/{var}` du chemin → `/:var`, paramètre de chemin du modèle. Une variable qui
+/// n'occupe pas tout son segment (`/{nom}.json`) devient `{{var}}`, comme dans
+/// Postman : le modèle ne remplace que des segments entiers.
+fn path_template(path: &str) -> String {
+    let segments: Vec<String> = path
+        .split('/')
+        .map(|segment| match whole_segment(segment) {
+            Some(name) => format!(":{name}"),
+            None => template_parts(segment, PATH)
+                .map(|(text, name)| match name {
+                    Some(name) => format!("{text}{{{{{name}}}}}"),
+                    None => text.to_owned(),
+                })
+                .collect(),
+        })
+        .collect();
+    segments.join("/")
+}
+
+/// Nom de la variable qui occupe tout le segment.
+fn whole_segment(segment: &str) -> Option<&str> {
+    let mut parts = template_parts(segment, PATH);
+    match (parts.next(), parts.next()) {
+        (Some(("", Some(name))), Some(("", None))) => Some(name),
+        _ => None,
+    }
+}
+
+/// Accolades des variables : d'OpenAPI, puis du modèle.
+const PATH: (&str, &str) = ("{", "}");
+const VARIABLE: (&str, &str) = ("{{", "}}");
 
 /// Noms des `{var}` d'un chemin.
 fn template_names(path: &str) -> Vec<String> {
-    path.split('{')
-        .skip(1)
-        .filter_map(|part| part.split_once('}'))
-        .map(|(name, _)| name.to_owned())
+    template_parts(path, PATH)
+        .filter_map(|(_, name)| name.map(str::to_owned))
         .collect()
 }
 
@@ -573,10 +610,18 @@ fn operation(
                 enabled: true,
                 ..entry
             }),
-            Some("path") => out.path_params.push(KeyValue {
-                enabled: true,
-                ..entry
-            }),
+            Some("path") => {
+                let entry = KeyValue {
+                    enabled: true,
+                    ..entry
+                };
+                let variables = &mut import.root.variables;
+                if path.split('/').any(|s| whole_segment(s) == Some(&name)) {
+                    out.path_params.push(entry);
+                } else if !variables.iter().any(|v| v.name == name) {
+                    variables.push(entry);
+                }
+            }
             Some("cookie") => cookies.push(format!("{name}={value}")),
             Some("body") => {
                 let schema = p.get("schema").cloned().unwrap_or_default();
@@ -882,6 +927,31 @@ mod tests {
           "parent": { "$ref": "#/components/schemas/Product" } } } }
       }
     }"##;
+
+    /// `/files/{name}.json` : le modèle ne remplace que des segments entiers.
+    #[test]
+    fn a_variable_inside_a_segment_becomes_a_collection_variable() {
+        let text = r#"{"openapi":"3.0.0","info":{"title":"F","version":"1"},"paths":{
+            "/files/{name}.json":{"get":{"parameters":[{"name":"name","in":"path",
+            "required":true,"schema":{"type":"string"},"example":"a"}]}}}}"#;
+        let out = import(&Input::new("f.json", text.as_bytes()), &mut || "id".into()).unwrap();
+        let ImportItem::Request { request, .. } = &out.items[0] else {
+            panic!("{:?}", out.items);
+        };
+        assert_eq!(request.url, "{{baseUrl}}/files/{{name}}.json");
+        assert!(request.path_params.is_empty());
+        let variable = out.root.variables.iter().find(|v| v.name == "name");
+        assert_eq!(variable.unwrap().value.as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn only_names_between_braces_are_path_variables() {
+        assert_eq!(path_template("/a/{id}/b/{x.y}"), "/a/:id/b/:x.y");
+        assert_eq!(path_template("/{f}.{ext}"), "/{{f}}.{{ext}}");
+        assert_eq!(path_template("/a/{id"), "/a/{id");
+        assert_eq!(path_template("/a {b { c }/{id}"), "/a {b { c }/:id");
+        assert_eq!(template_names("/{a}/{b c}/{d}"), ["a", "d"]);
+    }
 
     #[test]
     fn imports_paths_tags_servers_and_security() {

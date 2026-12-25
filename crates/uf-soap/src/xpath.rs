@@ -115,20 +115,62 @@ fn with<T>(
     let package = sxd_document::parser::parse(clean).map_err(|_| not_xml())?;
     let document = package.as_document();
     let mut context = Context::new();
+    context.set_namespace("xml", "http://www.w3.org/XML/1998/namespace");
+    let mut known = vec!["xml"];
     let mut pending = vec![&root];
     while let Some(element) = pending.pop() {
         for (prefix, uri) in element.namespaces() {
             context.set_namespace(prefix, uri);
+            known.push(prefix);
         }
         pending.extend(element.elements());
     }
     for (prefix, uri) in namespaces {
         context.set_namespace(prefix, uri);
+        known.push(prefix);
+    }
+    // `sxd-xpath` s'arrête net sur un préfixe qu'il ne connaît pas.
+    if prefixes(path).iter().any(|prefix| !known.contains(prefix)) {
+        return Err(CoreError::new("automation-xpath-invalid").arg("path", path));
     }
     let value = compiled
         .evaluate(&context, document.root())
         .map_err(|_| CoreError::new("automation-xpath-invalid").arg("path", path))?;
     Ok(read(value, pair(&root, document.root())))
+}
+
+/// Préfixes de noms d'une expression (`a:b`, `a:*`), sans les textes entre
+/// guillemets ni les axes (`self::b`).
+fn prefixes(path: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut quote = None;
+    let mut chars = path.char_indices().peekable();
+    // Dernier nom lu ; des espaces peuvent le séparer du `:`.
+    let mut name: Option<std::ops::Range<usize>> = None;
+    while let Some((at, c)) = chars.next() {
+        if let Some(open) = quote {
+            quote = (c != open).then_some(open);
+            continue;
+        }
+        if !c.is_ascii() || c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.') {
+            let end = at + c.len_utf8();
+            match &mut name {
+                Some(name) if name.end == at => name.end = end,
+                _ => name = Some(at..end),
+            }
+        } else if c == ':' {
+            if chars.next_if(|(_, next)| *next == ':').is_none()
+                && let Some(name) = name.take()
+            {
+                out.push(&path[name]);
+            }
+            name = None;
+        } else if !c.is_whitespace() {
+            quote = matches!(c, '\'' | '"').then_some(c);
+            name = None;
+        }
+    }
+    out
 }
 
 /// Les deux arbres viennent du même texte : leurs éléments se suivent.
@@ -147,6 +189,27 @@ fn pair<'a, 'd>(root: &'a xml::Element, document: sxd_document::dom::Root<'d>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unknown_prefix_is_an_error_and_not_a_crash() {
+        let text = r#"<a:r xmlns:a="u" xml:lang="fr"><a:b>1</a:b></a:r>"#;
+        let code = |path| evaluate(path, text, &[]).map_err(|e| e.code);
+        for path in [
+            "//z:b",
+            "//z:*",
+            "//a:b[@z:c]",
+            "//a:b/child::z :c",
+            "//ca\u{fffd}:b",
+        ] {
+            assert_eq!(code(path), Err("automation-xpath-invalid".into()), "{path}");
+        }
+        assert_eq!(code("//a:b/self::a:b"), Ok(Some(Value::from("1"))));
+        assert_eq!(code("string(/a:r/@xml:lang)"), Ok(Some(Value::from("fr"))));
+        assert_eq!(
+            code("concat('z:y', \"it's z:x\")"),
+            Ok(Some(Value::from("z:yit's z:x")))
+        );
+    }
 
     #[test]
     fn items_keep_the_structure_of_elements() {

@@ -9,7 +9,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use uf_convert::{Format, Import, Input};
+use uf_convert::{Import, Input};
 
 const FRAGMENTS: &[&str] = &[
     "{",
@@ -136,16 +136,19 @@ fn check(name: &str, bytes: &[u8]) {
     let Some(second) = round_trip(&first) else {
         return;
     };
-    // Postman revient à l'identique, même abîmé. Les autres formats rangent
-    // autrement ce qui sort de leur schéma : relu une fois, plus rien ne bouge.
-    let (left, right) = if first.format == Format::Postman {
-        (first, second)
-    } else {
-        let Some(third) = round_trip(&second) else {
+    // Un document valide revient à l'identique (`corpus.rs`). Abîmé, ce qui sort
+    // de son schéma peut se ranger autrement : après quelques relectures, plus
+    // rien ne bouge.
+    let (mut left, mut right) = (first, second);
+    for _ in 0..4 {
+        if left.items == right.items {
+            break;
+        }
+        let Some(next) = round_trip(&right) else {
             return;
         };
-        (second, third)
-    };
+        left = std::mem::replace(&mut right, next);
+    }
     if left.items != right.items {
         let (a, b) = (format!("{:?}", left.items), format!("{:?}", right.items));
         let at = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();

@@ -299,13 +299,18 @@ fn emit_inline_or_block(node: &Node, level: usize, out: &mut String) {
     }
 }
 
+/// Caractère qui ne se relit qu'échappé, entre guillemets.
+fn escaped(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{feff}' | '\u{2028}' | '\u{2029}')
+}
+
 /// Bloc littéral `|` pour une chaîne multiligne représentable, sinon `None`.
 fn literal_block(text: &str, level: usize) -> Option<String> {
     if !text.contains('\n')
         || text.trim().is_empty()
         || text
             .chars()
-            .any(|c| c.is_control() && c != '\n' && c != '\t')
+            .any(|c| (c.is_control() || c == '\u{feff}') && c != '\n' && c != '\t')
         || text.starts_with('\n')
     {
         return None;
@@ -358,7 +363,7 @@ fn quote_double(text: &str) -> String {
             '\t' => out.push_str("\\t"),
             '\r' => out.push_str("\\r"),
             '\0' => out.push_str("\\0"),
-            c if c.is_control() || c == '\u{feff}' || c == '\u{2028}' || c == '\u{2029}' => {
+            c if escaped(c) => {
                 out.push_str(&format!("\\u{:04X}", c as u32));
             }
             c => out.push(c),
@@ -381,9 +386,7 @@ pub fn plain_safe(text: &str) -> bool {
         && !text.contains(": ")
         && !text.contains(" #")
         && !text.ends_with(':')
-        && !text
-            .chars()
-            .any(|c| c.is_control() || c == '\u{feff}' || c == '\u{2028}' || c == '\u{2029}')
+        && !text.chars().any(escaped)
 }
 
 /// Vrai si la chaîne ne peut pas s'écrire nue sans changer de sens ou de type.
@@ -489,8 +492,29 @@ mod tests {
     #[test]
     fn emitted_strings_read_back_identically() {
         let cases = [
-            "no", "", " x ", "a\nb", "a\nb\n", "a\n\n", "\nx", "  x\ny", "\r\n", "é\u{1}", "#x",
-            "x #y", "a\\b", "\"q\"", "'s'", "~", "1e3", "0x1F", ".5", "a:b", "[x]",
+            "no",
+            "",
+            " x ",
+            "a\nb",
+            "a\nb\n",
+            "a\n\n",
+            "\nx",
+            "  x\ny",
+            "\r\n",
+            "é\u{1}",
+            "#x",
+            "x #y",
+            "a\\b",
+            "\"q\"",
+            "'s'",
+            "~",
+            "1e3",
+            "0x1F",
+            ".5",
+            "a:b",
+            "[x]",
+            "a\nb\u{feff}c",
+            "a\nb\u{2028}c",
         ];
         for text in cases {
             let mut map = Map::new();

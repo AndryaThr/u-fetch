@@ -1,6 +1,8 @@
 //! Insomnia 5 (YAML, plan 35). L'import ramène le document aux ressources de la
 //! version 4, que lit `insomnia` ; l'export écrit une collection 5.0.
 
+use std::collections::HashSet;
+
 use serde_json::{Map as JsonMap, Value, json};
 use uf_model::CoreError;
 use uf_model::collection::{
@@ -407,25 +409,38 @@ fn folder_json(folder: &Folder, position: usize, location: &str, report: &mut Re
     })))
 }
 
-/// Variables en objet ; `a.b` redevient un objet imbriqué, comme à l'origine.
-fn variables_json<'a>(variables: impl Iterator<Item = (&'a String, &'a Option<String>)>) -> Value {
-    let mut out = json!({});
-    'next: for (name, value) in variables {
+/// Variables en objet ; `a.b` redevient un objet imbriqué, comme à l'origine,
+/// sauf si `a` est aussi une variable.
+fn variables_json<'a>(
+    variables: impl Iterator<Item = (&'a String, &'a Option<String>)> + Clone,
+) -> Value {
+    let names: HashSet<&str> = variables.clone().map(|(name, _)| name.as_str()).collect();
+    let mut out = JsonMap::new();
+    for (name, value) in variables {
         let value = json!(value.clone().unwrap_or_default());
-        let mut current = &mut out;
-        let mut parts = name.split('.').peekable();
-        while let Some(part) = parts.next() {
-            let Some(map) = current.as_object_mut() else {
-                continue 'next;
-            };
-            if parts.peek().is_none() {
-                map.insert(part.to_owned(), value);
-                continue 'next;
-            }
-            current = map.entry(part.to_owned()).or_insert_with(|| json!({}));
+        let flat = name.split('.').any(str::is_empty)
+            || name
+                .match_indices('.')
+                .any(|(at, _)| names.contains(&name[..at]));
+        if flat {
+            out.insert(name.clone(), value);
+            continue;
         }
+        let mut parts: Vec<&str> = name.split('.').collect();
+        let last = parts.pop().unwrap_or_default();
+        let mut current = &mut out;
+        for part in parts {
+            let next = current
+                .entry(part)
+                .or_insert_with(|| Value::Object(JsonMap::new()));
+            let Value::Object(next) = next else {
+                unreachable!("aucune variable ne porte le nom d'un objet")
+            };
+            current = next;
+        }
+        current.insert(last.to_owned(), value);
     }
-    out
+    Value::Object(out)
 }
 
 /// Nœud v5 d'un élément, sans ses restes ni ses enfants.
@@ -565,24 +580,44 @@ pub fn export(import: &Import) -> Export {
 
 /// Variables d'un objet d'environnement : `{ a: { b: 1 } }` donne `a.b`.
 pub(crate) fn flat_variables(data: Option<&Value>) -> Vec<(String, String)> {
-    fn walk(prefix: &str, value: &Value, out: &mut Vec<(String, String)>) {
+    fn walk(prefix: Option<&str>, value: &Value, out: &mut Vec<(String, String)>) {
         match value {
-            Value::Object(map) if !map.is_empty() || prefix.is_empty() => {
+            Value::Object(map) if !map.is_empty() || prefix.is_none() => {
                 for (key, value) in map {
-                    let name = if prefix.is_empty() {
-                        key.clone()
-                    } else {
-                        format!("{prefix}.{key}")
-                    };
-                    walk(&name, value, out);
+                    let name = prefix.map_or_else(|| key.clone(), |p| format!("{p}.{key}"));
+                    walk(Some(&name), value, out);
                 }
             }
-            other => out.push((prefix.to_owned(), scalar_text(other))),
+            other => out.push((prefix.unwrap_or_default().to_owned(), scalar_text(other))),
         }
     }
     let mut out = Vec::new();
     if let Some(data) = data {
-        walk("", data, &mut out);
+        walk(None, data, &mut out);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn variables_come_back_even_when_one_name_starts_another() {
+        let names = ["a.b", "a", "x.y.z", "x.w", ".c", "d..e", ""];
+        let variables: Vec<(String, Option<String>)> = names
+            .iter()
+            .map(|name| ((*name).to_owned(), Some(format!("v{name}"))))
+            .collect();
+        let json = variables_json(variables.iter().map(|(name, value)| (name, value)));
+        assert_eq!(json["x"]["y"]["z"], "vx.y.z");
+        let mut back = flat_variables(Some(&json));
+        back.sort();
+        let mut wanted: Vec<_> = names
+            .iter()
+            .map(|name| ((*name).to_owned(), format!("v{name}")))
+            .collect();
+        wanted.sort();
+        assert_eq!(back, wanted);
+    }
 }
