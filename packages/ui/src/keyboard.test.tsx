@@ -74,7 +74,7 @@ describe("sans souris", () => {
           const matches = items
             .map((label, index) => ({ index, label }))
             .filter(({ label }) => label.toLowerCase().includes(query.toLowerCase()))
-            .map(({ index }) => ({ index, positions: [] }));
+            .map(({ index }) => ({ index, score: 0, positions: [] }));
           answer = () => done(matches);
         }),
     });

@@ -58,5 +58,21 @@
   "store/parse_request": {
     "value": 27556.11648214564,
     "unit": "ns"
+  },
+  "ui/body_500mb": {
+    "value": 62.02824900992815,
+    "unit": "fps"
+  },
+  "ui/flood_100k_messages": {
+    "value": 62.624750499095136,
+    "unit": "fps"
+  },
+  "ui/git_100k": {
+    "value": 65.03052198838607,
+    "unit": "fps"
+  },
+  "ui/history_100k": {
+    "value": 64.23233610761827,
+    "unit": "fps"
   }
 }

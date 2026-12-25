@@ -69,7 +69,7 @@ Echo enrichi (JSON, urlencoded, multipart résumé par champ : taille + SHA-256,
 
 ## Critères d'acceptation
 - [x] Chaque type de body arrive intact au backend de test (vérifié par l'echo). `every_body_type_arrives_intact` : JSON, XML, texte, HTML, JavaScript, urlencoded, form-data (fichier + SHA-256), binaire, aucun ; Windows.
-- [ ] Surcoût d'envoi < 2 ms au p50 par rapport à `curl` (banc). perf : plan 65
+- [x] Surcoût d'envoi < 2 ms au p50 par rapport à `curl` (banc `send`, plan 65). 0,75 ms sous Windows, 0,04 ms sous Linux.
 - [x] L'annulation interrompt un `/drip` immédiatement. `cancel_interrupts_a_drip_immediately` (< 100 ms, Windows ; Linux à vérifier).
 - [ ] Une requête SOAP brute importée de Postman s'exécute. À cocher après le plan 22 ; testé avec un `.soap.yaml` écrit à la main (`hand_written_soap_and_http_files_execute`, Windows).
 

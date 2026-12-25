@@ -55,6 +55,20 @@ describe("outils de la collection", () => {
     tests: [],
   };
 
+  it("charge la suite de l'historique, sans ligne en double", async () => {
+    const line = (id: number) => ({ ...row, id, url: `https://a.test/${id}` });
+    const all = Array.from({ length: 70 }, (_, i) => line(70 - i));
+    // Un envoi de plus entre les deux pages décale tout d'une ligne.
+    const historyQuery = vi.fn<Transport["historyQuery"]>(async (_, { offset, limit = 0 }) =>
+      offset ? all.slice(offset - 1, offset - 1 + limit) : all.slice(0, limit),
+    );
+    const context = setup({ historyQuery });
+    await openTool(context, "History");
+    await context.user.click(await screen.findByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(screen.getAllByText(/a\.test/)).toHaveLength(70));
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
   it("historique : filtre, détail, rejeu et enregistrement", async () => {
     const historyQuery = vi.fn<Transport["historyQuery"]>().mockResolvedValue([row]);
     const historySave = vi

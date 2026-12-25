@@ -42,7 +42,7 @@ Exécuter une collection ou un dossier comme le runner Postman / Newman : ordre,
 - JUnit : validation contre le XSD JUnit courant ; affichage vérifié dans GitHub Actions et GitLab CI (une fois la CI en place, plan 69).
 
 ## Critères d'acceptation
-- [ ] 1 000 requêtes avec tests contre le backend local en < 5 s (banc) — perf : plan 65.
+- [x] 1 000 requêtes avec tests contre le backend local en < 5 s (banc `runner`, plan 65). 4,1 s sous Windows, 2,8 s sous Linux.
 - [ ] Résultats identiques à Newman sur tout le corpus. Mêmes requêtes et mêmes tests pour `catalogue`, `scripts` et `v20` (`cargo xtask e2e --newman`) ; reste `auth`, dont l'OAuth 2 demande un serveur d'identité. Newman ne lit pas la v1.
 - [ ] Le rapport JUnit est lu correctement par GitHub Actions et GitLab CI.
 

@@ -564,6 +564,21 @@ fn bench(args: &[String]) -> Result {
             .join(format!("uf-desktop{}", std::env::consts::EXE_SUFFIX));
         measures.extend(run_measure(&["startup", &exe.to_string_lossy(), "3"])?);
     }
+    if wants("ui") {
+        println!("cargo xtask bench : fluidité de l'app (build release)");
+        build_desktop()?;
+        let exe = format!("target/release/uf-desktop{}", std::env::consts::EXE_SUFFIX);
+        let script = "apps/desktop/e2e/fluidity.mjs".to_owned();
+        let out = unseen("node", &[script, exe])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+        }
+        measures.extend(bench::parse_measure_lines(&String::from_utf8_lossy(
+            &out.stdout,
+        )));
+    }
     if wants("cli") || wants("automation") || wants("mock") || wants("load") {
         println!("cargo xtask bench : ufetch (build release-cli)");
         run_status(

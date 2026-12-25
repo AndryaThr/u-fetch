@@ -52,7 +52,7 @@ Côté desktop/UI : commandes `search_replace_plan(query, replacement, regex, co
 - Remplacement (P2) : aperçu exact (avant/après canoniques, compte), seul le fichier sélectionné est écrit, annulation qui restaure les octets d'origine (texte non canonique compris), refus si le fichier a changé depuis l'aperçu, regex + captures + regex invalide, `$`/`\` littéraux, casse ASCII, recherche vide ou absente, fichiers écartés (YAML invalide, format trop récent).
 
 ## Critères d'acceptation
-- [ ] Ouverture d'une collection de 10 000 requêtes en < 1,5 s à froid, < 500 ms à chaud avec cache (banc, plan 05). Banc reporté au plan 65 (performance vérifiée à la fin).
+- [x] Ouverture d'une collection de 10 000 requêtes en < 1,5 s à froid, < 500 ms à chaud avec cache. Mesuré par `cargo xtask bench --only tree` (plan 65) : 198 ms à froid et 72 ms à chaud sous Windows, 118 ms et 36 ms sous Linux.
 - [x] Une modification externe d'un fichier se reflète dans l'arbre en < 200 ms : environ 60 ms mesurés par `external_changes_reach_the_watcher_in_one_batch` (cœur, Windows, 3 essais) ; le test garde une borne large, le budget est vérifié au plan 65. Linux à vérifier.
 - [x] Déplacer un élément ne modifie qu'un fichier sur disque (`moving_within_a_folder_rewrites_one_file`).
 

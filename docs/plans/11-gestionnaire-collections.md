@@ -44,7 +44,7 @@ Aucune route HTTP. Les tests de clone utilisent un dépôt nu local (`file://` e
 - Migrations de `uf-db` : base vide → dernière version ; ouverture idempotente.
 
 ## Critères d'acceptation
-- [ ] Créer, cloner (HTTPS et SSH), ajouter et retirer une collection depuis l'écran. Vérifié : cœur (dépôt nu local, chemin) et écran (Vitest, transport factice). À vérifier : app lancée, clone HTTPS et SSH réels.
+- [x] Créer, cloner (HTTPS et SSH), ajouter et retirer une collection depuis l'écran. Parcours joué dans la vraie application, sans fenêtre visible (`apps/desktop/e2e`, plan 65) : clone et push en HTTPS sous Windows et Linux, en SSH sous Linux. L'ajout d'un dossier passe par le dialogue du système, qu'un test ne pilote pas : cœur et écran testés séparément.
 - [x] Favoris de collections et de requêtes persistants, triables, accessibles au clavier (uf-db + Vitest : bascule, Alt+Haut/Bas, glisser-déposer, `Ctrl+1…9`).
 - [x] Aucune donnée du gestionnaire n'apparaît dans `git status` d'une collection (test `creates_a_canonical_committed_collection`, `--ignored` compris).
 - [x] Export de la liste puis import sur une machine vierge : les collections sont reclonées (test `export_then_import_on_a_blank_machine_reclones`, Windows ; Linux à vérifier).

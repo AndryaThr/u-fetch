@@ -37,10 +37,26 @@ export function HistoryDialog({
   const [notice, setNotice] = useState("");
   const [clearing, setClearing] = useState(false);
 
+  // Recherche dont `rows` est la réponse : la suite se demande avec elle.
+  const [asked, setAsked] = useState(ANY);
+  const [complete, setComplete] = useState(true);
   const load = useCallback(
-    (query: HistoryQuery) => transport.historyQuery(collectionId, query).then(setRows, setError),
+    (query: HistoryQuery) =>
+      transport.historyQuery(collectionId, query).then((found) => {
+        setAsked(query);
+        setComplete(found.length < PAGE);
+        setRows(found);
+      }, setError),
     [transport, collectionId, setError],
   );
+  const loadMore = (known: readonly HistoryRow[]) =>
+    void run(async () => {
+      const next = await transport.historyQuery(collectionId, { ...asked, offset: known.length });
+      // Un envoi fait entre-temps décale les pages : pas de ligne en double.
+      const seen = new Set(known.map((row) => row.id));
+      setRows([...known, ...next.filter((row) => !seen.has(row.id))]);
+      setComplete(next.length < PAGE);
+    });
   useEffect(() => void load(ANY), [load]);
   const search = () =>
     load({
@@ -195,6 +211,11 @@ export function HistoryDialog({
                 </tr>
               ))}
             </DataTable>
+          )}
+          {!complete && rows && (
+            <Button className="m-2" disabled={busy} onClick={() => loadMore(rows)}>
+              {t("git-more")}
+            </Button>
           )}
         </div>
         {detail && (
