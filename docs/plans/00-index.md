@@ -138,7 +138,7 @@ Un plan = une fonction, dans l'ordre d'implémentation. Une case se coche quand 
 
 ### P1 : MVP HTTP + git
 - [x] [07 Identité visuelle et coque](07-identite-visuelle.md) (coque et styles refaits par le [plan 77](77-refonte-interface.md))
-- [ ] [08 Icônes et images](08-icones-images.md) (fait sauf vérifications Linux, installeurs au plan 24, site au plan 25)
+- [x] [08 Icônes et images](08-icones-images.md) (à voir dans une session GNOME et KDE)
 - [x] [09 Paramètres](09-parametres.md)
 - [x] [10 Schémas de couleurs, lot 1](10-schemas-couleurs.md#lot-1-p1)
 - [x] [11 Gestionnaire de collections](11-gestionnaire-collections.md)
