@@ -221,9 +221,11 @@ fn long_campaign() {
 #[test]
 #[ignore = "demande un dossier de fichiers réels : UF_CORPUS"]
 fn real_files() {
-    let mut pending = vec![std::path::PathBuf::from(
-        std::env::var_os("UF_CORPUS").expect("UF_CORPUS"),
-    )];
+    let Some(corpus) = std::env::var_os("UF_CORPUS") else {
+        eprintln!("corpus : UF_CORPUS absent, rien à lire");
+        return;
+    };
+    let mut pending = vec![std::path::PathBuf::from(corpus)];
     let (mut formats, mut refused, mut faulty) = (std::collections::BTreeMap::new(), 0, 0);
     while let Some(path) = pending.pop() {
         if path.is_dir() {

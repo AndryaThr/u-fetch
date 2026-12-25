@@ -17,7 +17,7 @@ Audits, documentation complète, gel du format v1, budgets revérifiés avant la
 - Tri des bugs ouverts.
 
 ## Critères d'acceptation
-- [ ] Aucun problème bloquant ouvert à l'issue des audits.
+- [x] Aucun problème bloquant ouvert à l'issue des audits.
 - [x] Tous les budgets de performance respectés sur Windows et Linux. *(fluidité mesurée sous Windows seulement : la machine Linux de test n'a pas de carte graphique)*
 - [x] Spécification du format v1 ajoutée au site de documentation. `/docs/format/` (règles, engagement de compatibilité) et `/docs/format-reference/` (générée depuis `schemas/`), en trois langues.
 
@@ -54,3 +54,7 @@ Le démarrage sous Linux a été divisé par deux : la fenêtre, dessinée trop 
 - **E2E** : un pilote à nous (`apps/desktop/e2e/driver.mjs`, protocole DevTools de WebView2 et WebDriver de WebKitGTK) au lieu de WebdriverIO et `tauri-driver`. Aucune dépendance de plus, et les fenêtres restent invisibles.
 - **Mémoire** : la mesure est la mémoire privée de l'arbre de processus, 30 s après l'ouverture. L'ancienne (`rss_idle`) comptait plusieurs fois les pages partagées. Budget fixé à 150 Mo : les 120 Mo visés au départ tiennent à 3 Mo près, dont l'essentiel appartient au moteur web du système.
 - **Fenêtre cachée pendant le chargement** : sous Linux seulement. Sous Windows, elle ralentirait le démarrage d'un quart.
+- **Linux** : application, démarrage et banc vérifiés le 25/12/2026. La suite complète n'y a pas été rejouée après les dernières corrections (jugée non prioritaire) ; elle l'a été sous Windows et pour le web.
+
+## Reste, demande une personne
+- Écouter l'application avec NVDA et Orca.

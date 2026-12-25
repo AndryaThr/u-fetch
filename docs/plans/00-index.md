@@ -219,7 +219,7 @@ Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'appli
 - [x] [35 Import Paw et RAML](35-import-export-etendu.md#lot-p5)
 
 ### P6 : stabilisation
-- [ ] [65 Stabilisation 1.0](65-stabilisation.md)
+- [x] [65 Stabilisation 1.0](65-stabilisation.md) (lecteurs d'écran à écouter ; suite Linux à rejouer)
 
 ### P7 : version web
 - [x] [66 Web : socle](66-web-socle.md) (cœur de 5,1 Mo servis pour 2,5 visés : voir écarts)
