@@ -517,6 +517,13 @@ fn bench(args: &[String]) -> Result {
         println!("cargo xtask bench : libcurl contre curl (10 000 requêtes)");
         measures.extend(run_measure(&["http", "10000"])?);
     }
+    const CORE: [&str; 9] = [
+        "core", "tree", "history", "git", "body", "script", "send", "runner", "realtime",
+    ];
+    if CORE.iter().any(|group| wants(group)) {
+        println!("cargo xtask bench : cœur");
+        measures.extend(run_measure(&["core"])?);
+    }
     if wants("startup") {
         println!("cargo xtask bench : démarrage de l'app (build release)");
         run_status("yarn", &["workspace", "@u-fetch/desktop", "build"])?;

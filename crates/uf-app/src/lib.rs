@@ -48,6 +48,7 @@ use uf_app_macros::command;
 use uf_core::automation::{
     self, AutoEvent, AutomationReport, Control, Launch, Resumable, RunContext, StepResponse,
 };
+use uf_core::body::BodyReader;
 use uf_core::collections::{
     Added, CloneProgress, CollectionInfo, Collections, GlobalVariable, ImportReport, ItemRef,
 };
@@ -75,8 +76,8 @@ use uf_core::realtime::{ArchivedSession, Draft, Live, LiveUpdate, Realtime, Sequ
 use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
 };
-use uf_core::response::TablePage;
 use uf_core::response::diff::{Change, DiffSummary, ResponseRef};
+use uf_core::response::{Matches, TablePage};
 use uf_core::runner::{
     Completion, Pipeline, Prepared, RunData, RunEvent, RunReport, RunRequest, SendContext, Tail,
 };
@@ -2309,16 +2310,25 @@ fn response_bytes(http: &Http, exec_id: ExecId) -> Result<Vec<u8>, CoreError> {
     }
 }
 
-/// Filtre JSONPath sur le body d'une réponse (plan 17), hors du thread de l'UI.
+/// Body d'une réponse, lu par blocs.
+fn response_reader(http: &Http, exec_id: ExecId) -> Result<BodyReader<'_>, CoreError> {
+    let store = http.engine.store();
+    if store.len(exec_id).is_none() {
+        return Err(CoreError::new("response-expired"));
+    }
+    Ok(BodyReader::new(store, exec_id))
+}
+
+/// Premiers résultats d'un filtre JSONPath sur le body d'une réponse (plan 17).
 #[command]
 async fn response_jsonpath(
     app: App,
     exec_id: ExecId,
     expression: String,
-) -> Result<Vec<JsonValue>, CoreError> {
+) -> Result<Matches, CoreError> {
     blocking(move || {
-        let bytes = response_bytes(app.state::<Http>(), exec_id)?;
-        uf_core::response::jsonpath(&bytes, &expression)
+        let body = response_reader(app.state::<Http>(), exec_id)?;
+        uf_core::response::first_matches(body, &expression, 1_000)
     })
     .await
 }
@@ -2343,8 +2353,8 @@ async fn response_table(
     limit: f64,
 ) -> Result<TablePage, CoreError> {
     blocking(move || {
-        let bytes = response_bytes(app.state::<Http>(), exec_id)?;
-        uf_core::response::table_page(&bytes, path.as_deref(), offset, limit)
+        let body = response_reader(app.state::<Http>(), exec_id)?;
+        uf_core::response::table_page(body, path.as_deref(), offset, limit)
     })
     .await
 }
@@ -2366,17 +2376,13 @@ async fn response_lines(app: App, exec_id: ExecId, pretty: bool) -> Result<Lines
         let store = http.engine.store();
         let mut head = [0u8; 64];
         let head_len = {
-            let mut reader = uf_core::body::BodyReader::new(store, exec_id);
+            let mut reader = BodyReader::new(store, exec_id);
             std::io::Read::read(&mut reader, &mut head).unwrap_or(0)
         };
         let pretty = pretty && uf_core::body::looks_like_json(&head[..head_len]);
         let index = http
             .views
-            .open(
-                exec_id,
-                pretty,
-                uf_core::body::BodyReader::new(store, exec_id),
-            )
+            .open(exec_id, pretty, BodyReader::new(store, exec_id))
             .map_err(|error| {
                 if error.kind() == std::io::ErrorKind::NotFound {
                     CoreError::new("response-expired")
@@ -2405,7 +2411,7 @@ async fn response_save(app: App, exec_id: ExecId, name: String) -> Result<bool, 
                     .arg("path", path.display().to_string())
                     .arg("message", e.to_string())
             };
-            let mut reader = uf_core::body::BodyReader::new(http.engine.store(), exec_id);
+            let mut reader = BodyReader::new(http.engine.store(), exec_id);
             let mut file = std::fs::File::create(path).map_err(io_error)?;
             std::io::copy(&mut reader, &mut file).map_err(io_error)?;
             Ok(())
@@ -5150,6 +5156,7 @@ pub fn bindings() -> Result<String, Box<dyn std::error::Error>> {
         .register::<OAuthProgress>()
         .register::<ImplicitHeader>()
         .register::<EffectiveAuth>()
+        .register::<Matches>()
         .register::<TablePage>()
         .register::<ResponseRef>()
         .register::<DiffSummary>()

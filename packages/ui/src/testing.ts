@@ -504,7 +504,7 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
       },
       responseJsonpath: async (_execId: number, expression: string) => {
         calls.push(["jsonpath", expression]);
-        return [];
+        return { values: [], more: false };
       },
       responseSchema: async () => ({ type: "object" }),
       responseTable: async (_execId: number, path: string | null) => {

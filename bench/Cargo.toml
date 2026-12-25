@@ -20,6 +20,8 @@ curl.workspace = true
 gix = { version = "0.91", default-features = false, features = ["sha1", "status", "revision", "blob-diff", "parallel"] }
 rquickjs = "0.15"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+uf-core.workspace = true
+uf-git.workspace = true
 uf-testkit.workspace = true
 serde_json.workspace = true
 # Cible native du banc de charge (plan 62).
@@ -30,7 +32,6 @@ tokio = { version = "1", features = ["net", "rt-multi-thread"] }
 
 [dev-dependencies]
 criterion.workspace = true
-uf-core.workspace = true
 
 [[bench]]
 name = "store"

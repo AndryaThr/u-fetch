@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import type { JsonValue, TablePage } from "../bindings";
+import type { JsonValue, Matches, TablePage } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { Button } from "../ui/button";
@@ -34,7 +34,7 @@ export function expectedOf(kind: Assertion, value: JsonValue): JsonValue {
   }
 }
 
-type Result = { values: JsonValue[] } | { page: TablePage; path: string };
+type Result = Matches | { page: TablePage; path: string };
 
 /** JSONPath ou XPath sur la réponse : filtrer, voir en tableau, ou générer une assertion. */
 export function PathTools({
@@ -78,11 +78,11 @@ export function PathTools({
   }, [tableFirst]);
   const assert = (kind: Assertion) =>
     run(async () => {
-      const values = await transport.responseJsonpath(execId, wanted);
-      const [value] = values;
+      const matches = await transport.responseJsonpath(execId, wanted);
+      const [value] = matches.values;
       if (value === undefined) {
         // Rien à cet endroit : montrer le résultat vide plutôt qu'un test faux.
-        setResult({ values });
+        setResult(matches);
         return;
       }
       onAssertion?.(await transport.assertionGenerate(wanted, kind, expectedOf(kind, value)));
@@ -96,9 +96,7 @@ export function PathTools({
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(async () =>
-            setResult({ values: await transport.responseJsonpath(execId, wanted) }),
-          );
+          void run(async () => setResult(await transport.responseJsonpath(execId, wanted)));
         }}
       >
         <Input
@@ -162,6 +160,11 @@ export function PathTools({
         )}
       </form>
       <ErrorText error={error} />
+      {result && "values" in result && result.more && (
+        <p className="text-xs text-muted-foreground">
+          {t("viewer-filter-more", { count: result.values.length })}
+        </p>
+      )}
       {result && "values" in result && (
         <div className="h-48 shrink-0 overflow-hidden rounded-md border border-border">
           <CodeEditor

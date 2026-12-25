@@ -1159,6 +1159,13 @@ export type Match = {
 	positions: number[],
 };
 
+/**  Premiers résultats d'une expression. */
+export type Matches = {
+	values: JsonValue[],
+	/**  Il y a d'autres résultats, non rendus. */
+	more: boolean,
+};
+
 /**
  *  Événement d'un envoi de la matrice : l'environnement et son rang accompagnent
  *  l'événement du moteur (l'`ExecId` est rendu par la commande).
@@ -2306,8 +2313,8 @@ export const createCommands = (invoke: Invoke) => ({
 	oauthTokensList: (collectionId: string) => invoke("oauth_tokens_list", { collectionId }) as Promise<OAuthTokenInfo[]>,
 	/** Oublie un jeton enregistré, sans prévenir le serveur. */
 	oauthTokenDelete: (collectionId: string, key: string) => invoke("oauth_token_delete", { collectionId, key }) as Promise<boolean>,
-	/** Filtre JSONPath sur le body d'une réponse (plan 17), hors du thread de l'UI. */
-	responseJsonpath: (execId: number, expression: string) => invoke("response_jsonpath", { execId, expression }) as Promise<JsonValue[]>,
+	/** Premiers résultats d'un filtre JSONPath sur le body d'une réponse (plan 17). */
+	responseJsonpath: (execId: number, expression: string) => invoke("response_jsonpath", { execId, expression }) as Promise<Matches>,
 	/** Schéma JSON déduit d'une réponse, pour l'attente `expect.schema` (plan 54). */
 	responseSchema: (execId: number) => invoke("response_schema", { execId }) as Promise<JsonValue>,
 	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */

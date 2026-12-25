@@ -344,11 +344,15 @@ impl Pipeline<'_> {
     }
 
     /// Jar de cookies de la collection, s'il existe.
-    fn jar(&self) -> Option<CookieJar> {
-        LocalDb::open(&self.tree.root().join(".ufetch").join("local.db"))
-            .ok()
-            .and_then(|db| db.cookies_load().ok().flatten())
-            .map(|json| CookieJar::from_json(&json))
+    fn jar(&self, db: Option<&LocalDb>) -> Option<CookieJar> {
+        let load = |db: &LocalDb| db.cookies_load().ok().flatten();
+        let json = match db {
+            Some(db) => load(db),
+            None => LocalDb::open(&self.tree.root().join(".ufetch").join("local.db"))
+                .ok()
+                .and_then(|db| load(&db)),
+        };
+        json.map(|json| CookieJar::from_json(&json))
     }
 
     /// Variables de l'environnement après une exécution : fichier, valeurs
@@ -521,9 +525,22 @@ impl Pipeline<'_> {
         context: &SendContext<'_>,
         report: &mut dyn FnMut(ScriptReport),
     ) -> Result<Prepared, CoreError> {
+        self.prepare_with(None, path, item, context, report)
+    }
+
+    /// [`prepare`](Self::prepare) avec la base locale déjà ouverte : l'ouvrir à
+    /// chaque requête d'une exécution coûte plus que l'envoi.
+    fn prepare_with(
+        &self,
+        db: Option<&LocalDb>,
+        path: &str,
+        item: &Item,
+        context: &SendContext<'_>,
+        report: &mut dyn FnMut(ScriptReport),
+    ) -> Result<Prepared, CoreError> {
         let mut effective = self.tree.effective(path, item, self.settings)?;
         let mut loaded = self.variables(path, context)?;
-        let mut jar = self.jar();
+        let mut jar = self.jar(db);
         let mut post = None;
         let mut skip = false;
         let mut next_request = None;
@@ -580,7 +597,7 @@ impl Pipeline<'_> {
                         kept.keep(&result.changes);
                     }
                     if changes_cookies {
-                        jar = self.jar();
+                        jar = self.jar(db);
                     }
                     skip = result.skip;
                     next_request = result.next_request.clone();
@@ -953,9 +970,13 @@ impl<'a> CollectionExecutor<'a> {
                 ..ItemOutcome::default()
             });
         }
-        let mut prepared = self
-            .pipeline
-            .prepare(&path, &file, &send_context, &mut collect)?;
+        let mut prepared = self.pipeline.prepare_with(
+            self.db.as_ref(),
+            &path,
+            &file,
+            &send_context,
+            &mut collect,
+        )?;
         if prepared.skip {
             return Ok(ItemOutcome {
                 tests: tests.into_iter().map(runner_test).collect(),

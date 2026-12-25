@@ -3,6 +3,8 @@
 //!
 //! - `measure http [n]` : n requêtes (10 000 par défaut) vers le backend de test,
 //!   libcurl (handle réutilisé) contre `curl` en ligne de commande ; p50 de chacun.
+//! - `measure core` : cœur sans l'interface (arbre, historique, git, gros bodies,
+//!   scripts, envoi, runner, WebSocket).
 //! - `measure cli <ufetch>` : taille du binaire, mémoire d'un export d'un million
 //!   d'éléments (écart avec un export de 1 000).
 //! - `measure load <ufetch>` : débit de `ufetch load`, et latences comparées à `oha`.
@@ -431,12 +433,13 @@ fn main() {
             args.get(1).expect("chemin du binaire"),
             args.get(2).and_then(|n| n.parse().ok()).unwrap_or(3),
         ),
+        Some("core") => uf_bench::core::run(&emit),
         Some("cli") => cli(args.get(1).expect("chemin de ufetch")),
         Some("mock") => mock(args.get(1).expect("chemin de ufetch")),
         Some("load") => load(args.get(1).expect("chemin de ufetch")),
         _ => {
             eprintln!(
-                "usage : measure load <ufetch> | measure http [n] | measure startup <binaire> [runs] | measure cli <ufetch> | measure mock <ufetch>"
+                "usage : measure core | measure load <ufetch> | measure http [n] | measure startup <binaire> [runs] | measure cli <ufetch> | measure mock <ufetch>"
             );
             std::process::exit(2);
         }

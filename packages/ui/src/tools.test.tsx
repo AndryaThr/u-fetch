@@ -965,7 +965,9 @@ describe("outils de la réponse", () => {
   };
 
   it("ajoute une assertion au script post-réponse", async () => {
-    const { user, requests } = await send({ responseJsonpath: async () => [3] });
+    const { user, requests } = await send({
+      responseJsonpath: async () => ({ values: [3], more: true }),
+    });
     await user.click(screen.getByRole("button", { name: "JSONPath" }));
     const path = screen.getByRole("textbox", { name: "JSONPath" });
     await user.clear(path);
@@ -978,6 +980,8 @@ describe("outils de la réponse", () => {
       }),
     );
     expect(requests.calls).toContainEqual(["assertion", "$.total", "equal", 3]);
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await screen.findByText(/only the first .*1.* results/i);
   });
 
   it("enregistre un instantané avec les chemins ignorés", async () => {

@@ -8,6 +8,7 @@ viewer-tab-cookies = Cookies
 viewer-tab-timings = Tiempos
 viewer-jsonpath = JSONPath
 viewer-filter = Filtrar
+viewer-filter-more = Solo se muestran los primeros { $count } resultados.
 viewer-table = Tabla
 viewer-table-empty = No hay filas.
 viewer-table-next = Página siguiente

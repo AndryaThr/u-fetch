@@ -183,7 +183,19 @@ fn history_error(context: &str, error: impl std::fmt::Display) -> CoreError {
 }
 
 fn encode_blob(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
-    zstd::encode_all(bytes, 0).map_err(|error| history_error("zstd", error))
+    // Un compresseur par thread : le créer coûte plus que compresser un échange.
+    thread_local! {
+        static ZSTD: std::cell::RefCell<Option<zstd::bulk::Compressor<'static>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    ZSTD.with_borrow_mut(|slot| {
+        let compressor = match slot {
+            Some(compressor) => compressor,
+            None => slot.insert(zstd::bulk::Compressor::new(0)?),
+        };
+        compressor.compress(bytes)
+    })
+    .map_err(|error: std::io::Error| history_error("zstd", error))
 }
 
 fn decode_blob(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {

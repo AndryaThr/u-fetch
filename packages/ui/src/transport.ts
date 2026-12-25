@@ -103,6 +103,7 @@ import type {
   SoapHint,
   StashRow,
   StepResponse,
+  Matches,
   TablePage,
   TagRow,
   TeamState,
@@ -431,8 +432,8 @@ export interface Transport {
   ): Promise<string>;
   /** Générateurs de code disponibles pour ce fichier, dans l'ordre du registre (plan 23). */
   codegenGenerators(collectionId: string, path: string): Promise<CodegenGenerator[]>;
-  /** Filtre JSONPath sur le body d'une réponse (plan 17). */
-  responseJsonpath(execId: number, expression: string): Promise<JsonValue[]>;
+  /** Premiers résultats d’un filtre JSONPath sur le body d'une réponse (plan 17). */
+  responseJsonpath(execId: number, expression: string): Promise<Matches>;
   /** Lit une réponse hors des commandes, par `bodyPath` ou `linesPath`. */
   readBody(path: string, signal?: AbortSignal): Promise<Response>;
   /** Adresse de `frame.html`, que l'hôte sert avec sa propre politique (`ScriptFrame`). */

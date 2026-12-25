@@ -847,7 +847,7 @@ pub struct AgentCall {
 }
 
 /// Nouvel envoi à ajouter à l'historique ; les blobs sont déjà encodés (zstd).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct NewHistory {
     pub exec_id: i64,
     pub collection_id: String,
@@ -1229,8 +1229,8 @@ impl LocalDb {
 
     /// Ajoute un envoi à l'historique et à l'index plein texte.
     pub fn history_insert(&self, entry: &NewHistory) -> Result<f64, CoreError> {
-        self.conn
-            .execute(
+        let tx = self.conn.unchecked_transaction().map_err(db_error)?;
+        tx.execute(
                 "INSERT INTO history (exec_id, collection_id, item_id, sent_at, method, url, host, status, duration_ms, size, request, response_meta, response_body, body_truncated, tests, run_id, origin)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
                 params![
@@ -1254,13 +1254,13 @@ impl LocalDb {
                 ],
             )
             .map_err(db_error)?;
-        let id = self.conn.last_insert_rowid();
-        self.conn
-            .execute(
+        let id = tx.last_insert_rowid();
+        tx.execute(
                 "INSERT INTO history_fts (rowid, url, request_text, response_text) VALUES (?1, ?2, ?3, ?4)",
                 params![id, entry.url, entry.request_text, entry.response_text],
             )
             .map_err(db_error)?;
+        tx.commit().map_err(db_error)?;
         Ok(id as f64)
     }
 

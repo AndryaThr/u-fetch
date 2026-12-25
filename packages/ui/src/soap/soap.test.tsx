@@ -173,7 +173,7 @@ describe("SOAP (plan 46)", () => {
       truncated: false,
       json: '{"id":"9"}',
     };
-    const responseJsonpath = vi.fn<Transport["responseJsonpath"]>().mockResolvedValue(["9"]);
+    const responseJsonpath = vi.fn<Transport["responseJsonpath"]>().mockResolvedValue({ values: ["9"], more: false });
     const { user, requests, container } = await openSoap(
       {},
       {
