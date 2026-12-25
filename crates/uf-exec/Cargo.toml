@@ -14,8 +14,6 @@ specta = ["dep:specta", "uf-model/specta"]
 uf-model.workspace = true
 uf-auth.workspace = true
 uf-proto.workspace = true
-curl.workspace = true
-curl-sys.workspace = true
 flate2 = "1"
 brotli = "8"
 cookie_store = "0.22"
@@ -24,13 +22,7 @@ time = { version = "0.3", features = ["formatting"] }
 serde.workspace = true
 specta = { workspace = true, optional = true }
 
-pem = "3"
-rustls-native-certs = "0.8"
-p12-keystore = { version = "0.4", default-features = false }
-pkcs8 = { version = "0.11", features = ["encryption"] }
-sec1 = "0.8"
 sha2 = "0.10"
-x509-parser = "0.18"
 
 # Protocoles temps réel, gRPC et HTTP/3 : connexions Tokio et rustls.
 base64 = "0.22"
@@ -39,18 +31,34 @@ futures = { version = "0.3", default-features = false, features = ["std"] }
 h2 = "0.4"
 # Parser msgpack de Socket.IO.
 rmpv = "1"
+http = "1"
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
+sse-stream = "0.2"
+tokio = { version = "1", features = ["io-util", "macros", "rt", "sync", "time"] }
+serde_json.workspace = true
+
+# Réseau et TLS du bureau (`native.rs`, `http3.rs`, `net.rs`).
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+curl.workspace = true
+curl-sys.workspace = true
+pem = "3"
+rustls-native-certs = "0.8"
+p12-keystore = { version = "0.4", default-features = false }
+pkcs8 = { version = "0.11", features = ["encryption"] }
+sec1 = "0.8"
+x509-parser = "0.18"
 h3 = "0.0.9"
 h3-quinn = "0.0.12"
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
-http = "1"
 httparse = "1"
-rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
-sse-stream = "0.2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-serde_json.workspace = true
 sha1 = "0.10"
-tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio = { version = "1", features = ["net", "process", "rt-multi-thread"] }
+
+# Navigateur (`web.rs`).
+[target.'cfg(target_os = "wasi")'.dependencies]
+getrandom = "0.3"
 
 # Certificats client et proxy du système (`identity.rs`, `proxy.rs`).
 [target.'cfg(windows)'.dependencies]

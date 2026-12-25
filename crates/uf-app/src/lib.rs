@@ -6,12 +6,36 @@
 // `#[command]` désigne ce crate par son nom.
 extern crate self as uf_app;
 
+#[cfg(not(target_os = "wasi"))]
 mod agents;
+#[cfg(target_os = "wasi")]
+mod agents {
+    //! Pas de serveur MCP dans un navigateur : rien à prévenir, rien à montrer.
+    use super::{App, Channel, command};
+
+    pub fn expose(_: &App) {}
+    pub fn files_changed(_: &App) {}
+
+    #[command]
+    pub fn agent_server_sync() -> Option<()> {
+        None
+    }
+
+    #[command]
+    pub fn agent_server_watch(on_event: Channel<()>) {
+        drop(on_event);
+    }
+}
+#[cfg(not(target_os = "wasi"))]
 mod assistant;
+#[cfg(not(target_os = "wasi"))]
 mod capture;
 pub mod command;
+#[cfg(not(target_os = "wasi"))]
 mod mock;
+pub mod page;
 mod plugins;
+#[cfg(not(target_os = "wasi"))]
 mod typescript;
 
 use std::collections::HashMap;
@@ -32,9 +56,9 @@ use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
 use uf_core::exec::realtime::{Event as RealtimeEvent, RealtimeEngine};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
 use uf_core::git::{
-    BranchRow, CommitRow, FileDiff, FilePatch, FileStat, FileStatus, FileVersion, GitOverview,
-    GraphPage, RebasePreview, ReflogEntry, RemoteRow, RepoExtras, ResetMode, RestorePreview,
-    StashRow, TagRow, TodoItem,
+    BranchRow, CommitRow, FilePatch, FileStatus, FileVersion, GitOverview, GraphPage,
+    RebasePreview, ReflogEntry, RemoteRow, RepoExtras, ResetMode, RestorePreview, StashRow, TagRow,
+    TodoItem,
 };
 use uf_core::git_semantic::{ConflictFile, FieldVersion, ItemComparison, ItemDiff, Resolution};
 use uf_core::graphql::{GraphqlDiagnostic, GraphqlParts};
@@ -62,7 +86,9 @@ use uf_core::search::{
     FileEdit, Match, ReplaceApplied, ReplacePlan, ReplaceSkip, ReplaceSource, SearchHit,
 };
 use uf_core::secret_scan::{Converted, Finding, ScanReport};
-use uf_core::secrets::{KeyringStore, SecretStore};
+#[cfg(not(target_os = "wasi"))]
+use uf_core::secrets::KeyringStore;
+use uf_core::secrets::SecretStore;
 use uf_core::send::{Finished, Streams};
 use uf_core::settings::{
     Effective, JsonValue, Layer, SettingsFiles, SettingsStore, Watcher, from_json,
@@ -4790,7 +4816,7 @@ pub fn commands() -> Vec<Command> {
             vec![$($($name)::+::command()),*]
         };
     }
-    commands![
+    let mut commands = commands![
         app_info,
         ui_ready,
         system_fonts,
@@ -4811,34 +4837,12 @@ pub fn commands() -> Vec<Command> {
         theme_import_vscode,
         theme_schema,
         themes_watch,
-        mock::mock_start,
-        mock::mock_stop,
-        mock::mock_info,
-        mock::mock_requests,
-        capture::capture_status,
-        capture::capture_start,
-        capture::capture_stop,
-        capture::capture_list,
-        capture::capture_detail,
-        capture::capture_clear,
-        capture::capture_import,
-        capture::capture_export,
-        capture::capture_ca_save,
-        capture::capture_ca_install,
-        capture::capture_ca_uninstall,
         plugins::plugins_list,
         plugins::plugin_pick,
         plugins::plugin_install,
         plugins::plugin_enable,
         plugins::plugin_uninstall,
         plugins::plugin_exporters,
-        agents::agent_server_sync,
-        agents::agent_server_watch,
-        agents::agent_server_answer,
-        agents::agent_calls,
-        assistant::assistant_status,
-        assistant::assistant_send,
-        assistant::assistant_apply,
         collections_list,
         collection_create,
         import_pick_file,
@@ -5067,9 +5071,42 @@ pub fn commands() -> Vec<Command> {
         watch_start,
         watch_stop,
         watch_history,
-    ]
+    ];
+    // Ils écoutent un port : l'agent local les offre à la version web.
+    #[cfg(not(target_os = "wasi"))]
+    commands.extend(commands![
+        mock::mock_start,
+        mock::mock_stop,
+        mock::mock_info,
+        mock::mock_requests,
+        capture::capture_status,
+        capture::capture_start,
+        capture::capture_stop,
+        capture::capture_list,
+        capture::capture_detail,
+        capture::capture_clear,
+        capture::capture_import,
+        capture::capture_export,
+        capture::capture_ca_save,
+        capture::capture_ca_install,
+        capture::capture_ca_uninstall,
+        agents::agent_server_sync,
+        agents::agent_server_watch,
+        agents::agent_server_answer,
+        agents::agent_calls,
+        assistant::assistant_status,
+        assistant::assistant_send,
+        assistant::assistant_apply,
+    ]);
+    #[cfg(target_os = "wasi")]
+    commands.extend(commands![
+        agents::agent_server_sync,
+        agents::agent_server_watch
+    ]);
+    commands
 }
 
+#[cfg(not(target_os = "wasi"))]
 /// Types et client TypeScript générés depuis Rust, pour `packages/ui/src/bindings.ts`.
 pub fn bindings() -> Result<String, Box<dyn std::error::Error>> {
     let types = specta::Types::default()
@@ -5121,7 +5158,7 @@ pub fn bindings() -> Result<String, Box<dyn std::error::Error>> {
         .register::<CommitRow>()
         .register::<BranchRow>()
         .register::<GraphPage>()
-        .register::<FileDiff>()
+        .register::<uf_core::git::FileDiff>()
         .register::<ItemDiff>()
         .register::<ConflictFile>()
         .register::<Resolution>()
@@ -5133,7 +5170,7 @@ pub fn bindings() -> Result<String, Box<dyn std::error::Error>> {
         .register::<uf_core::git::RebasePreviewItem>()
         .register::<ItemComparison>()
         .register::<FilePatch>()
-        .register::<FileStat>()
+        .register::<uf_core::git::FileStat>()
         .register::<ResetMode>()
         .register::<RestorePreview>()
         .register::<ReflogEntry>()
@@ -5222,62 +5259,73 @@ pub fn bindings() -> Result<String, Box<dyn std::error::Error>> {
 }
 
 /// Démarre l'application : base globale, moteurs, paramètres et sessions.
+#[cfg(not(target_os = "wasi"))]
 pub fn start(host: Arc<dyn Host>) -> App {
+    start_with(host, Arc::new(KeyringStore::new()))
+}
+
+/// [`start`] avec un autre trousseau que celui du système.
+pub fn start_with(host: Arc<dyn Host>, secrets: Arc<dyn SecretStore>) -> App {
     // Base globale illisible : l'app démarre quand même, sur une base en mémoire.
     let collections = Collections::open_global()
         .or_else(|_| Collections::in_memory())
         .expect("base SQLite en mémoire");
     let engine = Arc::new(HttpEngine::start());
-    let secrets: Arc<dyn SecretStore> = Arc::new(KeyringStore::new());
-    AppBuilder::default()
-        .manage(Settings {
-            store: Arc::new(SettingsStore::new(SettingsFiles::system())),
-            subscribers: Mutex::new(Vec::new()),
-            watcher: Mutex::new(None),
-        })
-        .manage(Themes {
-            set: ThemeSet::system(),
-            subscribers: Mutex::new(Vec::new()),
-            watcher: Mutex::new(None),
-        })
-        .manage(CollectionsState {
-            collections: Arc::new(collections),
-            cancel: AtomicBool::new(false),
-        })
-        .manage(Trees::default())
+    let app = AppBuilder::default();
+    #[cfg(not(target_os = "wasi"))]
+    let app = app
         .manage(agents::Agents::default())
         .manage(mock::MockServerState::default())
-        .manage(capture::Capturing::default())
-        .manage(plugins::PendingPlugin::default())
-        .manage(Replacements::default())
-        .manage(Runs::default())
-        .manage(OAuthLogin::default())
-        .manage(PendingImport::default())
-        .manage(Scripting {
-            pool: Arc::new(ScriptPool::new(None)),
-        })
-        .manage(AppSecrets {
-            store: secrets.clone(),
-        })
-        .manage(Reflected::default())
-        .manage(LiveSessions {
-            realtime: Realtime {
-                engine: Arc::new(RealtimeEngine::start()),
-                http: engine.clone(),
-            },
-            open: Mutex::default(),
-        })
-        .manage(Http {
-            streams: Streams::new(engine.clone(), secrets),
-            engine,
-            views: uf_core::body::LineViews::new(
-                std::env::temp_dir().join(format!("u-fetch-views-{}", std::process::id())),
-                8,
-            ),
-        })
-        .build(host)
+        .manage(capture::Capturing::default());
+    app.manage(Settings {
+        store: Arc::new(SettingsStore::new(SettingsFiles::system())),
+        subscribers: Mutex::new(Vec::new()),
+        watcher: Mutex::new(None),
+    })
+    .manage(Themes {
+        set: ThemeSet::system(),
+        subscribers: Mutex::new(Vec::new()),
+        watcher: Mutex::new(None),
+    })
+    .manage(CollectionsState {
+        collections: Arc::new(collections),
+        cancel: AtomicBool::new(false),
+    })
+    .manage(Trees::default())
+    .manage(plugins::PendingPlugin::default())
+    .manage(Replacements::default())
+    .manage(Runs::default())
+    .manage(OAuthLogin::default())
+    .manage(PendingImport::default())
+    .manage(Scripting {
+        pool: Arc::new(ScriptPool::new(None)),
+    })
+    .manage(AppSecrets {
+        store: secrets.clone(),
+    })
+    .manage(Reflected::default())
+    .manage(LiveSessions {
+        realtime: Realtime {
+            engine: Arc::new(RealtimeEngine::start()),
+            http: engine.clone(),
+        },
+        open: Mutex::default(),
+    })
+    .manage(Http {
+        streams: Streams::new(engine.clone(), secrets),
+        engine,
+        views: uf_core::body::LineViews::new(
+            uf_model::platform::temp_dir().join(format!(
+                "u-fetch-views-{}",
+                uf_model::platform::process_id()
+            )),
+            8,
+        ),
+    })
+    .build(host)
 }
 
+#[cfg(not(target_os = "wasi"))]
 /// Fermeture : la capture ne laisse rien derrière elle.
 pub fn stop(app: &App) {
     app.state::<capture::Capturing>().erase();

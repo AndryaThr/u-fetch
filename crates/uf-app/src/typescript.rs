@@ -29,8 +29,8 @@ pub fn export(
         .map(|command| {
             (
                 command,
-                (command.args)(&mut types),
-                (command.result)(&mut types),
+                (command.types.args)(&mut types),
+                (command.types.result)(&mut types),
             )
         })
         .collect();
@@ -39,7 +39,7 @@ pub fn export(
     let shown = |ty: &DataType| primitives::reference(&exporter, &types, ty);
     out.push_str(CLIENT);
     for (command, args, result) in described {
-        match command.docs.lines().collect::<Vec<_>>().as_slice() {
+        match command.types.docs.lines().collect::<Vec<_>>().as_slice() {
             [] => {}
             [line] => writeln!(out, "\t/** {line} */")?,
             lines => writeln!(out, "\t/**\n\t * {}\n\t */", lines.join("\n\t * "))?,
@@ -54,9 +54,12 @@ pub fn export(
             });
         }
         let result = match &result {
-            DataType::Tuple(tuple) if tuple.elements.is_empty() => {
-                if command.fallible { "null" } else { "void" }.to_owned()
+            DataType::Tuple(tuple) if tuple.elements.is_empty() => if command.types.fallible {
+                "null"
+            } else {
+                "void"
             }
+            .to_owned(),
             result => shown(result)?,
         };
         let names: Vec<_> = args.iter().map(|arg| arg.name).collect();

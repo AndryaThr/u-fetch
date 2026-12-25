@@ -46,6 +46,7 @@ pub mod team;
 pub mod theme;
 pub mod tree;
 pub mod variables;
+pub mod vault;
 pub mod watch;
 pub mod watch_run;
 

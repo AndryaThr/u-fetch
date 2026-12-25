@@ -15,6 +15,7 @@ mod icons;
 mod offline;
 mod package;
 mod tokens;
+mod web_core;
 
 /// Crates du cœur portable : elles doivent compiler en `wasm32-unknown-unknown` (version web).
 const PORTABLE_CRATES: &[&str] = &[
@@ -33,9 +34,10 @@ usage : cargo xtask <commande>
   check     format, lint, tests, portabilité wasm, licences et audits (Rust et TS)
   gen       régénère les fichiers dérivés de Rust (bindings TypeScript, JSON Schemas)
   bench     bancs de performance comparés à la référence (--only <nom>, --save-baseline)
-  e2e       parité avec Newman, puis NTLM et Negotiate contre un domaine Samba
+  e2e       parité avec Newman, version web, puis NTLM et Negotiate contre un domaine Samba
             (Docker requis ; --newman : Newman seul)
   icons     génère icônes et images (ICO, PNG, BMP, favicon, PWA) depuis assets/*.svg
+  web-core  construit le cœur WASM de la version web (wasi-sdk requis)
   package [--test] [--cli] [--docker]  construit les paquets et leurs SHA256 (--cli : le CLI seul)
   fuzz [s]  campagne de fuzzing des parseurs (60 s par défaut)
   hooks     installe les hooks git facultatifs (pre-commit, pre-push)";
@@ -48,6 +50,7 @@ fn main() -> ExitCode {
         Some("bench") => bench(&args[1..]),
         Some("e2e") => e2e::e2e(args.iter().any(|arg| arg == "--newman")),
         Some("icons") => icons(),
+        Some("web-core") => web_core::web_core(),
         Some("package") => package::package(&args[1..]),
         Some("fuzz") => fuzz(args.get(1).map(String::as_str)),
         Some("hooks") => hooks(),
@@ -181,6 +184,12 @@ fn check() -> Result {
             "yarn install --immutable",
             "yarn",
             &["install", "--immutable"],
+        ),
+        // Importé par la version web : sans lui, ni `tsc` ni Vite ne passent.
+        step(
+            "cœur pour navigateur (wasm)",
+            "cargo",
+            &["xtask", "web-core"],
         ),
         step("oxlint + prettier", "yarn", &["lint"]),
         step("tsc", "yarn", &["typecheck"]),

@@ -2114,35 +2114,6 @@ export const createCommands = (invoke: Invoke) => ({
 	themeSchema: () => invoke("theme_schema", {  }) as Promise<string>,
 	/** Reçoit la liste des schémas à chaque changement du dossier `<config>/themes`. */
 	themesWatch: (onChange: (message: ThemeInfo[]) => void) => invoke("themes_watch", { onChange }) as Promise<null>,
-	/** Démarre le mock de `collection_id` ; un serveur déjà lancé est arrêté. */
-	mockStart: (collectionId: string, port: number | null, host: string | null, record: string | null) => invoke("mock_start", { collectionId, port, host, record }) as Promise<MockStatus>,
-	/** Arrête le mock en marche, sans effet s'il n'y en a pas. */
-	mockStop: () => invoke("mock_stop", {  }) as Promise<null>,
-	/** État du mock, `None` s'il est arrêté. */
-	mockInfo: () => invoke("mock_info", {  }) as Promise<MockStatus | null>,
-	/** Journal des requêtes reçues, le plus récent d'abord. */
-	mockRequests: (limit: number | null) => invoke("mock_requests", { limit }) as Promise<MockRequest[]>,
-	captureStatus: () => invoke("capture_status", {  }) as Promise<CaptureStatus>,
-	/** Démarre le proxy avec les paramètres actuels ; sans effet s'il tourne déjà. */
-	captureStart: () => invoke("capture_start", {  }) as Promise<CaptureStatus>,
-	/** Arrête le proxy ; les échanges capturés restent. */
-	captureStop: () => invoke("capture_stop", {  }) as Promise<CaptureStatus>,
-	/**
-	 * Échanges retenus par `query` ; `None` si rien n'a changé depuis `known`, ou si
-	 * rien n'a encore été capturé.
-	 */
-	captureList: (query: CaptureQuery, known: number | null) => invoke("capture_list", { query, known }) as Promise<CapturePage | null>,
-	captureDetail: (id: number) => invoke("capture_detail", { id }) as Promise<CaptureDetail>,
-	captureClear: () => invoke("capture_clear", {  }) as Promise<null>,
-	/** Aperçu de l'import des échanges choisis ; `import_apply` l'écrit. */
-	captureImport: (ids: number[]) => invoke("capture_import", { ids }) as Promise<ImportSummary>,
-	/** Enregistre les échanges choisis en HAR 1.2, tels quels : identifiants compris. */
-	captureExport: (ids: number[]) => invoke("capture_export", { ids }) as Promise<boolean>,
-	/** Enregistre le certificat de l'autorité, sans sa clé, pour l'ajouter ailleurs. */
-	captureCaSave: () => invoke("capture_ca_save", {  }) as Promise<boolean>,
-	/** Ajoute l'autorité au magasin du système, sur action explicite seulement. */
-	captureCaInstall: () => invoke("capture_ca_install", {  }) as Promise<CaptureStatus>,
-	captureCaUninstall: () => invoke("capture_ca_uninstall", {  }) as Promise<CaptureStatus>,
 	pluginsList: (collectionId: string) => invoke("plugins_list", { collectionId }) as Promise<PluginInfo[]>,
 	/**
 	 * Fait choisir un paquet (ZIP ou `plugin.yaml`, ou un dossier) et dit ce qu'il
@@ -2156,22 +2127,6 @@ export const createCommands = (invoke: Invoke) => ({
 	pluginUninstall: (collectionId: string, id: string) => invoke("plugin_uninstall", { collectionId, id }) as Promise<PluginInfo[]>,
 	/** Formats d'export des plugins actifs dans cette collection. */
 	pluginExporters: (collectionId: string) => invoke("plugin_exporters", { collectionId }) as Promise<PluginChoice[]>,
-	/** Met le serveur en accord avec les paramètres : il démarre, change ou s'arrête. */
-	agentServerSync: () => invoke("agent_server_sync", {  }) as Promise<AgentServer | null>,
-	/** Abonne la fenêtre aux demandes d'accord. */
-	agentServerWatch: (onEvent: (message: AgentEvent) => void) => invoke("agent_server_watch", { onEvent }) as Promise<void>,
-	/** Réponse de l'utilisateur à la demande `id`. */
-	agentServerAnswer: (id: string, allow: boolean) => invoke("agent_server_answer", { id, allow }) as Promise<void>,
-	/** Derniers appels des agents sur une collection. */
-	agentCalls: (collectionId: string) => invoke("agent_calls", { collectionId }) as Promise<AgentCall[]>,
-	assistantStatus: (collectionId: string) => invoke("assistant_status", { collectionId }) as Promise<AssistantStatus>,
-	/**
-	 * Envoie un tour de conversation à l'assistant. Synchrone : un tour peut faire
-	 * plusieurs appels au modèle et durer ; la commande s'exécute hors du fil UI.
-	 */
-	assistantSend: (collectionId: string, prompt: string, context: string | null) => invoke("assistant_send", { collectionId, prompt, context }) as Promise<AssistantOutcome>,
-	/** Applique une proposition **après confirmation** de l'utilisateur. */
-	assistantApply: (collectionId: string, path: string, content: string) => invoke("assistant_apply", { collectionId, path, content }) as Promise<null>,
 	/** Collections connues, avec branche et état sur disque. */
 	collectionsList: () => invoke("collections_list", {  }) as Promise<CollectionInfo[]>,
 	/** Crée une collection `name` dans `parent` (défaut : `general.collections.defaultFolder`). */
@@ -2668,4 +2623,49 @@ export const createCommands = (invoke: Invoke) => ({
 	watchStop: (watchId: string) => invoke("watch_stop", { watchId }) as Promise<null>,
 	/** Résultats du mode watch pour une cible, du plus récent au plus ancien. */
 	watchHistory: (collectionId: string, target: WatchTarget, limit: number | null) => invoke("watch_history", { collectionId, target, limit }) as Promise<WatchRecord[]>,
+	/** Démarre le mock de `collection_id` ; un serveur déjà lancé est arrêté. */
+	mockStart: (collectionId: string, port: number | null, host: string | null, record: string | null) => invoke("mock_start", { collectionId, port, host, record }) as Promise<MockStatus>,
+	/** Arrête le mock en marche, sans effet s'il n'y en a pas. */
+	mockStop: () => invoke("mock_stop", {  }) as Promise<null>,
+	/** État du mock, `None` s'il est arrêté. */
+	mockInfo: () => invoke("mock_info", {  }) as Promise<MockStatus | null>,
+	/** Journal des requêtes reçues, le plus récent d'abord. */
+	mockRequests: (limit: number | null) => invoke("mock_requests", { limit }) as Promise<MockRequest[]>,
+	captureStatus: () => invoke("capture_status", {  }) as Promise<CaptureStatus>,
+	/** Démarre le proxy avec les paramètres actuels ; sans effet s'il tourne déjà. */
+	captureStart: () => invoke("capture_start", {  }) as Promise<CaptureStatus>,
+	/** Arrête le proxy ; les échanges capturés restent. */
+	captureStop: () => invoke("capture_stop", {  }) as Promise<CaptureStatus>,
+	/**
+	 * Échanges retenus par `query` ; `None` si rien n'a changé depuis `known`, ou si
+	 * rien n'a encore été capturé.
+	 */
+	captureList: (query: CaptureQuery, known: number | null) => invoke("capture_list", { query, known }) as Promise<CapturePage | null>,
+	captureDetail: (id: number) => invoke("capture_detail", { id }) as Promise<CaptureDetail>,
+	captureClear: () => invoke("capture_clear", {  }) as Promise<null>,
+	/** Aperçu de l'import des échanges choisis ; `import_apply` l'écrit. */
+	captureImport: (ids: number[]) => invoke("capture_import", { ids }) as Promise<ImportSummary>,
+	/** Enregistre les échanges choisis en HAR 1.2, tels quels : identifiants compris. */
+	captureExport: (ids: number[]) => invoke("capture_export", { ids }) as Promise<boolean>,
+	/** Enregistre le certificat de l'autorité, sans sa clé, pour l'ajouter ailleurs. */
+	captureCaSave: () => invoke("capture_ca_save", {  }) as Promise<boolean>,
+	/** Ajoute l'autorité au magasin du système, sur action explicite seulement. */
+	captureCaInstall: () => invoke("capture_ca_install", {  }) as Promise<CaptureStatus>,
+	captureCaUninstall: () => invoke("capture_ca_uninstall", {  }) as Promise<CaptureStatus>,
+	/** Met le serveur en accord avec les paramètres : il démarre, change ou s'arrête. */
+	agentServerSync: () => invoke("agent_server_sync", {  }) as Promise<AgentServer | null>,
+	/** Abonne la fenêtre aux demandes d'accord. */
+	agentServerWatch: (onEvent: (message: AgentEvent) => void) => invoke("agent_server_watch", { onEvent }) as Promise<void>,
+	/** Réponse de l'utilisateur à la demande `id`. */
+	agentServerAnswer: (id: string, allow: boolean) => invoke("agent_server_answer", { id, allow }) as Promise<void>,
+	/** Derniers appels des agents sur une collection. */
+	agentCalls: (collectionId: string) => invoke("agent_calls", { collectionId }) as Promise<AgentCall[]>,
+	assistantStatus: (collectionId: string) => invoke("assistant_status", { collectionId }) as Promise<AssistantStatus>,
+	/**
+	 * Envoie un tour de conversation à l'assistant. Synchrone : un tour peut faire
+	 * plusieurs appels au modèle et durer ; la commande s'exécute hors du fil UI.
+	 */
+	assistantSend: (collectionId: string, prompt: string, context: string | null) => invoke("assistant_send", { collectionId, prompt, context }) as Promise<AssistantOutcome>,
+	/** Applique une proposition **après confirmation** de l'utilisateur. */
+	assistantApply: (collectionId: string, path: string, content: string) => invoke("assistant_apply", { collectionId, path, content }) as Promise<null>,
 });

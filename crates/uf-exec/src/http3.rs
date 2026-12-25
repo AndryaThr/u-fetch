@@ -2,7 +2,6 @@
 //! chemin qu'avec libcurl ([`Transfer`]) : l'appelant ne voit pas la différence.
 
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
 use std::future::Future;
 use std::io::Read;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -12,7 +11,6 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use bytes::{Buf, Bytes};
-use curl::easy::Handler;
 use quinn::crypto::rustls::QuicClientConfig;
 use rustls::pki_types::CertificateDer;
 use tokio::sync::Notify;
@@ -23,11 +21,12 @@ use url::Url;
 use crate::auth::CurlAuthKind;
 use crate::body::BodyStore;
 use crate::http::{
-    ExecEvent, ExecId, Header, Live, Measured, PartValue, RequestBody, ResolvedRequest, Sink,
+    ExecEvent, ExecId, Header, Live, Measured, Received, RequestBody, ResolvedRequest, Sink,
     Timings, Transfer, conclude, report_phases,
 };
 use crate::inspect::{Certificate, ConnectionInfo, InspectKind, Inspections, TlsInfo};
 use crate::net;
+use crate::payload::{Piece, pieces};
 
 /// Délai de connexion si rien n'est réglé.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -691,69 +690,6 @@ fn redirect(request: &mut ResolvedRequest, location: Url, status: u16) {
     request.url = location.into();
 }
 
-/// Morceau d'un body à envoyer.
-enum Piece {
-    Bytes(Bytes),
-    File(File, u64),
-}
-
-/// Body en morceaux, et le `Content-Type` qu'il impose.
-fn pieces(body: &RequestBody) -> Result<(Vec<Piece>, Option<String>), CoreError> {
-    let open = |path: &std::path::Path| {
-        let failed = |e: std::io::Error| crate::http::body_file_error(path, &e);
-        let file = File::open(path).map_err(failed)?;
-        let len = file.metadata().map_err(failed)?.len();
-        Ok(Piece::File(file, len))
-    };
-    let parts = match body {
-        RequestBody::None => return Ok((Vec::new(), None)),
-        RequestBody::Bytes(bytes) => {
-            return Ok((vec![Piece::Bytes(bytes.clone().into())], None));
-        }
-        RequestBody::File(path) => return Ok((vec![open(path)?], None)),
-        RequestBody::Form(parts) => parts,
-    };
-    let boundary = boundary();
-    let quote = |text: &str| {
-        text.replace('"', "%22")
-            .replace('\r', "%0D")
-            .replace('\n', "%0A")
-    };
-    let mut out = Vec::new();
-    for part in parts {
-        let mut head = format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"",
-            quote(&part.name)
-        );
-        let (content, default) = match &part.value {
-            PartValue::Text(text) => (Piece::Bytes(text.clone().into_bytes().into()), None),
-            PartValue::File(path) => {
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
-                head.push_str(&format!("; filename=\"{}\"", quote(&name)));
-                (open(path)?, Some("application/octet-stream"))
-            }
-        };
-        if let Some(kind) = part.content_type.as_deref().or(default) {
-            head.push_str(&format!("\r\nContent-Type: {kind}"));
-        }
-        head.push_str("\r\n\r\n");
-        out.push(Piece::Bytes(head.into()));
-        out.push(content);
-        out.push(Piece::Bytes(Bytes::from_static(b"\r\n")));
-    }
-    out.push(Piece::Bytes(format!("--{boundary}--\r\n").into()));
-    Ok((
-        out,
-        Some(format!("multipart/form-data; boundary={boundary}")),
-    ))
-}
-
-fn boundary() -> String {
-    use std::hash::{BuildHasher, RandomState};
-    let random = || RandomState::new().hash_one(Instant::now());
-    format!("----ufetch{:016x}{:016x}", random(), random())
-}
-
 /// Requête prête pour `h3` ; `length` : taille du body, s'il y en a un.
 fn head(
     request: &ResolvedRequest,
@@ -920,7 +856,7 @@ async fn round_trip(
                 tokio::select! {
                     response = &mut response => break response.map_err(failed)?,
                     _ = tick.tick() => {
-                        transfer.progress(0.0, 0.0, 0.0, up());
+                        transfer.progress(0.0, up());
                     }
                 }
             }
@@ -961,15 +897,14 @@ async fn round_trip(
                 recorder.bytes(InspectKind::Data, false, &data);
             }
             loop {
-                match transfer.write(&data) {
+                match transfer.receive(&data) {
                     // L'appelant est débordé : il préviendra.
-                    Err(_) => control.resume.notified().await,
-                    // Écriture impossible : l'erreur est gardée par `transfer`.
-                    Ok(0) if !data.is_empty() => return Ok(None),
-                    Ok(_) => break,
+                    Received::Pause => control.resume.notified().await,
+                    Received::Stop => return Ok(None),
+                    Received::Taken => break,
                 }
             }
-            transfer.progress(0.0, down as f64, 0.0, up());
+            transfer.progress(down as f64, up());
         }
         Ok(None)
     };

@@ -4,6 +4,10 @@
 //! commandes et signale les messages par son [`Link`]. Tout le reste (journal,
 //! lots de 16 ms, reconnexion, attente d'un message) est commun.
 
+#[cfg(not(target_os = "wasi"))]
+mod frame;
+#[cfg(target_os = "wasi")]
+#[path = "frame_web.rs"]
 mod frame;
 mod graphql;
 mod grpc;
@@ -18,12 +22,13 @@ use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, mpsc};
 use uf_model::CoreError;
 
 use crate::http::{ExecEvent, Header, HttpEngine, ResolvedRequest, ResponseMeta, Timings};
@@ -235,7 +240,7 @@ pub struct PublishProperties {
 }
 
 pub(crate) enum Command {
-    Send(OutMessage, oneshot::Sender<Result<u32, CoreError>>),
+    Send(OutMessage, std::sync::mpsc::Sender<Result<u32, CoreError>>),
     Close(u16, String),
 }
 
@@ -401,11 +406,21 @@ impl Session {
         if self.state() != SessionState::Open {
             return Err(closed());
         }
-        let (tx, rx) = oneshot::channel();
+        let (tx, rx) = std::sync::mpsc::channel();
         self.commands
             .send(Command::Send(message, tx))
             .map_err(|_| closed())?;
-        rx.blocking_recv().map_err(|_| closed())?
+        loop {
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(sent) => return sent,
+                Err(RecvTimeoutError::Disconnected) => return Err(closed()),
+                // La session finie ne répondra plus : jamais d'attente sans fin.
+                Err(RecvTimeoutError::Timeout) if self.lock().finished => {
+                    return rx.try_recv().unwrap_or_else(|_| Err(closed()));
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+        }
     }
 
     /// Ferme la connexion, sans reconnexion.
@@ -694,9 +709,67 @@ pub(crate) fn handshake_of(
     }
 }
 
+#[cfg(not(target_os = "wasi"))]
+struct Runtime(tokio::runtime::Runtime);
+
+#[cfg(not(target_os = "wasi"))]
+impl Runtime {
+    fn start() -> Self {
+        Self(
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .thread_name("uf-realtime")
+                .enable_all()
+                .build()
+                .expect("runtime temps réel"),
+        )
+    }
+
+    fn handle(&self) -> &tokio::runtime::Handle {
+        self.0.handle()
+    }
+
+    fn stop(self) {
+        self.0.shutdown_timeout(Duration::from_millis(500));
+    }
+}
+
+/// Le navigateur n'a que le runtime à un fil : un thread le fait tourner.
+#[cfg(target_os = "wasi")]
+struct Runtime {
+    handle: tokio::runtime::Handle,
+    /// Lâché : le thread s'arrête.
+    _running: tokio::sync::oneshot::Sender<()>,
+}
+
+#[cfg(target_os = "wasi")]
+impl Runtime {
+    fn start() -> Self {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("runtime temps réel");
+        let handle = runtime.handle().clone();
+        let (running, stopped) = tokio::sync::oneshot::channel::<()>();
+        std::thread::spawn(move || {
+            let _ = runtime.block_on(stopped);
+        });
+        Self {
+            handle,
+            _running: running,
+        }
+    }
+
+    fn handle(&self) -> &tokio::runtime::Handle {
+        &self.handle
+    }
+
+    fn stop(self) {}
+}
+
 /// Sessions ouvertes et leur runtime.
 pub struct RealtimeEngine {
-    runtime: Option<tokio::runtime::Runtime>,
+    runtime: Option<Runtime>,
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
     next: AtomicU32,
 }
@@ -709,14 +782,8 @@ impl std::fmt::Debug for RealtimeEngine {
 
 impl RealtimeEngine {
     pub fn start() -> Self {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .thread_name("uf-realtime")
-            .enable_all()
-            .build()
-            .expect("runtime temps réel");
         Self {
-            runtime: Some(runtime),
+            runtime: Some(Runtime::start()),
             sessions: Mutex::default(),
             next: AtomicU32::new(1),
         }
@@ -812,7 +879,7 @@ impl Drop for RealtimeEngine {
     fn drop(&mut self) {
         self.close_all();
         if let Some(runtime) = self.runtime.take() {
-            runtime.shutdown_timeout(Duration::from_millis(500));
+            runtime.stop();
         }
     }
 }

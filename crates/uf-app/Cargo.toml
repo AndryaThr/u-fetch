@@ -9,17 +9,20 @@ publish.workspace = true
 [dependencies]
 uf-app-macros.workspace = true
 uf-core = { workspace = true, features = ["specta"] }
-uf-mcp.workspace = true
-uf-mock = { workspace = true, features = ["specta"] }
 uf-model.workspace = true
-uf-proxy = { workspace = true, features = ["specta"] }
 uf-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 specta.workspace = true
+tokio = { version = "1", features = ["rt"] }
+
+# Serveurs locaux et génération des bindings : pas dans le navigateur.
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+uf-mcp.workspace = true
+uf-mock = { workspace = true, features = ["specta"] }
+uf-proxy = { workspace = true, features = ["specta"] }
 specta-serde.workspace = true
 specta-typescript.workspace = true
-tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -98,9 +98,9 @@ pub(crate) struct BodySink {
 
 /// Dossier des bodies sur disque, propre au processus.
 fn spill_dir() -> PathBuf {
-    std::env::temp_dir()
+    uf_model::platform::temp_dir()
         .join("u-fetch")
-        .join(format!("bodies-{}", std::process::id()))
+        .join(format!("bodies-{}", uf_model::platform::process_id()))
 }
 
 impl BodySink {

@@ -82,7 +82,7 @@ impl Storage for FsStorage {
         let dir = target.parent().unwrap_or(&self.root);
         std::fs::create_dir_all(dir)?;
         let name = target.file_name().unwrap_or_default().to_string_lossy();
-        let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
+        let tmp = dir.join(format!(".{name}.{}.tmp", uf_model::platform::process_id()));
         std::fs::write(&tmp, bytes)?;
         std::fs::rename(&tmp, &target).inspect_err(|_| {
             let _ = std::fs::remove_file(&tmp);

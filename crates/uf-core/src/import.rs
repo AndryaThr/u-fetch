@@ -982,26 +982,7 @@ pub fn fetch_missing(
 
 /// Télécharge `url` (action explicite de l'utilisateur) par le moteur HTTP.
 pub fn download(engine: &uf_exec::HttpEngine, url: &str) -> Result<Vec<u8>, CoreError> {
-    use uf_exec::{RequestBody, ResolvedRequest};
-    let request = ResolvedRequest {
-        method: "GET".to_owned(),
-        url: url.trim().to_owned(),
-        headers: Vec::new(),
-        body: RequestBody::None,
-        settings: {
-            use uf_model::record::FromNode;
-            let empty = uf_model::node::Node::Map(uf_model::node::Map::new());
-            uf_model::settings::RequestDefaults::from_node(empty, "")?
-        },
-        ca_files: Vec::new(),
-        digest: None,
-        client_cert: None,
-        proxy: None,
-        graphql: None,
-        decode: None,
-        inspect: None,
-        llm: None,
-    };
+    let request = crate::send::plain("GET", url.trim())?;
     let exchange = crate::send::wait(engine, request)?;
     if exchange.meta.status >= 400 {
         return Err(CoreError::new("import-download-status")

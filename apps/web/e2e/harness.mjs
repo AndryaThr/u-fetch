@@ -9,14 +9,20 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+export const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const exe = process.platform === "win32" ? ".exe" : "";
 const ufetch = process.env.UFETCH ?? join(root, `target/debug/ufetch${exe}`);
 
-async function launch() {
+/** Profil gardé dans `dir` : le stockage privé du navigateur s'y trouve. */
+async function launch(dir, locale) {
   for (const channel of ["chrome", "msedge", "chromium"]) {
     try {
-      return await chromium.launch({ headless: true, channel });
+      return await chromium.launchPersistentContext(join(dir, "browser"), {
+        headless: true,
+        channel,
+        locale,
+        acceptDownloads: true,
+      });
     } catch (error) {
       if (!/is not found|doesn't exist/.test(error.message)) throw error;
     }
@@ -33,23 +39,25 @@ async function start(command, args, options) {
   throw new Error(`${command} s'est arrêté`);
 }
 
-export async function world() {
-  const dir = mkdtempSync(join(tmpdir(), "u-fetch-e2e-"));
+/** `ufetch serve` dans une copie portable. */
+export async function serve(dir, args = []) {
   const app = join(dir, "app");
   mkdirSync(app);
   writeFileSync(join(app, "portable"), "");
   const copy = join(app, basename(ufetch));
   copyFileSync(ufetch, copy);
-  const agent = await start(copy, ["serve", "--port", "0", "--output-format", "jsonl"], {
-    cwd: dir,
-  });
-  const browser = await launch();
-  const context = await browser.newContext({ locale: "fr-FR", acceptDownloads: true });
+  return start(copy, ["serve", "--port", "0", "--output-format", "jsonl", ...args], { cwd: dir });
+}
+
+/** Page dans un navigateur neuf, qui note les erreurs et les hôtes contactés. */
+export async function visit(dir, locale) {
+  const context = await launch(dir, locale);
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const problems = [];
   const hosts = new Set();
-  page.on("request", (request) => {
+  // Au niveau du contexte : les workers comptent aussi.
+  context.on("request", (request) => {
     const { protocol, host } = new URL(request.url());
     if (protocol.startsWith("http")) hosts.add(host);
   });
@@ -57,23 +65,35 @@ export async function world() {
   page.on("console", (message) => {
     if (message.type() === "error") problems.push(`console : ${message.text()}`);
   });
+  return { context, page, problems, hosts };
+}
+
+export const temporary = () => mkdtempSync(join(tmpdir(), "u-fetch-e2e-"));
+
+export async function stop(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const over = once(child, "exit");
+  child.kill();
+  await over;
+}
+
+export const erase = (dir) =>
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+
+export async function world() {
+  const dir = temporary();
+  const agent = await serve(dir);
+  const browser = await visit(dir, "fr-FR");
   return {
     dir,
     root,
     agent: agent.shown,
-    context,
-    page,
-    problems,
-    hosts,
+    ...browser,
     stopAgent: () => agent.child.kill(),
     async close() {
-      await browser.close();
-      if (agent.child.exitCode === null && agent.child.signalCode === null) {
-        const over = once(agent.child, "exit");
-        agent.child.kill();
-        await over;
-      }
-      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      await browser.context.close();
+      await stop(agent.child);
+      erase(dir);
     },
   };
 }

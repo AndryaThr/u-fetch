@@ -37,6 +37,10 @@ impl Lang {
 
     /// Langue du système si elle est livrée, sinon `en`.
     pub fn system() -> Lang {
+        // Dans un navigateur, l'hôte donne la langue de la page.
+        #[cfg(target_os = "wasi")]
+        let locales: Vec<String> = std::env::var("LANG").into_iter().collect();
+        #[cfg(not(target_os = "wasi"))]
         let locales: Vec<String> = sys_locale::get_locales().collect();
         Lang::negotiate(locales.iter().map(String::as_str))
     }

@@ -21,6 +21,27 @@ pub struct Exchange {
     pub body: Vec<u8>,
 }
 
+/// Requête sans collection : ni variables, ni auth, réglages par défaut.
+pub fn plain(method: &str, url: &str) -> Result<ResolvedRequest, CoreError> {
+    use uf_model::record::FromNode as _;
+    let empty = uf_model::node::Node::Map(uf_model::node::Map::new());
+    Ok(ResolvedRequest {
+        method: method.to_owned(),
+        url: url.to_owned(),
+        headers: Vec::new(),
+        body: uf_exec::RequestBody::None,
+        settings: uf_model::settings::RequestDefaults::from_node(empty, "")?,
+        ca_files: Vec::new(),
+        digest: None,
+        client_cert: None,
+        proxy: None,
+        graphql: None,
+        decode: None,
+        inspect: None,
+        llm: None,
+    })
+}
+
 /// Envoie `request` et attend la fin ; le body est lu puis retiré du `BodyStore`.
 pub fn wait(engine: &HttpEngine, request: ResolvedRequest) -> Result<Exchange, CoreError> {
     wait_unless(engine, request, &|| false)

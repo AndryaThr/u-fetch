@@ -128,10 +128,12 @@ impl SecretStore for MemSecretStore {
     }
 }
 
+#[cfg(not(target_os = "wasi"))]
 /// Trousseau de l'OS : Windows Credential Manager, Secret Service sur Linux.
 #[derive(Debug, Default)]
 pub struct KeyringStore;
 
+#[cfg(not(target_os = "wasi"))]
 impl KeyringStore {
     pub fn new() -> Self {
         Self
@@ -142,6 +144,7 @@ impl KeyringStore {
     }
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn store_error(error: keyring::Error) -> CoreError {
     if matches!(error, keyring::Error::NoDefaultStore) {
         CoreError::new("secret-store-unavailable")
@@ -150,6 +153,7 @@ fn store_error(error: keyring::Error) -> CoreError {
     }
 }
 
+#[cfg(not(target_os = "wasi"))]
 impl SecretStore for KeyringStore {
     fn get(&self, key: &str) -> Option<String> {
         // L'identité age peut venir de l'environnement, comme une surcharge de variable.

@@ -7,7 +7,6 @@ use std::time::Instant;
 
 use base64::Engine as _;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use crate::http::ExecId;
 
@@ -103,9 +102,11 @@ pub struct InspectEntry {
     pub stream: Option<u32>,
 }
 
+#[cfg(not(target_os = "wasi"))]
 impl Certificate {
     /// Lit un certificat DER ; `None` s'il est illisible.
     pub(crate) fn parse(der: &[u8]) -> Option<Self> {
+        use sha2::{Digest, Sha256};
         use x509_parser::extensions::GeneralName;
         let (_, cert) = x509_parser::parse_x509_certificate(der).ok()?;
         let names = cert

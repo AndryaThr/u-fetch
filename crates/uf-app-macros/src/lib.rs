@@ -83,10 +83,13 @@ fn expand(function: &ItemFn) -> syn::Result<proc_macro2::TokenStream> {
             pub fn command() -> ::uf_app::command::Command {
                 ::uf_app::command::Command {
                     name: #name_text,
-                    docs: #docs,
-                    args: |types| vec![#(#args),*],
-                    result: <#result as ::uf_app::command::Type>::definition,
-                    fallible: #fallible,
+                    #[cfg(not(target_os = "wasi"))]
+                    types: ::uf_app::command::Signature {
+                        docs: #docs,
+                        args: |types| vec![#(#args),*],
+                        result: <#result as ::uf_app::command::Type>::definition,
+                        fallible: #fallible,
+                    },
                     run: |app, mut args: ::uf_app::command::Args| ::std::boxed::Box::pin(async move {
                         ::uf_app::command::reply(&#call)
                     }),

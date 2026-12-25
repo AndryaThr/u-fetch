@@ -1,7 +1,7 @@
 import { createI18n, negotiate } from "@u-fetch/ui";
 
 /** Langue de l'interface une fois affichée, sinon celle du navigateur. */
-const texts = () => {
+export const texts = () => {
   const shown = document.documentElement.lang;
   return createI18n(negotiate(shown ? [shown] : navigator.languages));
 };
@@ -9,6 +9,8 @@ const texts = () => {
 interface Question {
   title: string;
   text: string;
+  /** Valeurs citées par `text`. */
+  args?: Record<string, string>;
   label: string;
   action: string;
   /** Message d'erreur de la réponse précédente. */
@@ -16,9 +18,11 @@ interface Question {
   /** Réponse précédente. */
   value?: string;
   cancel?: boolean;
+  /** Masque la saisie. */
+  secret?: boolean;
 }
 
-function element<K extends keyof HTMLElementTagNameMap>(
+export function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className: string,
   text = "",
@@ -29,13 +33,19 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return made;
 }
 
-const BUTTON = "h-control cursor-pointer rounded-md px-3";
+export const BUTTON = "h-control cursor-pointer rounded-md px-3";
 
-function open(title: string, text: string, action: string, cancel: boolean) {
+function open(
+  title: string,
+  text: string,
+  action: string,
+  cancel: boolean,
+  args?: Record<string, string>,
+) {
   const { t } = texts();
   const dialog = element(
     "dialog",
-    "m-auto w-[min(440px,90vw)] rounded-md border border-border bg-popover p-4 text-fg shadow-raised backdrop:bg-black/50",
+    "pointer-events-auto m-auto w-[min(440px,90vw)] rounded-md border border-border bg-popover p-4 text-fg shadow-raised backdrop:bg-black/50",
   );
   const form = element("form", "flex flex-col gap-3");
   const heading = element("h2", "text-lg font-semibold", t(title));
@@ -54,9 +64,20 @@ function open(title: string, text: string, action: string, cancel: boolean) {
     t(action),
   );
   actions.append(submit);
-  form.append(heading, element("p", "text-fg-muted", t(text)), actions);
+  form.append(heading, element("p", "text-fg-muted", t(text, args)), actions);
   dialog.append(form);
   document.body.append(dialog);
+  // Un dialogue de l'application peut être dessous : il se fermerait au premier
+  // geste fait hors de lui.
+  for (const event of ["pointerdown", "focusin", "focusout"])
+    dialog.addEventListener(event, (e) => e.stopPropagation());
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (cancel) dialog.close();
+  };
+  window.addEventListener("keydown", escape, true);
   const closed = new Promise<boolean>((resolve) => {
     let accepted = false;
     form.onsubmit = (event) => {
@@ -64,10 +85,8 @@ function open(title: string, text: string, action: string, cancel: boolean) {
       accepted = true;
       dialog.close();
     };
-    dialog.oncancel = (event) => {
-      if (!cancel) event.preventDefault();
-    };
     dialog.onclose = () => {
+      window.removeEventListener("keydown", escape, true);
       dialog.remove();
       resolve(accepted);
     };
@@ -78,17 +97,18 @@ function open(title: string, text: string, action: string, cancel: boolean) {
 /** Demande un texte ; `null` si l'utilisateur annule. */
 export async function ask(question: Question): Promise<string | null> {
   const { title, text, action, cancel = false } = question;
-  const { dialog, actions, closed, t } = open(title, text, action, cancel);
+  const { dialog, actions, closed, t } = open(title, text, action, cancel, question.args);
   const label = element("label", "flex flex-col gap-1", t(question.label));
   const input = element("input", "h-control rounded-md border border-border bg-bg px-2 font-mono");
   input.required = true;
+  if (question.secret) input.type = "password";
   input.autocomplete = "off";
   input.spellcheck = false;
   input.value = question.value ?? "";
   label.append(input);
   actions.before(label);
   if (question.error) {
-    const error = element("p", "text-danger", t(question.error));
+    const error = element("p", "text-danger", t(question.error, question.args));
     error.setAttribute("role", "alert");
     actions.before(error);
   }
@@ -102,4 +122,17 @@ export async function notice(title: string, text: string, action: string): Promi
   const { dialog, closed } = open(title, text, action, false);
   dialog.showModal();
   await closed;
+}
+
+/** Propose des boutons ; rend le rang du choix, `null` si l'utilisateur annule. */
+export async function choose(title: string, text: string, options: string[]) {
+  const { dialog, actions, closed, t } = open(title, text, options.at(-1)!, true);
+  let chosen = options.length - 1;
+  for (const [i, option] of options.slice(0, -1).entries()) {
+    const button = element("button", `${BUTTON} border border-border bg-bg`, t(option));
+    button.onclick = () => (chosen = i);
+    actions.lastElementChild!.before(button);
+  }
+  dialog.showModal();
+  return (await closed) ? chosen : null;
 }

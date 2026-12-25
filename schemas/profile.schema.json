@@ -2855,6 +2855,32 @@
           ],
           "description": "Other web address allowed to use the agent, such as https://fetch.example.com. Repeatable."
         },
+        "relay": {
+          "type": "boolean",
+          "description": "Run a team relay instead: it only forwards HTTP requests, for members who have a token and to the hosts in --allowed-hosts."
+        },
+        "host": {
+          "type": "string",
+          "description": "Address the relay listens on. [0.0.0.0]"
+        },
+        "allowed-hosts": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Host the relay may reach: api.example.com, *.example.com or host:port. Repeatable, or separated by commas."
+        },
+        "tokens": {
+          "type": "string",
+          "description": "File of the members of the team, one per line: a name, a space, a token of at least 20 characters."
+        },
         "lang": {
           "enum": [
             "en",

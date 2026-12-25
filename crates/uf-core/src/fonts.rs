@@ -1,7 +1,14 @@
 //! Polices installées sur le système, proposées en plus des polices embarquées (plan 07).
 
+/// Un navigateur ne montre pas les polices installées.
+#[cfg(target_os = "wasi")]
+pub fn system_fonts() -> Vec<String> {
+    Vec::new()
+}
+
 /// Familles de polices du système, uniques et triées (sans tenir compte de la casse).
 /// Lit les fichiers de police : à appeler hors du thread UI.
+#[cfg(not(target_os = "wasi"))]
 pub fn system_fonts() -> Vec<String> {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();

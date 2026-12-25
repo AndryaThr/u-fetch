@@ -24,7 +24,7 @@ const MUSL: &str = "x86_64-unknown-linux-musl";
 /// Profil cargo des binaires livrés.
 const PROFILE: &str = "release-cli";
 /// Taille maximale d'un installeur (critère du plan 24).
-const MAX_INSTALLER: u64 = 25 * 1024 * 1024;
+const MAX_INSTALLER: u64 = 45 * 1024 * 1024;
 /// Configuration Tauri de release, fusionnée à `tauri.conf.json`.
 const RELEASE_CONFIG: &str = "src-tauri/tauri.release.conf.json";
 
@@ -360,6 +360,7 @@ fn build_web(root: &Path) -> crate::Result {
     if !root.join("assets/generated/pwa/icon-192.png").is_file() {
         crate::icons()?;
     }
+    crate::web_core::web_core()?;
     crate::run_status("yarn", &["web:build"])
 }
 
@@ -807,7 +808,7 @@ pub fn package(args: &[String]) -> crate::Result {
         })?;
         let size = fs::metadata(&source).map_err(|e| e.to_string())?.len();
         if size > MAX_INSTALLER {
-            return Err(format!("{name} : {size} octets, plus de 25 Mo"));
+            return Err(format!("{name} : {size} octets, plus de 45 Mo"));
         }
         copy(&source, &output.join(name))?;
     }

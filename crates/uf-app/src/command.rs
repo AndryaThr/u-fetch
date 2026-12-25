@@ -14,9 +14,12 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
+#[cfg(not(target_os = "wasi"))]
 #[doc(hidden)]
 pub use specta::Type;
+#[cfg(not(target_os = "wasi"))]
 use specta::Types;
+#[cfg(not(target_os = "wasi"))]
 use specta::datatype::DataType;
 use uf_core::CoreError;
 
@@ -167,6 +170,7 @@ impl Args {
 }
 
 /// Argument d'une commande, pour les bindings.
+#[cfg(not(target_os = "wasi"))]
 pub struct Arg {
     pub name: &'static str,
     pub ty: DataType,
@@ -174,6 +178,7 @@ pub struct Arg {
     pub channel: bool,
 }
 
+#[cfg(not(target_os = "wasi"))]
 impl Arg {
     #[doc(hidden)]
     pub fn value<T: Type>(name: &'static str, types: &mut Types) -> Self {
@@ -200,12 +205,22 @@ pub type Reply = Pin<Box<dyn Future<Output = Result<String, CoreError>> + Send>>
 #[derive(Clone, Copy)]
 pub struct Command {
     pub name: &'static str,
+    /// Sert aux bindings, générés sur le bureau : 248 signatures de moins à
+    /// télécharger dans le navigateur.
+    #[cfg(not(target_os = "wasi"))]
+    pub types: Signature,
+    pub run: fn(App, Args) -> Reply,
+}
+
+/// Documentation et types d'une commande.
+#[cfg(not(target_os = "wasi"))]
+#[derive(Clone, Copy)]
+pub struct Signature {
     pub docs: &'static str,
     pub args: fn(&mut Types) -> Vec<Arg>,
     pub result: fn(&mut Types) -> DataType,
     /// Peut échouer, avec une `CoreError`.
     pub fallible: bool,
-    pub run: fn(App, Args) -> Reply,
 }
 
 #[doc(hidden)]

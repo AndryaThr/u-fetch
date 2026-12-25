@@ -1,0 +1,97 @@
+// Critères des plans 66 et 68 : l'application entière dans le navigateur, sans
+// agent, chez un hébergeur de fichiers ordinaire, puis par un relais d'équipe.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { erase, root, temporary, visit } from "./harness.mjs";
+import { api, hosting } from "./servers.mjs";
+
+let dir;
+let site;
+let server;
+let w;
+
+before(async () => {
+  dir = temporary();
+  site = await hosting(join(root, "apps/web/dist"));
+  server = await api();
+  w = await visit(dir, "en-US");
+});
+
+after(async () => {
+  await w?.context.close();
+  await site?.close();
+  await server?.close();
+  erase(dir);
+});
+
+const home = () => w.page.getByRole("button", { name: "New collection" }).first();
+
+/** Envoie la requête ouverte à l'API, sous le chemin `path`. */
+async function send(path) {
+  const { page } = w;
+  await page.getByLabel("URL", { exact: true }).fill(`http://127.0.0.1:${server.port}${path}`);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+
+test("sans en-têtes de l'hébergeur, la page s'isole et démarre", async () => {
+  const { page } = w;
+  await page.goto(`http://127.0.0.1:${site.port}/`);
+  await home().waitFor();
+  assert.ok(await page.evaluate(() => crossOriginIsolated));
+});
+
+test("une collection se crée dans le navigateur et une requête part", async () => {
+  const { page } = w;
+  await home().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("input").first().fill("Shop");
+  await dialog.getByRole("button", { name: "Browse…" }).click();
+  await page.getByRole("button", { name: "In the browser" }).click();
+  await page.getByLabel("Folder name").fill("work");
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await page.getByText("/collections/work/shop").first().waitFor();
+  await page.getByRole("button", { name: "New request" }).click();
+  await page.getByRole("menuitem", { name: "New request" }).click();
+  // Le nom se modifie sur place.
+  const name = page.getByRole("tree").getByRole("textbox");
+  await name.fill("Orders");
+  await name.press("Enter");
+  await name.waitFor({ state: "detached" });
+  await page.getByRole("treeitem", { name: /Orders/ }).click();
+  await send("/open/orders");
+  await page.getByText("200", { exact: false }).first().waitFor();
+  await page.getByText("/open/orders").last().waitFor();
+});
+
+test("une API qui n'autorise pas la page : l'agent est proposé", async () => {
+  const { page } = w;
+  await send("/closed");
+  await page.getByRole("status").filter({ hasText: "CORS" }).waitFor();
+  await page.getByRole("button", { name: "Use an agent or a relay" }).click();
+  await page.getByLabel("Link or token").waitFor();
+  await page.keyboard.press("Escape");
+  // La seule erreur de la console est ce refus, écrit par le navigateur.
+  assert.deepEqual(
+    w.problems.filter((problem) => !/CORS policy|ERR_FAILED/.test(problem)),
+    [],
+  );
+});
+
+test("tout reste après la fermeture, même sans réseau", async () => {
+  const { page } = w;
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await site.close();
+  await page.goto("about:blank");
+  await page.goto(`http://127.0.0.1:${site.port}/`);
+  await page.getByText("Shop", { exact: true }).first().waitFor();
+});
+
+test("aucun hôte étranger", () => {
+  const { hosts } = w;
+  assert.deepEqual(
+    [...hosts].toSorted(),
+    [site, server].map((s) => `127.0.0.1:${s.port}`).toSorted(),
+  );
+});

@@ -20,11 +20,19 @@ fn portable() -> Option<PathBuf> {
         .and_then(|exe| portable_data(&exe))
 }
 
+/// Dossier du système ; dans le navigateur, celui que l'hôte monte.
+fn system(dir: fn() -> Option<PathBuf>, web: &str) -> Option<PathBuf> {
+    if cfg!(target_os = "wasi") {
+        return Some(web.into());
+    }
+    dir()
+}
+
 /// Réglages, profils, thèmes : `%APPDATA%\u-fetch`, `~/.config/u-fetch`.
 pub fn config_dir() -> PathBuf {
     portable().unwrap_or_else(|| {
-        dirs::config_dir()
-            .unwrap_or_else(std::env::temp_dir)
+        system(dirs::config_dir, "/config")
+            .unwrap_or_else(uf_model::platform::temp_dir)
             .join("u-fetch")
     })
 }
@@ -32,8 +40,8 @@ pub fn config_dir() -> PathBuf {
 /// Base globale, cache, journaux : `%LOCALAPPDATA%\u-fetch`, `~/.local/share/u-fetch`.
 pub fn data_dir() -> PathBuf {
     portable().unwrap_or_else(|| {
-        dirs::data_local_dir()
-            .unwrap_or_else(std::env::temp_dir)
+        system(dirs::data_local_dir, "/data")
+            .unwrap_or_else(uf_model::platform::temp_dir)
             .join("u-fetch")
     })
 }

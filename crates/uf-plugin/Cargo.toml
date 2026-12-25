@@ -12,10 +12,13 @@ uf-model.workspace = true
 uf-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+zip.workspace = true
+
+# Pas de plugin dans le navigateur (`host_web.rs`).
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
 url = "2"
 wasmtime = { version = "52.0.1", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }
 wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p2"] }
-zip.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

@@ -1,0 +1,24 @@
+[package]
+name = "uf-core-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Le cœur dans un navigateur (plan 66) : mêmes commandes que le bureau, cible wasm32-wasip1-threads"
+
+# Une page le charge par WASI : `apps/web/src/core/`. Vide pour les autres cibles.
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[target.'cfg(target_os = "wasi")'.dependencies]
+base64 = "0.22"
+uf-app.workspace = true
+uf-core.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt", "time"] }
+
+[lints.rust]
+unsafe_code = "deny"

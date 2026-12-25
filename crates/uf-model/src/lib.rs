@@ -13,6 +13,7 @@ pub mod load;
 pub mod mock;
 pub mod node;
 pub mod order;
+pub mod platform;
 pub mod protocol;
 pub mod record;
 pub mod settings;

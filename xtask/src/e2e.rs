@@ -1,6 +1,7 @@
 //! `cargo xtask e2e` : tests qui exigent un outil téléchargé ou un service en
-//! conteneur, donc hors de `check` : parité avec Newman (plans 30, 33 et 35), puis
-//! NTLM et Negotiate contre `tests/samba` (plan 28). `--newman` s'arrête à Newman.
+//! conteneur, donc hors de `check` : parité avec Newman (plans 30, 33 et 35), version
+//! web dans un navigateur sans fenêtre (plans 66 à 68), puis NTLM et Negotiate contre
+//! `tests/samba` (plan 28). `--newman` s'arrête à Newman.
 
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -73,11 +74,21 @@ fn newman() -> Result {
     }
 }
 
+/// Version web : construite, puis parcourue dans Chrome, Edge ou Chromium.
+fn web() -> Result {
+    println!("cargo xtask e2e : version web");
+    crate::web_core::web_core()?;
+    run_status("yarn", &["web:build"])?;
+    run_status("cargo", &["build", "-p", "ufetch"])?;
+    run_status("yarn", &["workspace", "@u-fetch/web", "e2e"])
+}
+
 pub fn e2e(only_newman: bool) -> Result {
     newman()?;
     if only_newman {
         return Ok(());
     }
+    web()?;
     require_tool("docker", &["version"], "Docker, puis démarrer son moteur")?;
     println!("cargo xtask e2e : domaine Samba");
     // Compilés avant de démarrer le conteneur, qui n'attend ainsi personne.

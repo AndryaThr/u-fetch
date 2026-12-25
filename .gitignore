@@ -22,3 +22,6 @@ Thumbs.db
 
 # Images générées (plan 08) ; celles de Tauri sont commitées
 assets/generated/
+
+# Cœur WASM, construit par `cargo xtask web-core`
+/apps/web/src/core/*.wasm

@@ -1,7 +1,10 @@
 //! Planificateur (plan 57) : registre local, conversion cron → systemd et
 //! déclencheurs Windows, installation dans le planificateur de l'OS.
 
-use std::path::{Path, PathBuf};
+#[cfg(any(windows, target_os = "linux"))]
+use std::path::Path;
+use std::path::PathBuf;
+#[cfg(any(windows, target_os = "linux"))]
 use std::process::Command;
 
 use uf_db::{Db, ScheduleRow};
@@ -337,6 +340,7 @@ fn windows_quote(text: &str) -> String {
     }
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 fn check_status(
     program: &str,
     args: &[String],
@@ -424,6 +428,7 @@ pub fn uninstall(row: &ScheduleRow) -> Result<(), CoreError> {
     Ok(())
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 fn io(path: &Path, error: &std::io::Error) -> CoreError {
     CoreError::new("io")
         .arg("path", path.display().to_string())

@@ -455,7 +455,7 @@ fn write_atomic(path: &Path, text: &str) -> Result<(), CoreError> {
     let tmp = dir.join(format!(
         ".{}.{}.tmp",
         path.file_name().unwrap_or_default().to_string_lossy(),
-        std::process::id()
+        uf_model::platform::process_id()
     ));
     std::fs::write(&tmp, text).map_err(|e| io_error(&tmp, e))?;
     std::fs::rename(&tmp, path).map_err(|e| {

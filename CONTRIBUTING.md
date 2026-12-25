@@ -8,18 +8,20 @@ Merci de votre intérêt ! Ce document décrit l'environnement et les convention
   - Sous **Windows**, utiliser la chaîne **MSVC** (`x86_64-pc-windows-msvc`) avec les _Build Tools_ de Visual Studio. Si votre chaîne par défaut est GNU : `rustup override set stable-x86_64-pc-windows-msvc` à la racine du dépôt.
   - Sous **Linux**, les paquets requis par Tauri 2 (WebKitGTK 4.1, etc.) : voir les [prérequis Tauri](https://v2.tauri.app/start/prerequisites/), et les en-têtes Kerberos pour l'authentification Negotiate (`libkrb5-dev` sous Debian et Ubuntu, `krb5-devel` sous Fedora).
 - **Node ≥ 22** avec **Corepack** activé (`corepack enable`) : la version de Yarn est fixée par `package.json`.
+- **wasi-sdk 35**, pour le cœur de la version web (son C : SQLite, QuickJS, libgit2) : décompresser [la version de votre plateforme](https://github.com/WebAssembly/wasi-sdk/releases) dans `target/wasi/sdk`, ou donner son dossier par `WASI_SDK_PATH`.
 - **cargo-deny** : `cargo install cargo-deny --locked`.
 
 ## Vérification locale
 
 Tout se vérifie en local avec `cargo xtask` :
 
-| Commande            | Rôle                                                                                                                       |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `cargo xtask check` | Format, clippy, tests Rust et TS, lint TS, portabilité wasm du cœur, licences et audits. **À passer avant chaque commit.** |
-| `cargo xtask gen`   | Régénère les types TypeScript depuis les types Rust (après toute modification d'une commande ou d'un type exposé à l'UI)   |
-| `cargo xtask e2e`   | NTLM et Negotiate contre un domaine Samba en conteneur (Docker démarré). À passer après une modification de ces schémas.   |
-| `cargo xtask hooks` | Installe les hooks git facultatifs (`pre-commit` : format, lint et corpus du scan de secrets ; `pre-push` : `check`)       |
+| Commande               | Rôle                                                                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo xtask check`    | Format, clippy, tests Rust et TS, lint TS, portabilité wasm du cœur, licences et audits. **À passer avant chaque commit.**                     |
+| `cargo xtask gen`      | Régénère les types TypeScript depuis les types Rust (après toute modification d'une commande ou d'un type exposé à l'UI)                       |
+| `cargo xtask e2e`      | Parité avec Newman, version web dans un navigateur sans fenêtre, puis NTLM et Negotiate contre un domaine Samba en conteneur (Docker démarré). |
+| `cargo xtask web-core` | Construit le cœur WASM de la version web, avant `yarn web:build` ou `yarn workspace @u-fetch/web dev`.                                         |
+| `cargo xtask hooks`    | Installe les hooks git facultatifs (`pre-commit` : format, lint et corpus du scan de secrets ; `pre-push` : `check`)                           |
 
 ## Règles d'architecture
 

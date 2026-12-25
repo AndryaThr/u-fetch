@@ -5,6 +5,10 @@
 //! voit que les fichiers, variables et hôtes accordés, et chaque appel est borné
 //! en calcul, en mémoire et en durée.
 
+#[cfg(not(target_os = "wasi"))]
+pub mod host;
+#[cfg(target_os = "wasi")]
+#[path = "host_web.rs"]
 pub mod host;
 pub mod manifest;
 pub mod store;
