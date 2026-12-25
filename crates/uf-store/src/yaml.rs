@@ -380,8 +380,14 @@ pub fn plain_safe(text: &str) -> bool {
     let Some(first) = text.chars().next() else {
         return false;
     };
+    // En début de ligne, `---` et `...` séparent des documents.
+    let marker = ["---", "..."]
+        .iter()
+        .filter_map(|marker| text.strip_prefix(marker))
+        .any(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));
     let dash_ok = first == '-' && text[1..].starts_with(|c: char| !c.is_whitespace());
     text == text.trim()
+        && !marker
         && (dash_ok || !"-?:,[]{}#&*!|>'\"%@`".contains(first))
         && !text.contains(": ")
         && !text.contains(" #")
@@ -482,10 +488,25 @@ mod tests {
             ("tab\tch", "\"tab\\tch\""),
             ("say \"hi\"", "say \"hi\""),
             ("200 OK", "200 OK"),
+            ("... x", "\"... x\""),
+            ("...", "\"...\""),
+            ("...suite", "...suite"),
             ("application/json", "application/json"),
             ("Get user", "Get user"),
         ] {
             assert_eq!(quote(text), out, "{text:?}");
+        }
+    }
+
+    /// Trouvé par fuzzing : une clé ou un document fait d'un seul texte est écrit en
+    /// début de ligne, où ces suites séparent des documents.
+    #[test]
+    fn document_markers_are_quoted() {
+        for text in [" ---\nab\n", "\"... a\": 1\n", "\"---\": 1\n"] {
+            let doc = parse(text).unwrap();
+            let again = parse(&emit(&doc)).unwrap();
+            assert_eq!(emit(&again), emit(&doc), "{text:?}");
+            assert!(emit(&doc).starts_with('"'), "{text:?}");
         }
     }
 
