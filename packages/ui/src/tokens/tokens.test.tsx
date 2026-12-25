@@ -35,7 +35,7 @@ describe("authentifications avancées", () => {
     const context = setup();
     const { type } = await openAuth(context);
     const types = [...type.options].map((option) => option.value);
-    expect(types).toHaveLength(15);
+    expect(types).toHaveLength(16);
     for (const name of types) {
       await context.user.selectOptions(type, name);
       const panel = type.closest<HTMLElement>('[role="tabpanel"]')!;

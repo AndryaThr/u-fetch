@@ -504,7 +504,8 @@ mod tests {
             let path = dir.join(format!("collection/b{i:04}.req.yaml"));
             std::fs::write(path, request(&format!("B{i}"), &format!("b{i:04}"))).unwrap();
         }
-        let mut snapshots = Vec::new();
+        // Sur une machine chargée, relire 2 000 fichiers prend plus d'une demi-seconde.
+        let mut snapshots = vec![rx.recv_timeout(Duration::from_secs(30)).expect("rafale")];
         while let Ok(s) = rx.recv_timeout(Duration::from_millis(500)) {
             snapshots.push(s);
         }
