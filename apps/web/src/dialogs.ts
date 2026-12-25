@@ -1,9 +1,10 @@
 import { createI18n, negotiate } from "@u-fetch/ui";
 
-/** Langue de l'interface une fois affichée, sinon celle du navigateur. */
+/** Textes dans la langue de l'interface une fois affichée, sinon celle du navigateur. */
 export const texts = () => {
   const shown = document.documentElement.lang;
-  return createI18n(negotiate(shown ? [shown] : navigator.languages));
+  const language = negotiate(shown ? [shown] : navigator.languages);
+  return { language, t: createI18n(language).t };
 };
 
 interface Question {
@@ -35,18 +36,20 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 
 export const BUTTON = "h-control cursor-pointer rounded-md px-3";
 
-function open(
+/** Dialogue natif à compléter avant `actions`, puis à montrer (`showModal`). */
+export function open(
   title: string,
   text: string,
   action: string,
   cancel: boolean,
   args?: Record<string, string>,
 ) {
-  const { t } = texts();
+  const { t, language } = texts();
   const dialog = element(
     "dialog",
     "pointer-events-auto m-auto w-[min(440px,90vw)] rounded-md border border-border bg-popover p-4 text-fg shadow-raised backdrop:bg-black/50",
   );
+  dialog.dataset.zone = "ui";
   const form = element("form", "flex flex-col gap-3");
   const heading = element("h2", "text-lg font-semibold", t(title));
   heading.id = "web-dialog-title";
@@ -91,7 +94,7 @@ function open(
       resolve(accepted);
     };
   });
-  return { dialog, actions, closed, t };
+  return { dialog, actions, closed, t, language };
 }
 
 /** Demande un texte ; `null` si l'utilisateur annule. */

@@ -113,6 +113,33 @@ pub fn resolve(layers: &[(Layer, Node)]) -> Resolved {
     }
 }
 
+/// `general.colorScheme` nommait un fichier par mode (`light`, `dark`) avant le plan 78 :
+/// garde le schéma du premier qui n'est pas celui d'u-fetch.
+fn one_scheme(settings: &mut Map) {
+    let general = settings.0.iter_mut().find(|(key, _)| key == "general");
+    let Some((_, Node::Map(general))) = general else {
+        return;
+    };
+    let Some((_, scheme)) = general.0.iter_mut().find(|(key, _)| key == "colorScheme") else {
+        return;
+    };
+    let Node::Map(modes) = scheme else { return };
+    let mut names = ["dark", "light"]
+        .into_iter()
+        .filter_map(|mode| match modes.get(mode) {
+            Some(Node::Scalar(id)) => Some(crate::theme::scheme_of(&id.text).to_owned()),
+            _ => None,
+        });
+    let first = names.next();
+    let chosen = first
+        .clone()
+        .into_iter()
+        .chain(names)
+        .find(|name| name != "u-fetch")
+        .or(first);
+    *scheme = Node::string(chosen.unwrap_or_else(|| "u-fetch".to_owned()));
+}
+
 /// Retire d'une couche ce qui n'y est pas permis ou pas valide.
 fn sanitize(layer: Layer, node: Node, warnings: &mut Vec<CoreError>) -> Node {
     let mut map = match node {
@@ -122,6 +149,7 @@ fn sanitize(layer: Layer, node: Node, warnings: &mut Vec<CoreError>) -> Node {
             return Node::Map(Map::new());
         }
     };
+    one_scheme(&mut map);
     if layer.is_collection_scoped() {
         map.0.retain(|(key, _)| {
             let allowed = COLLECTION_KEYS.contains(&key.as_str());
@@ -923,5 +951,25 @@ mod tests {
         write_atomic(&file, "general:\n  language: es\n").unwrap();
         rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_two_schemes_of_older_files_become_one() {
+        for (scheme, wanted) in [
+            (
+                "\n    light: catppuccin-latte\n    dark: u-fetch-dark",
+                "catppuccin",
+            ),
+            ("\n    light: github-light\n    dark: nord", "nord"),
+            ("\n    light: u-fetch-light", "u-fetch"),
+            ("\n    dark: mon-theme", "mon-theme"),
+            (" solarized", "solarized"),
+        ] {
+            let text = format!("general:\n  colorScheme:{scheme}\n");
+            let resolved = resolve(&[(Layer::User, yaml::parse(&text).unwrap().root)]);
+            assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
+            let general = resolved.settings.general.unwrap();
+            assert_eq!(general.color_scheme.as_deref(), Some(wanted), "{text}");
+        }
     }
 }

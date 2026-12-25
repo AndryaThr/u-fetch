@@ -273,8 +273,8 @@ export function AppShell({
   const error = notice ?? collectionsError;
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3">
+    <div className="uf-frame flex h-full flex-col">
+      <header className="uf-zone bg-bg flex h-10 shrink-0 items-center gap-3 border-b border-border px-3">
         <p className="flex flex-1 items-center gap-2 truncate font-semibold">
           {info?.name}
           {current && (
@@ -322,11 +322,11 @@ export function AppShell({
         </p>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="uf-row flex min-h-0 flex-1">
         <nav
           aria-label={t("sidebar-label")}
           className={cn(
-            "uf-zone flex shrink-0 flex-col gap-1 overflow-y-auto border-r border-border bg-bg p-1.5",
+            "uf-zone flex shrink-0 flex-col gap-1 border-r border-border bg-bg p-1.5",
             rail && "w-52",
           )}
         >
@@ -353,16 +353,18 @@ export function AppShell({
             onClick={handlers["search.open"]}
           />
           {tools.length > 0 && <hr className="my-1 w-full border-border" />}
-          {tools.map(({ id, icon, label: text }) => (
-            <RailButton
-              key={id}
-              icon={icon}
-              label={t(text)}
-              text={rail}
-              onClick={() => openTool(id)}
-            />
-          ))}
-          <span className="flex-1" />
+          {/* Seuls les outils défilent : l'aide et les paramètres restent visibles. */}
+          <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+            {tools.map(({ id, icon, label: text }) => (
+              <RailButton
+                key={id}
+                icon={icon}
+                label={t(text)}
+                text={rail}
+                onClick={() => openTool(id)}
+              />
+            ))}
+          </div>
           {transport.missing && (
             <RailButton
               icon="status.info"
@@ -407,7 +409,11 @@ export function AppShell({
                   />
                 </aside>
               </Panel>
-              <PanelHandle orientation="horizontal" aria-label={t("sidebar-resize")} />
+              <PanelHandle
+                orientation="horizontal"
+                aria-label={t("sidebar-resize")}
+                className="uf-seam"
+              />
             </>
           )}
           <Panel id="content" minSize={320} className="flex">

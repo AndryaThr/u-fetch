@@ -18,6 +18,18 @@ Le fichier peut être modifié à la main : un changement s’applique aussitôt
 
 u-fetch ne contacte aucun serveur de lui-même. Le fetch automatique et la recherche de mises à jour sont désactivés par défaut. Il n’y a aucune télémétrie.
 
+## Apparence
+
+La page **Apparence** montre un aperçu qui suit vos choix :
+
+- **Mode de couleurs** : clair, sombre, ou celui du système.
+- **Schéma de couleurs** : plus de vingt schémas, chacun avec une version claire et une version sombre. Deux sont pensés pour le daltonisme et le fort contraste.
+- **Couleur d’accent** : remplace celle du schéma.
+- **Style de design** : plat, cartes, doux, contours ou anguleux.
+- **Bordures entre les zones** et **étiquettes des méthodes**.
+
+**Modifier les schémas** ouvre l’éditeur. Dupliquez un schéma intégré, changez ses couleurs, et vérifiez l’aperçu et les contrastes affichés à côté. Vous pouvez aussi importer un thème VS Code. Chaque version est un fichier, `<nom>-light.yaml` ou `<nom>-dark.yaml`, dans le dossier `themes` de vos paramètres.
+
 ## Raccourcis
 
 | Raccourci                    | Action                               |
@@ -36,4 +48,4 @@ u-fetch ne contacte aucun serveur de lui-même. Le fetch automatique et la reche
 | `Ctrl+Maj+N`                 | Nouvelle fenêtre                     |
 | `Ctrl+,`                     | Paramètres                           |
 
-Les raccourcis se changent dans **Paramètres > Raccourcis**.
+Les raccourcis se changent dans **Paramètres > Raccourcis clavier**.

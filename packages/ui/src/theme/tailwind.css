@@ -38,7 +38,11 @@
   --color-secondary: var(--uf-color-bg-subtle);
   --color-secondary-foreground: var(--uf-color-fg);
   --color-destructive: var(--uf-color-danger);
-  --color-input: var(--uf-color-border);
+  /* Traits entre les zones (`general.borders`) ; contour et fond des champs et des
+   * boutons, qui restent sans les bordures et changent selon `general.style`. */
+  --color-border: var(--uf-line, var(--uf-color-border));
+  --color-input: var(--uf-control-line, var(--uf-color-border));
+  --color-control: var(--uf-control-bg, var(--uf-color-bg));
   --color-ring: var(--uf-color-focus);
 
   /* Polices par zone (plan 07) : `font-ui`, `font-editor`… */
@@ -61,10 +65,23 @@
   --shadow-raised: var(--uf-shadow-raised);
 }
 
-/* Racine de l'application : la fenêtre entière, sans défilement propre. Le fond
+/* Racine de l'application : la fenêtre entière, moins la place d'un bandeau de
+ * l'hôte (web), sans défilement propre. Le fond
  * est `bg-subtle` ; les zones (src/ui/pane.tsx) sont en `bg`. */
+html,
+body,
 .uf-root {
-  block-size: 100vh;
+  block-size: 100%;
+}
+body {
+  display: flex;
+  flex-direction: column;
+}
+body > #root {
+  flex: 1;
+  min-block-size: 0;
+}
+.uf-root {
   overflow: hidden;
   background-color: var(--uf-color-bg-subtle);
   color: var(--uf-color-fg);
@@ -87,7 +104,36 @@
     line-height: 1;
   }
   .uf-method > span {
-    color: var(--uf-color-bg);
+    color: var(--uf-ink);
+  }
+  /* `general.methodStyle: text` : sans pastille. */
+  :root[data-methods="text"] .uf-method {
+    background: none;
+    font-size: 0.77em;
+    padding-inline: 0;
+    justify-content: flex-start;
+  }
+  :root[data-methods="text"] .uf-method > span {
+    color: currentcolor;
+  }
+
+  .uf-colorful.react-colorful {
+    inline-size: 100%;
+    block-size: 170px;
+    gap: 10px;
+  }
+  .uf-colorful .react-colorful__saturation,
+  .uf-colorful .react-colorful__last-control,
+  .uf-colorful .react-colorful__hue {
+    border-radius: var(--uf-radius-md);
+  }
+  .uf-colorful .react-colorful__hue,
+  .uf-colorful .react-colorful__alpha {
+    block-size: 14px;
+  }
+  .uf-colorful .react-colorful__pointer {
+    inline-size: 18px;
+    block-size: 18px;
   }
 }
 
@@ -190,4 +236,37 @@
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Styles de design (`general.style`, plan 78). `flat` : zones jointives, séparées par
+ * un trait. Les autres détachent les zones (`.uf-zone`) dans un cadre (`.uf-frame`).
+ * Hors couche : passe avant les utilitaires des zones. */
+.uf-frame {
+  gap: var(--uf-gap);
+}
+.uf-row {
+  gap: var(--uf-gap);
+  padding-inline: var(--uf-gap);
+}
+:root:not([data-style="flat"]) .uf-frame {
+  padding-block: var(--uf-gap);
+}
+:root:not([data-style="flat"]) .uf-frame > .uf-zone {
+  margin-inline: var(--uf-gap);
+}
+:root:not([data-style="flat"]) .uf-zone {
+  border: var(--uf-zone-border) solid var(--color-border, var(--uf-line, var(--uf-color-border)));
+  border-radius: var(--uf-zone-radius);
+  box-shadow: var(--uf-zone-shadow);
+}
+:root:not([data-style="flat"]) .uf-zone:not(nav) {
+  overflow: clip;
+}
+:root:not([data-style="flat"]) .uf-seam {
+  inline-size: var(--uf-gap);
+  background: none;
+}
+/* Sans traits, les barres prennent le fond adouci pour rester distinctes du contenu. */
+:root[data-style="flat"][data-borders="off"] .uf-zone:not(main) {
+  --uf-color-bg: var(--uf-color-bg-subtle);
 }

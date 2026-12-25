@@ -19,13 +19,18 @@ const LOCK = "u-fetch-core";
 /** `startCore` échoue avec cette valeur quand un autre onglet a le cœur. */
 export const TAKEN = Symbol("core already open");
 
+/** Délai laissé à la page précédente pour rendre le cœur, quand on recharge. */
+const HANDOVER = 3_000;
+
 /** Réserve le cœur à cet onglet, jusqu'à sa fermeture. */
 const reserve = () =>
   new Promise<boolean>((resolve) => {
-    void navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => {
-      resolve(lock !== null);
-      return lock && new Promise<never>(() => {});
-    });
+    navigator.locks
+      .request(LOCK, { signal: AbortSignal.timeout(HANDOVER) }, () => {
+        resolve(true);
+        return new Promise<never>(() => {});
+      })
+      .catch(() => resolve(false));
   });
 
 /** Démarre le cœur dans cette page ; `blocked` : un serveur n'autorise pas cette page. */
@@ -41,7 +46,8 @@ export async function startCore(relay: Relay | null, blocked: () => void): Promi
     env: [
       `LANG=${navigator.language.replace("-", "_")}`,
       "HOME=/collections",
-      `UF_ORIGIN=${location.origin}`,
+      // Dossier de la page, sans barre finale : elle peut vivre sous `/app/`.
+      `UF_ORIGIN=${new URL(".", location.href).href.slice(0, -1)}`,
     ],
     relay,
     tids: new Int32Array(new SharedArrayBuffer(8)).fill(1),
@@ -64,7 +70,8 @@ export async function startCore(relay: Relay | null, blocked: () => void): Promi
   let lastRead = 0;
   let uploads = 0;
   const { transport, receive, lose } = connectPage({
-    missing: MISSING,
+    // Un relais d'équipe joint aussi les dépôts git.
+    missing: relay ? MISSING.filter((feature) => feature !== "git") : MISSING,
     send: (text) => toCore({ text }),
     readBody: (path, signal) =>
       new Promise((resolve, reject) => {

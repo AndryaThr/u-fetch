@@ -11,6 +11,7 @@ import { useApp, useSecretType } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
+import { ColorPicker } from "../ui/color";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Field, Input } from "../ui/field";
 import { DataTable } from "../ui/table";
@@ -324,13 +325,18 @@ function EnvironmentEditor({
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           />
         </Field>
-        <Field label={t("variables-color")}>
-          <Input
-            placeholder={t("variables-color-placeholder")}
+        <div className="flex items-center gap-2">
+          <span className="flex-1">{t("variables-color")}</span>
+          <ColorPicker
+            label={t("variables-color")}
+            inputLabel={t("collection-color-value")}
             value={draft.color ?? ""}
-            onChange={(e) => setDraft({ ...draft, color: e.target.value || null })}
+            onChange={(color) => setDraft({ ...draft, color })}
           />
-        </Field>
+          <Button disabled={!draft.color} onClick={() => setDraft({ ...draft, color: null })}>
+            {t("collection-no-color")}
+          </Button>
+        </div>
         <label className="flex h-row items-center gap-2">
           <input
             type="checkbox"

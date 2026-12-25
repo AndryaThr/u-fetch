@@ -1,27 +1,48 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../context";
 import { LANGUAGES } from "../i18n";
+import { Icon } from "../icons";
 import { useSignal } from "../reactive";
+import { AppPreview } from "../theme/AppPreview";
 import { ThemeEditor } from "../theme/ThemeEditor";
+import { SchemePicker } from "../theme/SchemePicker";
+import { DEFAULT_SCHEME, findScheme } from "../theme/apply";
 import { EMBEDDED_FONTS } from "../theme/fonts";
+import { schemeGroups } from "../theme/themes";
 import { Button } from "../ui/button";
-import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
+import { Choices } from "../ui/choice";
+import { cn } from "../ui/cn";
+import { ColorPicker } from "../ui/color";
 import { Input, Select, Textarea } from "../ui/field";
+import { Pane } from "../ui/pane";
+import { Split } from "../ui/split";
+import { Switch } from "../ui/switch";
 import { AgentServer } from "./AgentServer";
+import { CATEGORY_FEATURE, PAGES, pageOf, type PageId } from "./pages";
 import { fields, labelId, type Field } from "./settings";
 
+/** Réglages dont la valeur tient toute la largeur, sous leur libellé. */
+const WIDE = new Set(["general.colorScheme", "general.style"]);
+/** Au-delà, une liste déroulante. */
+const FEW = 5;
+
+const isChoice = ({ path, kind, options = [] }: Field) =>
+  path === "general.colorScheme" || (kind === "enum" && options.length <= FEW);
+
 /**
- * Paramètres, générés depuis le JSON Schema : une section par catégorie, un
- * widget par type, provenance de chaque valeur et retour à la valeur héritée.
- * Les modifications vont dans la couche utilisateur.
+ * Paramètres, générés depuis le JSON Schema : une page par usage, un widget par
+ * type, provenance de chaque valeur et retour à la valeur héritée. La recherche
+ * porte sur toutes les pages. Les modifications vont dans la couche utilisateur.
  */
 export function SettingsView({ collectionId }: { collectionId?: string }) {
-  const { i18n, transport, settings } = useApp();
+  const { i18n, transport, settings, features } = useApp();
   const { t } = i18n;
   const effective = useSignal(settings.effective);
   const error = useSignal(settings.error);
   const [all, setAll] = useState<Field[]>();
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState<PageId>("appearance");
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     void transport.settingsSchema().then((schema) => setAll(fields(schema)));
@@ -29,15 +50,48 @@ export function SettingsView({ collectionId }: { collectionId?: string }) {
 
   const wanted = query.trim().toLowerCase();
   const visible = (all ?? []).filter((field) => {
+    if (!wanted) return pageOf(field.path) === page;
     const id = labelId(field.path);
     return [field.path, t(id), t(`${id}-help`)].some((s) => s.toLowerCase().includes(wanted));
   });
-  const categories = [...new Set(visible.map((field) => field.category))];
+  const shown = PAGES.filter((item) =>
+    wanted ? visible.some((field) => pageOf(field.path) === item.id) : item.id === page,
+  );
+  const preview = !wanted && (page === "appearance" || page === "fonts");
+
+  const section = (id: PageId, category: string, title: boolean) => {
+    const feature = CATEGORY_FEATURE[category];
+    const rows = visible.filter(
+      (field) => pageOf(field.path) === id && field.category === category,
+    );
+    return (
+      <section key={category} aria-labelledby={title ? `uf-settings-${category}` : undefined}>
+        {title && (
+          <h3 id={`uf-settings-${category}`} className="pt-4 pb-1 font-semibold text-fg-muted">
+            {t(`settings-category-${category}`)}
+          </h3>
+        )}
+        {feature && !features.has(feature) ? (
+          <p className="flex flex-wrap items-center gap-3 py-3">
+            <Icon name="status.info" className="text-fg-muted" />
+            <span className="flex-1">{t("feature-missing")}</span>
+            <Button onClick={() => features.show(feature)}>{t(`feature-${feature}`)}</Button>
+          </p>
+        ) : (
+          <div className="divide-y divide-border">
+            {rows.map((field) => (
+              <SettingRow key={field.path} field={field} onEditSchemes={() => setEditing(true)} />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      <Pane className="shrink-0 gap-3 border-b border-border p-5">
-        <h1 className="text-[1.5em] font-semibold">{t("settings-title")}</h1>
+    <Split id="settings" size={230}>
+      <Pane className="flex-1 gap-3 border-r border-border p-3">
+        <h1 className="px-2 pt-1 text-[1.4em] font-semibold">{t("settings-title")}</h1>
         <Input
           type="search"
           aria-label={t("settings-search")}
@@ -45,54 +99,115 @@ export function SettingsView({ collectionId }: { collectionId?: string }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {error && (
-          <p role="alert" className="text-danger">
-            {i18n.error(error)}
-          </p>
-        )}
-        {effective?.warnings.map((warning, index) => (
-          <p key={index} className="text-warning">
-            {i18n.error(warning)}
-          </p>
-        ))}
-        {all && visible.length === 0 && <p className="text-fg-muted">{t("settings-empty")}</p>}
-      </Pane>
-      {categories.map((category) => (
-        <Pane
-          key={category}
-          className="shrink-0 border-b border-border"
-          aria-labelledby={`uf-settings-${category}`}
+        <nav
+          aria-label={t("settings-title")}
+          className="flex min-h-0 flex-col gap-0.5 overflow-auto"
         >
-          <PaneHeader className="px-5">
-            <PaneTitle id={`uf-settings-${category}`}>
-              {t(`settings-category-${category}`)}
-            </PaneTitle>
-          </PaneHeader>
-          <div className="divide-y divide-border px-5">
-            {visible
-              .filter((field) => field.category === category)
-              .map((field) => (
-                <SettingRow key={field.path} field={field} />
-              ))}
+          {PAGES.map((item) => {
+            const current = shown.includes(item);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={current && !wanted ? "page" : undefined}
+                className={cn(
+                  "flex h-control shrink-0 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left hover:bg-bg-hover",
+                  current && "bg-bg-selected",
+                  wanted && !current && "text-fg-muted",
+                )}
+                onClick={() => {
+                  setQuery("");
+                  setPage(item.id);
+                }}
+              >
+                <Icon name={item.icon} className="text-fg-muted" />
+                <span className="truncate">{t(`settings-page-${item.id}`)}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </Pane>
+      <Pane className="flex-1">
+        {(error || (effective?.warnings.length ?? 0) > 0) && (
+          <div className="flex shrink-0 flex-col gap-1 border-b border-border px-5 py-3">
+            {error && (
+              <p role="alert" className="text-danger">
+                {i18n.error(error)}
+              </p>
+            )}
+            {effective?.warnings.map((warning, index) => (
+              <p key={index} className="text-warning">
+                {i18n.error(warning)}
+              </p>
+            ))}
           </div>
-        </Pane>
-      ))}
-      <AgentServer collectionId={collectionId} />
-      <ThemeEditor />
-    </div>
+        )}
+        <div className="@container flex min-h-0 flex-1 flex-col">
+          <div
+            key={wanted ? "search" : page}
+            className={cn(
+              "flex min-h-0 flex-1",
+              preview ? "flex-col-reverse @4xl:flex-row" : "flex-col",
+            )}
+          >
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label={wanted ? t("settings-search") : t(`settings-page-${page}`)}
+              className="min-h-0 min-w-0 flex-1 overflow-auto px-5 pb-6"
+            >
+              {all && visible.length === 0 && (
+                <p className="py-5 text-fg-muted">{t("settings-empty")}</p>
+              )}
+              {shown.map((item) => {
+                const categories = [
+                  ...new Set(
+                    visible.filter((f) => pageOf(f.path) === item.id).map((f) => f.category),
+                  ),
+                ];
+                return (
+                  <div key={item.id}>
+                    <h2 id={`uf-page-${item.id}`} className="pt-5 text-[1.2em] font-semibold">
+                      {t(`settings-page-${item.id}`)}
+                    </h2>
+                    {item.id === "network" && !features.has("capture") && (
+                      <p className="pt-2 text-warning">{t("feature-network-text")}</p>
+                    )}
+                    {categories.map((category) =>
+                      section(item.id, category, categories.length > 1),
+                    )}
+                    {item.id === "agents" && !wanted && features.has("mcp") && (
+                      <AgentServer collectionId={collectionId} />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {preview && (
+              <div className="shrink-0 border-b border-border p-4 @4xl:w-2/5 @4xl:max-w-xl @4xl:border-b-0 @4xl:border-l">
+                <h2 className="pb-2 font-semibold">{t("theme-preview")}</h2>
+                <AppPreview className="h-56 @4xl:h-96" />
+              </div>
+            )}
+          </div>
+        </div>
+        {editing && <ThemeEditor onClose={() => setEditing(false)} />}
+      </Pane>
+    </Split>
   );
 }
 
-function SettingRow({ field }: { field: Field }) {
+function SettingRow({ field, onEditSchemes }: { field: Field; onEditSchemes(): void }) {
   const { i18n, settings } = useApp();
   const { t } = i18n;
   const id = `uf-${labelId(field.path)}`;
   const label = labelId(field.path);
   const origin = settings.origin(field.path);
+  const wide = WIDE.has(field.path) || field.kind === "list";
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
       <div className="min-w-56 flex-1">
-        <label htmlFor={id}>{t(label)}</label>
+        {isChoice(field) ? <span>{t(label)}</span> : <label htmlFor={id}>{t(label)}</label>}
         <p id={`${id}-help`} className="text-fg-muted">
           {t(`${label}-help`)}
           {origin && ` ${t("settings-origin", { layer: t(`layer-${origin}`) })}`}
@@ -103,7 +218,15 @@ function SettingRow({ field }: { field: Field }) {
           {t("settings-reset")}
         </Button>
       )}
-      <Widget field={field} id={id} />
+      {field.path === "general.colorScheme" && (
+        <Button onClick={onEditSchemes}>
+          <Icon name="action.edit" />
+          {t("theme-editor-open")}
+        </Button>
+      )}
+      <div className={wide ? "w-full" : "max-w-full"}>
+        <Widget field={field} id={id} />
+      </div>
     </div>
   );
 }
@@ -113,11 +236,14 @@ function Widget({ field, id }: { field: Field; id: string }) {
   const { t } = i18n;
   const installed = useSignal(systemFonts);
   const themeList = useSignal(themes.list);
+  const custom = useSignal(themes.custom);
   const [listError, setListError] = useState(false);
   const { path, kind } = field;
   const value = settings.get<unknown>(path);
   const save = (next: unknown) => void settings.set(path, next).catch(() => {});
-  const common = { id, "aria-describedby": `${id}-help`, className: "w-56" };
+  const describedBy = `${id}-help`;
+  const label = t(labelId(path));
+  const common = { id, "aria-describedby": describedBy, className: "w-56" };
 
   const optionLabel = (option: string) => {
     if (path === "general.language" && (LANGUAGES as readonly string[]).includes(option)) {
@@ -133,32 +259,79 @@ function Widget({ field, id }: { field: Field; id: string }) {
     return (
       <Select {...common} value={current} onChange={(e) => save(e.target.value)}>
         {!known && <option value={current}>{current}</option>}
-        {options.map(([option, label]) => (
+        {options.map(([option, text]) => (
           <option key={option} value={option}>
-            {label}
+            {text}
           </option>
         ))}
       </Select>
     );
   };
 
-  if (path.startsWith("general.colorScheme.")) {
-    return select(themeList.map((theme) => [theme.id, theme.name]));
+  if (path === "general.colorScheme") {
+    const current = String(value ?? DEFAULT_SCHEME);
+    const known = schemeGroups(themeList).some((group) => group.id === current);
+    return (
+      <SchemePicker
+        label={label}
+        describedBy={describedBy}
+        value={known ? current : DEFAULT_SCHEME}
+        onChange={save}
+      />
+    );
+  }
+  if (path === "general.accentColor") {
+    return (
+      <ColorPicker
+        id={id}
+        label={t("setting-general-accentColor-pick")}
+        describedBy={describedBy}
+        value={String(value ?? "")}
+        fallback={
+          findScheme(
+            settings.get<string>("general.colorScheme") ?? DEFAULT_SCHEME,
+            document.documentElement.dataset.mode === "dark" ? "dark" : "light",
+            custom,
+          ).scheme.accent
+        }
+        onChange={save}
+      />
+    );
   }
   if (path.startsWith("fonts.") && path.endsWith(".family")) {
     const embedded: string[] = [...EMBEDDED_FONTS.sans, ...EMBEDDED_FONTS.mono];
     return select([...new Set([...embedded, ...installed])].map((name) => [name, name]));
   }
-  if (kind === "enum") return select((field.options ?? []).map((o) => [o, optionLabel(o)]));
+  const options = field.options ?? [];
+  if (kind === "enum" && !isChoice(field))
+    return select(options.map((option) => [option, optionLabel(option)]));
+  if (kind === "enum") {
+    return (
+      <Choices
+        label={label}
+        describedBy={describedBy}
+        name={id}
+        value={String(value ?? "")}
+        className={path === "general.style" ? "gap-2.5" : undefined}
+        itemClassName={
+          path === "general.style" ? "flex-col items-stretch gap-1.5 p-1.5" : undefined
+        }
+        options={options.map((option) => ({
+          value: option,
+          label: optionLabel(option),
+          content: path === "general.style" && <StyleSketch style={option} />,
+        }))}
+        onChange={save}
+      />
+    );
+  }
   if (kind === "boolean") {
     return (
-      <input
+      <Switch
         id={id}
-        aria-describedby={`${id}-help`}
-        type="checkbox"
-        className="size-4"
+        aria-describedby={describedBy}
         checked={value === true}
-        onChange={(e) => save(e.target.checked)}
+        onCheckedChange={save}
       />
     );
   }
@@ -169,7 +342,7 @@ function Widget({ field, id }: { field: Field; id: string }) {
         <Textarea
           key={text}
           id={id}
-          aria-describedby={`${id}-help`}
+          aria-describedby={describedBy}
           aria-invalid={listError}
           className="w-full font-editor"
           rows={Math.min(10, text.split("\n").length + 1)}
@@ -210,5 +383,27 @@ function Widget({ field, id }: { field: Field; id: string }) {
         else e.target.value = text;
       }}
     />
+  );
+}
+
+/** Zones d'un style de design, en miniature ; suit `theme/tokens.css`. */
+const SKETCHES: Record<string, string> = {
+  flat: "border",
+  card: "m-0.5 rounded-sm border shadow-sm",
+  soft: "m-0.5 rounded-md",
+  outline: "m-0.5 rounded-xs border bg-transparent!",
+  sharp: "m-px border-2",
+};
+
+function StyleSketch({ style }: { style: string }) {
+  const zone = cn("border-fg-muted/60 bg-bg", SKETCHES[style]);
+  return (
+    <span aria-hidden className="flex h-14 w-24 overflow-hidden rounded-sm bg-bg-selected">
+      <span className={cn("w-1/3", zone)} />
+      <span className="flex flex-1 flex-col">
+        <span className={cn("h-1/3", zone)} />
+        <span className={cn("flex-1", zone)} />
+      </span>
+    </span>
   );
 }

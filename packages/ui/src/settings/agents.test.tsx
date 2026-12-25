@@ -53,6 +53,7 @@ describe("serveur MCP de l'application", () => {
     expect(screen.queryByRole("region", { name: "MCP server" })).toBeNull();
     act(() => settings.replace({ mcpServer: { enabled: true } }));
     await waitFor(() => expect(agentServerSync).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "Agents and assistant" }));
     const pane = await screen.findByRole("region", { name: "MCP server" });
     expect(within(pane).getByLabelText("Address")).toHaveProperty("value", server.url);
     expect(within(pane).getByLabelText("Token")).toHaveProperty("type", "password");

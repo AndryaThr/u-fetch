@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
-import { erase, portable, root, serve, stop, temporary, visit } from "./harness.mjs";
+import { enter, erase, portable, root, serve, stop, temporary, visit } from "./harness.mjs";
 import { api, hosting } from "./servers.mjs";
 
 let dir;
@@ -187,6 +187,7 @@ test("le runner rend le même rapport", async () => {
   assert.equal(expected.results.length, 3, run.text);
 
   await page.goto(`http://127.0.0.1:${site.port}/`);
+  await enter(page);
   await page.getByRole("button", { name: "Add folder" }).waitFor();
   await page.evaluate(async (all) => {
     const top = await navigator.storage.getDirectory();

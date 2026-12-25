@@ -18,89 +18,88 @@ pub use crate::watch::Watcher;
 /// JSON Schema des schémas de couleurs, généré depuis `uf-model`.
 pub const SCHEMA: &str = include_str!("../../../schemas/theme.schema.json");
 
-/// Schémas intégrés : identifiant → YAML (ordre de la liste).
-const BUILTIN: &[(&str, &str)] = &[
-    (
-        "u-fetch-light",
-        include_str!("../../../packages/ui/src/theme/schemes/u-fetch-light.yaml"),
-    ),
-    (
-        "u-fetch-dark",
-        include_str!("../../../packages/ui/src/theme/schemes/u-fetch-dark.yaml"),
-    ),
-    (
-        "github-light",
-        include_str!("../../../packages/ui/src/theme/schemes/github-light.yaml"),
-    ),
-    (
-        "github-dark",
-        include_str!("../../../packages/ui/src/theme/schemes/github-dark.yaml"),
-    ),
-    (
-        "high-contrast-light",
-        include_str!("../../../packages/ui/src/theme/schemes/high-contrast-light.yaml"),
-    ),
-    (
-        "high-contrast-dark",
-        include_str!("../../../packages/ui/src/theme/schemes/high-contrast-dark.yaml"),
-    ),
-    (
-        "one-light",
-        include_str!("../../../packages/ui/src/theme/schemes/one-light.yaml"),
-    ),
-    (
-        "one-dark",
-        include_str!("../../../packages/ui/src/theme/schemes/one-dark.yaml"),
-    ),
-    (
-        "solarized-light",
-        include_str!("../../../packages/ui/src/theme/schemes/solarized-light.yaml"),
-    ),
-    (
-        "solarized-dark",
-        include_str!("../../../packages/ui/src/theme/schemes/solarized-dark.yaml"),
-    ),
-    (
-        "gruvbox-light",
-        include_str!("../../../packages/ui/src/theme/schemes/gruvbox-light.yaml"),
-    ),
-    (
-        "gruvbox-dark",
-        include_str!("../../../packages/ui/src/theme/schemes/gruvbox-dark.yaml"),
-    ),
-    (
-        "catppuccin-latte",
-        include_str!("../../../packages/ui/src/theme/schemes/catppuccin-latte.yaml"),
-    ),
-    (
-        "catppuccin-mocha",
-        include_str!("../../../packages/ui/src/theme/schemes/catppuccin-mocha.yaml"),
-    ),
-    (
-        "nord",
-        include_str!("../../../packages/ui/src/theme/schemes/nord.yaml"),
-    ),
-    (
-        "dracula",
-        include_str!("../../../packages/ui/src/theme/schemes/dracula.yaml"),
-    ),
-    (
-        "tokyo-night",
-        include_str!("../../../packages/ui/src/theme/schemes/tokyo-night.yaml"),
-    ),
-    (
-        "monokai",
-        include_str!("../../../packages/ui/src/theme/schemes/monokai.yaml"),
-    ),
-    (
-        "u-fetch-light-cb",
-        include_str!("../../../packages/ui/src/theme/schemes/u-fetch-light-cb.yaml"),
-    ),
-    (
-        "u-fetch-dark-cb",
-        include_str!("../../../packages/ui/src/theme/schemes/u-fetch-dark-cb.yaml"),
-    ),
+macro_rules! builtin {
+    ($($id:literal),* $(,)?) => {
+        &[$((
+            $id,
+            include_str!(concat!("../../../packages/ui/src/theme/schemes/", $id, ".yaml")),
+        )),*]
+    };
+}
+
+/// Fichiers intégrés : identifiant → YAML (ordre de la liste). Un schéma `x` est la
+/// paire `x-light` et `x-dark` (plan 78).
+const BUILTIN: &[(&str, &str)] = builtin![
+    "u-fetch-light",
+    "u-fetch-dark",
+    "u-fetch-cb-light",
+    "u-fetch-cb-dark",
+    "high-contrast-light",
+    "high-contrast-dark",
+    "zinc-light",
+    "zinc-dark",
+    "github-light",
+    "github-dark",
+    "one-light",
+    "one-dark",
+    "catppuccin-light",
+    "catppuccin-dark",
+    "tokyo-night-light",
+    "tokyo-night-dark",
+    "nord-light",
+    "nord-dark",
+    "dracula-light",
+    "dracula-dark",
+    "rose-pine-light",
+    "rose-pine-dark",
+    "everforest-light",
+    "everforest-dark",
+    "gruvbox-light",
+    "gruvbox-dark",
+    "solarized-light",
+    "solarized-dark",
+    "kanagawa-light",
+    "kanagawa-dark",
+    "ayu-light",
+    "ayu-dark",
+    "night-owl-light",
+    "night-owl-dark",
+    "material-light",
+    "material-dark",
+    "flexoki-light",
+    "flexoki-dark",
+    "monokai-light",
+    "monokai-dark",
+    "rose-light",
+    "rose-dark",
 ];
+
+/// Identifiants d'avant les paires : des paramètres et des `extends` les citent encore.
+const RENAMED: &[(&str, &str)] = &[
+    ("catppuccin-latte", "catppuccin-light"),
+    ("catppuccin-mocha", "catppuccin-dark"),
+    ("nord", "nord-dark"),
+    ("dracula", "dracula-dark"),
+    ("tokyo-night", "tokyo-night-dark"),
+    ("monokai", "monokai-dark"),
+    ("u-fetch-light-cb", "u-fetch-cb-light"),
+    ("u-fetch-dark-cb", "u-fetch-cb-dark"),
+];
+
+fn current_id(id: &str) -> &str {
+    RENAMED
+        .iter()
+        .find(|(old, _)| *old == id)
+        .map_or(id, |(_, new)| new)
+}
+
+/// Schéma auquel appartient un fichier : `nord-dark` → `nord`.
+pub fn scheme_of(id: &str) -> &str {
+    let id = current_id(id);
+    id.strip_suffix("-light")
+        .or_else(|| id.strip_suffix("-dark"))
+        .unwrap_or(id)
+}
 
 /// Identifiants des schémas intégrés, dans l'ordre de la liste.
 pub fn builtin_ids() -> Vec<&'static str> {
@@ -109,6 +108,7 @@ pub fn builtin_ids() -> Vec<&'static str> {
 
 /// Texte YAML d'un schéma intégré.
 pub fn builtin_yaml(id: &str) -> Option<&'static str> {
+    let id = current_id(id);
     BUILTIN
         .iter()
         .find(|(name, _)| *name == id)

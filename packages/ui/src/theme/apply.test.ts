@@ -4,9 +4,11 @@ import {
   applyScheme,
   createTheme,
   cuesOf,
+  findScheme,
   parseScheme,
   resolveScheme,
   SCHEMES,
+  schemeOfFile,
   themeCues,
   type Scheme,
   type ThemeSettings,
@@ -38,28 +40,12 @@ describe("schémas de couleurs", () => {
   });
 
   it("chaque schéma intégré définit tous les jetons", () => {
-    expect(SCHEMES).toEqual([
-      "catppuccin-latte",
-      "catppuccin-mocha",
-      "dracula",
-      "github-dark",
-      "github-light",
-      "gruvbox-dark",
-      "gruvbox-light",
-      "high-contrast-dark",
-      "high-contrast-light",
-      "monokai",
-      "nord",
-      "one-dark",
-      "one-light",
-      "solarized-dark",
-      "solarized-light",
-      "tokyo-night",
-      "u-fetch-dark",
-      "u-fetch-dark-cb",
-      "u-fetch-light",
-      "u-fetch-light-cb",
-    ]);
+    // Chaque schéma a ses deux versions.
+    const schemes = new Set(SCHEMES.map((id) => schemeOfFile(id).scheme));
+    expect(schemes.size).toBeGreaterThan(20);
+    expect(SCHEMES).toEqual(
+      [...schemes].flatMap((scheme) => [`${scheme}-dark`, `${scheme}-light`]).sort(),
+    );
     const tokens = Object.keys(resolveScheme("u-fetch-light")).sort();
     expect(tokens.length).toBeGreaterThan(50);
     for (const id of SCHEMES) {
@@ -76,7 +62,7 @@ describe("schémas de couleurs", () => {
     );
     expect(raw.colors["@shape.method.get"]).toBe("●");
     expect(raw.colors["@label.method.get"]).toBe("GET");
-    const scheme = resolveScheme("u-fetch-dark-cb");
+    const scheme = resolveScheme("u-fetch-cb-dark");
     expect(cuesOf(scheme).shapes["method.get"]).toBe("●");
     expect(cuesOf(scheme).labels["status.5xx"]).toBe("5xx");
     expect(scheme["@shape.method.get"]).toBe("●");
@@ -87,7 +73,7 @@ describe("schémas de couleurs", () => {
     const [settings, setSettings] = createSignal<ThemeSettings>({ theme: "dark" });
     const [custom, setCustom] = createSignal<Record<string, Scheme>>({});
     createTheme(root, settings, custom);
-    setSettings({ theme: "dark", colorScheme: { dark: "mon-theme" } });
+    setSettings({ theme: "dark", colorScheme: "mon-theme" });
     expect(root.style.getPropertyValue("--uf-color-bg")).toBe(resolveScheme("u-fetch-dark").bg);
     setCustom({
       "mon-theme": {
@@ -123,10 +109,29 @@ describe("schémas de couleurs", () => {
     const bg = () => root.style.getPropertyValue("--uf-color-bg");
     expect(root.dataset.mode).toBe("light");
     expect(bg()).toBe(resolveScheme("u-fetch-light").bg);
-    setSettings({ theme: "dark", colorScheme: { dark: "github-dark" } });
+    setSettings({ theme: "dark", colorScheme: "github" });
     expect(root.dataset.mode).toBe("dark");
     expect(bg()).toBe("#0d1117");
-    setSettings({ theme: "dark", colorScheme: { dark: "inconnu" } });
+    setSettings({ theme: "light", colorScheme: "github" });
+    expect(bg()).toBe("#ffffff");
+    setSettings({ theme: "dark", colorScheme: "inconnu" });
     expect(bg()).toBe(resolveScheme("u-fetch-dark").bg);
+  });
+
+  it("un thème d'un seul fichier vaut pour les deux modes", () => {
+    const custom = { "mon-theme": { bg: "#010203" } };
+    expect(findScheme("mon-theme", "light", custom)).toEqual({
+      scheme: custom["mon-theme"],
+      mode: "dark",
+    });
+  });
+
+  it("pose le style, les bordures et les étiquettes de méthode", () => {
+    const root = document.createElement("div");
+    const [settings, setSettings] = createSignal<ThemeSettings>({});
+    createTheme(root, settings);
+    expect({ ...root.dataset }).toMatchObject({ style: "flat", borders: "on", methods: "filled" });
+    setSettings({ style: "card", borders: false, methodStyle: "text" });
+    expect({ ...root.dataset }).toMatchObject({ style: "card", borders: "off", methods: "text" });
   });
 });

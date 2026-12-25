@@ -22,7 +22,7 @@ El servidor usa una autoridad que su sistema no conoce. Añádala en los ajustes
 
 ## Las solicitudes fallan detrás de un proxy
 
-u-fetch sigue el proxy del sistema. Elija otro en **Ajustes > Proxy**, con sus exclusiones.
+u-fetch sigue el proxy del sistema. Elija otro en **Ajustes > Red y TLS**, con sus exclusiones.
 
 ## Falta un secreto
 

@@ -58,11 +58,11 @@ function offline(): Plugin {
         const frame = readFileSync("../../packages/ui/src/request/frame.html", "utf8");
         this.emitFile({ type: "asset", fileName: "frame.html", source: frame });
         const files = [
-          "/",
-          "/frame.html",
-          ...[...Object.keys(bundle), ...readdirSync(PUBLIC)]
-            .filter((name) => name !== "index.html")
-            .map((name) => `/${name}`),
+          "./",
+          "frame.html",
+          ...[...Object.keys(bundle), ...readdirSync(PUBLIC)].filter(
+            (name) => name !== "index.html",
+          ),
         ];
         const worker = readFileSync("src/sw.js", "utf8");
         const page = bundle["index.html"];
@@ -96,6 +96,9 @@ function offline(): Plugin {
 }
 
 export default defineConfig({
+  // Adresses relatives : la même construction vit à la racine d'un agent ou d'un relais,
+  // et sous `/app/` sur le site public.
+  base: "./",
   plugins: [react(), tailwindcss(), offline()],
   publicDir: PUBLIC,
   server: { port: 1430, strictPort: true, headers: isolated },

@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 
 const field =
-  "min-w-0 rounded-md border border-border bg-bg px-2.5 placeholder:text-fg-muted hover:border-fg-muted";
+  "min-w-0 rounded-md border border-input bg-control px-2.5 placeholder:text-fg-muted hover:border-fg-muted";
 
 export function Input({ className, type = "text", ...props }: ComponentProps<"input">) {
   return (

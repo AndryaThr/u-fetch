@@ -18,6 +18,18 @@ The file can be edited by hand: a change is applied at once, and an invalid valu
 
 u-fetch contacts no server of its own accord. Automatic fetch and the search for updates are off by default. There is no telemetry.
 
+## Appearance
+
+The **Appearance** page shows a preview that follows your choices:
+
+- **Color mode**: light, dark, or the one of the system.
+- **Color scheme**: more than twenty schemes, each with a light and a dark version. Two are made for color blindness and high contrast.
+- **Accent color**: replaces the one of the scheme.
+- **Design style**: flat, cards, soft, outline or sharp.
+- **Borders between areas** and **method labels**.
+
+**Edit the schemes** opens the editor. Duplicate a built-in scheme, change its colors, and check the preview and the contrasts shown next to them. You can also import a VS Code theme. Each version is a file, `<name>-light.yaml` or `<name>-dark.yaml`, in the `themes` folder of your settings.
+
 ## Shortcuts
 
 | Shortcut                     | Action                         |
@@ -36,4 +48,4 @@ u-fetch contacts no server of its own accord. Automatic fetch and the search for
 | `Ctrl+Shift+N`               | New window                     |
 | `Ctrl+,`                     | Settings                       |
 
-Shortcuts can be changed in **Settings > Shortcuts**.
+Shortcuts can be changed in **Settings > Keyboard shortcuts**.

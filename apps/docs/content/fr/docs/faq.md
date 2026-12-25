@@ -22,7 +22,7 @@ Le serveur utilise une autorité que votre système ne connaît pas. Ajoutez-la 
 
 ## Les requêtes échouent derrière un proxy
 
-u-fetch suit le proxy du système. Choisissez-en un autre dans **Paramètres > Proxy**, avec ses exclusions.
+u-fetch suit le proxy du système. Choisissez-en un autre dans **Paramètres > Réseau et TLS**, avec ses exclusions.
 
 ## Il manque un secret
 

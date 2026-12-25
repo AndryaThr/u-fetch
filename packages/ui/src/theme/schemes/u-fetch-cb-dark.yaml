@@ -1,4 +1,4 @@
-name: u-fetch dark (daltonisme)
+name: u-fetch CB dark
 extends: u-fetch-dark
 colors:
   bg: "#1b1d22"

@@ -18,6 +18,8 @@ type Schema = {
   $ref?: string;
   type?: string | string[];
   enum?: string[];
+  const?: string;
+  oneOf?: Schema[];
   properties?: Record<string, Schema>;
   $defs?: Record<string, Schema>;
 };
@@ -27,6 +29,9 @@ export function fields(schemaText: string): Field[] {
   const root = JSON.parse(schemaText) as Schema;
   const resolve = (node: Schema): Schema =>
     node.$ref ? (root.$defs?.[node.$ref.split("/").pop()!] ?? {}) : node;
+  // Une valeur commentée dans le code Rust sort en `oneOf` : `const` ou `enum`.
+  const options = (node: Schema): string[] =>
+    node.enum ?? (node.const ? [node.const] : (node.oneOf ?? []).flatMap(options));
   const out: Field[] = [];
   const walk = (node: Schema, prefix: string) => {
     for (const [key, raw] of Object.entries(resolve(node).properties ?? {})) {
@@ -34,7 +39,8 @@ export function fields(schemaText: string): Field[] {
       const path = prefix ? `${prefix}.${key}` : key;
       const category = path.split(".")[0]!;
       if (child.properties) walk(child, path);
-      else if (child.enum) out.push({ path, category, kind: "enum", options: child.enum });
+      else if (options(child).length > 0)
+        out.push({ path, category, kind: "enum", options: options(child) });
       else if (child.type === "array") out.push({ path, category, kind: "list" });
       else if (child.type === "boolean" || child.type === "integer" || child.type === "number")
         out.push({ path, category, kind: child.type });

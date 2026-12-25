@@ -76,11 +76,22 @@
           "$ref": "#/$defs/ThemeMode"
         },
         "colorScheme": {
-          "$ref": "#/$defs/ColorSchemes"
+          "description": "Schéma de couleurs ; ses versions claire et sombre suivent `theme`.",
+          "type": "string"
         },
         "accentColor": {
           "description": "Remplace l'accent du schéma (`#rrggbb`).",
           "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/DesignStyle"
+        },
+        "borders": {
+          "description": "Traits qui séparent les zones ; les champs gardent toujours leur contour.",
+          "type": "boolean"
+        },
+        "methodStyle": {
+          "$ref": "#/$defs/MethodStyle"
         },
         "density": {
           "$ref": "#/$defs/Density"
@@ -115,17 +126,24 @@
         "dark"
       ]
     },
-    "ColorSchemes": {
-      "description": "Schémas de couleurs choisis pour chaque mode (plan 10).",
-      "type": "object",
-      "properties": {
-        "light": {
-          "type": "string"
-        },
-        "dark": {
-          "type": "string"
-        }
-      }
+    "DesignStyle": {
+      "description": "Dessin des zones et des contrôles (plan 78).",
+      "type": "string",
+      "enum": [
+        "flat",
+        "card",
+        "soft",
+        "outline",
+        "sharp"
+      ]
+    },
+    "MethodStyle": {
+      "description": "Méthodes HTTP : pastille pleine ou texte coloré.",
+      "type": "string",
+      "enum": [
+        "filled",
+        "text"
+      ]
     },
     "Density": {
       "type": "string",

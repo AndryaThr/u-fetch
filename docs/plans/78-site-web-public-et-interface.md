@@ -22,21 +22,21 @@ Domaine prévu : `https://u-fetch.herilanto.com`. Le déploiement se fera plus t
 - [x] Barre en bas : dépôt, branche, fichiers indexés / modifiés / en conflit ou « à jour », commits à tirer et à pousser, dernier fetch. Un clic ouvre git.
 
 ## Lot C : thème et paramètres (web et app)
-- [ ] Un seul sélecteur de schéma ; chaque schéma a une version claire et une version sombre ; le mode (système, clair, sombre) reste à part.
-- [ ] Le sélecteur montre les couleurs de chaque schéma.
-- [ ] D'autres schémas.
-- [ ] L'éditeur de schéma s'ouvre dans une fenêtre à part, avec un aperçu toujours visible.
-- [ ] Un sélecteur de couleur propre à l'application, utilisé partout, accent compris, avec aperçu.
-- [ ] Styles de design au choix (à plat, cartes, et d'autres styles simples).
-- [ ] Bordures de l'interface activables ; les thèmes s'adaptent au style et aux bordures.
-- [ ] Paramètres rangés par catégorie, une page par catégorie.
-- [ ] Aperçu pour les réglages visuels (polices, apparence).
-- [ ] Les fichiers de paramètres et de thèmes existants restent lus.
+- [x] Un seul sélecteur de schéma ; chaque schéma a une version claire et une version sombre ; le mode (système, clair, sombre) reste à part.
+- [x] Le sélecteur montre les couleurs de chaque schéma.
+- [x] D'autres schémas.
+- [x] L'éditeur de schéma s'ouvre dans une fenêtre à part, avec un aperçu toujours visible.
+- [x] Un sélecteur de couleur propre à l'application, utilisé partout, accent compris, avec aperçu.
+- [x] Styles de design au choix (à plat, cartes, et d'autres styles simples).
+- [x] Bordures de l'interface activables ; les thèmes s'adaptent au style et aux bordures.
+- [x] Paramètres rangés par catégorie, une page par catégorie.
+- [x] Aperçu pour les réglages visuels (polices, apparence).
+- [x] Les fichiers de paramètres et de thèmes existants restent lus.
 
 ## Lot D : version web ouverte à tous
-- [ ] Git, plugins et ce qu'un navigateur ne sait pas faire restent affichés ; les ouvrir explique la fonction, dit qu'elle n'existe pas sur le web et donne le lien de téléchargement.
-- [ ] Une notice liste tout ce qui manque sur le web, avec le lien de téléchargement.
-- [ ] Avant la première entrée : stockage local, informations importantes, liens vers les conditions et la confidentialité.
+- [x] Git, plugins et ce qu'un navigateur ne sait pas faire restent affichés ; les ouvrir explique la fonction, dit qu'elle n'existe pas sur le web et donne le lien de téléchargement.
+- [x] Une notice liste tout ce qui manque sur le web, avec le lien de téléchargement.
+- [x] Avant la première entrée : stockage local, informations importantes, liens vers les conditions et la confidentialité.
 
 ## Lot E : site (`apps/docs`)
 - [ ] Page d'accueil avec accès à l'application web, à l'aide, aux téléchargements et aux documents légaux.
@@ -56,3 +56,7 @@ Domaine prévu : `https://u-fetch.herilanto.com`. Le déploiement se fera plus t
 - **Schéma** : un schéma `x` est la paire de fichiers `x-light` et `x-dark`. Le format des fichiers ne change pas ; un thème personnel sans suffixe reste utilisable.
 - **Serveur de mock** : retiré de l'interface seulement. `ufetch mock` et le cœur le gardent.
 - **Composants** : ceux de shadcn quand ils existent (Radix), repris dans `packages/ui/src/ui`.
+- **Notice d'entrée du web** : acceptée une fois par navigateur ; rien n'est écrit avant. Le bandeau permanent disparaît : il ne revient que pour un refus CORS ou un stockage presque plein.
+- **Git sur le web** : absent de la page seule ; un relais d'équipe, qui joint les dépôts, le rend.
+- **Adresses relatives** : la même construction du web vit à la racine d'un agent et sous `/app/` du site.
+- **Rechargement du web** : les fichiers encore tenus par la page qui se ferme sont attendus ; avant, la liste des collections pouvait paraître vide.

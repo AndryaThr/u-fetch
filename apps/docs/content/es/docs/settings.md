@@ -18,6 +18,18 @@ El archivo se puede modificar a mano: un cambio se aplica de inmediato, y un val
 
 u-fetch no contacta con ningún servidor por su cuenta. El fetch automático y la búsqueda de actualizaciones están desactivados por defecto. No hay telemetría.
 
+## Apariencia
+
+La página **Apariencia** muestra una vista previa que sigue sus elecciones:
+
+- **Modo de color**: claro, oscuro o el del sistema.
+- **Esquema de colores**: más de veinte esquemas, cada uno con una versión clara y otra oscura. Dos están pensados para el daltonismo y el alto contraste.
+- **Color de acento**: sustituye al del esquema.
+- **Estilo de diseño**: plano, tarjetas, suave, contornos o anguloso.
+- **Bordes entre las zonas** y **etiquetas de los métodos**.
+
+**Modificar los esquemas** abre el editor. Duplique un esquema integrado, cambie sus colores y compruebe la vista previa y los contrastes que aparecen al lado. También puede importar un tema de VS Code. Cada versión es un archivo, `<nombre>-light.yaml` o `<nombre>-dark.yaml`, en la carpeta `themes` de sus ajustes.
+
 ## Atajos
 
 | Atajo                        | Acción                              |
@@ -36,4 +48,4 @@ u-fetch no contacta con ningún servidor por su cuenta. El fetch automático y l
 | `Ctrl+Mayús+N`               | Nueva ventana                       |
 | `Ctrl+,`                     | Ajustes                             |
 
-Los atajos se cambian en **Ajustes > Atajos**.
+Los atajos se cambian en **Ajustes > Atajos de teclado**.

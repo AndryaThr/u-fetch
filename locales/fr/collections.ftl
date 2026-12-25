@@ -46,6 +46,7 @@ collection-cancel = Annuler
 collection-save = Enregistrer
 collection-tags = Étiquettes (séparées par des virgules)
 collection-color = Couleur
+collection-color-value = Valeur de la couleur
 collection-no-color = Sans couleur
 collection-archive = Archivée (masquée de la liste)
 collection-remove-files = Supprimer aussi le dossier du disque

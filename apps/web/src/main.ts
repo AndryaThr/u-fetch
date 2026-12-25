@@ -1,10 +1,11 @@
-import { mount } from "@u-fetch/ui";
+import { defaultTheme, mount as show, type Transport } from "@u-fetch/ui";
 import "@u-fetch/ui/styles.css";
-import { banner, corsBanner } from "./banner";
+import { corsBanner, storageBanner } from "./banner";
 import { ask, notice } from "./dialogs";
 import { connect, REFUSED } from "./transport-agent";
 import type { Relay } from "./core/shared";
 import type { Connection } from "./page";
+import { welcome } from "./welcome";
 
 const TOKEN = "u-fetch-agent-token";
 /** Agent choisi depuis une page qu'il ne sert pas. */
@@ -103,31 +104,37 @@ async function pairDirect() {
 async function install(): Promise<void> {
   if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
   const workers = navigator.serviceWorker;
-  await workers.register("/sw.js");
+  await workers.register("sw.js");
   if (crossOriginIsolated || workers.controller) return;
   await workers.ready;
   location.reload();
   await new Promise<never>(() => {});
 }
 
-const root = document.getElementById("root")!;
+// Les dialogues d'avant l'interface ont déjà ses couleurs.
+const stopTheme = defaultTheme();
+const mount = (transport: Transport) => {
+  stopTheme();
+  show(document.getElementById("root")!, transport);
+};
 const agent = servedByAgent() ? location.origin : sessionStorage.getItem(AGENT);
 if (agent) {
   const { transport, closed } = await pair(agent);
-  mount(root, transport);
+  mount(transport);
   void closed.then(async () => {
     // Les flux ouverts sont perdus : la page repart de l'état de l'agent.
     await notice("web-agent-lost-title", "web-agent-lost-text", "web-agent-retry");
     location.reload();
   });
 } else {
+  await welcome(pairDirect);
   if (!crossOriginIsolated) await install().catch(console.error);
   const { startCore, TAKEN } = await import("./transport-wasm");
   for (;;) {
     try {
       const { transport, closed } = await startCore(savedRelay(), () => corsBanner(pairDirect));
-      mount(root, transport);
-      void banner(pairDirect);
+      mount(transport);
+      void storageBanner();
       // Après le démarrage, pour ne pas le ralentir.
       if (crossOriginIsolated) void install().catch(console.error);
       void closed.then(async () => {

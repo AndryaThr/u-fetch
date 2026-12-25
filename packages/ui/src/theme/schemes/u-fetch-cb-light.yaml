@@ -1,4 +1,4 @@
-name: u-fetch light (daltonisme)
+name: u-fetch CB light
 extends: u-fetch-light
 colors:
   bg: "#ffffff"

@@ -3,9 +3,6 @@ import schema from "../../../../schemas/settings.schema.json?raw";
 import { createI18n, LANGUAGES } from "../i18n";
 import { fields, labelId } from "./settings";
 
-// L'écran des paramètres (`SettingsView`) est réécrit à l'étape 5 du plan 77 ;
-// sa suite revient avec lui. Ce qui suit ne dépend d'aucun framework.
-
 describe("champs générés depuis le schéma", () => {
   it("couvrent chaque type de widget", () => {
     const all = fields(schema);
@@ -16,6 +13,12 @@ describe("champs générés depuis le schéma", () => {
     expect(kind("fonts.ui.lineHeight")).toBe("number");
     expect(kind("requestDefaults.userAgent")).toBe("string");
     expect(kind("requestDefaults.defaultHeaders")).toBe("list");
+    expect(all.find((f) => f.path === "assistant.provider")?.options).toEqual([
+      "openai",
+      "anthropic",
+      "ollama",
+      "compatible",
+    ]);
     expect(all.find((f) => f.path === "general.theme")?.options).toEqual([
       "system",
       "light",

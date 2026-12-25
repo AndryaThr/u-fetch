@@ -30,12 +30,13 @@ const TYPES = {
   ".webmanifest": "application/manifest+json",
 };
 
-/** Hébergeur de fichiers ordinaire : aucun en-tête de sécurité. */
-export const hosting = (dir) =>
+/** Hébergeur de fichiers ordinaire, sous `base` : aucun en-tête de sécurité. */
+export const hosting = (dir, base = "/") =>
   listen((request, response) => {
     const { pathname } = new URL(request.url, "http://localhost");
-    const file = join(dir, pathname === "/" ? "index.html" : pathname);
-    if (!existsSync(file)) return response.writeHead(404).end();
+    const path = pathname.slice(base.length) || "index.html";
+    const file = join(dir, path);
+    if (!pathname.startsWith(base) || !existsSync(file)) return response.writeHead(404).end();
     response.writeHead(200, {
       "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
     });

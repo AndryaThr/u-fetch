@@ -84,7 +84,7 @@ export function connectPage(link: Link) {
         send({ id, command, args: Object.fromEntries(values) });
       }),
     readBody: link.readBody,
-    frame: "/frame.html",
+    frame: "frame.html",
     missing: link.missing,
   });
 

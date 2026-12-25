@@ -39,6 +39,26 @@ type Movable = FileSystemFileHandle & {
   createSyncAccessHandle(): Promise<SyncAccess>;
 };
 
+/** Délai laissé au navigateur pour fermer les fichiers de la page précédente. */
+const HANDOVER = 5_000;
+
+/**
+ * Prend un fichier. L'application est seule (verrou de `transport-wasm.ts`) : un fichier
+ * pris l'est par la page qu'on vient de recharger, dont les workers s'arrêtent encore.
+ * Renoncer ferait croire à un fichier absent, donc à une liste de collections vide.
+ */
+async function access(handle: Movable): Promise<SyncAccess> {
+  for (const end = performance.now() + HANDOVER; ;) {
+    try {
+      return await handle.createSyncAccessHandle();
+    } catch (error) {
+      if ((error as Error).name !== "NoModificationAllowedError" || performance.now() > end)
+        throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+}
+
 /** Réservé aux workers, donc absent des types d'une page. */
 interface SyncAccess {
   getSize(): number;
@@ -294,7 +314,7 @@ export class Disk {
       };
     }
     if (path.startsWith("/mnt/")) content = await buffered(handle);
-    else content = inPlace(await (handle as Movable).createSyncAccessHandle());
+    else content = inPlace(await access(handle as Movable));
     const opened = { content, path, users: 1, modified: Date.now(), doomed: false };
     this.#opened.set(path, opened);
     if (options.truncate) this.truncate(opened, 0);

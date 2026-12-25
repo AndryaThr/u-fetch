@@ -1,139 +1,137 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Theme } from "../bindings";
 import { useApp } from "../context";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
+import { Choices } from "../ui/choice";
+import { ColorPicker } from "../ui/color";
+import { Dialog, DialogActions } from "../ui/dialog";
 import { Input, Select, Textarea } from "../ui/field";
-import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
-import { applyScheme, cuesOf } from "./apply";
-import { contrastIssues } from "./contrast";
-import { schemeOf } from "./themes";
-
-const METHODS = ["get", "post", "put", "patch", "delete", "head", "options"];
-const STATUSES = ["1xx", "2xx", "3xx", "4xx", "5xx"];
+import { AppPreview } from "./AppPreview";
+import { DEFAULT_SCHEME, schemeOfFile, type Mode } from "./apply";
+import { contrastIssues, luminance } from "./contrast";
+import { schemeGroups, schemeOf, type SchemeGroup } from "./themes";
 
 type Section = "colors" | "syntax";
+type Drafts = Partial<Record<Mode, Theme>>;
 
-/** Ligne d'un jeton : pastille de couleur + valeur hexadécimale modifiable. */
-function TokenField({
-  token,
-  value,
-  disabled,
-  onChange,
-}: {
-  token: string;
-  value: string;
-  disabled: boolean;
-  onChange: (value: string) => void;
-}) {
-  const { i18n } = useApp();
-  const { t } = i18n;
-  const picker = /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000";
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-36 shrink-0 truncate font-editor text-fg-muted">{token}</span>
-      <input
-        type="color"
-        className="size-8 shrink-0 cursor-pointer rounded border border-border bg-bg p-0"
-        aria-label={t("theme-colour-picker", { token })}
-        value={picker}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <Input
-        className="w-32 font-editor"
-        aria-label={t("theme-hex", { token })}
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </div>
-  );
+const MODES: Mode[] = ["light", "dark"];
+const other = (mode: Mode): Mode => (mode === "light" ? "dark" : "light");
+const modeOf = (theme: Theme): Mode =>
+  (luminance(theme.colors?.bg) ?? 1) < 0.4 ? "dark" : "light";
+
+/** Schéma en cours de modification : un brouillon par mode. */
+interface Draft {
+  id: string;
+  name: string;
+  /** Absent : jamais enregistré, son identifiant reste modifiable. */
+  group?: SchemeGroup;
+  modes: Drafts;
+  changed: readonly Mode[];
 }
 
 /**
- * Éditeur visuel des schémas de couleurs (plan 10) : choisit un schéma, édite
- * ses jetons avec aperçu et contraste WCAG en direct, duplique un schéma
- * intégré, importe un thème VS Code et exporte le YAML.
+ * Éditeur visuel des schémas de couleurs (plans 10 et 78), dans un dialogue : édite les
+ * versions claire et sombre d'un schéma avec un aperçu et le contraste WCAG toujours
+ * visibles, duplique un schéma intégré, importe un thème VS Code et exporte le YAML.
  */
-export function ThemeEditor() {
-  const { i18n, themes, transport } = useApp();
+export function ThemeEditor({ onClose }: { onClose(): void }) {
+  const { i18n, themes, transport, settings } = useApp();
   const { t } = i18n;
   const list = useSignal(themes.list);
   const themeError = useSignal(themes.error);
-  const [active, setActive] = useState("");
-  const [draft, setDraft] = useState<Theme>();
+  const groups = useMemo(() => schemeGroups(list), [list]);
+  const [draft, setDraft] = useState<Draft>();
+  const [mode, setMode] = useState<Mode>(() =>
+    document.documentElement.dataset.mode === "dark" ? "dark" : "light",
+  );
   const [note, setNote] = useState<string>();
-  const [importText, setImportText] = useState("");
-  const preview = useRef<HTMLDivElement>(null);
+  const [importText, setImportText] = useState<string>();
+  /** Action en attente : elle ferait perdre des modifications. */
+  const [leaving, setLeaving] = useState<() => void>();
 
-  const selected = active || (list[0]?.id ?? "");
-  const info = list.find((item) => item.id === selected);
-  const readOnly = info?.source === "builtin";
-  const unsaved = selected !== "" && !info && draft !== undefined;
-
-  useEffect(() => {
-    if (!selected || draft) return;
-    let cancelled = false;
-    void themes
-      .get(selected)
-      .then((theme) => {
-        if (!cancelled) setDraft(theme);
-      })
-      .catch(() => {
-        if (!cancelled) setDraft(undefined);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selected, draft, themes]);
-
-  useEffect(() => {
-    if (preview.current && draft) applyScheme(preview.current, schemeOf(draft));
-  }, [draft]);
-
-  const choose = async (id: string) => {
-    setActive(id);
-    setNote(undefined);
+  /** Lit les fichiers d'un schéma ; une erreur reste dans `themes.error`. */
+  const read = async (group: SchemeGroup): Promise<Draft | undefined> => {
     try {
-      setDraft(await themes.get(id));
+      const modes: Drafts = {};
+      for (const m of MODES) if (group.files[m]) modes[m] = await themes.get(group.files[m]);
+      return { id: group.id, name: group.name, group, modes, changed: [] };
     } catch {
-      setDraft(undefined);
+      return undefined;
     }
   };
+  const open = async (group: SchemeGroup) => {
+    const next = await read(group);
+    if (!next) return;
+    setDraft(next);
+    if (!next.modes[mode]) setMode(other(mode));
+  };
+
+  const wanted = settings.get<string>("general.colorScheme") ?? DEFAULT_SCHEME;
+  const first = draft ? undefined : (groups.find((group) => group.id === wanted) ?? groups[0]);
+  useEffect(() => {
+    if (!first) return;
+    let live = true;
+    void read(first).then((next) => {
+      if (!live || !next) return;
+      setDraft(next);
+      setMode((current) => (next.modes[current] ? current : other(current)));
+    });
+    return () => {
+      live = false;
+    };
+    // `read` ne lit que des services stables.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [first]);
+
+  /** Fait `run`, après accord s'il ferait perdre des modifications. */
+  const leave = (run: () => void) => {
+    if (draft?.changed.length) setLeaving(() => run);
+    else run();
+  };
+
+  const readOnly = draft?.group?.source === "builtin";
+  const theme = draft?.modes[mode];
+  const scheme = useMemo(() => (theme ? schemeOf(theme) : undefined), [theme]);
+  /** Un nouveau schéma n'en remplace jamais un autre. */
+  const taken = !!draft && !draft.group && groups.some((group) => group.id === draft.id);
+  const issues = scheme ? contrastIssues(scheme, draft?.id) : [];
 
   const uniqueId = (base: string) => {
-    const taken = new Set(list.map((item) => item.id));
+    const taken = new Set(groups.map((group) => group.id));
     let id = base;
-    let n = 2;
-    while (taken.has(id)) id = `${base}-${n++}`;
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
     return id;
   };
-
-  const setToken = (section: Section, token: string, value: string) => {
+  const create = (id: string, name: string, modes: Drafts, message: string) => {
+    setDraft({ id: uniqueId(id), name, modes, changed: MODES.filter((m) => modes[m]) });
+    setMode((current) => (modes[current] ? current : other(current)));
+    setNote(message);
+  };
+  const editMode = (edit: (theme: Theme | undefined) => Theme) =>
     setDraft(
-      (current) => current && { ...current, [section]: { ...current[section], [token]: value } },
+      (current) =>
+        current && {
+          ...current,
+          modes: { ...current.modes, [mode]: edit(current.modes[mode]) },
+          changed: [...new Set([...current.changed, mode])],
+        },
     );
-  };
-
-  const duplicate = () => {
-    if (!draft) return;
-    const id = uniqueId(`${selected}-copie`);
-    setActive(id);
-    setDraft({
-      ...draft,
-      name: draft.name ? `${draft.name} (copie)` : id,
-      extends: null,
-    });
-    setNote(t("theme-duplicated"));
-  };
 
   const createNew = async () => {
     try {
-      const base = await themes.get("u-fetch-light");
-      setActive(uniqueId("mon-theme"));
-      setDraft({ ...base, name: t("theme-new-name") });
-      setNote(t("theme-new-note"));
+      const [light, dark] = await Promise.all(
+        MODES.map((m) => themes.get(`${DEFAULT_SCHEME}-${m}`)),
+      );
+      create("mon-theme", t("theme-new-name"), { light, dark }, t("theme-new-note"));
+    } catch {
+      // l'erreur est déjà dans `themes.error`
+    }
+  };
+  const addMode = async () => {
+    try {
+      const base = await themes.get(`${DEFAULT_SCHEME}-${mode}`);
+      editMode(() => base);
     } catch {
       // l'erreur est déjà dans `themes.error`
     }
@@ -142,275 +140,311 @@ export function ThemeEditor() {
   const save = async () => {
     if (!draft || readOnly) return;
     try {
-      await themes.save(selected, draft);
-      setNote(t("theme-saved"));
-      try {
-        setDraft(await themes.get(selected));
-      } catch {
-        // le schéma est enregistré ; le rechargement est un confort
+      for (const m of draft.changed) {
+        // Un thème d'un seul fichier (sans mode dans son nom) garde ce fichier.
+        const file = draft.group?.files[m] ?? `${draft.id}-${m}`;
+        const name = schemeOfFile(file).mode ? `${draft.name} ${m}` : draft.name;
+        await themes.save(file, { ...draft.modes[m], name });
       }
+      const group = schemeGroups(themes.list()).find((item) => item.id === draft.id);
+      setDraft({ ...draft, group, changed: [] });
+      setNote(t("theme-saved"));
     } catch {
       // l'erreur est déjà dans `themes.error`
     }
   };
 
   const remove = async () => {
-    if (!draft || info?.source !== "user") return;
+    if (draft?.group?.source !== "user") return;
     try {
-      await themes.remove(selected);
+      for (const file of Object.values(draft.group.files)) await themes.remove(file);
+      setDraft(undefined);
       setNote(t("theme-deleted"));
-      const next = list.find((item) => item.id !== selected);
-      if (next) {
-        setActive(next.id);
-        setDraft(await themes.get(next.id));
-      } else {
-        setActive("");
-        setDraft(undefined);
-      }
     } catch {
       // l'erreur est déjà dans `themes.error`
     }
   };
 
-  const slug = (name: string | null | undefined) => {
-    const base = (name ?? "")
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    return base || "vscode";
-  };
-
   const importVscode = async () => {
-    if (!importText.trim()) return;
+    if (!importText?.trim()) return;
     try {
-      const theme = await themes.importVscode(importText);
-      setActive(uniqueId(slug(theme.name)));
-      setDraft(theme);
-      setImportText("");
-      setNote(t("theme-imported"));
+      const imported = await themes.importVscode(importText);
+      const name = (imported.name ?? "").replace(/ (light|dark)$/i, "");
+      create(slug(name), name || "VS Code", { [modeOf(imported)]: imported }, t("theme-imported"));
+      setImportText(undefined);
     } catch {
       // l'erreur est déjà dans `themes.error`
     }
   };
 
   const exportYaml = async () => {
-    if (!draft || !info) return;
+    const file = draft?.group?.files[mode];
+    if (!file) return;
     try {
-      const yaml = await themes.exportYaml(selected);
-      await transport.saveText(`${selected}.yaml`, yaml);
+      await transport.saveText(`${file}.yaml`, await themes.exportYaml(file));
     } catch {
       // l'erreur est déjà dans `themes.error`
     }
   };
 
-  const scheme = draft ? schemeOf(draft) : {};
-  const cues = cuesOf(scheme);
-  const issues = draft ? contrastIssues(scheme, selected) : [];
+  const palette = Object.values(theme?.colors ?? {});
+  const tokens = (section: Section, entries: [string, string][]) => (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-x-4 gap-y-1.5">
+      {entries.map(([token, value]) => (
+        <div key={token} className="flex items-center gap-2">
+          <span className="w-28 shrink-0 truncate font-editor text-fg-muted" title={token}>
+            {token}
+          </span>
+          <ColorPicker
+            label={t("theme-colour-picker", { token })}
+            inputLabel={t("theme-hex", { token })}
+            value={value}
+            presets={palette}
+            disabled={readOnly}
+            onChange={(next) =>
+              editMode((edited) => ({
+                ...edited,
+                [section]: { ...edited?.[section], [token]: next },
+              }))
+            }
+          />
+        </div>
+      ))}
+    </div>
+  );
 
   return (
-    <Pane className="shrink-0 border-b border-border" aria-labelledby="uf-theme-editor">
-      <PaneHeader className="px-5">
-        <PaneTitle id="uf-theme-editor">{t("theme-editor-title")}</PaneTitle>
-      </PaneHeader>
-      <div className="flex flex-col gap-4 px-5 pb-5">
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1">
-            <span>{t("theme-select")}</span>
-            <Select className="w-64" value={selected} onChange={(e) => void choose(e.target.value)}>
-              {selected !== "" && !list.some((item) => item.id === selected) && (
-                <option value={selected}>{selected}</option>
-              )}
-              {list.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {`${item.name} (${t(item.source === "builtin" ? "theme-source-builtin" : "theme-source-user")})`}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <Button onClick={() => void createNew()}>{t("theme-new")}</Button>
-          <Button disabled={!draft} onClick={duplicate}>
-            {t("theme-duplicate")}
-          </Button>
-          <Button variant="primary" disabled={!draft || readOnly} onClick={() => void save()}>
-            {t("theme-save")}
-          </Button>
-          <Button variant="danger" disabled={info?.source !== "user"} onClick={() => void remove()}>
-            {t("theme-delete")}
-          </Button>
-          <Button disabled={!info} onClick={() => void exportYaml()}>
-            {t("theme-export")}
-          </Button>
-        </div>
+    <Dialog
+      title={t("theme-editor-title")}
+      onClose={() => leave(onClose)}
+      className="top-[4vh] h-[92vh] max-h-none w-[min(1180px,96vw)]"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          className="w-56"
+          aria-label={t("theme-select")}
+          value={draft?.id ?? ""}
+          onChange={(e) => {
+            const group = groups.find((item) => item.id === e.target.value);
+            if (!group) return;
+            leave(() => {
+              setNote(undefined);
+              void open(group);
+            });
+          }}
+        >
+          {draft && !groups.some((group) => group.id === draft.id) && (
+            <option value={draft.id}>{draft.name}</option>
+          )}
+          {groups.map((group) => (
+            <option key={group.id} value={group.id}>
+              {`${group.name} (${t(`theme-source-${group.source}`)})`}
+            </option>
+          ))}
+        </Select>
+        <Button onClick={() => leave(() => void createNew())}>{t("theme-new")}</Button>
+        <Button
+          disabled={!draft}
+          onClick={() =>
+            draft &&
+            create(`${draft.id}-copie`, `${draft.name} (copie)`, draft.modes, t("theme-duplicated"))
+          }
+        >
+          {t("theme-duplicate")}
+        </Button>
+        <Button onClick={() => leave(() => setImportText(""))}>{t("theme-import")}</Button>
+        <Button disabled={!draft?.group?.files[mode]} onClick={() => void exportYaml()}>
+          {t("theme-export")}
+        </Button>
+        <Button
+          variant="danger"
+          disabled={draft?.group?.source !== "user"}
+          onClick={() => void remove()}
+        >
+          {t("theme-delete")}
+        </Button>
+      </div>
 
-        {draft && (
-          <>
-            <div className="flex flex-wrap items-end gap-2">
+      {importText !== undefined && (
+        <div className="flex flex-col gap-2">
+          <Textarea
+            autoFocus
+            aria-label={t("theme-import")}
+            rows={4}
+            className="font-editor"
+            placeholder={t("theme-import-placeholder")}
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button disabled={!importText.trim()} onClick={() => void importVscode()}>
+              {t("theme-import-action")}
+            </Button>
+            <Button variant="ghost" onClick={() => setImportText(undefined)}>
+              {t("collection-cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+      {note && <p role="status">{note}</p>}
+      {themeError && (
+        <p role="alert" className="text-danger">
+          {i18n.error(themeError)}
+        </p>
+      )}
+
+      {draft && (
+        <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row-reverse">
+          <section
+            aria-label={t("theme-contrast")}
+            className="flex min-h-0 shrink-0 flex-col gap-3 md:w-[44%]"
+          >
+            {scheme && <AppPreview scheme={scheme} className="h-52 shrink-0 md:h-80" />}
+            <h3 className="font-semibold">{t("theme-contrast")}</h3>
+            {issues.length === 0 ? (
+              <p className="text-success">{t("theme-contrast-ok")}</p>
+            ) : (
+              <ul
+                tabIndex={0}
+                aria-label={t("theme-contrast")}
+                className="max-h-24 min-h-0 list-inside list-disc overflow-auto text-danger md:max-h-none"
+              >
+                {issues.map((issue) => (
+                  <li key={`${issue.foreground} ${issue.background}`}>
+                    {t("theme-contrast-issue", {
+                      foreground: issue.foreground,
+                      background: issue.background,
+                      ratio: issue.ratio.toFixed(2),
+                      minimum: issue.minimum.toFixed(1),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+            <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1">
-                <span>{t("theme-id")}</span>
+                {t("theme-name")}
                 <Input
-                  className="w-56 font-editor"
-                  value={selected}
-                  disabled={!unsaved}
-                  onChange={(e) => setActive(e.target.value)}
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span>{t("theme-name")}</span>
-                <Input
-                  className="w-56"
-                  value={draft.name ?? ""}
+                  className="w-44"
+                  value={draft.name}
                   disabled={readOnly}
                   onChange={(e) =>
-                    setDraft((current) => current && { ...current, name: e.target.value })
+                    setDraft({
+                      ...draft,
+                      name: e.target.value,
+                      changed: MODES.filter((m) => draft.modes[m]),
+                    })
                   }
                 />
               </label>
+              <label className="flex flex-col gap-1">
+                {t("theme-id")}
+                <Input
+                  className="w-44 font-editor"
+                  value={draft.id}
+                  disabled={!!draft.group}
+                  aria-invalid={taken}
+                  onChange={(e) => setDraft({ ...draft, id: e.target.value })}
+                />
+              </label>
+              <Choices
+                label={t("setting-general-theme")}
+                name="uf-theme-editor-mode"
+                value={mode}
+                options={MODES.map((m) => ({
+                  value: m,
+                  label: t(`setting-general-theme-option-${m}`),
+                }))}
+                onChange={(next: Mode) => setMode(next)}
+              />
             </div>
-            {readOnly && <p className="text-fg-muted">{t("theme-builtin-readonly")}</p>}
-            {note && <p role="status">{note}</p>}
-            {themeError && (
+            {taken && (
               <p role="alert" className="text-danger">
-                {i18n.error(themeError)}
+                {t("theme-id-taken")}
               </p>
             )}
-
-            <div className="grid gap-4 lg:grid-cols-2">
-              <section className="flex flex-col gap-2" aria-label={t("theme-preview")}>
-                <h3 className="font-semibold">{t("theme-preview")}</h3>
-                <div
-                  ref={preview}
-                  role="group"
-                  aria-label={t("theme-preview")}
-                  className="rounded-md border border-border"
-                >
-                  <div
-                    className="flex flex-col gap-2 rounded-md p-4"
-                    style={{ background: "var(--uf-color-bg)", color: "var(--uf-color-fg)" }}
-                  >
-                    <p>{t("theme-preview-text")}</p>
-                    <p style={{ color: "var(--uf-color-fg-muted)" }}>{t("theme-preview-muted")}</p>
-                    <p className="flex flex-wrap gap-3 text-[0.85em]">
-                      {METHODS.map((method) => {
-                        const token = `method.${method}`;
-                        const shape = cues.shapes[token];
-                        const label = cues.labels[token] ?? method.toUpperCase();
-                        return (
-                          <span
-                            key={method}
-                            className="font-bold"
-                            style={{ color: `var(--uf-color-method-${method})` }}
-                          >
-                            {shape && <span aria-hidden>{`${shape} `}</span>}
-                            {label}
-                          </span>
-                        );
-                      })}
-                    </p>
-                    <p className="flex flex-wrap gap-3 text-[0.85em]">
-                      {STATUSES.map((bucket) => {
-                        const token = `status.${bucket}`;
-                        const shape = cues.shapes[token];
-                        const label = cues.labels[token] ?? bucket;
-                        return (
-                          <span
-                            key={bucket}
-                            className="font-bold"
-                            style={{ color: `var(--uf-color-${token.replace(".", "-")})` }}
-                          >
-                            {shape && <span aria-hidden>{`${shape} `}</span>}
-                            {label}
-                          </span>
-                        );
-                      })}
-                    </p>
-                    <p className="font-editor text-[0.85em]">
-                      <span style={{ color: "var(--uf-syntax-keyword)" }}>{"const"}</span>{" "}
-                      <span style={{ color: "var(--uf-syntax-property)" }}>{"answer"}</span>
-                      {" = "}
-                      <span style={{ color: "var(--uf-syntax-number)" }}>{"42"}</span>
-                      {"; "}
-                      <span style={{ color: "var(--uf-syntax-comment)" }}>{"// result"}</span>
-                    </p>
-                  </div>
-                </div>
-              </section>
-              <section className="flex flex-col gap-2" aria-label={t("theme-contrast")}>
-                <h3 className="font-semibold">{t("theme-contrast")}</h3>
-                {issues.length === 0 ? (
-                  <p className="text-success">{t("theme-contrast-ok")}</p>
-                ) : (
-                  <ul className="list-inside list-disc text-danger">
-                    {issues.map((issue) => (
-                      <li key={`${issue.foreground} ${issue.background}`}>
-                        {t("theme-contrast-issue", {
-                          foreground: issue.foreground,
-                          background: issue.background,
-                          ratio: issue.ratio.toFixed(2),
-                          minimum: issue.minimum.toFixed(1),
-                        })}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-2">
-              <details>
-                <summary>{t("theme-colors")}</summary>
-                <div className="mt-2 grid gap-1">
-                  {Object.entries(draft.colors ?? {})
-                    .sort(([a], [b]) => a.localeCompare(b))
-                    .map(([token, value]) => (
-                      <TokenField
-                        key={token}
-                        token={token}
-                        value={value}
-                        disabled={readOnly}
-                        onChange={(next) => setToken("colors", token, next)}
-                      />
-                    ))}
-                </div>
-              </details>
-              <details>
-                <summary>{t("theme-syntax")}</summary>
-                <div className="mt-2 grid gap-1">
-                  {Object.entries(draft.syntax ?? {})
-                    .sort(([a], [b]) => a.localeCompare(b))
-                    .map(([token, value]) => (
-                      <TokenField
-                        key={token}
-                        token={token}
-                        value={value}
-                        disabled={readOnly}
-                        onChange={(next) => setToken("syntax", token, next)}
-                      />
-                    ))}
-                </div>
-              </details>
-            </div>
-
-            <details>
-              <summary>{t("theme-import")}</summary>
-              <div className="mt-2 flex flex-col gap-2">
-                <Textarea
-                  aria-label={t("theme-import")}
-                  rows={4}
-                  className="font-editor"
-                  placeholder={t("theme-import-placeholder")}
-                  value={importText}
-                  onChange={(e) => setImportText(e.target.value)}
-                />
-                <Button disabled={!importText.trim()} onClick={() => void importVscode()}>
-                  {t("theme-import-action")}
+            {readOnly && <p className="text-fg-muted">{t("theme-builtin-readonly")}</p>}
+            {theme ? (
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label={t("theme-colors")}
+                className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pr-2"
+              >
+                {tokenGroups(theme).map(({ id, section, entries }) => (
+                  <section key={id} aria-labelledby={`uf-tokens-${id}`}>
+                    <h3 id={`uf-tokens-${id}`} className="py-1.5 font-semibold">
+                      {t(`theme-group-${id}`)}
+                    </h3>
+                    {tokens(section, entries)}
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col items-start gap-2">
+                <p>{t("theme-mode-missing")}</p>
+                <Button disabled={readOnly} onClick={() => void addMode()}>
+                  {t("theme-mode-create")}
                 </Button>
               </div>
-            </details>
-          </>
-        )}
-      </div>
-    </Pane>
+            )}
+          </div>
+        </div>
+      )}
+
+      {leaving ? (
+        <div role="alert" className="flex items-center gap-2">
+          <span className="flex-1">{t("theme-unsaved")}</span>
+          <Button autoFocus onClick={() => setLeaving(undefined)}>
+            {t("theme-unsaved-stay")}
+          </Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              setLeaving(undefined);
+              leaving();
+            }}
+          >
+            {t("theme-unsaved-discard")}
+          </Button>
+        </div>
+      ) : (
+        <DialogActions>
+          <Button onClick={() => leave(onClose)}>{t("diagnostics-close")}</Button>
+          <Button
+            variant="primary"
+            disabled={readOnly || taken || !draft?.changed.length}
+            onClick={() => void save()}
+          >
+            {t("theme-save")}
+          </Button>
+        </DialogActions>
+      )}
+    </Dialog>
   );
+}
+
+const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "vscode";
+
+/** Ordre d'affichage des groupes de jetons : `method.get` est dans `method`. */
+const GROUPS = ["base", "method", "status", "git", "diff", "log", "graph", "timing"];
+
+function tokenGroups(theme: Theme) {
+  const groups = new Map<string, [string, string][]>(GROUPS.map((id) => [id, []]));
+  for (const entry of Object.entries(theme.colors ?? {})) {
+    const prefix = entry[0].includes(".") ? entry[0].split(".")[0]! : "base";
+    (groups.get(prefix) ?? groups.get("base")!).push(entry);
+  }
+  return [
+    ...[...groups].map(([id, entries]) => ({ id, section: "colors" as Section, entries })),
+    { id: "syntax", section: "syntax" as Section, entries: Object.entries(theme.syntax ?? {}) },
+  ].filter((group) => group.entries.length > 0);
 }

@@ -27,24 +27,21 @@ fn all_builtin_schemes_resolve_to_the_same_tokens() {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    assert_eq!(ids.len(), 20, "20 schémas intégrés attendus");
-    for wanted in [
-        "one-light",
-        "one-dark",
-        "solarized-light",
-        "solarized-dark",
-        "gruvbox-light",
-        "gruvbox-dark",
-        "catppuccin-latte",
-        "catppuccin-mocha",
-        "nord",
-        "dracula",
-        "tokyo-night",
-        "monokai",
-        "u-fetch-light-cb",
-        "u-fetch-dark-cb",
-    ] {
-        assert!(ids.iter().any(|id| id == wanted), "{wanted} manquant");
+    assert_eq!(ids.len(), 42);
+    for id in &ids {
+        // Chaque schéma a ses deux modes, et chaque version porte bien le sien.
+        let scheme = theme::scheme_of(id);
+        for (mode, dark) in [("light", false), ("dark", true)] {
+            let info = set
+                .list()
+                .into_iter()
+                .find(|t| t.id == format!("{scheme}-{mode}"));
+            assert_eq!(info.map(|t| t.dark), Some(dark), "{scheme}-{mode}");
+        }
+    }
+    // Les anciens identifiants restent lus.
+    for old in ["catppuccin-latte", "nord", "u-fetch-dark-cb"] {
+        assert!(set.get(old).is_ok(), "{old}");
     }
     let reference = set.get("u-fetch-light").unwrap();
     for id in &ids {
@@ -61,7 +58,7 @@ fn all_builtin_schemes_resolve_to_the_same_tokens() {
         );
         assert!(resolved.extends.is_none());
     }
-    let light_cb = set.get("u-fetch-light-cb").unwrap();
+    let light_cb = set.get("u-fetch-cb-light").unwrap();
     assert_eq!(
         light_cb.shapes.get("method.get").map(String::as_str),
         Some("●")
@@ -70,7 +67,7 @@ fn all_builtin_schemes_resolve_to_the_same_tokens() {
         light_cb.labels.get("status.5xx").map(String::as_str),
         Some("5xx")
     );
-    let dark_cb = set.get("u-fetch-dark-cb").unwrap();
+    let dark_cb = set.get("u-fetch-cb-dark").unwrap();
     assert!(dark_cb.shapes.contains_key("method.delete"));
     assert_eq!(
         dark_cb.labels.get("method.get").map(String::as_str),
@@ -249,7 +246,7 @@ fn saves_lists_exports_and_removes_user_schemes() {
     assert!(dir.join("mon-theme.yaml").is_file());
     let listed: Vec<String> = set.list().into_iter().map(|i| i.id).collect();
     assert!(listed.contains(&"mon-theme".to_owned()));
-    assert_eq!(listed.len(), 21);
+    assert_eq!(listed.len(), theme::builtin_ids().len() + 1);
     let loaded = set.get("mon-theme").unwrap();
     assert_eq!(
         loaded.colors.get("accent").map(String::as_str),

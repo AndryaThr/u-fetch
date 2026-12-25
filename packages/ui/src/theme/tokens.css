@@ -53,7 +53,57 @@
   --uf-row-height: 24px;
 }
 
-:root[data-mode="dark"] {
+/* Texte posé sur une couleur : le fond du schéma, même là où `bg` est redéfini. */
+:root,
+.uf-preview {
+  --uf-ink: var(--uf-color-bg);
+}
+
+/* Un schéma montré sans être appliqué : le fond des champs suit ses couleurs. */
+:root[data-style="soft"] .uf-preview {
+  --uf-control-bg: var(--uf-color-bg-subtle);
+}
+
+/* Styles de design (plan 78) ; `flat` : les valeurs de départ. */
+:root {
+  --uf-gap: 0px;
+  --uf-zone-border: 1px;
+  --uf-zone-radius: 0px;
+  --uf-zone-shadow: none;
+}
+:root[data-style="card"] {
+  --uf-gap: 8px;
+  --uf-zone-radius: 10px;
+  --uf-zone-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 1px 2px rgb(0 0 0 / 0.08);
+  --uf-radius-sm: 5px;
+  --uf-radius-md: 8px;
+}
+:root[data-style="soft"] {
+  --uf-gap: 8px;
+  --uf-zone-border: 0px;
+  --uf-zone-radius: 16px;
+  --uf-control-line: transparent;
+  --uf-control-bg: var(--uf-color-bg-subtle);
+  --uf-radius-sm: 8px;
+  --uf-radius-md: 12px;
+}
+:root[data-style="outline"] {
+  --uf-gap: 6px;
+  --uf-zone-radius: 6px;
+  --uf-control-bg: transparent;
+}
+:root[data-style="sharp"] {
+  --uf-gap: 4px;
+  --uf-zone-border: 2px;
+  --uf-radius-sm: 0px;
+  --uf-radius-md: 0px;
+  --uf-shadow-raised: 4px 4px 0 rgb(0 0 0 / 0.25);
+}
+:root[data-borders="off"] {
+  --uf-line: transparent;
+}
+
+:root[data-mode="dark"]:not([data-style="sharp"]) {
   --uf-shadow-raised: 0 8px 28px rgb(0 0 0 / 0.5);
 }
 

@@ -1,4 +1,5 @@
 import { createSignal, watch, type Accessor } from "../reactive";
+import { luminance } from "./contrast";
 
 /**
  * Schémas de couleurs (plan 10). Un schéma donne les valeurs des jetons
@@ -19,7 +20,16 @@ export const SCHEMES = Object.keys(sources)
   .map((path) => path.slice("./schemes/".length, -".yaml".length))
   .sort();
 
-export const DEFAULT_SCHEMES = { light: "u-fetch-light", dark: "u-fetch-dark" } as const;
+export type Mode = "light" | "dark";
+
+/** Schéma par défaut. Un schéma `x` est la paire de fichiers `x-light` et `x-dark`. */
+export const DEFAULT_SCHEME = "u-fetch";
+
+/** Schéma et mode d'un fichier : `nord-dark` → `nord`, `dark` ; sans suffixe, pas de mode. */
+export function schemeOfFile(id: string): { scheme: string; mode?: Mode } {
+  const match = /^(.+)-(light|dark)$/.exec(id);
+  return match ? { scheme: match[1]!, mode: match[2] as Mode } : { scheme: id };
+}
 
 interface RawScheme {
   name?: string;
@@ -105,8 +115,11 @@ export function applyScheme(root: HTMLElement, scheme: Scheme, accent?: string) 
 
 export interface ThemeSettings {
   theme?: string;
-  colorScheme?: { light?: string; dark?: string };
+  colorScheme?: string;
   accentColor?: string;
+  style?: string;
+  borders?: boolean;
+  methodStyle?: string;
 }
 
 /** Formes et libellés non colorés d'une variante daltonisme (plan 10). */
@@ -139,8 +152,25 @@ function systemDark(): [Accessor<boolean>, () => void] {
 }
 
 /**
- * Applique le mode (`system`/`light`/`dark`) et le schéma choisis, sans
- * rechargement. Un schéma inconnu retombe sur le schéma u-fetch du mode.
+ * Couleurs d'un schéma pour un mode. Un thème personnel d'un seul fichier (sans
+ * `-light` ni `-dark`) vaut pour les deux modes : `mode` est alors celui de son fond.
+ */
+export function findScheme(
+  name: string,
+  mode: Mode,
+  custom: Record<string, Scheme> = {},
+): { scheme: Scheme; mode: Mode } {
+  const id = `${name}-${mode}`;
+  if (custom[id]) return { scheme: custom[id], mode };
+  if (SCHEMES.includes(id)) return { scheme: resolveScheme(id), mode };
+  const single = custom[name];
+  if (single) return { scheme: single, mode: (luminance(single.bg) ?? 1) < 0.4 ? "dark" : "light" };
+  return { scheme: resolveScheme(`${DEFAULT_SCHEME}-${mode}`), mode };
+}
+
+/**
+ * Applique le mode (`system`/`light`/`dark`), le schéma, le style et les bordures
+ * choisis, sans rechargement. Un schéma inconnu retombe sur celui d'u-fetch.
  * Renvoie l'arrêt de l'observation (démontage de la fenêtre).
  */
 export function createTheme(
@@ -154,23 +184,14 @@ export function createTheme(
   const stop = watch(watched, () => {
     const s = settings();
     const extra = custom?.() ?? {};
-    const mode = s?.theme === "light" || s?.theme === "dark" ? s.theme : dark() ? "dark" : "light";
-    const wanted = s?.colorScheme?.[mode] ?? DEFAULT_SCHEMES[mode];
-    let scheme: Scheme;
-    try {
-      scheme =
-        wanted in extra
-          ? extra[wanted]!
-          : SCHEMES.includes(wanted)
-            ? resolveScheme(wanted)
-            : (() => {
-                throw { code: "theme-not-found", args: { name: wanted } };
-              })();
-    } catch {
-      scheme = resolveScheme(DEFAULT_SCHEMES[mode]);
-    }
+    const wanted =
+      s?.theme === "light" || s?.theme === "dark" ? s.theme : dark() ? "dark" : "light";
+    const { scheme, mode } = findScheme(s?.colorScheme ?? DEFAULT_SCHEME, wanted, extra);
     root.dataset.mode = mode;
     root.style.colorScheme = mode;
+    root.dataset.style = s?.style ?? "flat";
+    root.dataset.borders = s?.borders === false ? "off" : "on";
+    root.dataset.methods = s?.methodStyle ?? "filled";
     setCues(cuesOf(scheme));
     applyScheme(root, scheme, s?.accentColor);
   });

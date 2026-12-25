@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { erase, serve, stop, temporary, visit } from "./harness.mjs";
+import { enter, erase, serve, stop, temporary, visit } from "./harness.mjs";
 import { api, gitServer } from "./servers.mjs";
 
 const TOKEN = "un-jeton-assez-long-pour-ada";
@@ -65,6 +65,7 @@ after(async () => {
 test("un dépôt distant se clone avec un compte, gardé dans le coffre", async () => {
   const { page } = w;
   await page.goto(`http://127.0.0.1:${relay.shown.port}/#relay=${TOKEN}`);
+  await enter(page);
   await page.getByRole("button", { name: "Clone" }).click();
   assert.ok(!page.url().includes(TOKEN), page.url());
   const dialog = page.getByRole("dialog");

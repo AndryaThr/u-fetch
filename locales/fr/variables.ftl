@@ -14,7 +14,6 @@ variables-collection = Collection
 variables-globals = Globales
 variables-name = Nom
 variables-color = Couleur
-variables-color-placeholder = nom de couleur ou #rrggbb
 variables-activate = Activer
 variables-delete-environment = Supprimer l’environnement
 variables-delete-confirm = Supprimer l’environnement « { $name } » ?

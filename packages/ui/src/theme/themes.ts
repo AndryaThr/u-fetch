@@ -1,7 +1,7 @@
 import type { CoreError, Theme, ThemeInfo } from "../bindings";
 import { createSignal, type Accessor } from "../reactive";
 import type { Transport } from "../transport";
-import type { Scheme } from "./apply";
+import { resolveScheme, schemeOfFile, SCHEMES, type Mode, type Scheme } from "./apply";
 
 /** Schéma aplati pour `applyScheme` : couleurs, syntaxe, formes et libellés. */
 export function schemeOf(theme: Theme): Scheme {
@@ -11,6 +11,37 @@ export function schemeOf(theme: Theme): Scheme {
   for (const [key, value] of Object.entries(theme.labels ?? {})) scheme[`@label.${key}`] = value;
   return scheme;
 }
+
+/** Un schéma et ses fichiers, un par mode. */
+export interface SchemeGroup {
+  id: string;
+  name: string;
+  source: ThemeInfo["source"];
+  files: Partial<Record<Mode, string>>;
+}
+
+/** Regroupe les fichiers par schéma, dans l'ordre de la liste. */
+export function schemeGroups(list: readonly ThemeInfo[]): SchemeGroup[] {
+  const groups = new Map<string, SchemeGroup>();
+  for (const info of list) {
+    const { scheme, mode = info.dark ? "dark" : "light" } = schemeOfFile(info.id);
+    const group = groups.get(scheme) ?? {
+      id: scheme,
+      name: info.name.replace(/ (light|dark)$/i, ""),
+      source: info.source,
+      files: {},
+    };
+    group.files[mode] = info.id;
+    groups.set(scheme, group);
+  }
+  return [...groups.values()];
+}
+
+/** Couleurs d'un fichier de schéma, sans appel au cœur. */
+export const colorsOf = (id: string | undefined, custom: Record<string, Scheme>) =>
+  id === undefined
+    ? undefined
+    : (custom[id] ?? (SCHEMES.includes(id) ? resolveScheme(id) : undefined));
 
 export interface Themes {
   /** Schémas intégrés et personnalisés, sans leurs couleurs. */

@@ -53,12 +53,14 @@ string_enum! {
     pub enum PullMode { Merge = "merge", Rebase = "rebase" }
 }
 
-record! {
-    /// Schémas de couleurs choisis pour chaque mode (plan 10).
-    pub struct ColorSchemes {
-        opt light: Option<String> = "light",
-        opt dark: Option<String> = "dark",
-    }
+string_enum! {
+    /// Dessin des zones et des contrôles (plan 78).
+    pub enum DesignStyle { Flat = "flat", Card = "card", Soft = "soft", Outline = "outline", Sharp = "sharp" }
+}
+
+string_enum! {
+    /// Méthodes HTTP : pastille pleine ou texte coloré.
+    pub enum MethodStyle { Filled = "filled", Text = "text" }
 }
 
 record! {
@@ -82,9 +84,14 @@ record! {
     pub struct General {
         opt language: Option<Language> = "language",
         opt theme: Option<ThemeMode> = "theme",
-        opt color_scheme: Option<ColorSchemes> = "colorScheme",
+        /// Schéma de couleurs ; ses versions claire et sombre suivent `theme`.
+        opt color_scheme: Option<String> = "colorScheme",
         /// Remplace l'accent du schéma (`#rrggbb`).
         opt accent_color: Option<String> = "accentColor",
+        opt style: Option<DesignStyle> = "style",
+        /// Traits qui séparent les zones ; les champs gardent toujours leur contour.
+        opt borders: Option<bool> = "borders",
+        opt method_style: Option<MethodStyle> = "methodStyle",
         opt density: Option<Density> = "density",
         opt startup: Option<Startup> = "startup",
         opt collections: Option<CollectionsSettings> = "collections",
@@ -382,12 +389,11 @@ pub fn builtin(version: &str) -> AppSettings {
         general: Some(General {
             language: Some(Language::System),
             theme: Some(ThemeMode::System),
-            color_scheme: Some(ColorSchemes {
-                light: Some("u-fetch-light".into()),
-                dark: Some("u-fetch-dark".into()),
-                extra: Default::default(),
-            }),
+            color_scheme: Some("u-fetch".into()),
             accent_color: None,
+            style: Some(DesignStyle::Flat),
+            borders: Some(true),
+            method_style: Some(MethodStyle::Filled),
             density: Some(Density::Comfortable),
             startup: Some(Startup::Restore),
             collections: Some(CollectionsSettings {

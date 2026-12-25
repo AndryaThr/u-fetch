@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Theme, ThemeInfo } from "../bindings";
 import { setup, stubLayout } from "../testApp";
@@ -58,69 +58,105 @@ function memoryThemes() {
   return { transport, save };
 }
 
-async function openSettings(context: ReturnType<typeof setup>) {
+async function openEditor(context: ReturnType<typeof setup>) {
   await context.user.keyboard("{Control>},{/Control}");
-  await screen.findByRole("heading", { name: "Settings", level: 1 });
+  await context.user.click(await screen.findByRole("button", { name: "Edit the schemes" }));
   await screen.findByLabelText("Hexadecimal value for accent");
+  return within(screen.getByRole("dialog", { name: "Color scheme editor" }));
 }
 
 describe("éditeur de schémas", () => {
-  it("duplique un schéma intégré, aperçu en direct et l'enregistre", async () => {
+  it("duplique un schéma intégré, aperçu en direct, et enregistre ses deux modes", async () => {
     const api = memoryThemes();
-    const context = setup(api.transport);
-    await openSettings(context);
-    expect(
-      (screen.getByLabelText("Hexadecimal value for accent") as HTMLInputElement).disabled,
-    ).toBe(true);
-    await context.user.click(screen.getByRole("button", { name: "Duplicate" }));
-    const accent = screen.getByLabelText("Hexadecimal value for accent");
-    expect((accent as HTMLInputElement).disabled).toBe(false);
-    await context.user.clear(accent);
-    await context.user.type(accent, "#112233");
-    const preview = screen.getByRole("group", { name: "Preview" });
+    const { user, ...context } = setup(api.transport);
+    const editor = await openEditor({ user, ...context });
+    const accent = () => editor.getByLabelText<HTMLInputElement>("Hexadecimal value for accent");
+    expect(accent().disabled).toBe(true);
+    await user.click(editor.getByRole("button", { name: "Duplicate" }));
+    expect(accent().disabled).toBe(false);
+    await user.clear(accent());
+    await user.type(accent(), "#112233");
+    const preview = editor.getByRole("group", { name: "Preview" });
     await waitFor(() =>
       expect(preview.style.getPropertyValue("--uf-color-accent")).toBe("#112233"),
     );
-    await context.user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(api.save.length).toBe(1));
-    expect(api.save[0]![0]).toBe("u-fetch-light-copie");
-    expect(api.save[0]![1]?.colors?.accent).toBe("#112233");
-    expect(
-      await screen.findByRole("option", { name: /u-fetch-light \(copie\) \(custom\)/ }),
-    ).toBeTruthy();
+    // L'autre mode garde ses couleurs, et l'aperçu les montre.
+    await user.click(editor.getByRole("radio", { name: "Dark" }));
+    const dark = themeOf("u-fetch-dark").colors!.accent;
+    await waitFor(() => expect(preview.style.getPropertyValue("--uf-color-accent")).toBe(dark));
+    await user.click(editor.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.save.length).toBe(2));
+    expect(api.save.map(([id, theme]) => [id, theme.name, theme.colors?.accent])).toEqual([
+      ["u-fetch-copie-light", "u-fetch (copie) light", "#112233"],
+      ["u-fetch-copie-dark", "u-fetch (copie) dark", dark],
+    ]);
+    expect(await editor.findByRole("option", { name: "u-fetch (copie) (custom)" })).toBeTruthy();
+    expect(editor.getByLabelText<HTMLInputElement>("Identifier").disabled).toBe(true);
+  });
+
+  it("choisit une couleur dans la palette", async () => {
+    const { user, ...context } = setup(memoryThemes().transport);
+    const editor = await openEditor({ user, ...context });
+    await user.click(editor.getByRole("button", { name: "Duplicate" }));
+    await user.click(editor.getByRole("button", { name: "Color picker for accent" }));
+    const danger = themeOf("u-fetch-light").colors!.danger!.toLowerCase();
+    await user.click(await screen.findByRole("button", { name: danger }));
+    await waitFor(() =>
+      expect(editor.getByLabelText<HTMLInputElement>("Hexadecimal value for accent").value).toBe(
+        danger,
+      ),
+    );
   });
 
   it("signale les paires de contraste insuffisantes en direct", async () => {
-    const api = memoryThemes();
-    const context = setup(api.transport);
-    await openSettings(context);
-    await context.user.click(screen.getByRole("button", { name: "Duplicate" }));
-    const bg = screen.getByLabelText("Hexadecimal value for bg");
-    await context.user.clear(bg);
-    await context.user.type(bg, "#000000");
-    const fg = screen.getByLabelText("Hexadecimal value for fg");
-    await context.user.clear(fg);
-    await context.user.type(fg, "#111111");
-    expect(await screen.findByText(/fg on bg/)).toBeTruthy();
+    const { user, ...context } = setup(memoryThemes().transport);
+    const editor = await openEditor({ user, ...context });
+    await user.click(editor.getByRole("button", { name: "Duplicate" }));
+    for (const [token, color] of [
+      ["bg", "#000000"],
+      ["fg", "#111111"],
+    ] as const)
+      fireEvent.change(editor.getByLabelText(`Hexadecimal value for ${token}`), {
+        target: { value: color },
+      });
+    expect(await editor.findByText(/fg on bg(?!-)/)).toBeTruthy();
   });
 
-  it("importe un thème VS Code et l'enregistre sous un identifiant dérivé", async () => {
+  it("importe un thème VS Code : un seul mode, l'autre se crée", async () => {
     const api = memoryThemes();
-    const context = setup(api.transport);
-    await openSettings(context);
-    await context.user.click(screen.getByText("Import a VS Code theme"));
-    const area = screen.getByLabelText("Import a VS Code theme");
-    fireEvent.change(area, { target: { value: '{"name":"One Dark Pro"}' } });
-    await context.user.click(screen.getByRole("button", { name: "Import" }));
+    const { user, ...context } = setup(api.transport);
+    const editor = await openEditor({ user, ...context });
+    await user.click(editor.getByRole("button", { name: "Import a VS Code theme" }));
+    fireEvent.change(editor.getByRole("textbox", { name: "Import a VS Code theme" }), {
+      target: { value: '{"name":"One Dark Pro"}' },
+    });
+    await user.click(editor.getByRole("button", { name: "Import" }));
     await waitFor(() =>
-      expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("One Dark Pro"),
+      expect(editor.getByLabelText<HTMLInputElement>("Name").value).toBe("One Dark Pro"),
     );
-    expect((screen.getByLabelText("Identifier") as HTMLInputElement).value).toBe("one-dark-pro");
-    await context.user.click(screen.getByRole("button", { name: "Save" }));
+    expect(editor.getByLabelText<HTMLInputElement>("Identifier").value).toBe("one-dark-pro");
+    expect(editor.getByRole<HTMLInputElement>("radio", { name: "Dark" }).checked).toBe(true);
+    await user.click(editor.getByRole("radio", { name: "Light" }));
+    await user.click(editor.getByRole("button", { name: "Create this version" }));
+    await editor.findByLabelText("Hexadecimal value for accent");
+    await user.click(editor.getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(
-        api.save.some(([id, theme]) => id === "one-dark-pro" && theme.name === "One Dark Pro"),
-      ).toBe(true),
+      expect(api.save.map(([id]) => id).sort()).toEqual([
+        "one-dark-pro-dark",
+        "one-dark-pro-light",
+      ]),
     );
+  });
+
+  it("ne perd pas des modifications sans accord", async () => {
+    const { user, ...context } = setup(memoryThemes().transport);
+    const editor = await openEditor({ user, ...context });
+    await user.click(editor.getByRole("button", { name: "Duplicate" }));
+    await user.click(editor.getByRole("button", { name: "Close" }));
+    await user.click(editor.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("dialog", { name: "Color scheme editor" })).toBeTruthy();
+    await user.click(editor.getByRole("button", { name: "Close" }));
+    await user.click(editor.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("dialog", { name: "Color scheme editor" })).toBeNull();
   });
 });

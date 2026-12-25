@@ -1,6 +1,6 @@
 import { cn } from "./cn";
 import { useSignal } from "../reactive";
-import { themeCues } from "../theme/apply";
+import { themeCues, type ThemeCues } from "../theme/apply";
 
 // Classes écrites en entier : Tailwind ne voit pas les noms composés.
 const COLORS: Record<string, string> = {
@@ -19,11 +19,20 @@ export const methodColor = (method: string) => COLORS[method.trim().toUpperCase(
  * Méthode HTTP dans une pastille à sa couleur, forme courte (`DEL`, `OPT`) pour tenir
  * en colonne. Le texte prend le fond du schéma : le contraste contrôlé est le même.
  */
-export function Method({ method, className }: { method: string; className?: string }) {
-  const cues = useSignal(themeCues);
+export function Method({
+  method,
+  className,
+  cues,
+}: {
+  method: string;
+  className?: string;
+  /** Formes d'un schéma montré sans être appliqué ; sinon celles du schéma en cours. */
+  cues?: ThemeCues;
+}) {
+  const applied = useSignal(themeCues);
   const name = method.trim().toUpperCase();
   const short = { DELETE: "DEL", OPTIONS: "OPT" }[name] ?? name.slice(0, 5);
-  const shape = cues.shapes[`method.${name.toLowerCase()}`];
+  const shape = (cues ?? applied).shapes[`method.${name.toLowerCase()}`];
   return (
     <span className={cn("uf-method", methodColor(name), className)}>
       <span>

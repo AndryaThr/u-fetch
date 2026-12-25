@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { erase, root, temporary, visit } from "./harness.mjs";
+import { enter, erase, root, temporary, visit } from "./harness.mjs";
 import { api, hosting } from "./servers.mjs";
 
 let dir;
@@ -13,7 +13,7 @@ let w;
 
 before(async () => {
   dir = temporary();
-  site = await hosting(join(root, "apps/web/dist"));
+  site = await hosting(join(root, "apps/web/dist"), "/app/");
   server = await api();
   w = await visit(dir, "en-US");
 });
@@ -36,7 +36,11 @@ async function send(path) {
 
 test("sans en-têtes de l'hébergeur, la page s'isole et démarre", async () => {
   const { page } = w;
-  await page.goto(`http://127.0.0.1:${site.port}/`);
+  await page.goto(`http://127.0.0.1:${site.port}/app/`);
+  // Rien n'est gardé avant l'accord ; ensuite, la notice ne revient plus.
+  await page.getByRole("link", { name: "Privacy policy" }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await enter(page);
   await home().waitFor();
   assert.ok(await page.evaluate(() => crossOriginIsolated));
 });
@@ -104,6 +108,17 @@ test("un dossier se renomme avec ce qu'il contient", async () => {
   ]);
 });
 
+test("une fonction absente s'explique, avec le lien de téléchargement", async () => {
+  const { page } = w;
+  await page.getByRole("navigation").first().getByRole("button", { name: "Git" }).click();
+  const dialog = page.getByRole("dialog", { name: "Git" });
+  await dialog.getByRole("alert").waitFor();
+  const link = dialog.getByRole("link");
+  assert.equal(await link.getAttribute("href"), "https://u-fetch.herilanto.com/downloads/");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+});
+
 test("une API qui n'autorise pas la page : l'agent est proposé", async () => {
   const { page } = w;
   await send("/closed");
@@ -123,7 +138,7 @@ test("tout reste après la fermeture, même sans réseau", async () => {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await site.close();
   await page.goto("about:blank");
-  await page.goto(`http://127.0.0.1:${site.port}/`);
+  await page.goto(`http://127.0.0.1:${site.port}/app/`);
   await page.getByText("Shop", { exact: true }).first().waitFor();
 });
 

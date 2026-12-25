@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Added, CloneProgress, CollectionInfo } from "../bindings";
 import { useApp } from "../context";
 import { Button } from "../ui/button";
+import { ColorPicker } from "../ui/color";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Input } from "../ui/field";
 import { ErrorText } from "../ui/notice";
@@ -248,15 +249,14 @@ export function EditDialog({ collection, onDone, onClose }: CollectionProps) {
           <Input value={tags} onChange={(e) => setTags(e.target.value)} />
         </label>
         <div className="flex items-center gap-2">
-          <label className="flex flex-1 items-center gap-2">
-            {t("collection-color")}
-            <input
-              type="color"
-              className="h-control w-14 cursor-pointer rounded-md border border-border bg-bg"
-              value={color || "#808080"}
-              onChange={(e) => setColor(e.target.value)}
-            />
-          </label>
+          <span>{t("collection-color")}</span>
+          <ColorPicker
+            className="flex-1"
+            label={t("collection-color")}
+            inputLabel={t("collection-color-value")}
+            value={color}
+            onChange={setColor}
+          />
           <Button disabled={!color} onClick={() => setColor("")}>
             {t("collection-no-color")}
           </Button>

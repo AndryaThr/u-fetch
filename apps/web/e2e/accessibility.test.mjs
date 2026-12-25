@@ -19,7 +19,6 @@ const TOOLS = [
   "Watch mode",
   "Load test",
   "Specifications",
-  "Mock server",
   "Capture proxy",
   "Plugins",
   "Assistant",
@@ -131,6 +130,21 @@ test("tous les paramètres", async () => {
   const { page } = w;
   await page.keyboard.press("Control+,");
   await page.getByRole("heading", { level: 1, name: "Settings" }).waitFor();
-  const found = await audit(page, "paramètres");
+  const found = [];
+  const pages = page.getByRole("navigation", { name: "Settings" }).getByRole("button");
+  for (let index = (await pages.count()) - 1; index >= 0; index -= 1) {
+    await pages.nth(index).click();
+    found.push(...(await audit(page, `paramètres > ${await pages.nth(index).textContent()}`)));
+  }
+  // La première page, « Apparence », est la dernière visitée.
+  await page.getByRole("button", { name: "Edit the schemes" }).click();
+  await page.getByLabel("Hexadecimal value for accent", { exact: true }).waitFor();
+  found.push(...(await audit(page, "éditeur de schémas")));
+  await page.getByRole("button", { name: "Color picker for accent", exact: true }).focus();
+  await page.keyboard.press("Escape");
+  for (const style of ["Cards", "Soft", "Outline", "Sharp"]) {
+    await page.getByRole("radio", { name: style }).click({ force: true });
+    found.push(...(await audit(page, `style ${style}`)));
+  }
   assert.deepEqual(found, []);
 });

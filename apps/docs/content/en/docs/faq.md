@@ -22,7 +22,7 @@ The server uses an authority your system does not know. Add it in the settings, 
 
 ## Requests fail behind a proxy
 
-u-fetch follows the proxy of the system. Set another one in **Settings > Proxy**, with its exclusions.
+u-fetch follows the proxy of the system. Set another one in **Settings > Network and TLS**, with its exclusions.
 
 ## A secret is missing
 

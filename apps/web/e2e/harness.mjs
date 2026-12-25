@@ -75,6 +75,13 @@ export async function visit(dir, locale) {
   return { context, page, problems, hosts };
 }
 
+/** Accepte la notice de la première visite, sans agent. */
+export const enter = (page) =>
+  page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^(Open|Ouvrir) u-fetch$/ })
+    .click();
+
 export const temporary = () => mkdtempSync(join(tmpdir(), "u-fetch-e2e-"));
 
 export async function stop(child) {

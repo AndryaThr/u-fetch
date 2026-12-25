@@ -46,6 +46,7 @@ collection-cancel = Cancel
 collection-save = Save
 collection-tags = Tags (comma-separated)
 collection-color = Color
+collection-color-value = Color value
 collection-no-color = No color
 collection-archive = Archived (hidden from the list)
 collection-remove-files = Also delete the folder from disk
