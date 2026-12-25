@@ -18,6 +18,7 @@ struct Walk<'a> {
     format: &'a str,
     names: bool,
     no_walk: bool,
+    graph: bool,
     branches: bool,
     not_remotes: bool,
     path: Option<&'a str>,
@@ -38,7 +39,8 @@ impl<'a> Walk<'a> {
         };
         while let Some(arg) = rest.next() {
             match arg {
-                "--topo-order" | "--oneline" | "--follow" | "-M" | "--date=unix" => {}
+                "--topo-order" => walk.graph = true,
+                "--oneline" | "--follow" | "-M" | "--date=unix" => {}
                 "--name-status" => walk.names = true,
                 "--no-walk=unsorted" => walk.no_walk = true,
                 "--branches" => walk.branches = true,
@@ -145,11 +147,44 @@ impl Ctx {
             revwalk.hide(self.commit_of(spec)?.id())?;
         }
         let limit = walk.limit.unwrap_or(usize::MAX);
+        if walk.graph {
+            let all = revwalk.collect::<Result<Vec<_>, _>>()?;
+            let ordered = self.graph_order(&all)?;
+            return Ok(ordered.into_iter().skip(walk.skip).take(limit).collect());
+        }
         revwalk
             .skip(walk.skip)
             .take(limit)
             .map(|id| id.map_err(Fail::from))
             .collect()
+    }
+
+    /// Ordre de `git log --topo-order` : une branche se déroule en entier avant la
+    /// suivante, le dernier parent d'une fusion d'abord. Celui de libgit2 les mélange.
+    fn graph_order(&self, ids: &[Oid]) -> Done<Vec<Oid>> {
+        let mut children: HashMap<Oid, usize> = ids.iter().map(|id| (*id, 0)).collect();
+        for id in ids {
+            for parent in self.repo.find_commit(*id)?.parent_ids() {
+                if let Some(count) = children.get_mut(&parent) {
+                    *count += 1;
+                }
+            }
+        }
+        let tips = ids.iter().rev().filter(|id| children[*id] == 0);
+        let mut ready: Vec<Oid> = tips.copied().collect();
+        let mut out = Vec::with_capacity(ids.len());
+        while let Some(id) = ready.pop() {
+            for parent in self.repo.find_commit(id)?.parent_ids() {
+                if let Some(count) = children.get_mut(&parent) {
+                    *count -= 1;
+                    if *count == 0 {
+                        ready.push(parent);
+                    }
+                }
+            }
+            out.push(id);
+        }
+        Ok(out)
     }
 
     pub(super) fn log(&self, args: &[&str]) -> Done {

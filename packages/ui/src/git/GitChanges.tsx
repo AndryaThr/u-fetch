@@ -23,9 +23,9 @@ const TYPES = [
 
 /** Changements : indexation par bloc et par ligne, commit signé, aide Conventional Commits (plan 37). */
 export function GitChanges({ collectionId, snapshot, busy, act, run, setError }: GitPanelProps) {
-  const { i18n, transport } = useApp();
+  const { i18n, settings, transport } = useApp();
   const { t } = i18n;
-  const { files, overview } = snapshot;
+  const { files, overview, remotes } = snapshot;
   const [file, setFile] = useState<string>();
   const [staged, setStaged] = useState(false);
   const [patch, setPatch] = useState<FilePatch>();
@@ -77,6 +77,11 @@ export function GitChanges({ collectionId, snapshot, busy, act, run, setError }:
       setFile(undefined);
       setPatch(undefined);
       setSelected(new Set());
+      if (settings.get<boolean>("git.syncAfterCommit") && remotes.length > 0) {
+        // Un commit déjà fait n'est pas perdu si la synchronisation échoue.
+        if (overview.upstream) await transport.gitPull(collectionId, null);
+        await transport.gitPush(collectionId, null, !overview.upstream);
+      }
     });
 
   const indexed = files

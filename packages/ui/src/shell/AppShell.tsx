@@ -4,6 +4,7 @@ import type { AppInfo, CollectionInfo, CoreError, IndexEntry } from "../bindings
 import { collectionRef } from "../collections/store";
 import { useApp } from "../context";
 import { Icon, type IconName } from "../icons";
+import { useAutoFetch } from "../git/useAutoFetch";
 import { useSignal } from "../reactive";
 import { RequestView } from "../request/RequestView";
 import { AgentConfirm } from "../settings/AgentServer";
@@ -126,6 +127,7 @@ export function AppShell({
   const [last, setLast] = useState(ofTab);
   if (ofTab && ofTab !== last) setLast(ofTab);
   const current = known.find((c) => c.id === (ofTab ?? last));
+  useAutoFetch(current?.id);
 
   const showCollection = (c: CollectionInfo) =>
     tabs.open({ key: `${COLLECTION_TAB}${c.id}`, kind: "collection", title: c.name });

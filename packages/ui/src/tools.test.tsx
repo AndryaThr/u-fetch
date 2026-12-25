@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type {
   CommitRow,
@@ -1005,5 +1005,39 @@ describe("outils de la réponse", () => {
     expect(formatSize(2632, "en")).toBe("2.57 kB");
     expect(formatMs(1.25, "en")).toMatch(/^1\.[23] ms$/);
     expect(hexDump(new Uint8Array([0x41, 0x00, 0xff]))).toMatch(/41 00 ff/);
+  });
+
+  it("synchronise après un commit et récupère en arrière-plan, si on le demande", async () => {
+    const calls: string[] = [];
+    const call = (name: string) => async () => {
+      calls.push(name);
+      return {} as GitOverview;
+    };
+    const context = setup({
+      gitStatus: async () => [
+        { path: "collection/a.req.yaml", index: "M", worktree: " ", conflict: false },
+      ],
+      gitRemotes: async () => [{ name: "origin", url: "https://git.test/a" }],
+      gitCommit: call("commit"),
+      gitPull: call("pull"),
+      gitPush: call("push"),
+      gitFetch: call("fetch"),
+    });
+    const dialog = await openTool(context, "Git");
+    const commit = async () => {
+      await context.user.type(await within(dialog).findByLabelText("Commit message"), "feat: a");
+      await context.user.click(within(dialog).getByRole("button", { name: "Commit" }));
+    };
+    await commit();
+    await waitFor(() => expect(calls).toEqual(["commit"]));
+    calls.length = 0;
+    act(() => {
+      context.settings.replace({ git: { autoFetch: true, syncAfterCommit: true } });
+    });
+    await waitFor(() => expect(calls).toEqual(["fetch"]));
+    calls.length = 0;
+    await commit();
+    await waitFor(() => expect(calls.slice(0, 1)).toEqual(["commit"]));
+    await waitFor(() => expect(calls.at(-1)).toBe("push"));
   });
 });

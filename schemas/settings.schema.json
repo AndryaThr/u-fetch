@@ -476,6 +476,10 @@
         "autoFetch": {
           "type": "boolean"
         },
+        "syncAfterCommit": {
+          "description": "Après un commit : pull, puis push (plan 68).",
+          "type": "boolean"
+        },
         "scanBeforeCommit": {
           "description": "Scanner les fichiers indexés avant chaque commit (plan 38).",
           "type": "boolean"

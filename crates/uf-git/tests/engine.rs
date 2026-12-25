@@ -159,6 +159,94 @@ fn branches_count_what_they_are_ahead_and_behind() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Le même historique doit donner le même graphe : le témoin est `git log`,
+/// quel que soit le moteur qui répond.
+#[test]
+fn the_graph_is_the_one_git_draws() {
+    let dir = temp("graph");
+    init(&dir).unwrap();
+    git(&dir, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    let tree = git(&dir, &["write-tree"]);
+    // Dates fixes, dont des égalités et une horloge en retard : c'est là que l'ordre se joue.
+    let commit = |at: u32, parents: &[&str]| {
+        let mut args = vec!["commit-tree", &tree, "-m", "chore: point"];
+        for parent in parents {
+            args.extend(["-p", parent]);
+        }
+        let date = format!("{} +0000", 1_700_000_000 + at);
+        let out = Command::new("git")
+            .current_dir(&dir)
+            .args(&args)
+            .envs([
+                ("GIT_AUTHOR_NAME", "Test"),
+                ("GIT_AUTHOR_EMAIL", "test@example.test"),
+                ("GIT_COMMITTER_NAME", "Test"),
+                ("GIT_COMMITTER_EMAIL", "test@example.test"),
+                ("GIT_AUTHOR_DATE", &date),
+                ("GIT_COMMITTER_DATE", &date),
+            ])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    let root = commit(0, &[]);
+    let mut main = root.clone();
+    let mut tips = Vec::new();
+    for round in 0..6_u32 {
+        let base = round * 100;
+        let mut left = main.clone();
+        let mut right = main.clone();
+        for step in 0..3 {
+            left = commit(base + 10 + step * 20, &[&left]);
+            // Une branche entrelacée, une à égalité de dates, une en retard sur sa base.
+            let at = match round % 3 {
+                0 => base + 20 + step * 20,
+                1 => base + 10 + step * 20,
+                _ => base.saturating_sub(50) + step,
+            };
+            let parents = [right.as_str(), root.as_str()];
+            right = commit(at, &parents[..if step == 1 { 2 } else { 1 }]);
+        }
+        tips.push(right.clone());
+        main = commit(base + 90, &[&left, &right]);
+    }
+    main = commit(700, &[&main, &tips[0], &tips[3]]);
+    git(&dir, &["update-ref", "refs/heads/main", &main]);
+    git(&dir, &["update-ref", "refs/heads/autre", &tips[2]]);
+    git(&dir, &["update-ref", "refs/remotes/origin/main", &tips[4]]);
+    git(&dir, &["tag", "v1", &tips[1]]);
+
+    let expected = git(&dir, &["log", "--topo-order", "--format=%H|%P|%D"]);
+    let rows = log(&dir, 1000).unwrap();
+    let shown: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            format!(
+                "{}|{}|{}",
+                row.id,
+                row.parents.join(" "),
+                row.refs.join(", ")
+            )
+        })
+        .collect();
+    assert_eq!(shown, expected.lines().collect::<Vec<_>>());
+    // Page par page, rien ne manque et rien ne se répète.
+    let mut paged = Vec::new();
+    for page in 0.. {
+        let rows = log_page(&dir, page * 7, 7).unwrap();
+        if rows.is_empty() {
+            break;
+        }
+        paged.extend(rows.into_iter().map(|row| row.id));
+    }
+    assert_eq!(
+        paged,
+        rows.into_iter().map(|row| row.id).collect::<Vec<_>>()
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn a_remote_head_is_not_a_branch() {
     let dir = diverged("remote-head");
