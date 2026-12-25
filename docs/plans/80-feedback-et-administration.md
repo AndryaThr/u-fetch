@@ -15,7 +15,7 @@ Recevoir les retours des utilisateurs depuis l'application de bureau et le web, 
 **Ce qui ne change pas :** l'application de bureau n'envoie rien d'elle-même. Un feedback part seulement quand l'utilisateur l'écrit et clique sur « Envoyer ». Aucune mesure n'est faite dans l'application de bureau, ni dans `ufetch`, ni dans `ufetch serve`.
 
 ## Lot A : serveur (`apps/api`)
-- [ ] Un binaire Rust, `axum` et SQLite, comme le reste du projet : un seul processus et un seul fichier de données. Il écoute sur `127.0.0.1` ; le serveur web du VPS lui passe `/api/`.
+- [ ] Un seul binaire Rust (`axum`, déjà employé par `ufetch serve`), avec SQLite embarqué : un seul processus, un seul fichier de données, rien d'autre à installer. Il écoute sur `127.0.0.1` ; le serveur web du VPS lui passe `/api/`.
 - [ ] Routes publiques : envoyer un feedback, compter une page vue, télécharger un paquet, état du service. Tout le reste demande une session d'administration.
 - [ ] Schéma versionné, migré au démarrage après une copie de la base.
 - [ ] Réglages par variables d'environnement ; le serveur refuse de démarrer si l'un manque ou est trop faible. Aucun secret dans le dépôt.
@@ -106,7 +106,7 @@ Recevoir les retours des utilisateurs depuis l'application de bureau et le web, 
 - [ ] Clavier, axe-core, clair et sombre, trois langues.
 
 ## Décisions
-- **Rust et SQLite** : mêmes outils que le projet, un seul fichier à sauvegarder, rien à installer sur le VPS.
+- **Pas de base de données à installer** : SQLite est compilé dans le binaire du serveur. Ni service, ni port, ni compte à gérer : un seul fichier, créé au premier démarrage. De simples fichiers texte éviteraient SQLite, mais il faudrait réécrire le tri, les filtres, les écritures simultanées et la reprise après une coupure.
 - **Administration dans `apps/web`** : même construction et mêmes composants, mais page séparée du client.
 - **Collecte réduite** : seulement ce que le tableau de bord montre. « Tout ce qui est collectable » exposerait des données personnelles sans utilité, et demanderait un bandeau de consentement.
 - **Risque accepté** : `/app/` et `/admin/` partagent la même origine, donc une faille du client web pourrait viser une session d'administration ouverte. Les protections du lot E la limitent ; un sous-domaine séparé pour l'administration l'écarterait.
