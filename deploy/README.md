@@ -56,7 +56,7 @@ Créer l'environnement `production` (Settings → Environments), avec votre appr
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_PASSWORD` | comme pour TurboDL : adresse IP du VPS (pas le nom passé par Cloudflare), port SSH, utilisateur et mot de passe                                                          |
 | `VPS_KNOWN_HOSTS` (facultatif, conseillé)          | sans lui, l'identité du serveur n'est pas vérifiée avant d'envoyer le mot de passe ; `ssh-keyscan -p <port> <adresse>`, à comparer à l'empreinte affichée sur le serveur |
-| `MINISIGN_KEY`, `MINISIGN_PASSWORD`                | pour **Release** seulement ; `minisign -G` ; ajouter `minisign.pub` à ce dossier, il sert aussi à vérifier la signature                                                  |
+| `MINISIGN_KEY`, `MINISIGN_PASSWORD`                | facultatif, pour **Release** : sans clé, les sommes ne sont pas signées ; `minisign -G` ; ajouter `minisign.pub` à ce dossier, il sert aussi à vérifier la signature     |
 | `WINGET_TOKEN`, et variable `WINGET_ID`            | après la première demande faite à la main avec `wingetcreate new`                                                                                                        |
 
 Dans Settings → Actions → General, autoriser GitHub Actions à créer des demandes de fusion : **Release** en a besoin. Ne pas rendre les contrôles de **Test** obligatoires sur `main` : une fusion attendrait qu'on les lance à la main.
@@ -73,6 +73,8 @@ Au premier déploiement, créer ensuite le compte d'administration, sur le serve
 systemd-run --pty --quiet --uid=u-fetch --property=EnvironmentFile=/etc/u-fetch/api.env \
   /opt/u-fetch/u-fetch-api admin set --email <adresse>
 ```
+
+Une étiquette posée à la main convient aussi : `git tag -a v0.1.0 -m "u-fetch 0.1.0"`, `git push origin v0.1.0`, puis **Release** avec cette étiquette. Son numéro doit être celui de `Cargo.toml`.
 
 ## 4. Revenir en arrière
 

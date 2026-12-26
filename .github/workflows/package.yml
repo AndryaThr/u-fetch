@@ -151,7 +151,8 @@ jobs:
           MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
           MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
         run: |
-          [ -n "$MINISIGN_KEY" ] || { echo "::error::Secret absent : MINISIGN_KEY"; exit 1; }
+          # Sans clé, comme TurboDL : les sommes sont publiées, mais pas signées.
+          [ -n "$MINISIGN_KEY" ] || { echo "::warning::MINISIGN_KEY absent : sommes non signées"; exit 0; }
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
           cd out
           umask 077
@@ -185,7 +186,11 @@ jobs:
           known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
       - name: GitHub
         if: inputs.channel == 'release'
-        run: gh release upload "v$VERSION" out/* --clobber
+        run: |
+          # Une étiquette posée à la main n'a pas encore de version GitHub.
+          gh release view "v$VERSION" > /dev/null 2>&1 ||
+            gh release create "v$VERSION" --verify-tag --title "u-fetch $VERSION" --generate-notes
+          gh release upload "v$VERSION" out/* --clobber
       - name: Téléchargements du site
         run: |
           ssh vps "command -v rsync >/dev/null && mkdir -p '$DOWNLOADS/$VERSION'"
