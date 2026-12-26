@@ -1,3 +1,9 @@
+---
+summary: Envoyez vos requêtes avec de nombreux utilisateurs virtuels et lisez débit, échecs et latences. Ne testez que des serveurs qui vous appartiennent.
+badge: desktop
+next: cli/load.md, automations.md
+---
+
 # Tests de charge
 
 Un test de charge envoie vos requêtes avec plusieurs utilisateurs virtuels et mesure ce que le serveur supporte : débit, part d’échecs et latences.

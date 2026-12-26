@@ -1,3 +1,8 @@
+---
+summary: Use the essentials of u-fetch in a browser, without an account. A browser limits which APIs it may call; the desktop application has no such limit.
+next: browser-limits.md, cli/serve.md, installation.md
+---
+
 # Web version
 
 The [web app](https://u-fetch.herilanto.com/app/) runs entirely in your browser: no account, and no server that sees your data. Once opened, it works offline and can be installed like an app.

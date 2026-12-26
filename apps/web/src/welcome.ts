@@ -10,6 +10,7 @@ const LINKS = [
   ["web-welcome-terms", "legal/terms/"],
   ["web-welcome-privacy", "legal/privacy/"],
   ["web-welcome-help", "docs/web/"],
+  ["web-limits", "docs/browser-limits/"],
   ["web-welcome-download", "downloads/"],
 ] as const;
 

@@ -1,4 +1,4 @@
-# uFetch in Azure Pipelines
+# Azure Pipelines
 
 ```yaml
 trigger:

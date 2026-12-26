@@ -1,3 +1,9 @@
+---
+summary: Record the traffic of a browser, an application or an emulator, then turn the exchanges you choose into requests.
+badge: desktop
+next: import-export.md, requests.md, settings.md
+---
+
 # Capture traffic
 
 The capture proxy records the HTTP exchanges of a browser, an application or an emulator. You then choose which ones become requests of the collection.

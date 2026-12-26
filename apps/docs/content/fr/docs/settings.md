@@ -1,3 +1,8 @@
+---
+summary: Les paramètres s’appliquent de l’ordinateur à la requête, et chaque valeur dit d’où elle vient. Thèmes et raccourcis se règlent au même endroit.
+next: authentication.md, plugins.md, cli/settings.md
+---
+
 # Paramètres et raccourcis
 
 `Ctrl+,` ouvre les paramètres. Sous chaque valeur, u-fetch montre d’où elle vient et propose de revenir à la valeur héritée.

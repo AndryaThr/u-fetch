@@ -1,3 +1,8 @@
+---
+summary: Réglez l’authentification une fois, sur la collection ou un dossier : les requêtes qu’ils contiennent en héritent. Jetons et mots de passe vont dans le trousseau.
+next: variables.md, requests.md, settings.md
+---
+
 # Authentification
 
 Choisissez l’authentification sur la collection, un dossier ou une requête. **Hériter du parent**, le choix par défaut d’une requête, prend la plus proche au-dessus d’elle.

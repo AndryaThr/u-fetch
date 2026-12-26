@@ -1,3 +1,8 @@
+---
+summary: Bring your requests from another tool, or give them to it. A preview tells what is converted, approximated or left out before anything is written.
+next: migrate/postman.md, migrate/insomnia.md, migrate/bruno.md, migrate/soapui.md
+---
+
 # Import and export
 
 ## Import

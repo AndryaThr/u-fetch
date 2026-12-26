@@ -1,3 +1,8 @@
+---
+summary: Write a request, send it, and read the response in its own format. Large responses go to disk, and every send stays in the history.
+next: variables.md, authentication.md, scripts.md
+---
+
 # Requests and responses
 
 ## Write a request

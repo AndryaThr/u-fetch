@@ -1,32 +1,95 @@
-# Get started
+---
+summary: Install u-fetch, send a request, then keep it in a collection your team can share. Count ten minutes. Tick each step as you go: your progress stays in this browser.
+next: requests.md, scripts.md, automations.md, import-export.md
+---
 
-## Your first collection
+# Quick start
 
-1. Choose **New collection**, a name and a folder.
-2. u-fetch creates the folder with its `ufetch.yaml` file and turns it into a Git repository.
-3. Add a request from the menu of the tree.
+:::prerequisites
 
-Each request is a small YAML file. You can read it, review it and share it with Git like the rest of your code.
+- A computer with Windows or Linux. To try without installing anything, open the [web version](web.md): the first four steps work there too.
+- [Git](https://git-scm.com/downloads), only for the last step.
 
-## Your first request
+:::
 
-1. Type an address, such as `https://api.example.com/users`.
-2. Press `Ctrl+Enter`.
-3. Read the status, the timings, the headers and the body in the response panel.
+:::steps
 
-`Ctrl+K` opens the command palette: it finds every tool, request and setting.
+### Install u-fetch
 
-## Avoid repeating yourself
+:::tabs
 
-Put the address of the server in an environment, under the name `baseUrl`, then write `{{baseUrl}}/users`. Changing the environment changes the server for every request. See [Variables and secrets](variables.md).
+### Windows
 
-## Bring your collections
+Download the installer from the [downloads page](/downloads/) and run it. The portable archive needs no installation: extract it and open `u-fetch.exe`.
 
-**Import…** on the home screen reads the files of Postman, Insomnia, Bruno, SoapUI and many others. A report lists what could not be converted exactly. See [Import and export](import-export.md).
+### Linux
 
-## Next
+Download the package of your distribution from the [downloads page](/downloads/), then:
 
-- [Requests and responses](requests.md)
-- [Authentication](authentication.md)
-- [Scripts and tests](scripts.md)
-- [Automations](automations.md)
+```sh
+sudo apt install ./u-fetch.deb   # Debian, Ubuntu
+sudo dnf install ./u-fetch.rpm   # Fedora
+```
+
+:::
+
+### Create a collection
+
+On the home screen, choose **New collection**, give it a name and a folder. The collection is that folder: u-fetch writes a `ufetch.yaml` file in it, and one small file for each request.
+
+### Send your first request
+
+1. Next to the name of the collection, press **+**, then **New request**. Call it `Users`.
+2. Type this address:
+
+```text
+https://jsonplaceholder.typicode.com/users
+```
+
+3. Press **Send**, or `Ctrl+Enter`.
+
+The answer appears below: its status, its duration, its headers and its content.
+
+:::tip
+
+`Ctrl+K` opens the command palette. It finds every tool, request and setting.
+
+:::
+
+### Put the server in an environment
+
+Rather than repeating the address of the server, name it once.
+
+1. Open **Variables and environments**, on the left bar.
+2. Create an environment called `Test`, with a variable `baseUrl` that is `https://jsonplaceholder.typicode.com`.
+3. Select `Test` at the top of the request, and change its address to `{{baseUrl}}/users`.
+
+With a second environment, the same requests go to another server. Hover over a variable to see its value.
+
+### Check the answer by itself
+
+In the **Scripts** tab of the request, under **Post-response**, write:
+
+```js
+pm.test("ten users", () => {
+  pm.expect(pm.response.json()).to.have.lengthOf(10);
+});
+```
+
+Send again: the **Tests** tab of the response shows the result. If u-fetch asks you to approve the scripts of the collection, read them, then accept.
+
+### Share the collection with git
+
+1. Open **Git**, on the left bar.
+2. Under the remotes, add the address of an empty repository of your team.
+3. Choose **Stage all**, write a message, then **Commit** and **Push**.
+
+Your colleagues clone the repository from the home screen of u-fetch. Secrets are not in it: they stay in the keychain of each person.
+
+:::
+
+:::success
+
+You have a collection that can be tested and reviewed. The same folder also runs in a terminal, with [`ufetch run`](cli/run.md).
+
+:::

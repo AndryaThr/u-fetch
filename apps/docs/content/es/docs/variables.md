@@ -1,3 +1,8 @@
+---
+summary: Escriba un valor una vez y reutilícelo en todas partes. Un entorno cambia los valores según el servidor, y un secreto se queda en el llavero, fuera de los archivos.
+next: authentication.md, scripts.md, git.md
+---
+
 # Variables y secretos
 
 Escriba `{{nombre}}` en cualquier parte de una solicitud: dirección, parámetros, cabeceras, cuerpo, autenticación. Pase el puntero por encima para ver su valor y su procedencia.

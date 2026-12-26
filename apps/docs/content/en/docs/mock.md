@@ -1,3 +1,9 @@
+---
+summary: Answer in place of an API that does not exist yet, from the examples of your requests or an OpenAPI description. Only this computer can reach it.
+badge: desktop
+next: cli/mock.md, import-export.md, scripts.md
+---
+
 # Mock server
 
 The mock server answers in place of an API that does not exist yet, or that you do not want to call. It only listens on this computer.

@@ -1,6 +1,6 @@
-# uFetch dans GitHub Actions
+# GitHub Actions
 
-Lancez une collection dans un job, échouez en cas de test rouge et publiez le rapport JUnit. Le CLI est un binaire statique ; le job ci-dessous le construit (l’image Docker et la release arrivent aux plans 69 et 70).
+Lancez une collection dans un job, échouez en cas de test rouge et publiez le rapport JUnit. La commande est un seul fichier statique ; le job ci-dessous la construit, tant qu’aucune version n’est publiée.
 
 ```yaml
 name: ufetch

@@ -25,6 +25,7 @@
     "typecheck": "yarn workspaces foreach -A --parallel run typecheck",
     "test": "yarn workspaces foreach -A --parallel run test",
     "docs:dev": "yarn workspace @u-fetch/docs dev",
+    "site:build": "yarn workspace @u-fetch/docs build --app",
     "docs:build": "yarn workspace @u-fetch/docs build",
     "docs:preview": "yarn workspace @u-fetch/docs preview"
   },

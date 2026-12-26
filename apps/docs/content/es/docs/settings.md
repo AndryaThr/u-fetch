@@ -1,3 +1,8 @@
+---
+summary: Los ajustes se aplican desde el ordenador hasta la petición, y cada valor dice de dónde viene. Los temas y los atajos se configuran en el mismo lugar.
+next: authentication.md, plugins.md, cli/settings.md
+---
+
 # Ajustes y atajos
 
 `Ctrl+,` abre los ajustes. Debajo de cada valor, u-fetch muestra de dónde viene y permite volver al valor heredado.

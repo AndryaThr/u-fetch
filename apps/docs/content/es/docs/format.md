@@ -1,3 +1,8 @@
+---
+summary: Una colección es una carpeta de archivos YAML que puede leer, editar y comparar. El formato 1 está congelado: sus archivos seguirán siendo legibles.
+next: format-reference.md, git.md, cli/fmt.md
+---
+
 # Formato de archivos
 
 Esta página especifica la versión 1 del formato de una colección. La [referencia del formato](format-reference.md) da todos los campos; las mismas definiciones se publican como JSON Schemas.
@@ -92,8 +97,8 @@ Una nota es un archivo, `notes/<ulid>.note.yaml`: dos personas que escriben a la
 
 ## Esquemas
 
-Cada tipo de archivo tiene un JSON Schema, en una dirección estable: `https://u-fetch.dev/schemas/request.schema.json`. Para completar el texto en un editor, empiece el archivo con:
+Cada tipo de archivo tiene un JSON Schema, en una dirección estable: `https://u-fetch.herilanto.com/schemas/request.schema.json`. Para completar el texto en un editor, empiece el archivo con:
 
 ```yaml
-# yaml-language-server: $schema=https://u-fetch.dev/schemas/request.schema.json
+# yaml-language-server: $schema=https://u-fetch.herilanto.com/schemas/request.schema.json
 ```

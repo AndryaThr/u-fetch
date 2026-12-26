@@ -2,7 +2,7 @@
 
 Client API desktop **libre, gratuit et local**. Les collections sont des fichiers texte versionnés dans git ; aucun compte, aucune télémétrie.
 
-> Projet en cours de construction (phase P0). Les plans sont dans [docs/plans](docs/plans/00-index.md).
+> Projet en cours de construction. Les plans sont dans [docs/plans](docs/plans/00-index.md).
 
 ## Démarrer
 
@@ -16,13 +16,15 @@ cargo xtask check     # toutes les vérifications, à passer avant chaque commit
 
 ## Organisation
 
-| Dossier         | Contenu                                                             |
-| --------------- | ------------------------------------------------------------------- |
-| `crates/`       | Cœur Rust (`uf-core` et ses crates)                                 |
-| `packages/ui/`  | Interface SolidJS, partagée par le desktop et la future version web |
-| `apps/desktop/` | Application Tauri 2                                                 |
-| `xtask/`        | Commandes `cargo xtask`                                             |
-| `docs/plans/`   | Plans du projet                                                     |
+| Dossier         | Contenu                                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `crates/`       | Cœur Rust (`uf-core` et ses crates)                                |
+| `packages/ui/`  | Interface React, partagée par le bureau, le web et le site         |
+| `apps/web/`     | Version web, publiée sous `/app/` du site                          |
+| `apps/docs/`    | Site : accueil, documentation, téléchargements (`yarn site:build`) |
+| `apps/desktop/` | Application Tauri 2                                                |
+| `xtask/`        | Commandes `cargo xtask`                                            |
+| `docs/plans/`   | Plans du projet                                                    |
 
 ## Licence
 

@@ -1,3 +1,9 @@
+---
+summary: Encadene peticiones, condiciones, bucles y archivos en un dibujo. El resultado es un archivo de texto que también se ejecuta en un terminal o a una hora fija.
+badge: desktop
+next: scripts.md, cli/schedule.md, load.md
+---
+
 # Automatizaciones
 
 Una automatización ejecuta solicitudes en orden y pasa valores de una a otra: iniciar sesión, leer todas las páginas de una lista, escribir el resultado en un archivo. Es un archivo, `automations/<nombre>.auto.yaml`, que se modifica en la aplicación o a mano.

@@ -1,3 +1,8 @@
+---
+summary: Set the authentication once, on the collection or a folder: the requests inside inherit it. Tokens and passwords go to the keychain.
+next: variables.md, requests.md, settings.md
+---
+
 # Authentication
 
 Choose the authentication on the collection, a folder or a request. **Inherit from parent**, the default choice of a request, uses the closest one above it.

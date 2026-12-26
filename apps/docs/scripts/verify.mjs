@@ -11,11 +11,16 @@ const REQUIRED = [
   "og-image.png",
   "favicon.svg",
   "favicon.ico",
-  "search.js",
   "search.json",
   "docs/format/index.html",
   "docs/format-reference/index.html",
+  "docs/getting-started.md",
+  "docs/browser-limits/index.html",
   "downloads/index.html",
+  "downloads/versions.json",
+  "legal/terms/index.html",
+  "legal/privacy/index.html",
+  "legal/licenses/index.html",
   "fr/index.html",
   "es/index.html",
 ];
@@ -53,12 +58,17 @@ export function verifyDist(dist, root) {
     throw new Error("profile.schema.json existe mais n'est pas publié");
   }
   let links = 0;
-  const htmlFiles = files(dist).filter((file) => file.endsWith(".html"));
+  // L'application web est un autre projet, vérifié par ses propres tests.
+  const app = join(dist, "app");
+  const htmlFiles = files(dist).filter((file) => file.endsWith(".html") && !file.startsWith(app));
   const pages = new Map(htmlFiles.map((file) => [file, readFileSync(file, "utf8")]));
   for (const [file, html] of pages) {
-    for (const match of html.matchAll(/href="([^"]+)"/g)) {
+    for (const match of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
       const target = match[1];
       if (/^(?:[a-z][a-z+.-]*:|\/\/)/.test(target)) continue;
+      if (target === "/app/" && !existsSync(app)) continue;
+      // Paquets : déposés sur le serveur par la publication, pas par cette construction.
+      if (/^\/downloads\/[^/]+\/.+/.test(target)) continue;
       links += 1;
       const [path, anchor] = target.split("?")[0].split("#");
       const candidate = !path

@@ -1,6 +1,6 @@
 # 83 : Version web réduite à l'essentiel
 
-**Phase** P9 · **Statut** à faire · **Dépend de** 66, 67, 78, 84 · Issu du plan 78
+**Phase** P9 · **Statut** fait · **Dépend de** 66, 67, 78, 84 · Issu du plan 78
 
 ## But
 Une version web simple : envoyer une requête, gérer ses variables et son authentification. Le reste est dans l'application de bureau.
@@ -16,7 +16,7 @@ Remplace le premier point du lot D du plan 78 : le web ne montre plus les foncti
 - [x] Rien n'est perdu : une collection qui contient des éléments avancés s'ouvre, ils sont marqués « bureau seulement » et leurs fichiers ne changent pas. Une requête qui a des scripts l'annonce et part sans les exécuter ; une authentification absente du web bloque l'envoi avec une explication.
 - [x] Le web reprend l'apparence du bureau : styles, bordures, arrondis, espacement, sélecteurs, rail, onglets et zones redimensionnables. Mêmes composants de `packages/ui`, sans copie.
 - [x] Le code des fonctions retirées n'est plus chargé par la page ; taille mesurée avant et après.
-- [ ] La notice d'entrée, la comparaison du site et l'aide suivent cette liste, dans les trois langues.
+- [x] La notice d'entrée, la comparaison du site et l'aide suivent cette liste, dans les trois langues.
 
 ## Décisions
 - **Version web réduite** : elle vaut pour la page seule et pour la page avec un relais, qui ne sert plus qu'à joindre les API sans CORS. `ufetch serve` garde l'interface complète : son cœur tourne sur la machine de l'utilisateur.

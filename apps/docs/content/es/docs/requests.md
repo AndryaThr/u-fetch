@@ -1,3 +1,8 @@
+---
+summary: Escriba una petición, envíela y lea la respuesta en su propio formato. Las respuestas grandes van al disco, y cada envío queda en el historial.
+next: variables.md, authentication.md, scripts.md
+---
+
 # Solicitudes y respuestas
 
 ## Escribir una solicitud

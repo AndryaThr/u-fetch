@@ -1,3 +1,8 @@
+---
+summary: Reprenez vos requêtes d’un autre outil, ou donnez-les-lui. Un aperçu dit ce qui est converti, approché ou laissé de côté avant toute écriture.
+next: migrate/postman.md, migrate/insomnia.md, migrate/bruno.md, migrate/soapui.md
+---
+
 # Import et export
 
 ## Importer

@@ -1,6 +1,6 @@
-# uFetch in GitHub Actions
+# GitHub Actions
 
-Run a collection in a job, fail on test failures and publish the JUnit report. The CLI is a single static binary; the job below builds it once (the Docker image and published release arrive with plans 70 and 69).
+Run a collection in a job, fail on test failures and publish the JUnit report. The command is a single static file; the job below builds it, as long as no version is published.
 
 ```yaml
 name: ufetch

@@ -1,3 +1,9 @@
+---
+summary: Share a collection like code: changes, branches, merges and history, with the Git and the keys of your computer. Nothing leaves without your action.
+badge: desktop
+next: cli/scan.md, format.md, ci/github-actions.md
+---
+
 # Git
 
 A collection is a folder in a Git repository: its own, or the one of your project. u-fetch uses the Git installed on your computer, with your keys and your configuration. Nothing is sent without your action.

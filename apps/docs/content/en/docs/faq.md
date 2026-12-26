@@ -36,6 +36,14 @@ Yes. The application shows the change at once. A [JSON Schema](format-reference.
 
 Yes: see the commitment in [File format](format.md#compatibility).
 
+## Why does the web version refuse my request?
+
+A browser only lets a page call the servers that accept it. This rule, named CORS, protects your visits; the web version cannot turn it off. [Browser limits](browser-limits.md) shows how to allow it in your own API, and three ways around it.
+
+## Which version should I choose?
+
+The web version to discover u-fetch or to call an API that accepts browsers. The [desktop application](../downloads.md) for everything else: it calls any server and holds every function.
+
 ## Which systems are supported?
 
 Windows and Linux, and a [web version](web.md).

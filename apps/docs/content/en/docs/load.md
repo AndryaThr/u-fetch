@@ -1,3 +1,9 @@
+---
+summary: Send your requests with many virtual users and read throughput, failures and latencies. Only test servers that belong to you.
+badge: desktop
+next: cli/load.md, automations.md
+---
+
 # Load tests
 
 A load test sends your requests with several virtual users and measures what the server can take: rate, failures and latencies.

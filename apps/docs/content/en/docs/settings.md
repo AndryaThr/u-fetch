@@ -1,3 +1,8 @@
+---
+summary: Settings apply from the computer to the request, and each value says where it comes from. Themes and shortcuts are set in the same place.
+next: authentication.md, plugins.md, cli/settings.md
+---
+
 # Settings and shortcuts
 
 `Ctrl+,` opens the settings. Under each value, u-fetch shows where it comes from and offers to go back to the inherited one.

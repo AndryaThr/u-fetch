@@ -37,6 +37,7 @@ usage : cargo xtask <commande>
   bench     bancs de performance comparés à la référence (--only <nom>, --save-baseline)
   e2e       parité avec Newman, version web, puis NTLM et Negotiate contre un domaine Samba
             (Docker requis ; --newman : Newman seul)
+  licenses  liste des composants tiers et de leurs licences, livrée et publiée sur le site
   icons     génère icônes et images (ICO, PNG, BMP, favicon, PWA) depuis assets/*.svg
   web-core  construit le cœur WASM de la version web (wasi-sdk requis)
             --test : ses suites de scripts, avec wasmtime
@@ -55,6 +56,9 @@ fn main() -> ExitCode {
         Some("icons") => icons(),
         Some("web-core") => web_core::web_core(),
         Some("package") => package::package(&args[1..]),
+        Some("licenses") => {
+            package::third_party(&root()).map(|path| println!("{}", path.display()))
+        }
         Some("demo") => demo::install(&package::portable_dir()),
         Some("fuzz") => fuzz(args.get(1).map(String::as_str)),
         Some("hooks") => hooks(),

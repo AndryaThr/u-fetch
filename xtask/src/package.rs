@@ -203,7 +203,7 @@ fn npm_licenses(root: &Path) -> Vec<String> {
 }
 
 /// `target/package/THIRD-PARTY.txt` : composants tiers livrés et leur licence.
-fn third_party(root: &Path) -> Result<PathBuf, String> {
+pub fn third_party(root: &Path) -> Result<PathBuf, String> {
     let mut text = String::from(
         "Composants tiers inclus dans u-fetch\n\
          ===================================\n\n\

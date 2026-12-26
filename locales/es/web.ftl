@@ -100,3 +100,4 @@ more-headers-text = Cookie, Host, Origin y algunas otras cabeceras las fija el n
 desktop-only = solo escritorio
 desktop-only-item = Este elemento se abre en la aplicación de escritorio. Su archivo se conserva tal cual.
 desktop-only-scripts = Esta petición tiene scripts o pruebas: se envía sin ejecutarlos. Se ejecutan en la aplicación de escritorio.
+web-limits = Límites del navegador

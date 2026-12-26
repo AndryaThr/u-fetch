@@ -100,3 +100,4 @@ more-headers-text = Cookie, Host, Origin et quelques autres en-têtes sont fixé
 desktop-only = bureau seulement
 desktop-only-item = Cet élément s’ouvre dans l’application de bureau. Son fichier est gardé tel quel.
 desktop-only-scripts = Cette requête a des scripts ou des tests : elle part sans les exécuter. Ils s’exécutent dans l’application de bureau.
+web-limits = Limites du navigateur

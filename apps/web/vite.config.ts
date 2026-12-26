@@ -92,7 +92,7 @@ function offline(): Plugin {
             (name) => name !== "index.html" && !skipped.has(name),
           ),
         ];
-        const worker = readFileSync("src/sw.js", "utf8");
+        const worker = readFileSync(new URL("src/sw.js", import.meta.url), "utf8");
         const page = bundle["index.html"];
         const version = createHash("sha256")
           .update(

@@ -1,3 +1,8 @@
+---
+summary: Écrivez une requête, envoyez-la et lisez la réponse dans son propre format. Les grosses réponses vont sur le disque, et chaque envoi reste dans l’historique.
+next: variables.md, authentication.md, scripts.md
+---
+
 # Requêtes et réponses
 
 ## Écrire une requête

@@ -1,3 +1,9 @@
+---
+summary: Envíe sus peticiones con muchos usuarios virtuales y lea caudal, fallos y latencias. Pruebe solo servidores que le pertenezcan.
+badge: desktop
+next: cli/load.md, automations.md
+---
+
 # Pruebas de carga
 
 Una prueba de carga envía sus solicitudes con varios usuarios virtuales y mide lo que soporta el servidor: tasa, fallos y latencias.

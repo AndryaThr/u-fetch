@@ -1,3 +1,8 @@
+---
+summary: Configure la autenticación una vez, en la colección o en una carpeta: las peticiones que contienen la heredan. Los tokens y contraseñas van al llavero.
+next: variables.md, requests.md, settings.md
+---
+
 # Autenticación
 
 Elija la autenticación en la colección, una carpeta o una solicitud. **Heredar del padre**, la opción por defecto de una solicitud, toma la más cercana por encima de ella.

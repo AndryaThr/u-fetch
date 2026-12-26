@@ -1,3 +1,9 @@
+---
+summary: Enregistrez les échanges d’un navigateur, d’une application ou d’un émulateur, puis faites de ceux que vous choisissez des requêtes.
+badge: desktop
+next: import-export.md, requests.md, settings.md
+---
+
 # Capturer le trafic
 
 Le proxy de capture enregistre les échanges HTTP d’un navigateur, d’une application ou d’un émulateur. Vous choisissez ensuite ceux qui deviennent des requêtes de la collection.

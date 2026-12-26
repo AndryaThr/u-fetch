@@ -90,6 +90,12 @@ import {
   Puzzle,
   Radar,
   Sparkles,
+  ExternalLink,
+  Languages,
+  Lightbulb,
+  Menu,
+  Monitor,
+  TriangleAlert,
 } from "lucide-react";
 import { cn } from "./ui/cn";
 
@@ -217,6 +223,12 @@ export const icons = {
   "action.detach": Unlink,
   "action.compare": FileDiff,
   "action.matrix": Grid3x3,
+  "action.external": ExternalLink,
+  "app.language": Languages,
+  "app.menu": Menu,
+  "app.theme-system": Monitor,
+  "status.tip": Lightbulb,
+  "status.warning": TriangleAlert,
 } satisfies Record<string, IconComponent>;
 
 export type IconName = keyof typeof icons;

@@ -1,3 +1,9 @@
+---
+summary: Enchaînez requêtes, conditions, boucles et fichiers dans un dessin. Le résultat est un fichier texte qui s’exécute aussi dans un terminal ou à heure fixe.
+badge: desktop
+next: scripts.md, cli/schedule.md, load.md
+---
+
 # Automatisations
 
 Une automatisation exécute des requêtes dans l’ordre et passe des valeurs de l’une à l’autre : se connecter, lire toutes les pages d’une liste, écrire le résultat dans un fichier. C’est un fichier, `automations/<nom>.auto.yaml`, que vous modifiez dans l’application ou à la main.

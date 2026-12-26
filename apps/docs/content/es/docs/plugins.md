@@ -1,3 +1,9 @@
+---
+summary: Añada una autenticación, un formato, un generador de código o una función. Un plugin se ejecuta aislado y solo alcanza lo que usted concedió.
+badge: desktop
+next: plugin-guide.md, cli/plugins.md, scripts.md
+---
+
 # Plugins
 
 Un plugin añade a u-fetch una autenticación, un formato de importación o exportación, un generador de código o una función utilizable en las variables.

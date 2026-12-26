@@ -1,3 +1,9 @@
+---
+summary: Compruebe una respuesta o prepare una petición en JavaScript. Los scripts se ejecutan en un entorno aislado, y solo después de que usted apruebe la colección.
+badge: desktop
+next: automations.md, cli/run.md, plugins.md
+---
+
 # Scripts y pruebas
 
 Los scripts se escriben en JavaScript. Una colección, una carpeta y una solicitud pueden tener dos cada una: uno **antes de la solicitud** y otro **después de la respuesta**. Se ejecutan en este orden: colección, carpetas, solicitud.

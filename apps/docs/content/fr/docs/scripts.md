@@ -1,3 +1,9 @@
+---
+summary: Vérifiez une réponse ou préparez une requête en JavaScript. Les scripts tournent dans un bac à sable, et seulement après votre accord pour la collection.
+badge: desktop
+next: automations.md, cli/run.md, plugins.md
+---
+
 # Scripts et tests
 
 Les scripts s’écrivent en JavaScript. Une collection, un dossier et une requête peuvent chacun en avoir deux : un **avant la requête**, un **après la réponse**. Ils s’exécutent dans cet ordre : collection, dossiers, requête.

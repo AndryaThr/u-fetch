@@ -1,6 +1,6 @@
-# uFetch en GitHub Actions
+# GitHub Actions
 
-Ejecute una colección en un job, falla si un test falla y publica el informe JUnit. El CLI es un binario estático; el job siguiente lo compila (la imagen Docker y la release llegan en los planes 69 y 70).
+Ejecute una colección en un job, falla si un test falla y publica el informe JUnit. El comando es un solo archivo estático; el job siguiente lo compila, mientras no haya una versión publicada.
 
 ```yaml
 name: ufetch

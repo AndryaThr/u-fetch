@@ -1,3 +1,9 @@
+---
+summary: Comparta una colección como código: cambios, ramas, fusiones e historial, con el Git y las claves de su ordenador. Nada sale sin una acción suya.
+badge: desktop
+next: cli/scan.md, format.md, ci/github-actions.md
+---
+
 # Git
 
 Una colección es una carpeta en un repositorio Git: el suyo propio, o el de su proyecto. u-fetch usa el Git instalado en su ordenador, con sus claves y su configuración. Nada se envía sin una acción suya.

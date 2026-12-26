@@ -36,6 +36,14 @@ Sí. La aplicación muestra el cambio de inmediato. Un [JSON Schema](format-refe
 
 Sí: vea el compromiso en [Formato de archivos](format.md#compatibilidad).
 
+## ¿Por qué la versión web rechaza mi petición?
+
+Un navegador solo deja que una página llame a los servidores que la aceptan. Esta regla, llamada CORS, protege sus visitas; la versión web no puede desactivarla. [Límites del navegador](browser-limits.md) muestra cómo permitirla en su propia API, y tres formas de evitarla.
+
+## ¿Qué versión elegir?
+
+La versión web para descubrir u-fetch o llamar a una API que acepta navegadores. La [aplicación de escritorio](../downloads.md) para todo lo demás: llama a cualquier servidor y contiene todas las funciones.
+
 ## ¿Qué sistemas se admiten?
 
 Windows y Linux, y una [versión web](web.md).

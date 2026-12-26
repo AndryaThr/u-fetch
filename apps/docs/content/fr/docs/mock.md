@@ -1,3 +1,9 @@
+---
+summary: Répondez à la place d’une API qui n’existe pas encore, depuis les exemples de vos requêtes ou une description OpenAPI. Seul cet ordinateur peut l’appeler.
+badge: desktop
+next: cli/mock.md, import-export.md, scripts.md
+---
+
 # Serveur de mock
 
 Le serveur de mock répond à la place d’une API qui n’existe pas encore, ou que vous ne voulez pas appeler. Il n’écoute que sur cet ordinateur.

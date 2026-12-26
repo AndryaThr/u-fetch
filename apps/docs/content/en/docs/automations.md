@@ -1,3 +1,9 @@
+---
+summary: Chain requests, conditions, loops and files in a drawing. The result is a text file that also runs in a terminal or on a schedule.
+badge: desktop
+next: scripts.md, cli/schedule.md, load.md
+---
+
 # Automations
 
 An automation runs requests in order and passes values from one to the next: log in, read every page of a list, write the result to a file. It is a file, `automations/<name>.auto.yaml`, that you edit in the application or by hand.

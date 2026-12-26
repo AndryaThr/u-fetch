@@ -1,3 +1,9 @@
+---
+summary: Add an authentication, a format, a code generator or a function. A plugin runs isolated and reaches only what you granted.
+badge: desktop
+next: plugin-guide.md, cli/plugins.md, scripts.md
+---
+
 # Plugins
 
 A plugin adds to u-fetch an authentication, an import or export format, a code generator or a function you can use in variables.

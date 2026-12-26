@@ -100,3 +100,4 @@ more-headers-text = Cookie, Host, Origin and a few other headers are set by the 
 desktop-only = desktop only
 desktop-only-item = This item opens in the desktop app. Its file is kept as it is.
 desktop-only-scripts = This request has scripts or tests: it is sent without running them. They run in the desktop app.
+web-limits = Browser limits

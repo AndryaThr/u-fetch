@@ -1,3 +1,8 @@
+---
+summary: Traiga sus peticiones de otra herramienta, o llévelas a ella. Una vista previa dice qué se convierte, qué se aproxima y qué se deja fuera antes de escribir nada.
+next: migrate/postman.md, migrate/insomnia.md, migrate/bruno.md, migrate/soapui.md
+---
+
 # Importar y exportar
 
 ## Importar

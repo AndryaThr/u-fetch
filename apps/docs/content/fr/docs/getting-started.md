@@ -1,32 +1,95 @@
-# Démarrer
+---
+summary: Installez u-fetch, envoyez une requête, puis gardez-la dans une collection que votre équipe peut partager. Comptez dix minutes. Cochez chaque étape au passage : votre avancement reste dans ce navigateur.
+next: requests.md, scripts.md, automations.md, import-export.md
+---
 
-## Première collection
+# Démarrage rapide
 
-1. Choisissez **Nouvelle collection**, un nom et un dossier.
-2. u-fetch crée le dossier avec son fichier `ufetch.yaml` et en fait un dépôt Git.
-3. Ajoutez une requête depuis le menu de l’arbre.
+:::prerequisites
 
-Chaque requête est un petit fichier YAML. Vous pouvez le lire, le relire en revue et le partager avec Git, comme le reste de votre code.
+- Un ordinateur sous Windows ou Linux. Pour essayer sans rien installer, ouvrez la [version web](web.md) : les quatre premières étapes y marchent aussi.
+- [Git](https://git-scm.com/downloads), seulement pour la dernière étape.
 
-## Première requête
+:::
 
-1. Saisissez une adresse, par exemple `https://api.example.com/users`.
-2. Appuyez sur `Ctrl+Entrée`.
-3. Lisez le statut, les temps, les en-têtes et le corps dans le panneau de réponse.
+:::steps
 
-`Ctrl+K` ouvre la palette de commandes : elle retrouve chaque outil, requête et paramètre.
+### Installer u-fetch
 
-## Ne pas se répéter
+:::tabs
 
-Mettez l’adresse du serveur dans un environnement, sous le nom `baseUrl`, puis écrivez `{{baseUrl}}/users`. Changer d’environnement change le serveur de toutes les requêtes. Voir [Variables et secrets](variables.md).
+### Windows
 
-## Reprendre vos collections
+Téléchargez l’installeur depuis la [page des téléchargements](/fr/downloads/) et lancez-le. L’archive portable ne demande aucune installation : extrayez-la et ouvrez `u-fetch.exe`.
 
-**Importer…**, sur l’écran d’accueil, lit les fichiers de Postman, Insomnia, Bruno, SoapUI et de beaucoup d’autres. Un rapport liste ce qui n’a pas pu être converti exactement. Voir [Import et export](import-export.md).
+### Linux
 
-## Ensuite
+Téléchargez le paquet de votre distribution depuis la [page des téléchargements](/fr/downloads/), puis :
 
-- [Requêtes et réponses](requests.md)
-- [Authentification](authentication.md)
-- [Scripts et tests](scripts.md)
-- [Automatisations](automations.md)
+```sh
+sudo apt install ./u-fetch.deb   # Debian, Ubuntu
+sudo dnf install ./u-fetch.rpm   # Fedora
+```
+
+:::
+
+### Créer une collection
+
+Sur l’écran d’accueil, choisissez **Nouvelle collection**, donnez-lui un nom et un dossier. La collection est ce dossier : u-fetch y écrit un fichier `ufetch.yaml`, et un petit fichier par requête.
+
+### Envoyer votre première requête
+
+1. À côté du nom de la collection, appuyez sur **+**, puis sur **Nouvelle requête**. Appelez-la `Users`.
+2. Saisissez cette adresse :
+
+```text
+https://jsonplaceholder.typicode.com/users
+```
+
+3. Appuyez sur **Envoyer**, ou sur `Ctrl+Entrée`.
+
+La réponse s’affiche dessous : son statut, sa durée, ses en-têtes et son contenu.
+
+:::tip
+
+`Ctrl+K` ouvre la palette de commandes. Elle retrouve chaque outil, requête et paramètre.
+
+:::
+
+### Mettre le serveur dans un environnement
+
+Plutôt que de répéter l’adresse du serveur, nommez-la une fois.
+
+1. Ouvrez **Variables et environnements**, dans la barre de gauche.
+2. Créez un environnement appelé `Test`, avec une variable `baseUrl` qui vaut `https://jsonplaceholder.typicode.com`.
+3. Choisissez `Test` en haut de la requête, et changez son adresse en `{{baseUrl}}/users`.
+
+Avec un second environnement, les mêmes requêtes vont vers un autre serveur. Survolez une variable pour voir sa valeur.
+
+### Vérifier la réponse automatiquement
+
+Dans l’onglet **Scripts** de la requête, sous **Post-response**, écrivez :
+
+```js
+pm.test("dix utilisateurs", () => {
+  pm.expect(pm.response.json()).to.have.lengthOf(10);
+});
+```
+
+Envoyez de nouveau : l’onglet **Tests** de la réponse montre le résultat. Si u-fetch vous demande d’approuver les scripts de la collection, lisez-les, puis acceptez.
+
+### Partager la collection avec git
+
+1. Ouvrez **Git**, dans la barre de gauche.
+2. Dans les distants, ajoutez l’adresse d’un dépôt vide de votre équipe.
+3. Choisissez **Indexer tout**, écrivez un message, puis **Committer** et **Push**.
+
+Vos collègues clonent le dépôt depuis l’écran d’accueil d’u-fetch. Les secrets n’y sont pas : ils restent dans le trousseau de chacun.
+
+:::
+
+:::success
+
+Vous avez une collection qui se teste et se relit. Le même dossier s’exécute aussi dans un terminal, avec [`ufetch run`](cli/run.md).
+
+:::

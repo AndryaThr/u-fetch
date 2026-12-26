@@ -139,6 +139,14 @@ test("une API qui n'autorise pas la page : l'agent est proposé", async () => {
   const { page } = w;
   await send("/closed");
   await page.getByRole("status").filter({ hasText: "CORS" }).waitFor();
+  for (const [name, path] of [
+    ["Browser limits", "docs/browser-limits/"],
+    ["Download the desktop app", "downloads/"],
+  ])
+    assert.match(
+      await page.getByRole("link", { name }).getAttribute("href"),
+      new RegExp(`${path}$`),
+    );
   await page.getByRole("button", { name: "Use an agent or a relay" }).click();
   await page.getByLabel("Link or token").waitFor();
   await page.keyboard.press("Escape");
@@ -165,6 +173,12 @@ test("un second onglet attend, puis démarre quand le premier se ferme", async (
   const second = await context.newPage();
   await second.goto(page.url());
   await second.getByText(/already open in another tab/).waitFor();
+  // Verrou de SQLite laissé par une page fermée en pleine écriture : sans effet.
+  await second.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const data = await (await root.getDirectoryHandle("data")).getDirectoryHandle("u-fetch");
+    await data.getDirectoryHandle("global.db.lock", { create: true });
+  });
   await page.goto("about:blank");
   await second.getByText("Shop", { exact: true }).first().waitFor();
   await second.close();

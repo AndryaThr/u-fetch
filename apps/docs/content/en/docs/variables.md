@@ -1,3 +1,8 @@
+---
+summary: Write a value once and reuse it everywhere. An environment changes values for a server, and a secret stays in the keychain, out of the files.
+next: authentication.md, scripts.md, git.md
+---
+
 # Variables and secrets
 
 Write `{{name}}` anywhere in a request: address, parameters, headers, body, authentication. Hover over it to see its value and where it comes from.

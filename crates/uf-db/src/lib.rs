@@ -281,6 +281,28 @@ pub struct ItemRef {
     pub item_id: String,
 }
 
+/// Sous WASI, SQLite verrouille une base par un dossier `<base>.lock`. Une page fermée en
+/// pleine écriture le laisse, et la base ne s'ouvrirait plus jamais. Un seul cœur tourne
+/// par navigateur : à la première ouverture d'une base, ce dossier est forcément un reste.
+#[cfg(target_os = "wasi")]
+fn drop_stale_lock(path: &Path) {
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    static OPENED: Mutex<Option<HashSet<std::path::PathBuf>>> = Mutex::new(None);
+    // Le dossier existe déjà ; le fichier, pas toujours.
+    let path = match (path.parent().map(Path::canonicalize), path.file_name()) {
+        (Some(Ok(dir)), Some(name)) => dir.join(name),
+        _ => path.to_owned(),
+    };
+    let mut opened = OPENED.lock().unwrap_or_else(|e| e.into_inner());
+    if opened.get_or_insert_default().insert(path.clone()) {
+        let mut lock = path.into_os_string();
+        lock.push(".lock");
+        // Absent le plus souvent.
+        let _ = std::fs::remove_dir(lock);
+    }
+}
+
 /// Ouvre un fichier de base, dossiers créés, lisible par l'utilisateur seul.
 fn open_file(path: &Path) -> Result<Connection, CoreError> {
     let io = |e: std::io::Error| {
@@ -291,6 +313,8 @@ fn open_file(path: &Path) -> Result<Connection, CoreError> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(io)?;
     }
+    #[cfg(target_os = "wasi")]
+    drop_stale_lock(path);
     let conn = Connection::open(path).map_err(db_error)?;
     #[cfg(unix)]
     {

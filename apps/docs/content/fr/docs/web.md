@@ -1,3 +1,8 @@
+---
+summary: L’essentiel de u-fetch dans un navigateur, sans compte. Un navigateur limite les API qu’il peut appeler ; l’application de bureau n’a pas cette limite.
+next: browser-limits.md, cli/serve.md, installation.md
+---
+
 # Version web
 
 L’[application web](https://u-fetch.herilanto.com/app/) fonctionne entièrement dans votre navigateur : sans compte, et sans serveur qui voie vos données. Une fois ouverte, elle marche hors ligne et s’installe comme une application.

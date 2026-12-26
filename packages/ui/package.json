@@ -5,7 +5,12 @@
   "license": "MIT OR Apache-2.0",
   "exports": {
     ".": "./src/index.tsx",
-    "./styles.css": "./src/theme/tailwind.css"
+    "./styles.css": "./src/theme/tailwind.css",
+    "./theme/*.css": "./src/theme/*.css",
+    "./theme/*": "./src/theme/*.ts",
+    "./ui/*": "./src/ui/*.tsx",
+    "./icons": "./src/icons.tsx",
+    "./site": "./src/site.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

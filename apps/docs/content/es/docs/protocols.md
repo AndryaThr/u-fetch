@@ -1,3 +1,9 @@
+---
+summary: GraphQL, WebSocket, SSE, Socket.IO, MQTT, gRPC, SOAP, modelos de lenguaje y MCP comparten variables, autenticación e historial con las peticiones HTTP.
+badge: desktop
+next: requests.md, authentication.md, mock.md
+---
+
 # Protocolos
 
 Elija el tipo al crear una solicitud. Cada tipo tiene su propia extensión de archivo, y comparte variables, autenticación y scripts con los demás.

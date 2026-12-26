@@ -1,3 +1,9 @@
+---
+summary: Check a response or prepare a request in JavaScript. Scripts run in a sandbox, and only after you approve the collection.
+badge: desktop
+next: automations.md, cli/run.md, plugins.md
+---
+
 # Scripts and tests
 
 Scripts are written in JavaScript. A collection, a folder and a request can each have two of them: one **before the request**, one **after the response**. They run in this order: collection, folders, request.

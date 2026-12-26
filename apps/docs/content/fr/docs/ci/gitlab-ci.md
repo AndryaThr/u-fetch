@@ -1,4 +1,4 @@
-# uFetch dans GitLab CI
+# GitLab CI
 
 ```yaml
 ufetch:

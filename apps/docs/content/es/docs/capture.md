@@ -1,3 +1,9 @@
+---
+summary: Registre el tráfico de un navegador, una aplicación o un emulador, y convierta en peticiones los intercambios que elija.
+badge: desktop
+next: import-export.md, requests.md, settings.md
+---
+
 # Capturar el tráfico
 
 El proxy de captura registra los intercambios HTTP de un navegador, una aplicación o un emulador. Después eliges cuáles se convierten en peticiones de la colección.
