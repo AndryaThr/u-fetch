@@ -8,43 +8,43 @@ Tout ce qui sert à publier u-fetch et son site. Aucun workflow ne part seul, ni
 
 La page de téléchargement est écrite au moment où le site est déployé : sans « site », les liens d'une nouvelle version sont seulement dans le résumé de l'exécution.
 
-| Fichier                                       | Rôle                                                                       |
-| --------------------------------------------- | -------------------------------------------------------------------------- |
-| `nginx.conf`                                  | adresses, en-têtes et limites ; lu aussi par le serveur local des tests    |
-| `u-fetch-api.service`, `api.env.example`      | le serveur du site et ses réglages                                         |
-| `update-api.sh`                               | nouvelle version du serveur, avec retour automatique si elle ne répond pas |
-| `backup.sh`, `u-fetch-backup.{service,timer}` | sauvegarde chiffrée de chaque nuit, gardée 30 jours                        |
-| `restore-site.sh`                             | remet le site d'avant le dernier déploiement                               |
-| `test-install.sh`, `test-upgrade.ps1`         | essais des paquets, lancés par `package.yml`                               |
+| Fichier                                       | Rôle                                                                               |
+| --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `nginx.conf`                                  | le vhost : adresses, en-têtes et limites ; lu aussi par le serveur local des tests |
+| `setup-api.sh`                                | prépare le serveur du site, une fois                                               |
+| `u-fetch-api.service`, `api.env.example`      | le serveur du site et ses réglages                                                 |
+| `update-api.sh`                               | nouvelle version du serveur, avec retour automatique si elle ne répond pas         |
+| `backup.sh`, `u-fetch-backup.{service,timer}` | sauvegarde chiffrée de chaque nuit, gardée 30 jours                                |
+| `restore-site.sh`                             | remet le site d'avant le dernier déploiement                                       |
+| `test-install.sh`, `test-upgrade.ps1`         | essais des paquets, lancés par `package.yml`                                       |
 
 ## 1. Préparer le serveur (une fois)
 
-Un VPS Debian ou Ubuntu, avec le domaine dirigé vers lui. En root, depuis une copie de ce dossier :
+Un VPS Debian ou Ubuntu avec nginx, et Cloudflare qui y dirige `u-fetch.herilanto.com`. `UTILISATEUR` est celui de `VPS_USER` ; celui de TurboDL convient.
+
+### Le site
+
+Il est dans `/var/www/u-fetch`, et les paquets dans `/var/www/u-fetch/downloads/<version>/`. En root, depuis une copie de ce dossier :
 
 ```sh
-apt install nginx certbot rsync curl age
-adduser --gecos '' deploy                                # reçoit les fichiers ; mot de passe long et unique
-adduser --system --group --home /var/lib/u-fetch u-fetch # fait tourner le serveur
-
-install -d -o deploy -g deploy /var/www/u-fetch /var/www/u-fetch/downloads /srv/u-fetch-incoming
-install -d /opt/u-fetch /var/www/letsencrypt
-install -d -m 700 /etc/u-fetch /var/backups/u-fetch
-install -m 600 api.env.example /etc/u-fetch/api.env      # puis y écrire le secret
-install -m 755 update-api.sh /usr/local/sbin/u-fetch-update-api
-install -m 755 backup.sh /usr/local/sbin/u-fetch-backup
-install -m 644 u-fetch-api.service u-fetch-backup.service u-fetch-backup.timer /etc/systemd/system/
-echo 'deploy ALL=(root) NOPASSWD: /usr/local/sbin/u-fetch-update-api ""' > /etc/sudoers.d/u-fetch
-visudo -c
-
-certbot certonly --standalone -d u-fetch.herilanto.com   # avant de démarrer nginx
-certbot reconfigure --cert-name u-fetch.herilanto.com --webroot -w /var/www/letsencrypt --deploy-hook 'systemctl reload nginx'
-cp nginx.conf /etc/nginx/conf.d/u-fetch.conf && nginx -t && systemctl reload nginx
-systemctl daemon-reload && systemctl enable u-fetch-api u-fetch-backup.timer
+install -d -o UTILISATEUR /var/www/u-fetch /var/www/u-fetch/downloads
+cp nginx.conf /etc/nginx/sites-available/u-fetch
+ln -s ../sites-available/u-fetch /etc/nginx/sites-enabled/u-fetch
+nginx -t && systemctl reload nginx
+certbot --nginx -d u-fetch.herilanto.com
 ```
 
-`certbot --standalone` a besoin du port 80 : arrêter nginx le temps de cette commande. Les anciennes versions de `certbot` n'ont pas `reconfigure` : changer alors `authenticator` et `webroot_path` dans `/etc/letsencrypt/renewal/`.
+`certbot` écrit dans le vhost : après une modification de `nginx.conf`, le copier de nouveau puis relancer `certbot --nginx`, en gardant le certificat existant.
 
-La connexion de GitHub se fait par mot de passe, comme pour TurboDL : `PasswordAuthentication yes` pour `deploy` dans la configuration de `sshd`. Pour reprendre l'utilisateur de TurboDL, mettre son nom à la place de `deploy` partout ci-dessus.
+### Le serveur du site (feedback, administration)
+
+Il peut attendre : le site fonctionne sans lui, « serveur » décoché.
+
+```sh
+sh setup-api.sh UTILISATEUR
+```
+
+Après le premier déploiement avec « serveur » coché et la clé de sauvegarde en place : `systemctl enable --now u-fetch-backup.timer`.
 
 **Clé de sauvegarde.** Sur votre ordinateur, pas sur le serveur : `age-keygen -o u-fetch-backup.key`. La ligne « public key » va dans `/etc/u-fetch/backup.pub` ; le fichier reste hors ligne. Sans lui, les sauvegardes sont illisibles, pour vous aussi.
 
@@ -54,7 +54,7 @@ Créer l'environnement `production` (Settings → Environments), avec votre appr
 
 | Secret                                             | Contenu                                                                                                                                                                  |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_PASSWORD` | comme pour TurboDL : adresse, port SSH, utilisateur et mot de passe                                                                                                      |
+| `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_PASSWORD` | comme pour TurboDL : adresse IP du VPS (pas le nom passé par Cloudflare), port SSH, utilisateur et mot de passe                                                          |
 | `VPS_KNOWN_HOSTS` (facultatif, conseillé)          | sans lui, l'identité du serveur n'est pas vérifiée avant d'envoyer le mot de passe ; `ssh-keyscan -p <port> <adresse>`, à comparer à l'empreinte affichée sur le serveur |
 | `MINISIGN_KEY`, `MINISIGN_PASSWORD`                | pour **Release** seulement ; `minisign -G` ; ajouter `minisign.pub` à ce dossier, il sert aussi à vérifier la signature                                                  |
 | `WINGET_TOKEN`, et variable `WINGET_ID`            | après la première demande faite à la main avec `wingetcreate new`                                                                                                        |

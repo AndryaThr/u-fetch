@@ -51,7 +51,8 @@ Nous nous en servons pour corriger et améliorer u-fetch, et pour vous répondre
 - Il ne pose aucun cookie, ne montre aucune publicité et ne charge rien d’un autre domaine.
 - Il retient votre thème et les étapes cochées d’un tutoriel dans le stockage de votre navigateur. Cela n’en sort jamais.
 - Il compte les pages vues et les téléchargements, pour savoir ce qui est lu et quels systèmes comptent. Une visite n’est jamais enregistrée seule : elle ajoute seulement un aux totaux du jour.
-- Votre adresse IP sert en mémoire à limiter les abus et à estimer le nombre de visiteurs du jour, mêlée à une valeur tirée au hasard, changée chaque jour et jamais conservée. Elle n’est jamais écrite, ni dans la base, ni dans un journal.
+- Votre adresse IP sert en mémoire à limiter les abus et à estimer le nombre de visiteurs du jour, mêlée à une valeur tirée au hasard, changée chaque jour et jamais conservée. Elle n’est jamais écrite, ni dans notre base, ni dans nos journaux.
+- Ce site et son application web passent par Cloudflare, qui achemine les échanges et les protège des abus. Cloudflare voit donc votre adresse IP et ce qui transite, feedback compris, selon [sa politique de confidentialité](https://www.cloudflare.com/privacypolicy/).
 - Si votre navigateur envoie « Do Not Track » ou « Global Privacy Control », rien n’est compté.
 
 | Ce qui est compté                                                  | Nom dans la base                                                                                            |
@@ -65,7 +66,7 @@ Nous nous en servons pour corriger et améliorer u-fetch, et pour vous répondre
 
 ## Où, et combien de temps
 
-Tout est sur le serveur de ce site, administré par une seule personne, sans service extérieur. Des copies sont faites chaque jour ; elles sont chiffrées et supprimées après 30 jours.
+Tout est enregistré sur le serveur de ce site, administré par une seule personne. Des copies sont faites chaque jour ; elles sont chiffrées et supprimées après 30 jours.
 
 - E-mail : effacé 90 jours après la clôture du feedback.
 - Feedback : supprimé après 24 mois.

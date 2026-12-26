@@ -51,7 +51,8 @@ We use it to correct and improve u-fetch, and to answer you if you left an email
 - It sets no cookie, shows no advertising and loads nothing from another domain.
 - It remembers your theme and the steps you ticked in a tutorial in the storage of your browser. This never leaves it.
 - It counts page views and downloads, to know what is read and which systems matter. A visit is never recorded as such: it only adds one to the totals of the day.
-- Your IP address is used in memory to limit abuse and to estimate the number of visitors of the day, mixed with a random value that changes every day and is not kept. It is never written, neither in the database nor in a log.
+- Your IP address is used in memory to limit abuse and to estimate the number of visitors of the day, mixed with a random value that changes every day and is not kept. It is never written, neither in our database nor in our logs.
+- This site and its web app go through Cloudflare, which carries the traffic and protects it from abuse. Cloudflare therefore sees your IP address and what passes through, feedback included, under [its privacy policy](https://www.cloudflare.com/privacypolicy/).
 - If your browser sends “Do Not Track” or “Global Privacy Control”, nothing is counted.
 
 | What is counted                                                  | Name in the database                                                                                        |
@@ -65,7 +66,7 @@ We use it to correct and improve u-fetch, and to answer you if you left an email
 
 ## Where, and how long
 
-Everything is on the server of this site, administered by one person, with no outside service. Copies are made every day; they are encrypted and deleted after 30 days.
+Everything is stored on the server of this site, administered by one person. Copies are made every day; they are encrypted and deleted after 30 days.
 
 - Email address: erased 90 days after the feedback is closed.
 - Feedback: deleted after 24 months.

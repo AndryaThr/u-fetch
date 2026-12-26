@@ -51,7 +51,8 @@ Los usamos para corregir y mejorar u-fetch, y para responderle si dejó un corre
 - No pone ninguna cookie, no muestra publicidad y no carga nada de otro dominio.
 - Recuerda su tema y los pasos marcados de un tutorial en el almacenamiento de su navegador. Eso nunca sale de él.
 - Cuenta las páginas vistas y las descargas, para saber qué se lee y qué sistemas importan. Una visita nunca se registra sola: solo suma uno a los totales del día.
-- Su dirección IP sirve en memoria para limitar abusos y estimar el número de visitantes del día, mezclada con un valor al azar que cambia cada día y no se guarda. Nunca se escribe, ni en la base ni en un registro.
+- Su dirección IP sirve en memoria para limitar abusos y estimar el número de visitantes del día, mezclada con un valor al azar que cambia cada día y no se guarda. Nunca se escribe, ni en nuestra base ni en nuestros registros.
+- Este sitio y su aplicación web pasan por Cloudflare, que transporta los datos y los protege de abusos. Cloudflare ve por tanto su dirección IP y lo que pasa por él, comentarios incluidos, según [su política de privacidad](https://www.cloudflare.com/privacypolicy/).
 - Si su navegador envía «Do Not Track» o «Global Privacy Control», no se cuenta nada.
 
 | Qué se cuenta                                                    | Nombre en la base                                                                                           |
@@ -65,7 +66,7 @@ Los usamos para corregir y mejorar u-fetch, y para responderle si dejó un corre
 
 ## Dónde y cuánto tiempo
 
-Todo está en el servidor de este sitio, administrado por una sola persona, sin servicios externos. Cada día se hacen copias; están cifradas y se eliminan a los 30 días.
+Todo se guarda en el servidor de este sitio, administrado por una sola persona. Cada día se hacen copias; están cifradas y se eliminan a los 30 días.
 
 - Correo: se borra 90 días después de cerrar los comentarios.
 - Comentarios: se eliminan a los 24 meses.

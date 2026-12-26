@@ -33,7 +33,7 @@ const maps = new Map(
   ]),
 );
 const HEADERS = [
-  ...NGINX.slice(NGINX.indexOf("listen 443"), NGINX.indexOf("location / { try_files")).matchAll(
+  ...NGINX.slice(NGINX.indexOf("server {"), NGINX.indexOf("location / { try_files")).matchAll(
     /add_header (\S+)\s+(?:"([^"]*)"|(\$\w+)) always;/g,
   ),
 ];
