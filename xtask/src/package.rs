@@ -638,12 +638,13 @@ fn test_nsis(setup: &Path) -> crate::Result {
         ));
     }
     launched?;
-    if existing_install() {
-        return Err("la clé de désinstallation reste après la désinstallation".into());
-    }
-    if start_menu_shortcut().is_some_and(|l| l.exists()) {
-        return Err("le raccourci du menu Démarrer reste après la désinstallation".into());
-    }
+    // Le désinstalleur rend la main avant d'avoir fini, et retire ceux-ci en dernier.
+    wait_until("retrait de la clé de désinstallation", || {
+        !existing_install()
+    })?;
+    wait_until("retrait du raccourci du menu Démarrer", || {
+        !start_menu_shortcut().is_some_and(|l| l.exists())
+    })?;
     if data_before && !data.as_ref().is_some_and(|d| d.exists()) {
         return Err("la désinstallation a supprimé les données de l'utilisateur".into());
     }
@@ -690,7 +691,8 @@ fn test_msi(msi: &Path) -> crate::Result {
         ));
     }
     let mut expected = layout("install-layout-windows.txt")?;
-    expected = expected.replace("uninstall.exe\n", "");
+    // Pas de programme de désinstallation : un raccourci vers `msiexec`.
+    expected = expected.replace("uninstall.exe\n", "Uninstall u-fetch.lnk\n");
     let problems = check_layout(&dir, &expected);
     let launched = launch(&dir.join("u-fetch.exe"));
     let status = Command::new("msiexec")
