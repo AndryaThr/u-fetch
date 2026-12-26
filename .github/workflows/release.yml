@@ -17,7 +17,11 @@ on:
         type: boolean
         default: true
       site:
-        description: Déployer le site, l'application web, l'administration et son serveur
+        description: Déployer le site, l'application web et l'administration
+        type: boolean
+        default: true
+      server:
+        description: Mettre à jour le serveur du site (feedback, administration)
         type: boolean
         default: true
 
@@ -49,6 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
     steps:
       - id: tag
         env:
@@ -56,6 +61,7 @@ jobs:
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Étiquette refusée"; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
   packages:
     needs: version
@@ -66,16 +72,19 @@ jobs:
       packages: write
     with:
       ref: ${{ needs.version.outputs.tag }}
-      publish: ${{ needs.version.outputs.tag }}
+      version: ${{ needs.version.outputs.version }}
+      channel: release
     secrets: inherit
 
   # Après les paquets : la page de téléchargement cite la nouvelle version.
   site:
     needs: [version, packages]
     if: >-
-      ${{ !cancelled() && needs.version.result == 'success' && inputs.site
+      ${{ !cancelled() && needs.version.result == 'success' && (inputs.site || inputs.server)
       && (needs.packages.result == 'success' || !inputs.packages) }}
     uses: ./.github/workflows/deploy-site.yml
     with:
       ref: ${{ needs.version.outputs.tag }}
+      site: ${{ inputs.site }}
+      server: ${{ inputs.server }}
     secrets: inherit

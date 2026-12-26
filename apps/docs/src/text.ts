@@ -225,7 +225,7 @@ const en = {
     copy: "Copy the checksum",
     verify: "Check a file",
     verifyText: "Compare the result of this command with the checksum shown under the file.",
-    nightly: "Nightly build, for testing only",
+    nightly: "Preview build, for testing only",
     systems: { windows: "Windows", linux: "Linux" },
     kinds: {
       installer: "Installer",
@@ -463,7 +463,7 @@ const fr: Text = {
     copy: "Copier l’empreinte",
     verify: "Vérifier un fichier",
     verifyText: "Comparez le résultat de cette commande avec l’empreinte affichée sous le fichier.",
-    nightly: "Version de la nuit, pour les essais seulement",
+    nightly: "Version d’essai, pour les tests seulement",
     systems: { windows: "Windows", linux: "Linux" },
     kinds: {
       installer: "Installeur",
@@ -692,7 +692,7 @@ const es: Text = {
     verify: "Comprobar un archivo",
     verifyText:
       "Compare el resultado de este comando con la huella que aparece debajo del archivo.",
-    nightly: "Versión nocturna, solo para pruebas",
+    nightly: "Versión preliminar, solo para pruebas",
     systems: { windows: "Windows", linux: "Linux" },
     kinds: {
       installer: "Instalador",

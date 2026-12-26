@@ -1,9 +1,28 @@
 name: Nightly
 
-# Lancé à la main seulement, malgré son nom : fuzzing long et paquets d'essai non signés,
-# à prendre dans les artefacts de l'exécution. Rien n'est publié.
+# Lancé à la main seulement, malgré son nom : Actions → Nightly → Run workflow.
+# Version d'essai de `main`, `<version>-nightly.<date>.<commit>`, publiée sur la page de
+# téléchargement du site ; les 7 plus récentes sont gardées. Le site de `main` peut être
+# déployé en même temps : c'est aussi la façon de le corriger entre deux versions.
 on:
   workflow_dispatch:
+    inputs:
+      packages:
+        description: Construire et publier les paquets d'essai
+        type: boolean
+        default: true
+      site:
+        description: Déployer le site, l'application web et l'administration de main (remplace ceux en ligne)
+        type: boolean
+        default: false
+      server:
+        description: Mettre à jour le serveur du site avec celui de main
+        type: boolean
+        default: false
+      fuzz:
+        description: Lancer aussi le fuzzing long (environ deux heures)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,11 +32,56 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: version
+        run: |
+          base=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$base-nightly.$(date -u +%Y%m%d).$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+  packages:
+    needs: version
+    if: inputs.packages
+    uses: ./.github/workflows/package.yml
+    permissions:
+      contents: write
+      packages: write
+    with:
+      ref: ${{ needs.version.outputs.commit }}
+      version: ${{ needs.version.outputs.version }}
+      channel: nightly
+    secrets: inherit
+
+  # Après les paquets : la page de téléchargement cite la nouvelle version d'essai.
+  site:
+    needs: [version, packages]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && (inputs.site || inputs.server)
+      && (needs.packages.result == 'success' || !inputs.packages) }}
+    uses: ./.github/workflows/deploy-site.yml
+    with:
+      ref: ${{ needs.version.outputs.commit }}
+      site: ${{ inputs.site }}
+      server: ${{ inputs.server }}
+    secrets: inherit
+
   fuzz:
+    needs: version
+    if: inputs.fuzz
     runs-on: ubuntu-22.04
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.commit }}
       - uses: ./.github/actions/setup
       # Une demi-heure par famille de parseurs.
       - shell: bash
@@ -27,8 +91,3 @@ jobs:
         with:
           name: fuzz
           path: fuzz.log
-
-  package:
-    uses: ./.github/workflows/package.yml
-    with:
-      ref: ${{ github.sha }}

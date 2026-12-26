@@ -1,7 +1,8 @@
 name: Accès SSH au VPS
 description: >
-  Pose la clé de déploiement et l'empreinte du serveur ; les étapes suivantes
-  emploient `ssh vps` et `rsync … vps:`.
+  Même principe et mêmes secrets que TurboDL : connexion par mot de passe. Les étapes
+  suivantes emploient `ssh vps` et `rsync … vps:` ; le mot de passe est lu dans un
+  fichier privé de la machine de GitHub, jamais sur une ligne de commande.
 
 inputs:
   host:
@@ -11,12 +12,12 @@ inputs:
     default: "22"
   user:
     required: true
-  key:
-    description: Clé privée dédiée au déploiement.
+  password:
     required: true
   known-hosts:
-    description: Empreinte du serveur (`ssh-keyscan`), vérifiée à la main une fois.
-    required: true
+    description: Empreinte du serveur (`ssh-keyscan`) ; vide, celle du premier contact est acceptée.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -26,25 +27,34 @@ runs:
         VPS_HOST: ${{ inputs.host }}
         VPS_PORT: ${{ inputs.port }}
         VPS_USER: ${{ inputs.user }}
-        VPS_SSH_KEY: ${{ inputs.key }}
+        VPS_PASSWORD: ${{ inputs.password }}
         VPS_KNOWN_HOSTS: ${{ inputs.known-hosts }}
       run: |
-        for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+        for name in VPS_HOST VPS_USER VPS_PASSWORD; do
           [ -n "${!name}" ] || { echo "::error::Secret absent : $name"; exit 1; }
         done
         umask 077
         mkdir -p ~/.ssh
-        printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/u-fetch
-        printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/u-fetch-hosts
+        if [ -n "$VPS_KNOWN_HOSTS" ]; then
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/u-fetch-hosts
+        else
+          echo "::warning::VPS_KNOWN_HOSTS absent : l'identité du serveur n'est pas vérifiée"
+          ssh-keyscan -p "${VPS_PORT:-22}" "$VPS_HOST" > ~/.ssh/u-fetch-hosts
+        fi
+        printf '%s\n' "$VPS_PASSWORD" > ~/.ssh/u-fetch-password
+        printf '#!/bin/sh\ncat ~/.ssh/u-fetch-password\n' > ~/.ssh/u-fetch-askpass
+        chmod 700 ~/.ssh/u-fetch-askpass
         cat >> ~/.ssh/config <<EOF
         Host vps
           HostName $VPS_HOST
           Port ${VPS_PORT:-22}
           User $VPS_USER
-          IdentityFile ~/.ssh/u-fetch
-          IdentitiesOnly yes
-          BatchMode yes
+          PreferredAuthentications password
+          PubkeyAuthentication no
+          NumberOfPasswordPrompts 1
           StrictHostKeyChecking yes
           UserKnownHostsFile ~/.ssh/u-fetch-hosts
         EOF
+        export SSH_ASKPASS="$HOME/.ssh/u-fetch-askpass" SSH_ASKPASS_REQUIRE=force
+        printf '%s\n' "SSH_ASKPASS=$SSH_ASKPASS" "SSH_ASKPASS_REQUIRE=force" >> "$GITHUB_ENV"
         ssh vps true

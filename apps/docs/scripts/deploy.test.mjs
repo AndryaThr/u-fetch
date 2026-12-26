@@ -88,6 +88,27 @@ test("une version publiée s'ajoute à la liste, sans doublon", (t) => {
   assert.throws(() => withRelease(old, "../x", dir, "2026-01-02"), /refusée/);
 });
 
+test("les versions d'essai sont à part, et seules les 7 plus récentes restent", (t) => {
+  const dir = temporary(t);
+  const publish = (releases, version) => {
+    writeFileSync(join(dir, `u-fetch-${version}-setup.exe`), "abc");
+    writeFileSync(join(dir, `u-fetch_${version}_amd64.deb`), "abc");
+    return withRelease(releases, version, dir, "2026-01-02");
+  };
+  const stable = [{ version: "0.9.0", channel: "stable", date: "2026-01-01", files: [] }];
+  let releases = stable;
+  for (let day = 1; day <= 8; day++)
+    releases = publish(releases, `0.9.0-nightly.2026010${day}.abcdef0`);
+  assert.equal(releases[0], stable[0]);
+  const nightly = releases.slice(1);
+  assert.deepEqual([nightly.length, nightly[0].channel], [7, "nightly"]);
+  assert.equal(nightly[0].version, "0.9.0-nightly.20260108.abcdef0");
+  assert.equal(nightly.at(-1).version, "0.9.0-nightly.20260102.abcdef0");
+  assert.equal(nightly[0].files.length, 2);
+  // Le même jour, la dernière publiée passe devant.
+  assert.equal(publish(releases, "0.9.0-nightly.20260108.0000000")[1].version.slice(-7), "0000000");
+});
+
 test("release-please change le numéro de chaque crate du dépôt", () => {
   const version = /^\[workspace\.package\]\nversion = "(.+)"/m.exec(read("Cargo.toml"))[1];
   const manifest = JSON.parse(read(".release-please-manifest.json"));

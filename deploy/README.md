@@ -3,8 +3,10 @@
 Tout ce qui sert à publier u-fetch et son site. Aucun workflow ne part seul, ni sur un `git push`, ni sur une demande de fusion, ni à heure fixe. Tout se lance depuis **Actions → (workflow) → Run workflow** :
 
 - **Test** : tous les contrôles, sur la branche choisie ; avec une version de comparaison, le banc de performances aussi ;
-- **Nightly** : fuzzing long et paquets d'essai non signés, à prendre dans les artefacts de l'exécution, sans rien publier ;
-- **Release** : publie une version et déploie le site.
+- **Nightly** : version d'essai de `main`, non signée, publiée sur le site ; les 7 plus récentes sont gardées. À cocher en plus : site de `main`, serveur, fuzzing long ;
+- **Release** : version officielle. À cocher : paquets, site, serveur.
+
+La page de téléchargement est écrite au moment où le site est déployé : sans « site », les liens d'une nouvelle version sont seulement dans le résumé de l'exécution.
 
 | Fichier                                       | Rôle                                                                       |
 | --------------------------------------------- | -------------------------------------------------------------------------- |
@@ -21,7 +23,7 @@ Un VPS Debian ou Ubuntu, avec le domaine dirigé vers lui. En root, depuis une c
 
 ```sh
 apt install nginx certbot rsync curl age
-adduser --disabled-password --gecos '' deploy            # reçoit les fichiers
+adduser --gecos '' deploy                                # reçoit les fichiers ; mot de passe long et unique
 adduser --system --group --home /var/lib/u-fetch u-fetch # fait tourner le serveur
 
 install -d -o deploy -g deploy /var/www/u-fetch /var/www/u-fetch/downloads /srv/u-fetch-incoming
@@ -42,19 +44,20 @@ systemctl daemon-reload && systemctl enable u-fetch-api u-fetch-backup.timer
 
 `certbot --standalone` a besoin du port 80 : arrêter nginx le temps de cette commande. Les anciennes versions de `certbot` n'ont pas `reconfigure` : changer alors `authenticator` et `webroot_path` dans `/etc/letsencrypt/renewal/`.
 
+La connexion de GitHub se fait par mot de passe, comme pour TurboDL : `PasswordAuthentication yes` pour `deploy` dans la configuration de `sshd`. Pour reprendre l'utilisateur de TurboDL, mettre son nom à la place de `deploy` partout ci-dessus.
+
 **Clé de sauvegarde.** Sur votre ordinateur, pas sur le serveur : `age-keygen -o u-fetch-backup.key`. La ligne « public key » va dans `/etc/u-fetch/backup.pub` ; le fichier reste hors ligne. Sans lui, les sauvegardes sont illisibles, pour vous aussi.
 
 ## 2. Préparer GitHub (une fois)
 
 Créer l'environnement `production` (Settings → Environments), avec votre approbation obligatoire si vous voulez confirmer chaque mise en ligne.
 
-| Secret                                  | Contenu                                                                                                                                             |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VPS_HOST`, `VPS_PORT`, `VPS_USER`      | adresse, port SSH et `deploy`                                                                                                                       |
-| `VPS_SSH_KEY`                           | clé privée faite pour cela : `ssh-keygen -t ed25519 -f u-fetch-deploy`, sans phrase secrète ; la moitié publique dans `authorized_keys` de `deploy` |
-| `VPS_KNOWN_HOSTS`                       | `ssh-keyscan -p <port> <adresse>`, à comparer à l'empreinte affichée sur le serveur                                                                 |
-| `MINISIGN_KEY`, `MINISIGN_PASSWORD`     | `minisign -G` ; ajouter `minisign.pub` à ce dossier, il sert aussi à vérifier la signature                                                          |
-| `WINGET_TOKEN`, et variable `WINGET_ID` | après la première demande faite à la main avec `wingetcreate new`                                                                                   |
+| Secret                                             | Contenu                                                                                                                                                                  |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_PASSWORD` | comme pour TurboDL : adresse, port SSH, utilisateur et mot de passe                                                                                                      |
+| `VPS_KNOWN_HOSTS` (facultatif, conseillé)          | sans lui, l'identité du serveur n'est pas vérifiée avant d'envoyer le mot de passe ; `ssh-keyscan -p <port> <adresse>`, à comparer à l'empreinte affichée sur le serveur |
+| `MINISIGN_KEY`, `MINISIGN_PASSWORD`                | pour **Release** seulement ; `minisign -G` ; ajouter `minisign.pub` à ce dossier, il sert aussi à vérifier la signature                                                  |
+| `WINGET_TOKEN`, et variable `WINGET_ID`            | après la première demande faite à la main avec `wingetcreate new`                                                                                                        |
 
 Dans Settings → Actions → General, autoriser GitHub Actions à créer des demandes de fusion : **Release** en a besoin. Ne pas rendre les contrôles de **Test** obligatoires sur `main` : une fusion attendrait qu'on les lance à la main.
 

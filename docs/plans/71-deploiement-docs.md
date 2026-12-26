@@ -30,8 +30,8 @@ turbodl utilise un mot de passe (`sshpass`) ; une clé SSH dédiée au déploiem
 
 ## Décisions (26/12/2026)
 - **Un seul workflow, `deploy-site.yml`**, pour le site, `/app/`, `/admin/` et `u-fetch-api` (plans 73 et 80). Depuis le plan 81, une seule commande construit les trois premiers dans un même dossier : deux workflows se supprimeraient leurs fichiers.
-- **Pas de déploiement la nuit** : le site décrirait des fonctions absentes des paquets publiés, et le serveur changerait sans version. Le site se déploie avec une version, ou seul depuis `release.yml` avec une étiquette existante.
+- **Déploiement** depuis `release.yml` (étiquette) ou `nightly.yml` (`main`), toujours à la main. Le site et le serveur sont deux cases séparées, décochées dans `nightly.yml`.
 - **Ordre** : construction et vérifications, puis serveur (retour automatique s'il ne répond pas), puis site, puis contrôle en ligne avec `apps/web/e2e/online.mjs`.
-- **Clé SSH dédiée** au lieu du mot de passe de turbodl. L'utilisateur `deploy` n'a qu'un droit de root : lancer `u-fetch-update-api`, sans argument.
+- **Mot de passe SSH**, comme TurboDL (plan 70). L'utilisateur `deploy` n'a qu'un droit de root : lancer `u-fetch-update-api`, sans argument.
 - **Retour arrière** : `ssh <vps> sh -s < deploy/restore-site.sh`.
 - La page de téléchargement est construite avec le `versions.json` du serveur, lu au début du déploiement.

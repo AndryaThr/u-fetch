@@ -32,8 +32,8 @@ Sans signature Authenticode, SmartScreen avertit à l'installation (plan 72).
 Fichiers : `release.yml`, `package.yml`, `release-please-config.json`, `apps/docs/scripts/versions.mjs` (essayé), `deploy/test-install.sh` et `deploy/test-upgrade.ps1`. Aucun critère n'est coché : tous demandent GitHub, le VPS ou une clé.
 
 - **Lancement à la main seulement**, comme turbodl : un `push` sur `main` ne publie jamais rien.
-- **Clé SSH dédiée**, pas de mot de passe : la question du plan 71 est tranchée. Secret `VPS_SSH_KEY` à la place de `VPS_PASSWORD` ; l'empreinte du serveur est obligatoire.
-- **Canal `nightly`** : non publié. Un MSI n'accepte pas de numéro `0.2.0-nightly`, et la page de téléchargement ne doit proposer que des versions essayées.
+- **Accès au serveur par mot de passe**, avec les mêmes secrets que TurboDL (demande de l'utilisateur, à la place de la clé dédiée d'abord prévue). `VPS_KNOWN_HOSTS` est facultatif, avec un avertissement s'il manque.
+- **Canal `nightly`** : `0.2.0-nightly.<date>.<commit>`, comme TurboDL, dans `downloads/<version>/`, les 7 plus récentes gardées ; ni signature, ni GitHub Releases, ni image du CLI. Un MSI n'accepte pas ce numéro : il n'est que dans le nom des fichiers, l'application affiche `0.2.0`.
 - **Ordre** : tout est construit, installé et mis à jour depuis la version précédente avant la première écriture vers l'extérieur ; `versions.json` est écrit en dernier.
 - **SBOM** : un seul fichier CycloneDX pour Rust et npm, tiré des fichiers de verrou.
 - **Version web** : `cargo xtask package` écrit aussi `u-fetch-web-<version>.zip`, sous Windows seulement ; elle ne dépend pas du système.

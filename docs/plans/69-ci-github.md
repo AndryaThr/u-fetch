@@ -36,6 +36,6 @@ Fichiers : `.github/workflows/test.yml`, `nightly.yml` et `.github/actions/setup
 - **Tout est manuel** (demande de l'utilisateur) : aucun workflow ne part sur un push, une demande de fusion ou à heure fixe. `package.yml` et `deploy-site.yml` ne sont appelés que par un workflow lancé à la main. En contrepartie, rien n'empêche de fusionner sans avoir lancé `test.yml`.
 - **Banc** : la référence du dépôt vient d'un autre ordinateur. `test.yml` mesure donc la version donnée dans `base`, puis la branche choisie, à la suite, sur la même machine : la différence entre machines disparaît, et aucune référence n'est à stocker.
 - **`cargo audit`** : non ajouté, `cargo deny` contrôle déjà les avis de sécurité dans `cargo xtask check`.
-- **`nightly.yml`** ne publie rien : paquets non signés et rapport de fuzzing dans les artefacts de l'exécution. Il n'appelle pas le déploiement du site (plan 71).
+- **`nightly.yml`**, comme celui de TurboDL : publie une version d'essai de `main` et, si c'est coché, déploie le site ou le serveur (plans 70 et 71). Le fuzzing long est une case à part.
 - **Recettes du plan 57** : pas rejouées par `test.yml`. Elles emploient `ufetch` publié (image ou archive), qui n'existe pas encore.
 - **À régler sur GitHub** : voir [deploy/README.md](../../deploy/README.md).

@@ -1,14 +1,22 @@
 name: Deploy site
 
-# Réutilisable, appelé par Release : site, `/app/`, `/admin/` et u-fetch-api, construits
-# ensemble depuis la même étiquette. Une construction en échec n'atteint pas le serveur.
+# Réutilisable, appelé par Release (étiquette) et Nightly (`main`) : le site avec `/app/`
+# et `/admin/`, et u-fetch-api. Une construction en échec n'atteint pas le serveur.
 on:
   workflow_call:
     inputs:
       ref:
-        description: Étiquette à déployer
+        description: Commit ou étiquette à déployer
         required: true
         type: string
+      site:
+        description: Déployer le site, `/app/` et `/admin/`
+        required: true
+        type: boolean
+      server:
+        description: Mettre à jour u-fetch-api
+        required: true
+        type: boolean
 
 permissions:
   contents: read
@@ -36,35 +44,45 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           port: ${{ secrets.VPS_PORT }}
           user: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
+          password: ${{ secrets.VPS_PASSWORD }}
           known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
 
-      - name: Construire
+      - name: Construire le site
+        if: inputs.site
         run: |
           # Les versions déjà publiées, que la page de téléchargement affiche.
           ssh vps "cat '$DEPLOY_PATH/downloads/versions.json' 2>/dev/null || echo '{\"releases\":[]}'" > "$RUNNER_TEMP/versions.json"
           cargo xtask web-core
           # `build.mjs` vérifie les fichiers clés et chaque lien interne.
           VERSIONS="$RUNNER_TEMP/versions.json" yarn site:build
-          cargo build --locked --profile release-cli -p u-fetch-api --target x86_64-unknown-linux-musl
           for file in app/index.html app/sw.js admin/index.html; do
             [ -s "$DIST/$file" ] || { echo "::error::$file manque"; exit 1; }
           done
 
+      - name: Construire le serveur
+        if: inputs.server
+        run: cargo build --locked --profile release-cli -p u-fetch-api --target x86_64-unknown-linux-musl
+
       - name: Contrôler le serveur
+        env:
+          FOLDERS: ${{ inputs.site && '/var/www/u-fetch' || '' }} ${{ inputs.server && '/srv/u-fetch-incoming' || '' }}
         run: |
           ssh vps "command -v rsync >/dev/null" \
             || { echo "::error::rsync manque sur le serveur"; exit 1; }
-          ssh vps "test -w '$DEPLOY_PATH' && test -w /srv/u-fetch-incoming" \
-            || { echo "::error::Dossier absent ou non accessible en écriture : voir deploy/README.md"; exit 1; }
+          for folder in $FOLDERS; do
+            ssh vps "test -w '$folder'" \
+              || { echo "::error::$folder absent ou non accessible en écriture : voir deploy/README.md"; exit 1; }
+          done
 
       # Avant le site, qui l'appelle ; revient seul à la version d'avant s'il ne répond pas.
       - name: Serveur
+        if: inputs.server
         run: |
           rsync target/x86_64-unknown-linux-musl/release-cli/u-fetch-api vps:/srv/u-fetch-incoming/
           ssh vps sudo -n /usr/local/sbin/u-fetch-update-api
 
       - name: Site
+        if: inputs.site
         run: |
           # Paquets publiés : ni sauvegardés ici, ni remplacés, ni supprimés.
           ssh vps "mkdir -p ~/u-fetch-backup && rsync -rlt --delete --exclude='/downloads/*/' --exclude=/downloads/versions.json --exclude=/.well-known/ '$DEPLOY_PATH/' ~/u-fetch-backup/"
@@ -72,9 +90,14 @@ jobs:
             --exclude=/downloads/versions.json --filter='P /downloads/*/' \
             "$DIST/" "vps:$DEPLOY_PATH/"
 
-      - name: Vérifier en ligne
+      - name: Vérifier le serveur en ligne
+        if: inputs.server
+        run: curl --fail --silent --show-error --output /dev/null --retry 3 "$SITE/api/health"
+
+      - name: Vérifier le site en ligne
+        if: inputs.site
         run: |
-          for path in / /fr/ /es/ /docs/getting-started/ /downloads/ /downloads/versions.json /app/ /admin/ /api/health; do
+          for path in / /fr/ /es/ /docs/getting-started/ /downloads/ /app/ /admin/; do
             curl --fail --silent --show-error --output /dev/null --retry 3 "$SITE$path" \
               || { echo "::error::$path ne répond pas. Retour : ssh <vps> sh -s < deploy/restore-site.sh"; exit 1; }
           done
