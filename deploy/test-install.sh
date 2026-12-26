@@ -28,5 +28,6 @@ app=$(command -v u-fetch)
 # Toutes ses bibliothèques sont là.
 if ldd "$app" | grep 'not found'; then exit 1; fi
 remove "$new"
+hash -r # `dash` rendrait sinon l'emplacement retenu de `ufetch`, déjà lancé
 if command -v u-fetch || command -v ufetch; then exit 1; fi
 grep garde "$data/temoin"
