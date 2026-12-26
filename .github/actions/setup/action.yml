@@ -17,8 +17,13 @@ runs:
         rustup show active-toolchain || rustup toolchain install
         if [ "$RUNNER_OS" = Linux ]; then rustup target add x86_64-unknown-linux-musl; fi
     - uses: Swatinem/rust-cache@v2
+    # Node d'abord : Corepack pose son Yarn à côté de lui, devant celui de la machine.
+    # Le cache vient après, car il interroge `yarn`.
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
     - shell: bash
-      run: corepack enable
+      run: corepack enable && yarn --version
     - uses: actions/setup-node@v4
       with:
         node-version: 22
