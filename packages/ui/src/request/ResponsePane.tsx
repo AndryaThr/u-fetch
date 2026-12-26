@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type {
   BodyFormat,
   CoreError,
@@ -26,13 +26,24 @@ import {
   bodyPath,
   formatMs,
   formatSize,
+  HEX_ROW,
   hexDump,
+  linesPath,
   statusColor,
   type ResponseViewState,
 } from "./response";
 import { PathTools, SnapshotDialog } from "./responseTools";
 import { ScriptConsole } from "./ScriptConsole";
+import { ImageView, MAX_FILE_PREVIEW } from "./FilePreview";
 import { PageView } from "./PageView";
+import {
+  FileCard,
+  Receiving,
+  ReceptionNotice,
+  TimeoutButton,
+  type ReceptionActions,
+} from "./Receiving";
+import type { RunState } from "./runs";
 import { VirtualViewer } from "./VirtualViewer";
 import { VisualizerView } from "./VisualizerView";
 import { FaultView, XmlTree } from "./XmlResponse";
@@ -49,6 +60,7 @@ import {
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
 const LlmReplyView = lazy(() => import("../llm/LlmReplyView"));
 const InspectionView = lazy(() => import("./InspectionView"));
+const PdfView = lazy(() => import("./PdfView"));
 
 /** Octets lus d'un body affiché en entier ; au-delà du seuil, visualiseur virtuel. */
 const MAX_PREVIEW = 1_000_000;
@@ -87,6 +99,7 @@ interface ResponseActions {
   onSnapshot(execId: number, meta: ResponseMeta, name: string, ignore: string[]): Promise<string>;
   /** Charge les images, styles et polices d'une page ; `null` si rien ne l'a demandé. */
   onPage(execId: number, url: string, type: string, asked: boolean): Promise<PagePreview | null>;
+  reception: ReceptionActions;
 }
 
 /** Dernière réponse : état de l'envoi, puis corps, en-têtes, cookies, temps et tests. */
@@ -100,9 +113,16 @@ export function ResponsePane({
   onContinue,
   onSnapshot,
   onPage,
+  reception,
+  saving,
+  notice,
+  onCancel,
 }: ResponseActions & {
   state: ResponseViewState;
   execId?: number;
+  saving?: RunState["saving"];
+  notice?: CoreError;
+  onCancel(): void;
   reports: readonly ScriptReport[];
 }) {
   const { t, error } = useApp().i18n;
@@ -137,13 +157,18 @@ export function ResponsePane({
         </>
       ) : (
         <>
-          {state.phase === "sending" && <Pending state={state} />}
+          {state.phase === "sending" && (
+            <Receiving state={state} saving={saving} {...reception} onCancel={onCancel} />
+          )}
           {state.phase === "cancelled" && (
             <Empty illustration="no-response" text={t("request-response-cancelled")} />
           )}
           {state.phase === "failed" && (
             <div role="alert" className="flex min-h-0 flex-1 flex-col">
               <Empty illustration="offline" text={state.error ? error(state.error) : ""}>
+                {state.error?.code === "http-timeout" && (
+                  <TimeoutButton onTimeout={reception.onTimeout} />
+                )}
                 {state.error && <ErrorDetails errors={[state.error]} />}
               </Empty>
             </div>
@@ -153,6 +178,9 @@ export function ResponsePane({
       {state.phase === "done" && state.meta && (
         <Done
           key={execId}
+          reception={reception}
+          saving={saving}
+          notice={notice}
           meta={state.meta}
           events={state.events}
           execId={execId}
@@ -177,29 +205,6 @@ function EventsView({ events }: { events: readonly RealtimeEvent[] }) {
   );
 }
 
-function Pending({ state }: { state: ResponseViewState }) {
-  const { i18n, language } = useApp();
-  const { t } = i18n;
-  const { dns, connected, tls } = state.stages;
-  const stages = [
-    dns !== undefined && t("request-response-stage-dns", { ms: formatMs(dns, language) }),
-    connected !== undefined &&
-      t("request-response-stage-connect", { ms: formatMs(connected, language) }),
-    tls !== undefined && t("request-response-stage-tls", { ms: formatMs(tls, language) }),
-    state.progress &&
-      t("request-response-progress", {
-        down: formatSize(state.progress.down, language),
-        up: formatSize(state.progress.up, language),
-      }),
-  ].filter(Boolean);
-  return (
-    <div role="status" className="flex flex-1 flex-col items-center justify-center gap-2">
-      <p className="font-semibold">{t("request-response-sending")}</p>
-      <p className="text-fg-muted">{stages.join(" · ")}</p>
-    </div>
-  );
-}
-
 function Done({
   meta,
   events,
@@ -211,7 +216,12 @@ function Done({
   onContinue,
   onSnapshot,
   onPage,
+  reception,
+  saving,
+  notice,
 }: ResponseActions & {
+  saving?: RunState["saving"];
+  notice?: CoreError;
   meta: ResponseMeta;
   events?: readonly RealtimeEvent[];
   execId?: number;
@@ -274,13 +284,7 @@ function Done({
     action().catch((reason: CoreError) => setSaveError(reason));
   };
   const save = (format: BodyFormat | null) =>
-    run(() =>
-      transport.responseSave(
-        execId!,
-        `response.${extension === "javascript" ? "js" : extension}`,
-        format,
-      ),
-    );
+    run(() => transport.responseSave(execId!, meta.fileName, format));
   const copy = (format: BodyFormat | null) =>
     run(async () => {
       if ((meta.size ?? 0) > MAX_COPIED) throw { code: "response-too-large-to-copy", args: {} };
@@ -303,7 +307,15 @@ function Done({
     <Tabs
       className="uf-anim-appear"
       defaultValue={
-        meta.llm ? "reply" : events ? "events" : preferred === "table" ? "pretty" : preferred
+        meta.llm
+          ? "reply"
+          : events
+            ? "events"
+            : previewOf(type) && !meta.saved
+              ? "preview"
+              : preferred === "table"
+                ? "pretty"
+                : preferred
       }
     >
       <PaneHeader className="flex-wrap gap-y-0 pl-1">
@@ -438,6 +450,7 @@ function Done({
           {copied && t("viewer-copied")}
         </span>
       </PaneHeader>
+      <ReceptionNotice meta={meta} notice={notice} {...reception} />
       <ErrorText error={saveError} className="px-3 py-2" />
       {toolsOpen && execId !== undefined && (
         <PathTools
@@ -476,6 +489,8 @@ function Done({
             execId={execId}
             mode={mode}
             display={display}
+            saving={saving}
+            onSave={() => save(null)}
             preview={(html) => (
               <PageView
                 html={html}
@@ -542,7 +557,7 @@ function Done({
       <TabsContent value="tests" className="flex flex-col gap-1.5 p-3">
         {errors.map((failure, index) => (
           <p key={index} className="text-danger">
-            {failure.message}
+            {failure.message || i18n.error({ code: failure.code ?? "script-error", args: {} })}
           </p>
         ))}
         {tests.map((test, index) => (
@@ -651,6 +666,36 @@ interface BodyProps {
   display: ResponseDisplay;
   /** Contenu de l'aperçu, d'après le texte reçu. */
   preview(text: string): ReactNode;
+  saving?: RunState["saving"];
+  onSave(): void;
+}
+
+/** Aperçu propre à un type de fichier. */
+function previewOf(type: string): "image" | "pdf" | undefined {
+  if (type.startsWith("image/")) return "image";
+  return type.startsWith("application/pdf") ? "pdf" : undefined;
+}
+
+const TEXTUAL = /^text\/|json|xml|javascript|yaml|graphql|x-www-form-urlencoded|^multipart\//;
+const BINARY = /^(image|audio|video|font)\/|^application\/(pdf|zip|gzip|wasm|x-tar|x-7z|vnd\.)/;
+
+/** Vrai si le body ne se lit pas comme du texte ; `undefined` : pas encore su. */
+function useBinary(type: string, execId: number | undefined): boolean | undefined {
+  const { transport } = useApp();
+  const told = TEXTUAL.test(type) ? false : BINARY.test(type) ? true : undefined;
+  const [found, setFound] = useState<boolean>();
+  useEffect(() => {
+    if (told !== undefined || execId === undefined) return;
+    const controller = new AbortController();
+    transport
+      .readBody(bodyPath(execId, 0, 1024), controller.signal)
+      .then((response) => response.arrayBuffer())
+      // Le début suffit : un texte n'a pas d'octet nul.
+      .then((bytes) => setFound(new Uint8Array(bytes).includes(0)))
+      .catch(() => !controller.signal.aborted && setFound(false));
+    return () => controller.abort();
+  }, [transport, execId, told]);
+  return told ?? found;
 }
 
 function Body({ execId, ...props }: BodyProps & { execId?: number }) {
@@ -658,12 +703,66 @@ function Body({ execId, ...props }: BodyProps & { execId?: number }) {
   const { meta, mode, display } = props;
   const size = meta.size ?? 0;
   const threshold = useThreshold();
+  const type = contentType(meta);
+  const binary = useBinary(type, meta.saved || size === 0 ? undefined : execId);
+  if (meta.saved) {
+    return <FileCard meta={meta} type={type} location={props.saving?.location} />;
+  }
   if (size === 0) return <p className="p-3 text-fg-muted">{t("request-response-body-empty")}</p>;
   if (execId === undefined) return null;
+  const file = previewOf(type);
+  if (mode === "preview" && file && size <= MAX_FILE_PREVIEW) {
+    return file === "image" ? (
+      <ImageView execId={execId} type={type} name={meta.fileName} />
+    ) : (
+      <Suspense
+        fallback={<p className="p-3 text-fg-muted">{t("request-response-loading-body")}</p>}
+      >
+        <PdfView execId={execId} />
+      </Suspense>
+    );
+  }
+  if (mode === "hex" && size > MAX_PREVIEW) {
+    return <LargeHex execId={execId} size={size} display={display} />;
+  }
+  if (mode !== "hex" && binary === undefined) {
+    return <p className="p-3 text-fg-muted">{t("request-response-loading-body")}</p>;
+  }
+  if (mode !== "hex" && binary) {
+    return <FileCard meta={meta} type={type} onSave={props.onSave} />;
+  }
   return size > threshold && (mode === "pretty" || mode === "raw") ? (
     <LargeBody execId={execId} mode={mode} display={display} />
   ) : (
     <SmallBody {...props} execId={execId} />
+  );
+}
+
+/** Dump hexadécimal de tout le body, lu par fenêtres. */
+function LargeHex({
+  execId,
+  size,
+  display,
+}: {
+  execId: number;
+  size: number;
+  display: ResponseDisplay;
+}) {
+  const { i18n, transport } = useApp();
+  const read = useCallback(
+    async (start: number, count: number) => {
+      const response = await transport.readBody(bodyPath(execId, start * HEX_ROW, count * HEX_ROW));
+      return hexDump(new Uint8Array(await response.arrayBuffer()), start * HEX_ROW).split("\n");
+    },
+    [transport, execId],
+  );
+  return (
+    <VirtualViewer
+      read={read}
+      lines={Math.ceil(size / HEX_ROW)}
+      label={i18n.t("viewer-tab-hex")}
+      display={{ ...display, lineNumbers: false }}
+    />
   );
 }
 
@@ -692,6 +791,14 @@ function LargeBody({
       live = false;
     };
   }, [transport, execId, pretty, indent, sortKeys]);
+  const view = info?.view;
+  const read = useCallback(
+    async (start: number, count: number) => {
+      const response = await transport.readBody(linesPath(execId, start, count, view ?? ""));
+      return (await response.json()) as string[];
+    },
+    [transport, execId, view],
+  );
   if (error) {
     return (
       <p role="alert" className="p-3 text-danger">
@@ -703,8 +810,7 @@ function LargeBody({
   return (
     <VirtualViewer
       key={info.view}
-      execId={execId}
-      view={info.view}
+      read={read}
       lines={info.lines ?? 0}
       label={t(mode === "pretty" ? "viewer-tab-pretty" : "viewer-tab-raw")}
       display={display}

@@ -100,6 +100,7 @@ fn invoke<R: Runtime>(commands: &[Command], invoke: tauri::ipc::Invoke<R>) -> bo
 }
 
 /// `frame.html`, dans une origine opaque : ni IPC, ni données de l'application.
+#[cfg(any(test, not(feature = "spike")))]
 fn frame() -> tauri::http::Response<Vec<u8>> {
     let page = include_bytes!("../../../../packages/ui/src/request/frame.html");
     let mut response = tauri::http::Response::new(page.to_vec());

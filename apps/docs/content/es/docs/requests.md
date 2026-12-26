@@ -28,6 +28,18 @@ La vista previa HTML nunca ejecuta los scripts de la página, salvo si lo autori
 
 Las imágenes, los estilos y las fuentes de la página solo se cargan si lo pide, con **Cargar** o, para un sitio elegido, **Siempre**. u-fetch los solicita con el proxy y los certificados de la solicitud, sin cookies ni autenticación. Una página pública no puede hacer que se contacte una dirección de su equipo o de su red. La pestaña **Inspección** enumera estas solicitudes, también las que han fallado.
 
+## Descargar un archivo grande
+
+En cuanto el tamaño anunciado de una respuesta supera los 100 MB, o la cantidad recibida pasa ese umbral, u-fetch se detiene y le pregunta qué hacer: **Guardar en un archivo**, **Recibir de todos modos** o **Cancelar**. El umbral se ajusta en la configuración de las respuestas; 0 desactiva la pregunta. La herramienta de línea de comandos, las automatizaciones y las pruebas de carga no preguntan nada.
+
+**Enviar y guardar en un archivo**, en el menú junto a **Enviar**, escribe la respuesta directamente en el archivo elegido, sin guardarla en memoria. Los scripts y las pruebas se ejecutan entonces sin el cuerpo de la respuesta, igual que por encima de 32 MB.
+
+El tiempo de espera predeterminado de 30 segundos no corta un archivo que sigue llegando: después de los encabezados, solo cuenta el tiempo sin ningún dato. Un tiempo de espera elegido por usted vale para todo el envío.
+
+Una respuesta cancelada o interrumpida sigue siendo legible, marcada como incompleta. **Reanudar** pide el resto si el servidor lo permite; si lo envía todo de nuevo, u-fetch se lo indica.
+
+Un texto enviado por partes se muestra mientras llega. En un flujo sin fin, **Cancelar** conserva lo que ya ha llegado.
+
 ## Guardar y comparar
 
 - Los **ejemplos** son respuestas guardadas. Documentan la solicitud y alimentan el [servidor mock](mock.md).

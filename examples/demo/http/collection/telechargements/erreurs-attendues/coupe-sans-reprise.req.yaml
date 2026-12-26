@@ -1,0 +1,12 @@
+format: 1
+id: 01KDX216DW908K53YQ64FG1V1S
+name: Coupé, sans reprise possible
+order: a1
+method: GET
+url: "{{baseUrl}}/file/5000000"
+params:
+  - name: cut
+    value: "2000000"
+  - name: ranges
+    value: "0"
+docs: Le serveur ne sait pas envoyer la suite ; la réception recommence depuis le début.

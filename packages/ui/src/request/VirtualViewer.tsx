@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useApp } from "../context";
 import { cn } from "../ui/cn";
-import { linesPath } from "./response";
 import { tabSizeOf, type ResponseDisplay } from "./ResponseFormat";
 
 /** Hauteur d'une ligne (px), fixe pour calculer la position sans mesurer. */
@@ -19,20 +17,17 @@ const MAX_CHUNKS = 8;
  * une `key` par réponse et par mode : les fenêtres lues lui appartiennent.
  */
 export function VirtualViewer({
-  execId,
-  view,
+  read,
   lines,
   label,
   display,
 }: {
-  execId: number;
-  /** Vue préparée par `responseLines`. */
-  view: string;
+  /** Lit `count` lignes à partir de `start` ; stable d'un rendu à l'autre. */
+  read(start: number, count: number): Promise<string[]>;
   lines: number;
   label: string;
   display: ResponseDisplay;
 }) {
-  const { transport } = useApp();
   const scroller = useRef<HTMLDivElement>(null);
   const pending = useRef(new Set<number>());
   const [chunks, setChunks] = useState<ReadonlyMap<number, string[]>>(new Map());
@@ -59,9 +54,7 @@ export function VirtualViewer({
     for (const n of new Set([from, to])) {
       if (chunks.has(n) || pending.current.has(n)) continue;
       pending.current.add(n);
-      transport
-        .readBody(linesPath(execId, n * CHUNK, CHUNK, view))
-        .then((response) => response.json() as Promise<string[]>)
+      read(n * CHUNK, CHUNK)
         .then((text) =>
           setChunks((map) => {
             const next = new Map(map).set(n, text);
@@ -72,7 +65,7 @@ export function VirtualViewer({
         .catch(() => {})
         .finally(() => pending.current.delete(n));
     }
-  }, [transport, chunks, from, to, execId, view]);
+  }, [read, chunks, from, to]);
 
   return (
     <div

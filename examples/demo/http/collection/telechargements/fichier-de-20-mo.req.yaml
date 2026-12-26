@@ -1,0 +1,13 @@
+format: 1
+id: 01KDXD0P74N1ST0KPC5XV16TQY
+name: Fichier de 20 Mo
+order: a0
+method: GET
+url: "{{baseUrl}}/file/20971520"
+params:
+  - name: name
+    value: vingt-mo.bin
+expect:
+  status:
+    - 200
+docs: « Envoyer et enregistrer » l'écrit directement dans un fichier.

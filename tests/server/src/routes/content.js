@@ -8,8 +8,32 @@ const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 );
-const PDF_BODY =
-  "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+/** PDF de deux pages, un titre sur chacune. */
+const PDF_BODY = (() => {
+  const page = (n) => {
+    const text = `0.15 0.39 0.92 rg 40 700 200 60 re f 1 g BT /F1 28 Tf 56 720 Td (u-fetch ${n}) Tj ET`;
+    return [
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R>>>>/Contents ${2 * n + 3} 0 R>>`,
+      `<</Length ${text.length}>>stream\n${text}\nendstream`,
+    ];
+  };
+  const objects = [
+    "<</Type/Catalog/Pages 2 0 R>>",
+    "<</Type/Pages/Kids[4 0 R 6 0 R]/Count 2>>",
+    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ...page(1),
+    ...page(2),
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((object, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj${object}endobj\n`;
+    return `${String(at).padStart(10, "0")} 00000 n \n`;
+  });
+  const table = out.length;
+  const size = objects.length + 1;
+  return `${out}xref\n0 ${size}\n0000000000 65535 f \n${offsets.join("")}trailer<</Size ${size}/Root 1 0 R>>\nstartxref\n${table}\n%%EOF\n`;
+})();
 
 const CSV_BODY =
   'id,nom,prix,remarque\n1,Chaise,49.9,"solide, légère"\n2,Table,129,"dit ""la grande"""\n3,Lampe,19.5,\n';
@@ -90,7 +114,7 @@ export function contentRoutes(router) {
         .writeHead(200, { "content-type": "image/png", "content-length": PNG_1X1.length })
         .end(PNG_1X1);
     })
-    .add("GET", "/pdf", "PDF minimal", (ctx) => {
+    .add("GET", "/pdf", "PDF de deux pages", (ctx) => {
       const body = Buffer.from(PDF_BODY);
       ctx.res
         .writeHead(200, { "content-type": "application/pdf", "content-length": body.length })

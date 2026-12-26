@@ -17,7 +17,7 @@ use curl::multi::{Easy2Handle, Multi, MultiWaker};
 use uf_model::CoreError;
 use uf_model::settings::{HttpVersion, IpPreference, RequestDefaults, TlsVersion};
 
-use crate::body::BodyStore;
+use crate::body::{BodyStore, Destination};
 use crate::http::{
     ExecEvent, ExecId, Header, Live, Measured, PartValue, Received, RequestBody, ResolvedRequest,
     Sink, Timings, Transfer, body_file_error, conclude, ms, report_phases,
@@ -36,6 +36,7 @@ enum Command {
     ),
     Cancel(ExecId),
     Resume(ExecId),
+    Accept(ExecId, Option<Destination>),
     Stop,
 }
 
@@ -110,6 +111,12 @@ impl Backend {
     pub fn resume(&self, id: ExecId) {
         if !self.quic.resume(id) {
             self.command(Command::Resume(id));
+        }
+    }
+
+    pub fn accept(&self, id: ExecId, destination: Option<Destination>) {
+        if let Err(destination) = self.quic.accept(id, destination) {
+            self.command(Command::Accept(id, destination));
         }
     }
 
@@ -261,7 +268,12 @@ fn map_error(e: &curl::Error) -> CoreError {
     let message = e
         .extra_description()
         .map_or_else(|| e.description().to_owned(), str::to_owned);
-    CoreError::new(code).arg("message", message)
+    let error = CoreError::new(code).arg("message", message);
+    // Délai de connexion : rien n'est encore arrivé.
+    if code == "http-timeout" {
+        return error.arg("received", 0);
+    }
+    error
 }
 
 fn curl_error(e: curl::Error) -> CoreError {
@@ -379,7 +391,12 @@ pub fn attach<H: Handler>(
     easy: &mut Easy2<H>,
     request: &ResolvedRequest,
 ) -> Result<Attached, CoreError> {
-    apply(easy, request, system_proxy(request))
+    let attached = apply(easy, request, system_proxy(request))?;
+    if let Some(ms) = request.settings.timeout_ms {
+        easy.timeout(Duration::from_millis(ms))
+            .map_err(curl_error)?;
+    }
+    Ok(attached)
 }
 
 /// Erreur de libcurl, avec un code stable.
@@ -489,9 +506,6 @@ fn apply<H: Handler>(
         other => easy.custom_request(other).map_err(curl_error)?,
     }
 
-    if let Some(t) = s.timeout_ms {
-        easy.timeout(Duration::from_millis(t)).map_err(curl_error)?;
-    }
     if let Some(t) = s.connect_timeout_ms {
         easy.connect_timeout(Duration::from_millis(t))
             .map_err(curl_error)?;
@@ -653,6 +667,9 @@ struct Shared {
     alternatives: Alternatives,
 }
 
+/// Période de relève des transferts, qui bornent aussi leur propre délai.
+const TICK: Duration = Duration::from_millis(100);
+
 /// Boucle du thread moteur.
 fn run(multi: Multi, rx: mpsc::Receiver<Command>, shared: Shared) {
     // TLS de chaque connexion ouverte, par son numéro : une connexion qui
@@ -688,12 +705,17 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, shared: Shared) {
                     if let Some(handle) = active.remove(&id)
                         && let Ok(easy) = multi.remove2(handle)
                     {
-                        (easy.get_ref().transfer.sink)(ExecEvent::Cancelled);
-                        recycle(easy, &mut pool);
+                        finish(id, easy, Err(None), &shared, &mut wires, &mut pool);
                     }
                 }
                 Command::Resume(id) => {
                     if let Some(handle) = active.get(&id) {
+                        let _ = handle.unpause_write();
+                    }
+                }
+                Command::Accept(id, destination) => {
+                    if let Some(handle) = active.get_mut(&id) {
+                        handle.get_mut().transfer.accept(destination);
                         let _ = handle.unpause_write();
                     }
                 }
@@ -718,9 +740,16 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, shared: Shared) {
             if let Some(handle) = active.get(&id)
                 && let Some(result) = message.result_for2(handle)
             {
-                finished.push((id, result));
+                finished.push((id, result.map_err(|e| Some(curl_error(e)))));
             }
         });
+        for (id, handle) in &mut active {
+            let transfer = &mut handle.get_mut().transfer;
+            transfer.tick();
+            if transfer.clock.expired() && finished.iter().all(|(over, _)| over != id) {
+                finished.push((*id, Err(Some(transfer.timed_out()))));
+            }
+        }
         for (id, result) in finished {
             if let Some(handle) = active.remove(&id)
                 && let Ok(easy) = multi.remove2(handle)
@@ -751,7 +780,11 @@ fn run(multi: Multi, rx: mpsc::Receiver<Command>, shared: Shared) {
             phases(handle);
         }
         if !active.is_empty() {
-            let _ = multi.poll(&mut [], Duration::from_millis(100));
+            let wait = active
+                .values()
+                .filter_map(|handle| handle.get_ref().transfer.clock.left())
+                .fold(TICK, Duration::min);
+            let _ = multi.poll(&mut [], wait);
         }
     }
 }
@@ -768,7 +801,7 @@ fn phases(handle: &mut Easy2Handle<CurlTransfer>) {
 fn finish(
     id: ExecId,
     mut easy: Easy2<CurlTransfer>,
-    result: Result<(), curl::Error>,
+    result: Result<(), Option<CoreError>>,
     shared: &Shared,
     wires: &mut HashMap<i64, TlsInfo>,
     pool: &mut Vec<Easy2<CurlTransfer>>,
@@ -816,7 +849,6 @@ fn finish(
         let inspection = recorder.finish(measured.connection.clone(), measured.tls.clone());
         shared.inspections.insert(id, inspection);
     }
-    let result = result.map_err(curl_error);
     let (event, again) = conclude(id, transfer, result, measured, &shared.store);
     if let Some((request, proxy)) = again {
         let again = Again {

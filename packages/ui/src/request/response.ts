@@ -4,8 +4,11 @@ import type { Language } from "../i18n";
 /** Exemple affiché dans le champ JSONPath (hors JSX : le contrôle i18n ignore les .ts). */
 export const JSONPATH_PLACEHOLDER = "$.items[*].name";
 
-/** Dump hexadécimal, 16 octets par ligne. */
-export function hexDump(bytes: Uint8Array): string {
+/** Octets d'une ligne du dump hexadécimal. */
+export const HEX_ROW = 16;
+
+/** Dump hexadécimal, 16 octets par ligne ; `base` : place du premier octet. */
+export function hexDump(bytes: Uint8Array, base = 0): string {
   const lines: string[] = [];
   for (let offset = 0; offset < bytes.length; offset += 16) {
     const chunk = bytes.subarray(offset, offset + 16);
@@ -15,13 +18,49 @@ export function hexDump(bytes: Uint8Array): string {
       hex += `${byte.toString(16).padStart(2, "0")} `;
       ascii += byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : ".";
     }
-    lines.push(`${offset.toString(16).padStart(8, "0")}  ${hex.padEnd(48, " ")} ${ascii}`);
+    lines.push(`${(base + offset).toString(16).padStart(8, "0")}  ${hex.padEnd(48, " ")} ${ascii}`);
   }
   return lines.join("\n");
 }
 
 /** Événements d'un flux gardés à l'écran. */
 export const MAX_EVENTS = 10_000;
+
+/** Fin gardée d'un texte qui arrive encore, en caractères. */
+const MAX_LIVE = 200_000;
+
+/** Avancement d'une réception ; le débit est lissé. */
+export interface Progress {
+  down: number;
+  up: number;
+  total?: number;
+  /** Octets par seconde. */
+  rate?: number;
+  /** Moment de la mesure, et de celle qui l'a précédée d'au moins une demi-seconde. */
+  at: number;
+  from: { at: number; down: number };
+}
+
+/** Gros fichier qui attend une décision (plan 82). */
+export type LargeFile = Omit<Extract<ExecEvent, { event: "large" }>, "event">;
+
+function progressed(
+  last: Progress | undefined,
+  { down, up, total }: { down: number | null; up: number | null; total?: number | null },
+  at: number,
+): Progress {
+  const next = { down: down ?? 0, up: up ?? 0, total: total ?? undefined, at };
+  if (!last) return { ...next, from: { at, down: next.down } };
+  const { from } = last;
+  const elapsed = at - from.at;
+  if (elapsed < 500) return { ...next, rate: last.rate, from };
+  const now = Math.max(0, ((next.down - from.down) * 1000) / elapsed);
+  return {
+    ...next,
+    rate: last.rate === undefined ? now : last.rate * 0.6 + now * 0.4,
+    from: { at, down: next.down },
+  };
+}
 
 /** État affiché du dernier envoi d'un onglet de requête. */
 export interface ResponseViewState {
@@ -32,7 +71,11 @@ export interface ResponseViewState {
   events?: readonly RealtimeEvent[];
   /** Réponse d'un modèle : texte reçu jusqu'ici (plan 50). */
   text?: string;
-  progress?: { down: number; up: number };
+  progress?: Progress;
+  /** La réception attend une réponse avant ce gros fichier. */
+  large?: LargeFile;
+  /** Fin d'un texte de longueur inconnue, pendant qu'il arrive. */
+  live?: string;
   stages: {
     dns?: number;
     connected?: number;
@@ -47,7 +90,11 @@ export function initialResponse(): ResponseViewState {
 }
 
 /** Réduit un événement du moteur en nouvel état (le dernier événement terminal gagne). */
-export function reduceResponse(state: ResponseViewState, event: ExecEvent): ResponseViewState {
+export function reduceResponse(
+  state: ResponseViewState,
+  event: ExecEvent,
+  now = performance.now(),
+): ResponseViewState {
   switch (event.event) {
     case "dns":
       return { ...state, stages: { ...state.stages, dns: event.ms ?? undefined } };
@@ -67,13 +114,32 @@ export function reduceResponse(state: ResponseViewState, event: ExecEvent): Resp
         text: event.text ? (state.text ?? "") + event.text : state.text,
       };
     case "progress":
-      return { ...state, progress: { down: event.down ?? 0, up: event.up ?? 0 } };
+      return { ...state, progress: progressed(state.progress, event, now) };
+    case "large": {
+      const { event: _, ...large } = event;
+      return { ...state, large };
+    }
+    case "text":
+      return { ...state, live: ((state.live ?? "") + event.text).slice(-MAX_LIVE) };
     case "done":
-      return { ...state, phase: "done", meta: event.meta, progress: undefined };
+      return {
+        ...state,
+        phase: "done",
+        meta: event.meta,
+        progress: undefined,
+        large: undefined,
+        live: undefined,
+      };
     case "failed":
-      return { ...state, phase: "failed", error: event.error, progress: undefined };
+      return {
+        ...state,
+        phase: "failed",
+        error: event.error,
+        progress: undefined,
+        large: undefined,
+      };
     case "cancelled":
-      return { ...state, phase: "cancelled", progress: undefined };
+      return { ...state, phase: "cancelled", progress: undefined, large: undefined };
   }
 }
 

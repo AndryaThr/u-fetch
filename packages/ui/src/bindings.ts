@@ -586,7 +586,13 @@ export type ExecEvent = { event: "dns"; ms: number | null } | { event: "connecte
  */
 { event: "stream"; events: Event[]; 
 /**  Texte ajouté à la réponse d'un modèle ; vide hors d'une requête LLM. */
-text: string } | { event: "progress"; down: number | null; up: number | null } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
+text: string } | { event: "progress"; down: number | null; up: number | null; 
+/**  Taille annoncée, début déjà reçu compris. */
+total?: number | null } | 
+/**  Gros fichier : la réception attend [`HttpEngine::accept`] ou une annulation. */
+{ event: "large"; name: string; kind: string; size?: number | null; received: number | null } | 
+/**  Suite d'un texte de longueur inconnue, dont seule la fin compte à l'écran. */
+{ event: "text"; text: string } | { event: "done"; meta: ResponseMeta } | { event: "failed"; error: CoreError } | { event: "cancelled" };
 
 /**  Export écrit : ce que le format de destination ne garde pas. */
 export type ExportWritten = {
@@ -987,6 +993,16 @@ export type Inspection = {
 	entries: InspectEntry[],
 	/**  Des entrées ou des octets ont été laissés de côté. */
 	truncated: boolean,
+};
+
+/**  Réponse qui n'est pas arrivée en entier. */
+export type Interruption = {
+	/**  Cause ; `None` : arrêtée par l'utilisateur. */
+	error?: CoreError | null,
+	/**  Taille annoncée du body. */
+	expected?: number | null,
+	/**  La suite peut être demandée ([`HttpEngine::unfinished`]). */
+	resumable: boolean,
 };
 
 /**  Un élément dans deux versions. */
@@ -1622,6 +1638,13 @@ export type ResponseMeta = {
 	tlsUnverified: boolean,
 	/**  Réponse réunie d'un modèle de langage (plan 50). */
 	llm?: LlmReply | null,
+	/**  Nom proposé pour l'enregistrer (plan 82). */
+	fileName: string,
+	/**  Fichier où elle a été écrite directement ; le [`BodyStore`] ne l'a pas. */
+	saved?: string | null,
+	partial?: Interruption | null,
+	/**  La suite était demandée, mais le serveur a tout renvoyé depuis le début. */
+	restarted: boolean,
 };
 
 /**
@@ -2465,7 +2488,7 @@ export const createCommands = (invoke: Invoke) => ({
 	 * Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
 	 * les événements arrivent par `on_event` et le body se lit par `uf://body/{id}`.
 	 */
-	requestSend: (collectionId: string, path: string, request: JsonValue, onEvent: (message: ExecEvent) => void, onScripts: (message: ScriptReport) => void) => invoke("request_send", { collectionId, path, request, onEvent, onScripts }) as Promise<number>,
+	requestSend: (collectionId: string, path: string, request: JsonValue, save: boolean, onEvent: (message: ExecEvent) => void, onScripts: (message: ScriptReport) => void) => invoke("request_send", { collectionId, path, request, save, onEvent, onScripts }) as Promise<number>,
 	/** Vérifie la syntaxe d'un script sans l'exécuter (éditeur, plan 26). */
 	scriptLint: (code: string, dialect: string) => invoke("script_lint", { code, dialect }) as Promise<ScriptDiagnostic[]>,
 	/** Traduit un script d'un dialecte à l'autre, à la demande (plan 35). */
@@ -2476,6 +2499,15 @@ export const createCommands = (invoke: Invoke) => ({
 	snapshotSave: (collectionId: string, path: string, name: string, execId: number, meta: JsonValue, ignore: string[]) => invoke("snapshot_save", { collectionId, path, name, execId, meta, ignore }) as Promise<string>,
 	/** Interrompt un envoi. */
 	requestCancel: (execId: number) => invoke("request_cancel", { execId }) as Promise<void>,
+	/** Reçoit en mémoire le gros fichier annoncé par `ExecEvent::Large`. */
+	requestAccept: (execId: number) => invoke("request_accept", { execId }) as Promise<void>,
+	/**
+	 * Reçoit le gros fichier annoncé directement dans un fichier choisi ; rend son
+	 * emplacement une fois complet, `None` si personne n'a choisi.
+	 */
+	requestReceive: (execId: number, name: string) => invoke("request_receive", { execId, name }) as Promise<string | null>,
+	/** Demande la suite de la réponse interrompue `exec_id` ; rend le nouvel envoi. */
+	requestContinue: (execId: number, save: boolean, onEvent: (message: ExecEvent) => void, onScripts: (message: ScriptReport) => void) => invoke("request_continue", { execId, save, onEvent, onScripts }) as Promise<number>,
 	/**
 	 * Ouvre la session du brouillon `request` ; rend son identifiant aussitôt, les
 	 * nouvelles arrivent par `on_update`.

@@ -5,6 +5,7 @@
 
 pub mod auth;
 pub mod body;
+mod codec;
 pub mod cookies;
 #[cfg(not(target_os = "wasi"))]
 mod curl_info;
@@ -21,6 +22,7 @@ pub mod inspect;
 #[cfg(not(target_os = "wasi"))]
 mod keys;
 pub mod llm;
+pub mod name;
 #[cfg(not(target_os = "wasi"))]
 pub mod native;
 #[cfg(not(target_os = "wasi"))]
@@ -37,10 +39,11 @@ mod trust;
 #[cfg(target_os = "wasi")]
 pub mod web;
 
-pub use body::BodyStore;
+pub use body::{BodyStore, Destination, MAX_WHOLE};
 pub use http::{
-    BodyDecoder, ClientCert, ExecEvent, ExecId, FormPart, GraphqlSend, Header, HttpEngine,
-    PartValue, RequestBody, ResolvedRequest, ResponseMeta, Timings, is_event_stream,
+    After, BodyDecoder, ClientCert, ExecEvent, ExecId, FormPart, GraphqlSend, Header, HttpEngine,
+    Interruption, PartValue, Reception, RequestBody, ResolvedRequest, ResponseMeta, Timings,
+    is_event_stream,
 };
 pub use inspect::Inspection;
 #[cfg(not(target_os = "wasi"))]

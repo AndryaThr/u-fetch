@@ -106,6 +106,7 @@ impl Recorder {
             decode: None,
             inspect: None,
             llm: None,
+            reception: uf_core::exec::Reception::default(),
         };
         let engine = self.engine.clone();
         let exchange = tokio::task::spawn_blocking(move || send::wait(&engine, request))

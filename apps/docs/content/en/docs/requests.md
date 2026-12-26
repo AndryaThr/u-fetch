@@ -28,6 +28,18 @@ An HTML preview never runs the scripts of the page unless you allow it in the se
 
 The images, styles and fonts of the page are loaded only when you ask, with **Load** or, for a chosen site, **Always**. u-fetch requests them with the proxy and the certificates of the request, with neither cookies nor authentication. A public page cannot make u-fetch reach an address of your computer or of your network. The **Inspection** tab lists these requests, including those that failed.
 
+## Download a large file
+
+As soon as the announced size of a response exceeds 100 MB, or the amount received goes past that threshold, u-fetch stops and asks what to do: **Save to a file**, **Receive anyway** or **Cancel**. The threshold is in the response settings; 0 turns the question off. The command line tool, automations and load tests never ask.
+
+**Send and save to a file**, in the menu next to **Send**, writes the response straight to the file you choose, without keeping it in memory. Scripts and tests then run without the response body, as they do beyond 32 MB.
+
+The default timeout of 30 seconds does not cut a file that is still arriving: after the headers, only the time without any data counts. A timeout you choose covers the whole request.
+
+A cancelled or interrupted response stays readable, marked incomplete. **Resume** asks for the rest if the server allows it; if the server sends everything again, u-fetch tells you.
+
+Text sent in pieces is shown while it arrives. For an endless stream, **Cancel** keeps what has already arrived.
+
 ## Keep and compare
 
 - **Examples** are saved responses. They document the request and feed the [mock server](mock.md).

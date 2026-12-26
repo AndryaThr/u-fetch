@@ -19,6 +19,8 @@ const split = (hosts: string) => hosts.split(/[,;\s]+/).filter(Boolean);
 
 type Row = Record<string, unknown>;
 type Client = Row & { hosts: string; kind: "pem" | "pfx"; typed: string };
+/** Noms de formats de fichier : les mêmes dans toutes les langues. */
+const FORMATS: Record<Client["kind"], string> = { pem: "PEM", pfx: "PKCS#12 (PFX)" };
 
 /** Contenu d'une liste : ses lignes à l'écran, et leur forme dans le fichier. */
 interface ListKind<T extends object> {
@@ -317,8 +319,8 @@ function ClientList({ path, label }: { path: string; label: string }) {
                     value={row.kind}
                     onChange={(e) => update({ kind: e.target.value as Client["kind"] })}
                   >
-                    <option value="pem">PEM</option>
-                    <option value="pfx">PKCS#12 (PFX)</option>
+                    <option value="pem">{FORMATS.pem}</option>
+                    <option value="pfx">{FORMATS.pfx}</option>
                   </Select>
                 </td>
                 <td className="align-top">

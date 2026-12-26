@@ -1,0 +1,12 @@
+format: 1
+id: 01KDXYJE74DGP3B9J2NHVJSVES
+name: Fichier coupé en route
+order: a0
+method: GET
+url: "{{baseUrl}}/file/5000000"
+params:
+  - name: cut
+    value: "2000000"
+  - name: name
+    value: coupe.bin
+docs: Le serveur raccroche à 2 Mo ; « Reprendre » demande la suite.

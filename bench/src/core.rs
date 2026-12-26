@@ -228,6 +228,7 @@ fn send(emit: Emit<'_>, server: &TestServer) {
         decode: None,
         inspect: None,
         llm: None,
+        reception: uf_core::exec::Reception::default(),
     };
     let ours = time(2_000, || {
         let exchange = uf_core::send::wait(&engine, request.clone()).unwrap();

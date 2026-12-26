@@ -72,6 +72,11 @@ export async function startCore(relay: Relay | null, blocked: () => void): Promi
   const { transport, receive, lose } = connectPage({
     // Un relais d'équipe joint aussi les dépôts git.
     missing: relay ? MISSING.filter((feature) => feature !== "git") : MISSING,
+    // Les réponses vont dans le stockage du site, dont la place est comptée.
+    freeSpace: async () => {
+      const { quota, usage } = await navigator.storage.estimate();
+      return quota === undefined ? undefined : Math.max(0, quota - (usage ?? 0));
+    },
     send: (text) => toCore({ text }),
     readBody: (path, signal) =>
       new Promise((resolve, reject) => {

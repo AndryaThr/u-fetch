@@ -182,9 +182,18 @@ describe("SOAP (plan 46)", () => {
         responseXml: async () => answer,
         responseJsonpath,
         assertionGenerate: async (path) => `// ${path}`,
-        requestSend: async (_collectionId, _path, _request, onEvent) => {
+        requestSend: async (_collectionId, _path, _request, _save, onEvent) => {
           const headers = [{ name: "Content-Type", value: "text/xml" }];
-          const meta = { status: 500, reason: "", headers, size: 20, timings: {}, setCookies: [] };
+          const meta = {
+            status: 500,
+            reason: "",
+            headers,
+            size: 20,
+            timings: {},
+            setCookies: [],
+            fileName: "response.bin",
+            restarted: false,
+          };
           queueMicrotask(() => onEvent({ event: "done", meta } as never));
           return 1;
         },

@@ -709,6 +709,8 @@ pub struct Completed {
     pub next_request: Option<Option<String>>,
     /// `uf.output` des scripts post-response (automatisations).
     pub outputs: Vec<Output>,
+    /// Ce qui reste à faire quand la suite d'une réponse interrompue sera arrivée.
+    pub unfinished: Option<Tail>,
     /// Entrée de l'historique ; absente si elle n'a pas pu être écrite.
     pub history: Option<f64>,
 }
@@ -774,6 +776,31 @@ pub(crate) fn validations(
     found
 }
 
+/// Raison de ne pas donner le body aux scripts et aux tests (plan 82).
+fn unreadable(meta: &ResponseMeta) -> Option<&'static str> {
+    if meta.partial.is_some() {
+        Some("response-incomplete")
+    } else if meta.saved.is_some() {
+        Some("response-saved-unread")
+    } else if meta.size > uf_exec::MAX_WHOLE as f64 {
+        Some("response-too-large")
+    } else {
+        None
+    }
+}
+
+/// Début du body, si tout n'est pas à lire : l'historique n'en garde pas plus.
+pub fn body_to_complete(store: &uf_exec::BodyStore, id: u32, meta: &ResponseMeta) -> Vec<u8> {
+    let len = match unreadable(meta) {
+        Some(_) => crate::history::MAX_SAVED_BODY as u64,
+        None => u64::MAX,
+    };
+    store
+        .read(id, 0, len)
+        .and_then(Result::ok)
+        .unwrap_or_default()
+}
+
 /// Validations `expect:`, snapshots, scripts post-response, cookies et
 /// historique d'un envoi terminé. Les bilans partent par `report`.
 pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> Completed {
@@ -790,10 +817,36 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
         request,
         meta,
         body,
-        tail,
+        mut tail,
     } = input;
     let mut out = Completed::default();
-    let extra = validations(root, &tail.checks, meta, body);
+    let unread = unreadable(meta);
+    let checked = tail.post.is_some()
+        || tail.checks.expect.is_some()
+        || tail.checks.snapshot_path.is_some()
+        || tail.checks.contract.is_some();
+    if let Some(code) = unread.filter(|_| checked) {
+        report(ScriptReport {
+            phase: Some(Phase::PostResponse),
+            errors: vec![uf_script::ScriptFailure {
+                code: code.into(),
+                message: String::new(),
+                origin: String::new(),
+                source: None,
+                line: None,
+            }],
+            ..ScriptReport::default()
+        });
+    }
+    let interrupted = meta.partial.is_some();
+    // Sans le body, seuls le statut, les headers et les temps se vérifient.
+    let extra = match unread {
+        None => validations(root, &tail.checks, meta, body),
+        Some(_) => match &tail.checks.expect {
+            Some(expect) if !interrupted => crate::assertion::validate_expect(expect, meta, &[]),
+            _ => Vec::new(),
+        },
+    };
     if !extra.is_empty() {
         report(ScriptReport {
             phase: Some(Phase::PostResponse),
@@ -828,8 +881,9 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
             let _ = db.cookies_save(&json);
         }
     }
-    if let Some(mut post) = tail.post {
-        let response = crate::scripts::response_view(meta, body);
+    if !interrupted && let Some(mut post) = tail.post.take() {
+        let read = if unread.is_some() { &[][..] } else { body };
+        let response = crate::scripts::response_view(meta, read);
         if let Some(result) = post.run.post(pool, response, &mut post.loaded) {
             let mut bilan = ScriptReport::from_result(Phase::PostResponse, &result);
             if let Some(visualizer) = &mut bilan.visualizer {
@@ -856,15 +910,8 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
             report(bilan);
         }
     }
-    if tail.ephemeral {
-        return out;
-    }
-    let Some(db) = db else {
-        return out;
-    };
-    out.history = crate::history::record(
-        db,
-        &HistoryRecord {
+    if let Some(db) = db.filter(|_| !tail.ephemeral) {
+        let record = HistoryRecord {
             exec_id,
             collection_id,
             item_id,
@@ -876,9 +923,10 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
             tests: &out.tests,
             run_id,
             origin: tail.origin.as_deref(),
-        },
-    )
-    .ok();
+        };
+        out.history = crate::history::record(db, &record).ok();
+    }
+    out.unfinished = interrupted.then_some(tail);
     out
 }
 

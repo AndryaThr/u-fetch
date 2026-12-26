@@ -19,9 +19,9 @@ use uf_model::settings::HttpVersion;
 use url::Url;
 
 use crate::auth::CurlAuthKind;
-use crate::body::BodyStore;
+use crate::body::{BodyStore, Destination};
 use crate::http::{
-    ExecEvent, ExecId, Header, Live, Measured, Received, RequestBody, ResolvedRequest, Sink,
+    Clock, ExecEvent, ExecId, Header, Live, Measured, Received, RequestBody, ResolvedRequest, Sink,
     Timings, Transfer, conclude, report_phases,
 };
 use crate::inspect::{Certificate, ConnectionInfo, InspectKind, Inspections, TlsInfo};
@@ -145,11 +145,16 @@ fn missing(request: &ResolvedRequest) -> Option<&'static str> {
     }
 }
 
+/// Période de relève d'un envoi.
+const TICK: Duration = Duration::from_millis(100);
+
 /// Envoi en cours.
 #[derive(Default)]
 struct Control {
     cancel: Notify,
     resume: Notify,
+    /// Réponse à la question posée avant un gros fichier.
+    accepted: Mutex<Option<Option<Destination>>>,
 }
 
 /// Connexion ouverte, partagée par les envois de même origine et de mêmes réglages.
@@ -249,6 +254,21 @@ impl Quic {
         active.contains_key(&id)
     }
 
+    /// Rend `destination` si l'envoi `id` ne passait pas par HTTP/3.
+    pub fn accept(
+        &self,
+        id: ExecId,
+        destination: Option<Destination>,
+    ) -> Result<(), Option<Destination>> {
+        let active = self.shared.active();
+        let Some(control) = active.get(&id) else {
+            return Err(destination);
+        };
+        *control.accepted.lock().expect("verrou") = Some(destination);
+        control.resume.notify_one();
+        Ok(())
+    }
+
     pub fn resume(&self, id: ExecId) -> bool {
         let active = self.shared.active();
         if let Some(control) = active.get(&id) {
@@ -295,19 +315,17 @@ impl Shared {
         let mut transfer = Transfer::new(id, &mut request, None, sink, live);
         loop {
             let mut measured = Measured::default();
+            let clock = transfer.clock.clone();
             let outcome = tokio::select! {
                 biased;
                 () = control.cancel.notified() => None,
                 outcome = limited(
-                    &request,
+                    &clock,
                     self.exchange(&request, alternative.as_ref(), &mut transfer, &mut measured, control),
                 ) => Some(outcome),
             };
             let result = match outcome {
-                None => {
-                    self.cancelled.lock().expect("verrou").remove(&id);
-                    return (transfer.sink)(ExecEvent::Cancelled);
-                }
+                None => Err(None),
                 Some(Err(Some(NotReached))) => {
                     alternatives.forget(&request.url);
                     let Some(fallback) = fallback.take() else {
@@ -328,8 +346,8 @@ impl Shared {
                     active.remove(&id);
                     return;
                 }
-                Some(Err(None)) => Err(CoreError::new("http-timeout")),
-                Some(Ok(result)) => result,
+                Some(Err(None)) => Err(Some(transfer.timed_out())),
+                Some(Ok(result)) => result.map_err(Some),
             };
             if let Some(recorder) = transfer.recorder.take() {
                 let tls = measured.tls.take();
@@ -485,7 +503,7 @@ impl Shared {
         };
         let opened: Pooled = tokio::time::timeout(limit, open)
             .await
-            .map_err(|_| CoreError::new("http-timeout"))??;
+            .map_err(|_| CoreError::new("http-timeout").arg("received", 0))??;
         measured.reached(&opened, false);
         let mut pool = self.pool.lock().expect("verrou");
         pool.retain(|_, other| other.quic.close_reason().is_none());
@@ -566,17 +584,21 @@ impl Measured {
     }
 }
 
-/// `timeoutMs` porte sur l'envoi entier.
+/// Interrompt l'échange quand son temps est écoulé (`Err(None)`).
 async fn limited<T>(
-    request: &ResolvedRequest,
+    clock: &Clock,
     exchange: impl Future<Output = Result<T, NotReached>>,
 ) -> Result<T, Option<NotReached>> {
-    match request.settings.timeout_ms.filter(|ms| *ms > 0) {
-        None => exchange.await.map_err(Some),
-        Some(ms) => tokio::time::timeout(Duration::from_millis(ms), exchange)
-            .await
-            .map_err(|_| None)?
-            .map_err(Some),
+    let over = async {
+        // Le temps restant change à chaque donnée reçue.
+        while !clock.expired() {
+            tokio::time::sleep(clock.left().map_or(TICK, |left| left.min(TICK))).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        result = exchange => result.map_err(Some),
+        () = over => Err(None),
     }
 }
 
@@ -890,7 +912,21 @@ async fn round_trip(
             return Ok(location);
         }
         let mut down = 0u64;
-        while let Some(mut data) = rx.recv_data().await.map_err(failed)? {
+        loop {
+            let next = {
+                let next = rx.recv_data();
+                tokio::pin!(next);
+                loop {
+                    tokio::select! {
+                        biased;
+                        next = &mut next => break next.map_err(failed)?,
+                        _ = tick.tick() => transfer.tick(),
+                    }
+                }
+            };
+            let Some(mut data) = next else {
+                break;
+            };
             let data = data.copy_to_bytes(data.remaining());
             down += data.len() as u64;
             if let Some(recorder) = transfer.recorder.as_mut() {
@@ -899,7 +935,13 @@ async fn round_trip(
             loop {
                 match transfer.receive(&data) {
                     // L'appelant est débordé : il préviendra.
-                    Received::Pause => control.resume.notified().await,
+                    Received::Pause => {
+                        control.resume.notified().await;
+                        let answer = control.accepted.lock().expect("verrou").take();
+                        if let Some(destination) = answer {
+                            transfer.accept(destination);
+                        }
+                    }
                     Received::Stop => return Ok(None),
                     Received::Taken => break,
                 }

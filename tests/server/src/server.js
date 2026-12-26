@@ -14,6 +14,7 @@ import { contractRoutes } from "./routes/contracts.js";
 import { cookiesRoutes } from "./routes/cookies.js";
 import { graphqlRoutes } from "./routes/graphql.js";
 import { grpcServer } from "./routes/grpc.js";
+import { filesRoutes } from "./routes/files.js";
 import { httpRoutes } from "./routes/http.js";
 import { llmRoutes } from "./routes/llm.js";
 import { mcpRoutes } from "./routes/mcp.js";
@@ -49,6 +50,7 @@ export function createTestServer(options = {}) {
   adminRoutes(router, state);
   basicRoutes(router);
   httpRoutes(router);
+  filesRoutes(router);
   authRoutes(router);
   contentRoutes(router);
   cookiesRoutes(router);

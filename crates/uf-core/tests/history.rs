@@ -22,6 +22,7 @@ fn request() -> ResolvedRequest {
         decode: None,
         inspect: None,
         llm: None,
+        reception: uf_core::exec::Reception::default(),
     }
 }
 
@@ -48,6 +49,7 @@ fn meta(status: u16) -> ResponseMeta {
         set_cookies: Vec::new(),
         tls_unverified: false,
         llm: None,
+        ..ResponseMeta::default()
     }
 }
 

@@ -9,6 +9,7 @@ import { Button } from "../ui/button";
 import { Pane } from "../ui/pane";
 import { cn } from "../ui/cn";
 import { Empty } from "../ui/empty";
+import { Menu, MenuItem } from "../ui/menu";
 import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
 import type { Protocol } from "../realtime/model";
 import type { RequestSplit } from "../uiState";
@@ -60,11 +61,12 @@ export function RequestView({
     requestId,
   );
   const run = runs.get(collectionId, requestId);
-  const { response, execId, reports, missingSecret } = useSignal(run.state);
+  const { response, execId, reports, missingSecret, saving, notice } = useSignal(run.state);
   useSignal(settings.effective);
   const environments = useSignal(allEnvironments.get(collectionId).state);
   const [dialog, setDialog] = useState<OpenDialog>();
-  const [confirming, setConfirming] = useState(false);
+  /** Envoi à confirmer ; `save` : la réponse ira dans un fichier. */
+  const [confirming, setConfirming] = useState<{ save: boolean }>();
   const [comparing, setComparing] = useState(false);
   const [matrix, setMatrix] = useState(false);
   const [blamePath, setBlamePath] = useState<string>();
@@ -119,15 +121,15 @@ export function RequestView({
 
   const environment = environments?.environments.find((env) => env.active);
   const sending = response.phase === "sending";
-  const sendNow = () => {
-    setConfirming(false);
-    run.send(path, draft);
+  const sendNow = (save = false) => {
+    setConfirming(undefined);
+    run.send(path, draft, save);
   };
-  const trySend = () => {
+  const trySend = (save = false) => {
     if (sending) return;
     const ask = settings.get<boolean>("general.confirmations.sendProtected") !== false;
-    if (environment?.protected && ask) setConfirming(true);
-    else sendNow();
+    if (environment?.protected && ask) setConfirming({ save });
+    else sendNow(save);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     // React fait aussi remonter les touches des dialogues ouverts d'ici.
@@ -208,15 +210,34 @@ export function RequestView({
               {t("request-cancel")}
             </Button>
           ) : (
-            <Button
-              variant="primary"
-              className="h-9 min-w-28"
-              title={t("request-send-shortcut")}
-              onClick={trySend}
-            >
-              <Icon name="action.send" />
-              {t("request-send")}
-            </Button>
+            <div className="flex">
+              <Button
+                variant="primary"
+                className="h-9 min-w-28 rounded-r-none"
+                title={t("request-send-shortcut")}
+                onClick={() => trySend()}
+              >
+                <Icon name="action.send" />
+                {t("request-send")}
+              </Button>
+              <Menu
+                trigger={
+                  <Button
+                    variant="primary"
+                    className="h-9 rounded-l-none border-l border-l-bg px-1"
+                    aria-label={t("request-send-more")}
+                    title={t("request-send-more")}
+                  >
+                    <Icon name="action.down" />
+                  </Button>
+                }
+              >
+                <MenuItem onSelect={() => trySend(true)}>
+                  <Icon name="action.export" />
+                  {t("request-send-save")}
+                </MenuItem>
+              </Menu>
+            </div>
           )}
         </div>
         <UrlVariables collectionId={collectionId} path={path} url={draft.url ?? ""} />
@@ -261,6 +282,19 @@ export function RequestView({
             state={response}
             execId={execId}
             reports={reports}
+            saving={saving}
+            notice={notice}
+            onCancel={run.cancel}
+            reception={{
+              onAccept: run.accept,
+              onReceive: run.receive,
+              onResume: run.resume,
+              onTimeout: () =>
+                navigation.goToField(collectionId, {
+                  itemId: requestId,
+                  field: "settings.timeoutMs",
+                }),
+            }}
             onContinue={({ text, calls }) =>
               edit((d) => {
                 if (!isLlm(d)) return d;
@@ -331,14 +365,14 @@ export function RequestView({
           envId={environment?.id ?? "collection"}
           name={missingSecret}
           onClose={run.dismissSecret}
-          onSaved={sendNow}
+          onSaved={() => sendNow()}
         />
       )}
       {confirming && (
         <ProtectedConfirm
           environment={environment?.name ?? ""}
-          onConfirm={sendNow}
-          onClose={() => setConfirming(false)}
+          onConfirm={() => sendNow(confirming.save)}
+          onClose={() => setConfirming(undefined)}
         />
       )}
       {comparing && (

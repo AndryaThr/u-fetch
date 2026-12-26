@@ -78,6 +78,7 @@ fn send_engine(
         decode: None,
         inspect: None,
         llm: None,
+        reception: uf_core::exec::Reception::default(),
     };
     let id = engine.send(request, move |event| {
         let _ = tx.send(event);

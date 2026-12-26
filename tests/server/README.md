@@ -39,24 +39,26 @@ Une clé inconnue ou une valeur invalide donne un 400.
 
 `GET /` liste toutes les routes avec leur description.
 
-| Route                                                                  | Effet                                                                                                      |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `GET /health`                                                          | `{"status":"ok"}`                                                                                          |
-| `GET /load/ok`                                                         | `{"ok":true}`, petite réponse fixe pour les tests de charge                                                |
-| `ANY /anything`, `ANY /anything/*`                                     | Echo : méthode, URL, query, headers, cookies, body (texte, ou base64 s'il est binaire)                     |
-| `ANY /status/:code`                                                    | Répond avec ce statut (200 à 599)                                                                          |
-| `ANY /delay/:ms`                                                       | Attend `ms` (≤ 60 000) puis renvoie l'echo                                                                 |
-| `GET /bytes/:n?seed=`                                                  | `n` octets déterministes (≤ 100 Mo)                                                                        |
-| `GET /json/large?items=`                                               | Tableau JSON produit en flux (≤ 10 000 000 éléments, défaut 1 000)                                         |
-| `GET /openapi.json`                                                    | Spécification OpenAPI 3.1 des routes publiques (serveur = origine de la requête)                           |
-| `GET /categories`, `GET /products?category=`                           | Les 8 catégories ; catalogue paginé (Bearer requis), entier ou d'une catégorie                             |
-| `GET /products/{offset,cursor,link,next}`                              | Même catalogue par décalage, curseur, header `Link` ou URL complète (Bearer requis)                        |
-| `POST /jobs`, `GET /jobs/:id`                                          | Tâche longue : `{"durationMs","fail"}` → 202 + `Location`, puis `pending` → `running` → `done` ou `failed` |
-| `GET, POST /notes`, `GET, PUT, PATCH, DELETE /notes/:id`               | CRUD sans authentification ; `?q=`, `?tag=`, `?done=` filtrent la liste                                    |
-| `GET /csv`, `/yaml`, `/ndjson`, `/latin1`, `/image/svg`, `/html/table` | Un contenu fixe par format                                                                                 |
-| `GET /download`                                                        | CSV à enregistrer (`Content-Disposition`)                                                                  |
-| `POST /upload`                                                         | Champs et fichiers reçus, avec leur taille et leur SHA-256                                                 |
-| `GET /etag/:tag`                                                       | 304 si `If-None-Match` vaut l'ETag                                                                         |
+| Route                                                                  | Effet                                                                                                                                                      |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                          | `{"status":"ok"}`                                                                                                                                          |
+| `GET /load/ok`                                                         | `{"ok":true}`, petite réponse fixe pour les tests de charge                                                                                                |
+| `ANY /anything`, `ANY /anything/*`                                     | Echo : méthode, URL, query, headers, cookies, body (texte, ou base64 s'il est binaire)                                                                     |
+| `ANY /status/:code`                                                    | Répond avec ce statut (200 à 599)                                                                                                                          |
+| `ANY /delay/:ms`                                                       | Attend `ms` (≤ 60 000) puis renvoie l'echo                                                                                                                 |
+| `GET /bytes/:n?seed=`                                                  | `n` octets déterministes (≤ 100 Mo)                                                                                                                        |
+| `GET /json/large?items=`                                               | Tableau JSON produit en flux (≤ 10 000 000 éléments, défaut 1 000)                                                                                         |
+| `GET /openapi.json`                                                    | Spécification OpenAPI 3.1 des routes publiques (serveur = origine de la requête)                                                                           |
+| `GET /categories`, `GET /products?category=`                           | Les 8 catégories ; catalogue paginé (Bearer requis), entier ou d'une catégorie                                                                             |
+| `GET /products/{offset,cursor,link,next}`                              | Même catalogue par décalage, curseur, header `Link` ou URL complète (Bearer requis)                                                                        |
+| `POST /jobs`, `GET /jobs/:id`                                          | Tâche longue : `{"durationMs","fail"}` → 202 + `Location`, puis `pending` → `running` → `done` ou `failed`                                                 |
+| `GET, POST /notes`, `GET, PUT, PATCH, DELETE /notes/:id`               | CRUD sans authentification ; `?q=`, `?tag=`, `?done=` filtrent la liste                                                                                    |
+| `GET /csv`, `/yaml`, `/ndjson`, `/latin1`, `/image/svg`, `/html/table` | Un contenu fixe par format                                                                                                                                 |
+| `GET /download`                                                        | CSV à enregistrer (`Content-Disposition`)                                                                                                                  |
+| `GET /file/:size?length=&rate=&cut=&ranges=&name=`                     | Fichier de `size` octets (≤ 8 Go) ; sans `Content-Length` (`length=0`), à `rate` octets/s, coupé après `cut` octets, reprise par `Range` (sauf `ranges=0`) |
+| `GET /endless?every=&type=`                                            | Texte sans fin, une ligne toutes les `every` ms                                                                                                            |
+| `POST /upload`                                                         | Champs et fichiers reçus, avec leur taille et leur SHA-256                                                                                                 |
+| `GET /etag/:tag`                                                       | 304 si `If-None-Match` vaut l'ETag                                                                                                                         |
 
 ### gRPC
 

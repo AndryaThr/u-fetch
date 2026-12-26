@@ -28,6 +28,7 @@ export interface Link {
   download(id: string): Promise<Blob>;
   pickFolder(refused: string | null): Promise<string | null>;
   missing?: Transport["missing"];
+  freeSpace?: Transport["freeSpace"];
 }
 
 export interface Connection {
@@ -86,6 +87,7 @@ export function connectPage(link: Link) {
     readBody: link.readBody,
     frame: "frame.html",
     missing: link.missing,
+    freeSpace: link.freeSpace,
   });
 
   return {

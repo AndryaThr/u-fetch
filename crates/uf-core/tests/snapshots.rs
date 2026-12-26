@@ -26,6 +26,7 @@ fn get(url: &str) -> ResolvedRequest {
         decode: None,
         inspect: None,
         llm: None,
+        reception: uf_core::exec::Reception::default(),
     }
 }
 
@@ -149,6 +150,7 @@ fn response_capture_does_not_keep_dates_or_session_cookies() {
         set_cookies: Vec::new(),
         tls_unverified: false,
         llm: None,
+        ..uf_core::exec::ResponseMeta::default()
     };
     let response: SnapshotResponse = snapshot::response(&meta, b"{}");
     assert_eq!(response.headers.len(), 1);

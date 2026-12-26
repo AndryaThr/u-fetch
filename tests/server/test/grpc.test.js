@@ -76,7 +76,8 @@ test("métadonnées et trailers", async () => {
 test("port TLS avec le certificat de test", async () => {
   const url = await server.listenGrpcs(0);
   const ca = readFileSync(new URL("../certs/ca.crt", import.meta.url));
-  const secure = new OrderService(url.replace("grpcs://", ""), grpc.credentials.createSsl(ca));
+  // Par son nom : Node refuse une adresse IP comme nom de serveur TLS.
+  const secure = new OrderService(`localhost:${new URL(url).port}`, grpc.credentials.createSsl(ca));
   const reply = await new Promise((resolve, reject) =>
     secure.getOrder({ id: "s" }, (error, order) => (error ? reject(error) : resolve(order))),
   );

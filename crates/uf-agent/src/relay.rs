@@ -255,6 +255,9 @@ struct Ask {
     body: bool,
     follow: bool,
     timeout: Option<u64>,
+    /// Le délai ne compte, après les en-têtes, que le temps sans donnée.
+    #[serde(default)]
+    idle: bool,
 }
 
 #[derive(Serialize)]
@@ -353,10 +356,12 @@ async fn send(
             .map_or(RequestBody::None, |body| RequestBody::Bytes(body.to_vec()));
         request.settings.follow_redirects = Some(false);
         request.settings.decompress = Some(true);
-        request.settings.timeout_ms = ask.timeout;
+        // La page compte aussi, et sait dire ce qu'elle a reçu : elle passe avant.
+        request.settings.timeout_ms = ask.timeout.map(|ms| ms.saturating_add(1000));
+        request.reception.idle = ask.idle;
         // Le proxy du serveur n'est pas celui de l'équipe, et contournerait la liste.
         request.settings.proxy = Some("none".to_owned());
-        let head = match exchange(&relay, request).await {
+        let head = match exchange(&relay, request, ask.follow).await {
             Ok(head) => head,
             Err(error) => {
                 note(&relay, &member, &method, &url, &error.code);
@@ -368,9 +373,14 @@ async fn send(
             .headers
             .iter()
             .find(|header| header.name.eq_ignore_ascii_case("location"))
-            .filter(|_| ask.follow && matches!(head.status, 301 | 302 | 303 | 307 | 308))
+            .filter(|_| ask.follow && is_redirect(head.status))
             .and_then(|header| url.join(&header.value).ok());
         let Some(next) = next else {
+            // La taille annoncée est celle du body compressé.
+            let packed = head
+                .headers
+                .iter()
+                .any(|h| h.name.eq_ignore_ascii_case("content-encoding"));
             let answer = Answer {
                 status: head.status,
                 reason: StatusCode::from_u16(head.status)
@@ -382,8 +392,9 @@ async fn send(
                     .headers
                     .into_iter()
                     .filter(|h| {
-                        !["content-encoding", "content-length", "transfer-encoding"]
-                            .contains(&h.name.to_ascii_lowercase().as_str())
+                        let name = h.name.to_ascii_lowercase();
+                        !(["content-encoding", "transfer-encoding"].contains(&name.as_str())
+                            || packed && name == "content-length")
                     })
                     .map(|h| (h.name, h.value))
                     .collect(),
@@ -434,19 +445,26 @@ impl Drop for Sending {
     }
 }
 
-/// Un aller-retour. Un flux d'événements répond dès ses en-têtes ; les autres
-/// réponses, une fois complètes.
+fn is_redirect(status: u16) -> bool {
+    matches!(status, 301 | 302 | 303 | 307 | 308)
+}
+
+/// Un aller-retour. La réponse part dès ses en-têtes, au rythme où la page la lit :
+/// rien n'est gardé ici, quelle que soit sa taille.
 async fn exchange(
     relay: &Arc<Relay>,
     request: uf_core::exec::ResolvedRequest,
+    follow: bool,
 ) -> Result<Head, CoreError> {
     let (events, mut event) = mpsc::unbounded_channel();
     let (chunks, chunk) = mpsc::channel::<Vec<u8>>(PENDING);
-    let id = relay.engine.stream(
+    let id = relay.engine.relay(
         request,
-        false,
         move |event| {
-            let _ = events.send(event);
+            // Les nouvelles de l'avancement ne servent à personne ici.
+            if !matches!(event, ExecEvent::Progress { .. }) {
+                let _ = events.send(event);
+            }
         },
         move |data| chunks.try_send(data.to_vec()).is_ok(),
     );
@@ -459,40 +477,36 @@ async fn exchange(
         match event.recv().await {
             Some(ExecEvent::Headers {
                 status, headers, ..
-            }) if uf_core::exec::is_event_stream(status, &headers) => {
+            }) => {
+                // Le body d'une redirection suivie n'intéresse personne.
+                let elsewhere = headers
+                    .iter()
+                    .any(|h| h.name.eq_ignore_ascii_case("location"));
+                let body = if follow && is_redirect(status) && elsewhere {
+                    Body::empty()
+                } else {
+                    live(sending, chunk, event)
+                };
                 return Ok(Head {
                     status,
                     headers,
-                    body: live(sending, chunk, event),
-                });
-            }
-            Some(ExecEvent::Done { meta }) => {
-                sending.over = true;
-                let relay = relay.clone();
-                let body =
-                    tokio::task::spawn_blocking(move || relay.engine.store().read(id, 0, u64::MAX))
-                        .await
-                        .ok()
-                        .flatten()
-                        .and_then(Result::ok)
-                        .unwrap_or_default();
-                return Ok(Head {
-                    status: meta.status,
-                    headers: meta.headers,
-                    body: body.into(),
+                    body,
                 });
             }
             Some(ExecEvent::Failed { error }) => {
                 sending.over = true;
                 return Err(error);
             }
-            Some(ExecEvent::Cancelled) | None => return Err(CoreError::new("request-cancelled")),
+            Some(ExecEvent::Done { .. } | ExecEvent::Cancelled) | None => {
+                return Err(CoreError::new("request-cancelled"));
+            }
             Some(_) => {}
         }
     }
 }
 
-/// Body d'un flux d'événements. L'envoi vit autant que lui.
+/// Body d'une réponse, au fil de l'eau. L'envoi vit autant que lui. Une réponse
+/// coupée finit par une erreur : la page ne doit pas la croire complète.
 fn live(
     sending: Sending,
     chunk: mpsc::Receiver<Vec<u8>>,
@@ -502,31 +516,24 @@ fn live(
     Body::from_stream(futures_util::stream::unfold(
         state,
         |(mut sending, mut chunk, mut event)| async move {
-            loop {
-                tokio::select! {
-                    // Les morceaux d'abord : la fin peut arriver avant qu'ils soient lus.
-                    biased;
-                    data = chunk.recv() => {
-                        let data = data?;
-                        sending.relay.engine.resume(sending.id);
-                        return Some((Ok::<_, std::io::Error>(data), (sending, chunk, event)));
-                    }
-                    news = event.recv() => match news {
-                        Some(ExecEvent::Done { .. }) | None => {
-                            sending.over = true;
-                            // La file se ferme avec l'envoi : ce qui reste sort au tour suivant.
-                            chunk.close();
-                        }
-                        Some(ExecEvent::Failed { error }) => {
-                            sending.over = true;
-                            let failed = std::io::Error::other(error.code);
-                            chunk.close();
-                            return Some((Err(failed), (sending, chunk, event)));
-                        }
-                        Some(_) => {}
-                    },
-                }
+            if sending.over {
+                return None;
             }
+            // La file se ferme avec l'envoi, une fois ses derniers morceaux lus.
+            if let Some(data) = chunk.recv().await {
+                sending.relay.engine.resume(sending.id);
+                return Some((Ok(data), (sending, chunk, event)));
+            }
+            let cause = loop {
+                match event.recv().await {
+                    Some(ExecEvent::Done { .. }) => break None,
+                    Some(ExecEvent::Failed { error }) => break Some(error.code),
+                    Some(ExecEvent::Cancelled) | None => break Some("request-cancelled".into()),
+                    Some(_) => {}
+                }
+            };
+            sending.over = true;
+            cause.map(|cause| (Err(std::io::Error::other(cause)), (sending, chunk, event)))
         },
     ))
 }

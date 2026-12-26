@@ -48,7 +48,14 @@ error-db-too-new = The local database comes from a newer version of u-fetch (sch
 error-item-unknown = “{ $path }” is no longer in the collection.
 error-item-parent-invalid = “{ $path }” cannot contain other items.
 error-item-move-invalid = “{ $path }” cannot be moved there.
-error-http-timeout = The request timed out.
+error-http-timeout =
+    { $received ->
+        [0] The request timed out.
+        [one] The request timed out. { $received } byte had been received.
+        [many] The request timed out. { $received } bytes had been received.
+        [other] The request timed out. { $received } bytes had been received.
+       *[none] The request timed out.
+    }
 error-http-dns = Could not resolve the host name.
 error-http-connect = Could not connect to the server.
 error-http-tls = The TLS connection failed.
@@ -580,3 +587,9 @@ error-page-wrong-type = The server answered with another content: { $type }.
 error-page-unreadable = This page cannot be read.
 error-git-sign-in-needed = The server did not let git in: no key or account was accepted. Try again to answer its questions. { $message }
 error-git-host-changed = The key of this server is no longer the one you accepted. Another server may be posing as it, so nothing was sent. Ask its administrator. If the change is expected, remove the old key with “ssh-keygen -R”, then try again. { $message }
+error-http-interrupted = The connection was lost before the end of the response.
+error-http-resume-refused = The server refused to send the rest (status { $status }). What was received is kept.
+error-response-gone = This response is no longer kept: send the request again.
+error-response-incomplete = The response is incomplete: neither scripts nor tests were run.
+error-response-saved-unread = The response was written straight to a file: scripts and tests ran without its body.
+error-response-too-large = The response is larger than 32 MB: scripts and tests ran without its body.

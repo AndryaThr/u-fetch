@@ -354,6 +354,7 @@ fn login_token_then_products_with_a_secret_variable() {
         decode: None,
         inspect: None,
         llm: None,
+        reception: uf_core::exec::Reception::default(),
     };
     let engine = HttpEngine::start();
     let (status, body) = send_resolved(&engine, login);

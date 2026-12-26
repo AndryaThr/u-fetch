@@ -22,8 +22,8 @@ async function answer(
   const requests = fakeRequests({ [health.path]: file("Health") });
   const context = setup({
     ...requests.transport,
-    requestSend: (collectionId, path, request, onEvent) =>
-      requests.transport.requestSend(collectionId, path, request, (event: ExecEvent) =>
+    requestSend: (collectionId, path, request, save, onEvent) =>
+      requests.transport.requestSend(collectionId, path, request, save, (event: ExecEvent) =>
         onEvent(
           "meta" in event
             ? {

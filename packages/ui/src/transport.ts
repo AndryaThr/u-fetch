@@ -142,6 +142,8 @@ export interface Transport {
   missing?: readonly Feature[];
   /** L'hôte ouvre les fenêtres de choix du système et l'explorateur ; un navigateur, non. */
   native?: boolean;
+  /** Place libre, en octets, quand les réponses vont dans le stockage du navigateur. */
+  freeSpace?(): Promise<number | undefined>;
   appInfo(): Promise<AppInfo>;
   /** Signale que l'interface est affichée et interactive (mesure du démarrage, plan 05). */
   uiReady(): Promise<void>;
@@ -413,8 +415,21 @@ export interface Transport {
     collectionId: string,
     path: string,
     request: JsonValue,
+    /** La réponse ira dans un fichier : l'événement `large` arrive dans tous les cas. */
+    save: boolean,
     onEvent: (event: ExecEvent) => void,
     onScripts?: (report: ScriptReport) => void,
+  ): Promise<number>;
+  /** Reçoit en mémoire le gros fichier annoncé par l'événement `large` (plan 82). */
+  requestAccept(execId: number): Promise<void>;
+  /** L'écrit dans un fichier choisi ; rend son emplacement, `null` si rien n'est choisi. */
+  requestReceive(execId: number, name: string): Promise<string | null>;
+  /** Demande la suite d'une réponse interrompue ; rend l'`ExecId` du nouvel envoi. */
+  requestContinue(
+    execId: number,
+    save: boolean,
+    onEvent: (event: ExecEvent) => void,
+    onScripts: (report: ScriptReport) => void,
   ): Promise<number>;
   /**
    * Ouvre une session temps réel (WebSocket, SSE, Socket.IO) et rend son identifiant ;

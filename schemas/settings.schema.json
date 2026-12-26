@@ -458,6 +458,12 @@
         "htmlPreviewScripts": {
           "type": "boolean"
         },
+        "warnOverMb": {
+          "description": "Taille annoncée ou reçue au-delà de laquelle la réception attend un accord ;\n0 : jamais.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "previewSites": {
           "description": "Sites dont l'aperçu charge toujours images, styles et polices.",
           "type": "array",

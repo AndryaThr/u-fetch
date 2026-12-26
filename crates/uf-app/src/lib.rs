@@ -954,7 +954,32 @@ fn dispatch_to(
     tree: &Tree,
     collection_id: String,
     item_id: String,
-    mut prepared: Prepared,
+    prepared: Prepared,
+    channel: Option<Channel<ScriptReport>>,
+    on_event: impl Fn(ExecEvent) + Clone + Send + 'static,
+) -> ExecId {
+    let Prepared {
+        mut resolved,
+        tail,
+        oauth,
+        ..
+    } = prepared;
+    resolved.inspect = Some(tail.secret_values.clone());
+    let then = Unfinished {
+        collection_id,
+        item_id,
+        tail: Arc::new(Mutex::new(Some(tail))),
+    };
+    launch(app, tree, resolved, oauth, then, channel, on_event)
+}
+
+/// Envoie `resolved` ; `then` : ce qui se fait de sa réponse.
+fn launch(
+    app: &App,
+    tree: &Tree,
+    resolved: uf_core::exec::ResolvedRequest,
+    oauth: Option<uf_core::runner::AttachedToken>,
+    then: Unfinished,
     channel: Option<Channel<ScriptReport>>,
     on_event: impl Fn(ExecEvent) + Clone + Send + 'static,
 ) -> ExecId {
@@ -963,28 +988,25 @@ fn dispatch_to(
         HistoryPolicy::from_resolved(&settings.store.resolve_for(tree.root(), Vec::new()))
     };
     let root = tree.root().to_path_buf();
-    let mut tail = prepared.tail;
-    prepared.resolved.inspect = Some(tail.secret_values.clone());
     let http = app.state::<Http>();
     let store = http.engine.store().clone();
     let handle = app.clone();
-    let sink = on_event;
     let finished = move |sent: Finished| {
+        // Absente si une autre suite est déjà arrivée au bout.
+        let Some(mut tail) = then.tail.lock().expect("verrou").take() else {
+            return;
+        };
         tail.secret_values.extend(sent.renewed_token);
-        let body = store
-            .len(sent.exec_id)
-            .and_then(|len| store.read(sent.exec_id, 0, len))
-            .and_then(Result::ok)
-            .unwrap_or_default();
-        uf_core::runner::complete(
+        let body = uf_core::runner::body_to_complete(&store, sent.exec_id, &sent.meta);
+        let completed = uf_core::runner::complete(
             Completion {
                 root: &root,
                 db: None,
                 collections: Some(&handle.state::<CollectionsState>().collections),
                 pool: &handle.state::<Scripting>().pool,
                 policy,
-                collection_id: &collection_id,
-                item_id: &item_id,
+                collection_id: &then.collection_id,
+                item_id: &then.item_id,
                 run_id: None,
                 exec_id: sent.exec_id,
                 request: &sent.request,
@@ -998,9 +1020,17 @@ fn dispatch_to(
                 }
             },
         );
+        if let Some(tail) = completed.unfinished {
+            let http = handle.state::<Http>();
+            let mut unfinished = http.unfinished.lock().expect("verrou");
+            // Un body libéré n'a plus de suite.
+            unfinished.retain(|id, _| store.len(*id).is_some());
+            *then.tail.lock().expect("verrou") = Some(tail);
+            unfinished.insert(sent.exec_id, then);
+            http.stopped.notify_all();
+        }
     };
-    http.streams
-        .send(prepared.resolved, prepared.oauth, sink, finished)
+    http.streams.send(resolved, oauth, on_event, finished)
 }
 
 /// [`dispatch_to`] avec un canal Tauri ordinaire.
@@ -1035,13 +1065,16 @@ async fn request_send(
     collection_id: String,
     path: String,
     request: JsonValue,
+    save: bool,
     on_event: Channel<ExecEvent>,
     on_scripts: Channel<ScriptReport>,
 ) -> Result<ExecId, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         let item = item_from_json(&path, &request.0)?;
-        let prepared = prepare_send(&app, &tree, &collection_id, &path, &item, Some(&on_scripts))?;
+        let mut prepared =
+            prepare_send(&app, &tree, &collection_id, &path, &item, Some(&on_scripts))?;
+        attend(&app, &tree, save, &mut prepared.resolved.reception);
         let item_id = request
             .0
             .get("id")
@@ -1056,6 +1089,104 @@ async fn request_send(
             prepared,
             Some(on_scripts),
             on_event,
+        ))
+    })
+    .await
+}
+
+/// Quelqu'un regarde cet envoi : il répondra avant un gros fichier, et une réponse
+/// interrompue est gardée. `save` : la question se pose toujours.
+fn attend(app: &App, tree: &Tree, save: bool, reception: &mut uf_core::exec::Reception) {
+    let settings = app.state::<Settings>();
+    let resolved = settings.store.resolve_for(tree.root(), Vec::new());
+    let limit = resolved
+        .settings
+        .response
+        .as_ref()
+        .and_then(|response| response.warn_over_mb)
+        .filter(|mb| *mb > 0)
+        .map(|mb| u64::from(mb) * 1024 * 1024);
+    reception.attended = true;
+    reception.ask_over = if save { Some(0) } else { limit };
+}
+
+/// Ce qui reste à faire d'un envoi une fois sa réponse complète. Partagé : une
+/// suite refusée peut être redemandée.
+#[derive(Clone)]
+struct Unfinished {
+    collection_id: String,
+    item_id: String,
+    tail: Arc<Mutex<Option<uf_core::runner::Tail>>>,
+}
+
+/// Reçoit en mémoire le gros fichier annoncé par `ExecEvent::Large`.
+#[command]
+fn request_accept(http: State<'_, Http>, exec_id: ExecId) {
+    http.engine.accept(exec_id, None);
+}
+
+/// Reçoit le gros fichier annoncé directement dans un fichier choisi ; rend son
+/// emplacement une fois complet, `None` si personne n'a choisi.
+#[command]
+async fn request_receive(
+    app: App,
+    exec_id: ExecId,
+    name: String,
+) -> Result<Option<String>, CoreError> {
+    blocking(move || {
+        let http = app.state::<Http>();
+        app.host().save_file(&name, &mut |path| {
+            let (done, news) = std::sync::mpsc::channel();
+            let destination = uf_core::exec::Destination {
+                path: path.to_path_buf(),
+                done,
+            };
+            http.engine.accept(exec_id, Some(destination));
+            // L'émetteur disparaît avec un envoi interrompu.
+            news.recv()
+                .unwrap_or_else(|_| Err(CoreError::new("request-cancelled")))
+        })
+    })
+    .await
+}
+
+/// Demande la suite de la réponse interrompue `exec_id` ; rend le nouvel envoi.
+#[command]
+async fn request_continue(
+    app: App,
+    exec_id: ExecId,
+    save: bool,
+    on_event: Channel<ExecEvent>,
+    on_scripts: Channel<ScriptReport>,
+) -> Result<ExecId, CoreError> {
+    blocking(move || {
+        let http = app.state::<Http>();
+        let lost = || CoreError::new("response-gone");
+        // L'historique s'écrit juste après l'interruption : la suite peut l'attendre.
+        let then = {
+            let unfinished = http.unfinished.lock().expect("verrou");
+            let (unfinished, _) = http
+                .stopped
+                .wait_timeout_while(unfinished, std::time::Duration::from_secs(5), |all| {
+                    !all.contains_key(&exec_id)
+                })
+                .expect("verrou");
+            unfinished.get(&exec_id).cloned().ok_or_else(lost)?
+        };
+        let mut resolved = http.engine.unfinished(exec_id).ok_or_else(lost)?;
+        let (tree, _) = open_tree(&app, &then.collection_id, None)?;
+        attend(&app, &tree, save, &mut resolved.reception);
+        let channel = Some(on_scripts);
+        Ok(launch(
+            &app,
+            &tree,
+            resolved,
+            None,
+            then,
+            channel,
+            move |event| {
+                let _ = on_event.send(event);
+            },
         ))
     })
     .await
@@ -4137,6 +4268,9 @@ struct Http {
     streams: Streams,
     /// Vues par lignes des gros bodies (visualiseur virtuel, plan 17).
     views: uf_core::body::LineViews,
+    /// Envois interrompus dont la suite peut être demandée (plan 82).
+    unfinished: Mutex<HashMap<ExecId, Unfinished>>,
+    stopped: std::sync::Condvar,
 }
 
 /// Trousseau des secrets personnels (plan 15).
@@ -5221,6 +5355,9 @@ pub fn commands() -> Vec<Command> {
         assertion_generate,
         snapshot_save,
         request_cancel,
+        request_accept,
+        request_receive,
+        request_continue,
         realtime_open,
         realtime_send,
         realtime_close,
@@ -5660,6 +5797,8 @@ pub fn start_with(host: Arc<dyn Host>, secrets: Arc<dyn SecretStore>) -> App {
     })
     .manage(Http {
         streams: Streams::new(engine.clone(), secrets),
+        unfinished: Mutex::default(),
+        stopped: std::sync::Condvar::new(),
         engine,
         views: uf_core::body::LineViews::new(
             uf_model::platform::temp_dir().join(format!(

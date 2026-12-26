@@ -9,6 +9,7 @@ export interface Core {
   frame: Transport["frame"];
   missing?: Transport["missing"];
   native?: Transport["native"];
+  freeSpace?: Transport["freeSpace"];
 }
 
 const ignore = () => {};
@@ -17,7 +18,14 @@ const ignore = () => {};
  * Transport complet au-dessus d'un cœur. L'annotation fait échouer `tsc` si les
  * commandes générées depuis Rust et `Transport` divergent.
  */
-export function createTransport({ invoke, readBody, frame, missing, native }: Core): Transport {
+export function createTransport({
+  invoke,
+  readBody,
+  frame,
+  missing,
+  native,
+  freeSpace,
+}: Core): Transport {
   const commands = createCommands(invoke);
   return {
     ...commands,
@@ -25,6 +33,7 @@ export function createTransport({ invoke, readBody, frame, missing, native }: Co
     frame,
     missing,
     native,
+    freeSpace,
     onSettingsChanged: async (listener) => {
       await commands.settingsWatch(listener);
     },
@@ -47,8 +56,8 @@ export function createTransport({ invoke, readBody, frame, missing, native }: Co
     },
     codegen: (collectionId, path, request, generator, options) =>
       commands.codegen(collectionId, path, request, generator, options ?? null),
-    requestSend: (collectionId, path, request, onEvent, onScripts) =>
-      commands.requestSend(collectionId, path, request, onEvent, onScripts ?? ignore),
+    requestSend: (collectionId, path, request, save, onEvent, onScripts) =>
+      commands.requestSend(collectionId, path, request, save, onEvent, onScripts ?? ignore),
     oauthTokenObtain: (collectionId, path, request, page, onProgress) =>
       commands.oauthTokenObtain(collectionId, path, request, page.done, page.failed, onProgress),
     watchHistory: (collectionId, target, limit) =>

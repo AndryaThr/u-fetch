@@ -109,6 +109,7 @@ fn expect_validation_reports_status_headers_and_deadline() {
         set_cookies: Vec::new(),
         tls_unverified: false,
         llm: None,
+        ..ResponseMeta::default()
     };
     let expect = Expect {
         status: vec![200, 201],

@@ -206,7 +206,7 @@ fn a_page_sends_a_request_and_reads_its_body() {
         .call(
             "request_send",
             json!({
-                "collectionId": id, "path": "collection/list.req.yaml", "request": request,
+                "collectionId": id, "path": "collection/list.req.yaml", "request": request, "save": false,
                 "onEvent": { "$channel": 2 }, "onScripts": { "$channel": 3 },
             }),
         )

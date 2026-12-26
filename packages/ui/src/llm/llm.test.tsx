@@ -40,6 +40,8 @@ const META: ResponseMeta = {
   onDisk: false,
   compressedSize: null,
   setCookies: [],
+  fileName: "response.bin",
+  restarted: false,
   tlsUnverified: false,
   llm: REPLY,
 };
@@ -65,7 +67,7 @@ describe("requêtes LLM (plan 50)", () => {
       ...fakeCollections([collectionInfo("C1", "Shop")]).transport,
       ...fakeTrees({ C1: [chat] }).transport,
       ...requests.transport,
-      requestSend: async (_collection, _path, _request, onEvent) => {
+      requestSend: async (_collection, _path, _request, _save, onEvent) => {
         emit = onEvent;
         return 1;
       },

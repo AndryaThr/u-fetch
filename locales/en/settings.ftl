@@ -446,3 +446,5 @@ setting-response-lineNumbers = Line numbers
 setting-response-lineNumbers-help = Show them beside responses.
 setting-response-previewSites = Sites always loaded in the preview
 setting-response-previewSites-help = The preview of their pages loads images, styles and fonts without asking, with neither cookies nor authentication. *.example.com also covers its subdomains.
+setting-response-warnOverMb = Ask before receiving more than (MB)
+setting-response-warnOverMb-help = Beyond this size, a request sent from the application waits for your answer: save to a file, receive anyway or cancel. 0 never asks.

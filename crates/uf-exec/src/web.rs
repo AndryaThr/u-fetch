@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use uf_model::CoreError;
 
-use crate::body::BodyStore;
+use crate::body::{BodyStore, Destination};
 use crate::http::{
     ExecEvent, ExecId, Header, Live, Measured, RequestBody, ResolvedRequest, Sink, Timings,
     Transfer, conclude,
@@ -62,13 +62,18 @@ struct Active {
     calls: Calls,
     down: usize,
     up: usize,
+    url: String,
 }
 
 /// Un échange, sorti de la table pendant qu'une nouvelle est traitée : ce
 /// qu'elle déclenche peut l'annuler ou en lancer un autre sans se bloquer.
 enum Slot {
     Idle(Box<Active>),
-    Busy { cancelled: bool },
+    Busy {
+        cancelled: bool,
+        /// Réponse à la question posée avant un gros fichier.
+        accepted: Option<Option<Destination>>,
+    },
 }
 
 static ACTIVE: LazyLock<Mutex<HashMap<u32, Slot>>> = LazyLock::new(Mutex::default);
@@ -85,6 +90,8 @@ struct Head<'a> {
     body: bool,
     follow: bool,
     timeout: Option<u64>,
+    /// Le délai ne compte plus, après les en-têtes, que le temps sans donnée.
+    idle: bool,
 }
 
 /// En-têtes de la réponse.
@@ -138,6 +145,7 @@ impl Backend {
                 calls: self.calls.clone(),
                 down: 0,
                 up: 0,
+                url: request.url.clone(),
             },
             &request,
         );
@@ -150,13 +158,26 @@ impl Backend {
         }
     }
 
+    pub fn accept(&self, id: ExecId, destination: Option<Destination>) {
+        let Some(call) = lock(&self.calls).get(&id).copied() else {
+            return;
+        };
+        match lock(&ACTIVE).get_mut(&call) {
+            Some(Slot::Busy { accepted, .. }) => *accepted = Some(destination),
+            Some(Slot::Idle(held)) => held.transfer.accept(destination),
+            None => return,
+        }
+        // SAFETY : aucun pointeur.
+        unsafe { fetch_resume(call) }
+    }
+
     pub fn cancel(&self, id: ExecId) {
         let Some(call) = lock(&self.calls).get(&id).copied() else {
             return;
         };
         let mut active = lock(&ACTIVE);
         match active.get_mut(&call) {
-            Some(Slot::Busy { cancelled }) => *cancelled = true,
+            Some(Slot::Busy { cancelled, .. }) => *cancelled = true,
             Some(Slot::Idle(_)) => {
                 let Some(Slot::Idle(held)) = active.remove(&call) else {
                     return;
@@ -181,8 +202,11 @@ impl Drop for Backend {
 fn cancelled(call: u32, held: Active) {
     // SAFETY : aucun pointeur.
     unsafe { fetch_abort(call) }
-    lock(&held.calls).remove(&held.id);
-    (held.transfer.sink)(ExecEvent::Cancelled);
+    let measured = Measured {
+        url: held.url.clone(),
+        ..Measured::default()
+    };
+    over(call, held, Err(None), measured);
 }
 
 fn launch(mut held: Active, request: &ResolvedRequest) {
@@ -206,6 +230,7 @@ fn launch(mut held: Active, request: &ResolvedRequest) {
                 body: request.body != RequestBody::None,
                 follow: request.settings.follow_redirects.unwrap_or(true),
                 timeout: request.settings.timeout_ms.filter(|ms| *ms > 0),
+                idle: request.reception.idle,
             };
             let head = serde_json::to_vec(&head).unwrap_or_default();
             held.up = body.len();
@@ -262,7 +287,11 @@ extern "C" fn uf_fetch_event(call: u32, kind: u32, data: *mut u8, len: usize) ->
     let data = unsafe { take(data, len) };
     let held = {
         let mut active = lock(&ACTIVE);
-        match active.insert(call, Slot::Busy { cancelled: false }) {
+        let busy = Slot::Busy {
+            cancelled: false,
+            accepted: None,
+        };
+        match active.insert(call, busy) {
             Some(Slot::Idle(held)) => held,
             _ => {
                 active.remove(&call);
@@ -298,11 +327,21 @@ extern "C" fn uf_fetch_event(call: u32, kind: u32, data: *mut u8, len: usize) ->
         _ => OVER,
     };
     let mut active = lock(&ACTIVE);
-    if let Some(Slot::Busy { cancelled: true }) = active.get(&call) {
-        active.remove(&call);
-        drop(active);
-        cancelled(call, *held);
-        return OVER;
+    match active.get_mut(&call) {
+        Some(Slot::Busy {
+            cancelled: true, ..
+        }) => {
+            active.remove(&call);
+            drop(active);
+            cancelled(call, *held);
+            return OVER;
+        }
+        Some(Slot::Busy { accepted, .. }) => {
+            if let Some(destination) = accepted.take() {
+                held.transfer.accept(destination);
+            }
+        }
+        _ => {}
     }
     active.insert(call, Slot::Idle(held));
     result
@@ -331,8 +370,11 @@ fn head(transfer: &mut Transfer, data: &[u8]) {
     transfer.headed();
 }
 
-fn end(call: u32, mut held: Active, data: &[u8]) {
-    let mut measured = Measured::default();
+fn end(call: u32, held: Active, data: &[u8]) {
+    let mut measured = Measured {
+        url: held.url.clone(),
+        ..Measured::default()
+    };
     let result = match serde_json::from_slice::<End>(data) {
         Ok(end) => {
             measured.timings = end.timings;
@@ -340,9 +382,20 @@ fn end(call: u32, mut held: Active, data: &[u8]) {
             measured.redirects = u32::from(end.redirected);
             Ok(())
         }
-        Err(_) => Err(serde_json::from_slice(data)
-            .unwrap_or_else(|_| CoreError::new("browser-blocked").arg("url", ""))),
+        Err(_) => {
+            let error = serde_json::from_slice(data)
+                .unwrap_or_else(|_| CoreError::new("browser-blocked").arg("url", ""));
+            Err(Some(if error.code == "http-timeout" {
+                held.transfer.timed_out()
+            } else {
+                error
+            }))
+        }
     };
+    over(call, held, result, measured);
+}
+
+fn over(call: u32, mut held: Active, result: Result<(), Option<CoreError>>, measured: Measured) {
     lock(&ACTIVE).remove(&call);
     if let Some(recorder) = held.transfer.recorder.take() {
         let inspection = recorder.finish(ConnectionInfo::default(), None);

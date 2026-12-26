@@ -1774,6 +1774,7 @@ pub fn exchange(session: &Session, body: Vec<u8>) -> Exchange {
             set_cookies: Vec::new(),
             tls_unverified: false,
             llm: None,
+            ..ResponseMeta::default()
         },
         body,
     }

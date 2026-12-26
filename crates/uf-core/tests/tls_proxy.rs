@@ -26,6 +26,7 @@ fn base(url: &str) -> ResolvedRequest {
         decode: None,
         inspect: None,
         llm: None,
+        reception: uf_core::exec::Reception::default(),
     }
 }
 

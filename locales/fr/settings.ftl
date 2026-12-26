@@ -446,3 +446,5 @@ setting-response-lineNumbers = Numéros de ligne
 setting-response-lineNumbers-help = Les montrer à côté des réponses.
 setting-response-previewSites = Sites toujours chargés dans l’aperçu
 setting-response-previewSites-help = L’aperçu de leurs pages charge images, styles et polices sans demander, sans cookies ni authentification. *.exemple.com vaut pour ses sous-domaines.
+setting-response-warnOverMb = Demander avant de recevoir plus de (Mo)
+setting-response-warnOverMb-help = Au-delà de cette taille, une requête envoyée depuis l’application attend votre réponse : enregistrer dans un fichier, recevoir quand même ou annuler. 0 ne demande jamais.

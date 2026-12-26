@@ -683,9 +683,8 @@ impl Host<'_> {
             attempt.skip = true;
         } else {
             if let Some(left) = call.time_left {
-                let left = (left.as_millis() as u64).max(1);
-                let own = prepared.resolved.settings.timeout_ms.filter(|&ms| ms > 0);
-                prepared.resolved.settings.timeout_ms = Some(own.map_or(left, |ms| ms.min(left)));
+                let left = left.max(std::time::Duration::from_millis(1));
+                prepared.resolved.reception.deadline = Some(left);
             }
             if call.step.http.is_some() {
                 // Pas de fichier, donc pas d'instantané à comparer.

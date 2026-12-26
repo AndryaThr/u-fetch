@@ -1,0 +1,15 @@
+format: 1
+id: 01KDX4N4TWSRP2YQF52RWNCBVV
+name: Fichier lent
+order: a1
+method: GET
+url: "{{baseUrl}}/file/4000000"
+params:
+  - name: rate
+    value: "2000000"
+  - name: name
+    value: lent.bin
+expect:
+  status:
+    - 200
+docs: Le débit et le temps restant s'affichent pendant la réception.

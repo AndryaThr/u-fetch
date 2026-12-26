@@ -48,7 +48,14 @@ error-db-too-new = La base locale vient d’une version plus récente d’u-fetc
 error-item-unknown = « { $path } » n’est plus dans la collection.
 error-item-parent-invalid = « { $path } » ne peut pas contenir d’autres éléments.
 error-item-move-invalid = « { $path } » ne peut pas être déplacé ici.
-error-http-timeout = La requête a expiré.
+error-http-timeout =
+    { $received ->
+        [0] La requête a expiré.
+        [one] La requête a expiré. { $received } octet avait été reçu.
+        [many] La requête a expiré. { $received } octets avaient été reçus.
+        [other] La requête a expiré. { $received } octets avaient été reçus.
+       *[none] La requête a expiré.
+    }
 error-http-dns = Impossible de résoudre le nom d’hôte.
 error-http-connect = Impossible de se connecter au serveur.
 error-http-tls = La connexion TLS a échoué.
@@ -580,3 +587,9 @@ error-page-wrong-type = Le serveur a répondu avec un autre contenu : { $type }.
 error-page-unreadable = Cette page est illisible.
 error-git-sign-in-needed = Le serveur n’a pas laissé entrer git : aucune clé ni aucun compte n’a été accepté. Réessayez pour répondre à ses questions. { $message }
 error-git-host-changed = La clé de ce serveur n’est plus celle que vous aviez acceptée. Un autre serveur se fait peut-être passer pour lui : rien n’a été envoyé. Demandez à son administrateur. Si le changement est voulu, retirez l’ancienne clé avec « ssh-keygen -R », puis réessayez. { $message }
+error-http-interrupted = La connexion s’est interrompue avant la fin de la réponse.
+error-http-resume-refused = Le serveur a refusé d’envoyer la suite (statut { $status }). Ce qui a été reçu est gardé.
+error-response-gone = Cette réponse n’est plus gardée : renvoyez la requête.
+error-response-incomplete = La réponse est incomplète : ni scripts ni tests n’ont été lancés.
+error-response-saved-unread = La réponse a été écrite directement dans un fichier : scripts et tests ont été lancés sans son corps.
+error-response-too-large = La réponse dépasse 32 Mo : scripts et tests ont été lancés sans son corps.

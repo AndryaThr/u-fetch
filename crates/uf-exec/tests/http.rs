@@ -53,6 +53,7 @@ fn request(s: &TestServer, method: &str, path: &str) -> ResolvedRequest {
         decode: None,
         inspect: None,
         llm: None,
+        reception: uf_exec::Reception::default(),
     }
 }
 

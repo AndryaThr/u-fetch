@@ -152,17 +152,19 @@ fn hardcoded_texts(source: &str) -> Vec<(usize, String)> {
         // par `<` ou `{` sur la même ligne.
         let mut rest = line;
         while let Some(start) = rest.find('>') {
-            let arrow = start > 0 && rest.as_bytes()[start - 1] == b'=';
+            let before = rest[..start].trim_start();
+            // `a > b` est une comparaison : le formateur colle la fin d'une balise.
+            let code = before.ends_with(['=', ' ']);
             rest = &rest[start + 1..];
-            // Fin d'un paramètre de type (`glob<string>(`), pas un texte JSX.
-            if rest.starts_with('(') {
+            // Fin d'un paramètre de type (`glob<string>(`, `Omit<A, B> & {`), pas un texte JSX.
+            if rest.trim_start().starts_with(['(', ')', '[', ',', '&']) {
                 continue;
             }
             let Some(end) = rest.find(['<', '{']) else {
                 break;
             };
             let text = rest[..end].trim();
-            if !arrow && text.chars().any(char::is_alphabetic) {
+            if !code && text.chars().any(char::is_alphabetic) {
                 found.push((n + 1, text.to_owned()));
             }
             rest = &rest[end..];
@@ -170,7 +172,9 @@ fn hardcoded_texts(source: &str) -> Vec<(usize, String)> {
         for attr in ["title=\"", "placeholder=\"", "aria-label=\"", "alt=\""] {
             if let Some(i) = line.find(attr) {
                 let value = line[i + attr.len()..].split('"').next().unwrap_or("");
-                if value.chars().any(char::is_alphabetic) {
+                // Une adresse d'exemple ne se traduit pas.
+                let address = !value.contains(' ') && value.contains(['.', ':']);
+                if !address && value.chars().any(char::is_alphabetic) {
                     found.push((n + 1, value.to_owned()));
                 }
             }
@@ -222,7 +226,15 @@ mod tests {
         let src = "return <h1>Hello {name}</h1>;\nconst a = <p>{t(\"x\")}</p>;\n<input placeholder=\"Search\" />";
         let found: Vec<_> = hardcoded_texts(src).into_iter().map(|(_, t)| t).collect();
         assert_eq!(found, ["Hello", "Search"]);
-        assert!(hardcoded_texts("const x = glob<string>(\"a/*.svg\", {").is_empty());
+        for code in [
+            "const x = glob<string>(\"a/*.svg\", {",
+            "failed.length > 0 && t(\"failed\", { count })",
+            "}: Omit<Props, \"value\"> & {",
+            "}: Pick<Props, \"value\">) {",
+            "<input placeholder=\"https://\" />",
+        ] {
+            assert!(hardcoded_texts(code).is_empty(), "{code}");
+        }
     }
 
     #[test]

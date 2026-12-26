@@ -48,7 +48,14 @@ error-db-too-new = La base de datos local viene de una versión más reciente de
 error-item-unknown = «{ $path }» ya no está en la colección.
 error-item-parent-invalid = «{ $path }» no puede contener otros elementos.
 error-item-move-invalid = «{ $path }» no se puede mover ahí.
-error-http-timeout = La solicitud ha agotado el tiempo de espera.
+error-http-timeout =
+    { $received ->
+        [0] La solicitud ha agotado el tiempo de espera.
+        [one] La solicitud ha agotado el tiempo de espera. Se había recibido { $received } byte.
+        [many] La solicitud ha agotado el tiempo de espera. Se habían recibido { $received } bytes.
+        [other] La solicitud ha agotado el tiempo de espera. Se habían recibido { $received } bytes.
+       *[none] La solicitud ha agotado el tiempo de espera.
+    }
 error-http-dns = No se pudo resolver el nombre del host.
 error-http-connect = No se pudo conectar con el servidor.
 error-http-tls = La conexión TLS ha fallado.
@@ -580,3 +587,9 @@ error-page-wrong-type = El servidor respondió con otro contenido: { $type }.
 error-page-unreadable = Esta página no se puede leer.
 error-git-sign-in-needed = El servidor no dejó entrar a git: no se aceptó ninguna clave ni cuenta. Vuelva a intentarlo para responder a sus preguntas. { $message }
 error-git-host-changed = La clave de este servidor ya no es la que aceptó. Otro servidor puede estar suplantándolo, así que no se envió nada. Pregunte a su administrador. Si el cambio es esperado, quite la clave antigua con «ssh-keygen -R» y vuelva a intentarlo. { $message }
+error-http-interrupted = La conexión se interrumpió antes del final de la respuesta.
+error-http-resume-refused = El servidor rechazó enviar el resto (estado { $status }). Se conserva lo recibido.
+error-response-gone = Esta respuesta ya no se conserva: vuelva a enviar la solicitud.
+error-response-incomplete = La respuesta está incompleta: no se ejecutaron ni scripts ni pruebas.
+error-response-saved-unread = La respuesta se escribió directamente en un archivo: los scripts y las pruebas se ejecutaron sin su cuerpo.
+error-response-too-large = La respuesta supera los 32 MB: los scripts y las pruebas se ejecutaron sin su cuerpo.

@@ -125,6 +125,8 @@ describe("comparaison de réponses", () => {
                   onDisk: false,
                   compressedSize: null,
                   setCookies: [],
+                  fileName: "response.bin",
+                  restarted: false,
                   tlsUnverified: false,
                 },
               },

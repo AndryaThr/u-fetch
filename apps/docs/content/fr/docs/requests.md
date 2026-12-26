@@ -28,6 +28,18 @@ L’aperçu HTML n’exécute jamais les scripts de la page, sauf si vous l’au
 
 Les images, les styles et les polices de la page ne se chargent que si vous le demandez, avec **Charger** ou, pour un site choisi, **Toujours**. u-fetch les demande avec le proxy et les certificats de la requête, sans cookies ni authentification. Une page publique ne peut pas faire joindre une adresse de votre ordinateur ou de votre réseau. L’onglet **Inspection** liste ces demandes, échecs compris.
 
+## Télécharger un gros fichier
+
+Dès que la taille annoncée d’une réponse dépasse 100 Mo, ou que la quantité reçue passe ce seuil, u-fetch s’arrête et vous demande quoi faire : **Enregistrer dans un fichier**, **Recevoir quand même** ou **Annuler**. Le seuil se règle dans les paramètres des réponses ; 0 désactive la question. L’outil en ligne de commande, les automatisations et les tests de charge ne demandent rien.
+
+**Envoyer et enregistrer dans un fichier**, dans le menu à côté de **Envoyer**, écrit la réponse directement dans le fichier choisi, sans la garder en mémoire. Les scripts et les tests sont alors lancés sans le corps de la réponse, comme au-delà de 32 Mo.
+
+Le délai par défaut de 30 secondes ne coupe pas un fichier qui arrive encore : après les en-têtes, seul le temps sans aucune donnée compte. Un délai que vous choisissez vaut pour tout l’envoi.
+
+Une réception annulée ou coupée reste lisible, marquée incomplète. **Reprendre** demande la suite si le serveur le permet ; s’il renvoie tout, u-fetch vous le dit.
+
+Un texte envoyé par morceaux s’affiche pendant qu’il arrive. Pour un flux sans fin, **Annuler** garde ce qui est déjà arrivé.
+
 ## Garder et comparer
 
 - Les **exemples** sont des réponses enregistrées. Ils documentent la requête et alimentent le [serveur de mock](mock.md).

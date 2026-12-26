@@ -19,6 +19,47 @@ interface Head {
   body: boolean;
   follow: boolean;
   timeout: number | null;
+  /** Le délai ne compte, après les en-têtes, que le temps sans donnée. */
+  idle: boolean;
+}
+
+/** Temps accordé à un envoi ; une réception en pause ne le consomme pas. */
+class Clock {
+  expired = false;
+  #left: number;
+  #since = performance.now();
+  #timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    readonly head: Pick<Head, "timeout" | "idle">,
+    readonly stop: AbortController,
+  ) {
+    this.#left = head.timeout ?? 0;
+    this.go();
+  }
+
+  go() {
+    this.pause();
+    if (!this.head.timeout) return;
+    this.#since = performance.now();
+    this.#timer = setTimeout(() => {
+      this.expired = true;
+      this.stop.abort();
+    }, this.#left);
+  }
+
+  pause() {
+    if (this.#timer === undefined) return;
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
+    this.#left = Math.max(0, this.#left - (performance.now() - this.#since));
+  }
+
+  /** Le serveur a répondu quelque chose. */
+  alive() {
+    if (this.head.idle) this.#left = this.head.timeout ?? 0;
+    if (this.head.idle || this.#timer === undefined) this.go();
+  }
 }
 
 const encoder = new TextEncoder();
@@ -114,15 +155,19 @@ export function network(
     response: Response,
     start: number,
     paused: (resume: () => void) => void,
+    clock: Clock,
   ) {
     const first = performance.now() - start;
+    clock.alive();
     if (fetched(call, HEAD, json({ status, reason, headers })) === OVER) return;
     for await (const chunk of chunks(response)) {
       let state = fetched(call, CHUNK, chunk);
       while (state === PAUSED) {
+        clock.pause();
         await new Promise<void>(paused);
         state = fetched(call, CHUNK, chunk);
       }
+      clock.alive();
       if (state === OVER) return;
     }
     fetched(call, END, json({ url, redirected, timings: timings(response.url, start, first) }));
@@ -132,18 +177,14 @@ export function network(
     const stop = new AbortController();
     let resume = () => {};
     fetches.set(call, { stop, resume: () => resume() });
-    let expired = false;
-    const timer =
-      head.timeout &&
-      setTimeout(() => {
-        expired = true;
-        stop.abort();
-      }, head.timeout);
+    const clock = new Clock(head, stop);
+    let answered = false;
     const start = performance.now();
     try {
       if (relay && !isLocal(head.url)) {
         const { response, ...answer } = await throughRelay(relay, head, body, stop.signal);
-        await receive(call, answer, response, start, (next) => (resume = next));
+        answered = true;
+        await receive(call, answer, response, start, (next) => (resume = next), clock);
         return;
       }
       const response = await fetch(head.url, {
@@ -167,11 +208,13 @@ export function network(
         url: response.url,
         redirected: response.redirected,
       };
-      await receive(call, answer, response, start, (next) => (resume = next));
+      answered = true;
+      await receive(call, answer, response, start, (next) => (resume = next), clock);
     } catch (error) {
       let failure: { code: string; args: Record<string, string> };
-      if (expired) failure = { code: "http-timeout", args: {} };
+      if (clock.expired) failure = { code: "http-timeout", args: {} };
       else if (error instanceof Refused) failure = { code: error.code, args: error.args };
+      else if (answered) failure = { code: "http-interrupted", args: {} };
       else if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) {
         // Le navigateur ne distingue pas un refus CORS d'un serveur injoignable.
         failure = { code: "browser-blocked", args: { url: head.url } };
@@ -179,7 +222,7 @@ export function network(
       } else failure = { code: "http-failed", args: { message: String(error) } };
       fetched(call, END, json(failure));
     } finally {
-      if (timer) clearTimeout(timer);
+      clock.pause();
       fetches.delete(call);
     }
   }

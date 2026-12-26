@@ -577,6 +577,7 @@ impl Network for EngineNetwork {
             decode: None,
             inspect: None,
             llm: None,
+            reception: uf_exec::Reception::default(),
         };
         let engine = self.0.get_or_init(HttpEngine::start);
         let exchange = crate::send::wait(engine, request).map_err(text)?;

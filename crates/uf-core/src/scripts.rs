@@ -586,6 +586,7 @@ impl ScriptHost for Host {
             decode: None,
             inspect: None,
             llm: None,
+            reception: uf_exec::Reception::default(),
         };
         self.network
             .apply(&mut resolved, &self.root)

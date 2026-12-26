@@ -57,6 +57,7 @@ fn client(server: &TestServer, transport: &str, v5: bool, id: &str) -> MqttConne
             decode: None,
             inspect: None,
             llm: None,
+            reception: uf_exec::Reception::default(),
         },
         websocket: transport == "mqttws",
         v5,

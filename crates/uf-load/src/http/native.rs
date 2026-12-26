@@ -241,6 +241,7 @@ fn examine(
         set_cookies,
         tls_unverified: false,
         llm: None,
+        ..ResponseMeta::default()
     };
     check(&meta, &receiver.body)
 }

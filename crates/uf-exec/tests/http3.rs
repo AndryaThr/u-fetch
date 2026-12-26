@@ -155,6 +155,7 @@ fn request(method: &str, url: String) -> ResolvedRequest {
         decode: None,
         inspect: None,
         llm: None,
+        reception: uf_exec::Reception::default(),
     }
 }
 
@@ -535,4 +536,35 @@ fn alt_svc_moves_to_http3_and_back() {
     let start = std::time::Instant::now();
     assert_eq!(version(Some(true)), "HTTP/2");
     assert!(start.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn a_large_file_waits_then_goes_to_disk() {
+    let (server, engine) = (Server::start(), HttpEngine::start());
+    let mut request = request("GET", server.url("/big"));
+    request.reception = uf_exec::Reception {
+        attended: true,
+        ask_over: Some(1_000_000),
+        ..Default::default()
+    };
+    let (tx, rx) = mpsc::channel();
+    let id = engine.send(request, move |event| {
+        let _ = tx.send(event);
+    });
+    let mut events = std::iter::from_fn(|| rx.recv_timeout(LIMIT).ok());
+    assert!(events.any(|event| matches!(event, ExecEvent::Large { .. })));
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("big");
+    let (done, saved) = mpsc::channel();
+    engine.accept(
+        id,
+        Some(uf_exec::Destination {
+            path: path.clone(),
+            done,
+        }),
+    );
+    assert_eq!(saved.recv_timeout(LIMIT), Ok(Ok(())));
+    assert!(events.any(|event| matches!(event, ExecEvent::Done { .. })));
+    assert!(std::fs::read(&path).unwrap() == vec![b'a'; 3 * 1024 * 1024]);
 }

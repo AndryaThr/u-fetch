@@ -10693,6 +10693,7 @@ dependencies = [
  "sha2 0.10.9",
  "specta",
  "sse-stream",
+ "tempfile",
  "time",
  "tokio",
  "tokio-rustls",

@@ -35,6 +35,7 @@ fn post(path: &str, kind: CurlAuthKind, username: &str, password: &str) -> (u16,
             decode: None,
             inspect: None,
             llm: None,
+            reception: uf_exec::Reception::default(),
         },
         move |event| {
             let _ = tx.send(event);

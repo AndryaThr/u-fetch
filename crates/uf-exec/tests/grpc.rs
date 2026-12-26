@@ -62,6 +62,7 @@ fn call(url: &str, method: &str, message: &str) -> GrpcConnection {
             decode: None,
             inspect: None,
             llm: None,
+            reception: uf_exec::Reception::default(),
         },
         schema: Some(schema()),
         service: SERVICE.into(),

@@ -182,7 +182,7 @@ describe("réponse en flux", () => {
   it("bascule une requête ordinaire vers le journal, puis montre aussi le body", async () => {
     let emit: (event: ExecEvent) => void = () => {};
     const context = setup({
-      requestSend: async (_collection, _path, _request, onEvent) => {
+      requestSend: async (_collection, _path, _request, _save, onEvent) => {
         emit = onEvent;
         return 3;
       },

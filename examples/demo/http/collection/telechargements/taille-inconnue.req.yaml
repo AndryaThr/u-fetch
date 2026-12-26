@@ -1,0 +1,13 @@
+format: 1
+id: 01KDX8PHACGXES95F5NZJ8NBWR
+name: Taille inconnue
+order: a2
+method: GET
+url: "{{baseUrl}}/file/5000000"
+params:
+  - name: length
+    value: "0"
+expect:
+  status:
+    - 200
+docs: Sans `Content-Length`, seule la quantité reçue est connue.

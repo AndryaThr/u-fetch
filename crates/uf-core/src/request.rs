@@ -53,6 +53,8 @@ pub struct EffectiveRequest {
     pub soap: Option<crate::soap::SoapWire>,
     /// Présent pour une requête LLM (plan 50).
     pub llm: Option<crate::llm::LlmWire>,
+    /// `timeoutMs` est celui de l'application, que personne n'a choisi (plan 82).
+    pub idle_timeout: bool,
 }
 
 /// Forme d'envoi d'une requête GraphQL, appliquée une fois les variables rendues.
@@ -348,9 +350,8 @@ pub fn effective(
         .request_defaults
         .clone()
         .ok_or_else(|| CoreError::new("settings-invalid"))?;
-    if matches!(item, Item::Llm(_))
-        && resolved.origin.get("requestDefaults.timeoutMs") == Some(&Layer::Builtin)
-    {
+    let own_timeout = resolved.origin.get("requestDefaults.timeoutMs") != Some(&Layer::Builtin);
+    if matches!(item, Item::Llm(_)) && !own_timeout {
         defaults.timeout_ms = Some(crate::llm::TIMEOUT_MS);
     }
     let ca_certificates = resolved.settings.ca_certificates.clone();
@@ -415,6 +416,7 @@ pub fn effective(
                 graphql: None,
                 soap: None,
                 llm: None,
+                idle_timeout: !own_timeout,
             }
         }
         Item::Soap(r) => {
@@ -457,6 +459,7 @@ pub fn effective(
                 graphql: None,
                 soap: Some(crate::soap::SoapWire::of(r)),
                 llm: None,
+                idle_timeout: !own_timeout,
             }
         }
         Item::Llm(r) => {
@@ -490,6 +493,7 @@ pub fn effective(
                 graphql: None,
                 soap: None,
                 llm: Some(outline.wire),
+                idle_timeout: !own_timeout,
             }
         }
         Item::Graphql(r) => {
@@ -584,6 +588,7 @@ pub fn effective(
                     }),
                 soap: None,
                 llm: None,
+                idle_timeout: !own_timeout,
             }
         }
         Item::Ws(_) | Item::Sse(_) | Item::Sio(_) => {
@@ -626,6 +631,7 @@ pub fn effective(
                 graphql: None,
                 soap: None,
                 llm: None,
+                idle_timeout: !own_timeout,
             }
         }
         Item::Grpc(r) => {
@@ -647,6 +653,7 @@ pub fn effective(
                 graphql: None,
                 soap: None,
                 llm: None,
+                idle_timeout: !own_timeout,
             }
         }
         Item::Mqtt(r) => EffectiveRequest {
@@ -666,6 +673,7 @@ pub fn effective(
             graphql: None,
             soap: None,
             llm: None,
+            idle_timeout: !own_timeout,
         },
         Item::Mcp(r) => {
             merge_headers(&mut headers, &r.headers);
@@ -696,6 +704,7 @@ pub fn effective(
                 graphql: None,
                 soap: None,
                 llm: None,
+                idle_timeout: !own_timeout,
             }
         }
         _ => unreachable!("vérifié plus haut"),
@@ -1499,6 +1508,10 @@ fn build(request: &EffectiveRequest, root: &Path) -> Result<ResolvedRequest, Cor
         decode: request.soap.as_ref().map(|_| crate::soap::decode as _),
         inspect: None,
         llm: request.llm.map(|llm| llm.send),
+        reception: uf_exec::Reception {
+            idle: request.idle_timeout,
+            ..uf_exec::Reception::default()
+        },
     };
     // Avant l'auth : une signature porte sur l'enveloppe envoyée.
     if let Some(soap) = &request.soap {

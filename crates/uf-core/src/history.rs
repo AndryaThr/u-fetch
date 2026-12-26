@@ -100,6 +100,7 @@ impl StoredRequest {
             decode: None,
             inspect: None,
             llm: None,
+            reception: uf_exec::Reception::default(),
         })
     }
 }
@@ -309,7 +310,7 @@ pub fn record(db: &LocalDb, input: &HistoryRecord<'_>) -> Result<f64, CoreError>
         request: request_blob,
         response_meta: Some(meta_blob),
         response_body: body_blob,
-        body_truncated: input.body.len() > MAX_SAVED_BODY,
+        body_truncated: input.meta.partial.is_some() || input.meta.size > MAX_SAVED_BODY as f64,
         request_text: mask_object(
             &request_text,
             input.secret_values,

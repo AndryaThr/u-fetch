@@ -462,6 +462,7 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
         collectionId: string,
         _path: string,
         request: JsonValue,
+        _save: boolean,
         onEvent: (event: ExecEvent) => void,
       ) => {
         calls.push(["send", collectionId]);
@@ -486,6 +487,11 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
           onDisk: false,
           compressedSize: null,
           setCookies: [],
+          llm: null,
+          fileName: "response.bin",
+          saved: null,
+          partial: null,
+          restarted: false,
           tlsUnverified:
             (request as { settings?: { verifyTls?: boolean } }).settings?.verifyTls === false,
         };
@@ -502,6 +508,17 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
       realtimeEvents: async () => [],
       realtimeCompare: async () => [],
       realtimeExport: async () => true,
+      requestAccept: async (execId: number) => {
+        calls.push(["accept", execId]);
+      },
+      requestReceive: async (execId: number, name: string) => {
+        calls.push(["receive", execId, name]);
+        return `/downloads/${name}`;
+      },
+      requestContinue: async (execId: number) => {
+        calls.push(["continue", execId]);
+        return ++nextId;
+      },
       requestCancel: async (execId: number) => {
         calls.push(["cancel", execId]);
       },

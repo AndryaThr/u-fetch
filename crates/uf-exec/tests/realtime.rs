@@ -54,6 +54,7 @@ fn request(url: String) -> ResolvedRequest {
         decode: None,
         inspect: None,
         llm: None,
+        reception: uf_exec::Reception::default(),
     }
 }
 

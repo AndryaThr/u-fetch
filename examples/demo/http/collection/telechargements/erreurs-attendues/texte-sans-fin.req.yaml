@@ -1,0 +1,12 @@
+format: 1
+id: 01KDXG3D7ZP97D7JVD3C9NR1W5
+name: Texte sans fin
+order: a2
+method: GET
+url: "{{baseUrl}}/endless"
+params:
+  - name: every
+    value: "200"
+settings:
+  timeoutMs: 8000
+docs: Le texte s'affiche au fil de l'eau ; arrêtez-la quand vous voulez, sinon le délai choisi ici l'arrête.
