@@ -91,6 +91,10 @@ record! {
         opt style: Option<DesignStyle> = "style",
         /// Traits qui séparent les zones ; les champs gardent toujours leur contour.
         opt borders: Option<bool> = "borders",
+        /// Arrondi, de 0 à 16 px ; absent : celui de `style`.
+        opt radius: Option<u32> = "radius",
+        /// Espace entre les zones, de 0 à 16 px ; absent : celui de `style`.
+        opt gap: Option<u32> = "gap",
         opt method_style: Option<MethodStyle> = "methodStyle",
         opt density: Option<Density> = "density",
         opt startup: Option<Startup> = "startup",
@@ -383,7 +387,7 @@ fn zone(family: &str, size: u32, line_height: f64, ligatures: bool) -> ZoneFont 
 }
 
 /// Valeurs par défaut (couche `builtin`) : chaque paramètre a une valeur, sauf
-/// ceux dont l'absence a un sens (`accentColor`, `history.location`, identité git).
+/// ceux dont l'absence a un sens (`accentColor`, `radius`, `gap`, `history.location`, identité git).
 pub fn builtin(version: &str) -> AppSettings {
     AppSettings {
         general: Some(General {
@@ -393,6 +397,8 @@ pub fn builtin(version: &str) -> AppSettings {
             accent_color: None,
             style: Some(DesignStyle::Flat),
             borders: Some(true),
+            radius: None,
+            gap: None,
             method_style: Some(MethodStyle::Filled),
             density: Some(Density::Comfortable),
             startup: Some(Startup::Restore),

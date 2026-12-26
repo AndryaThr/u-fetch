@@ -119,6 +119,8 @@ export interface ThemeSettings {
   accentColor?: string;
   style?: string;
   borders?: boolean;
+  radius?: number;
+  gap?: number;
   methodStyle?: string;
 }
 
@@ -168,6 +170,34 @@ export function findScheme(
   return { scheme: resolveScheme(`${DEFAULT_SCHEME}-${mode}`), mode };
 }
 
+/** Arrondi et espace des styles de design, en pixels, quand ils ne sont pas réglés. */
+const SHAPES: Record<string, { radius: number; gap: number }> = {
+  flat: { radius: 6, gap: 0 },
+  card: { radius: 8, gap: 8 },
+  soft: { radius: 12, gap: 8 },
+  outline: { radius: 6, gap: 6 },
+  sharp: { radius: 0, gap: 4 },
+};
+/** Bornes de `general.radius` et `general.gap`. */
+export const MAX_SHAPE = 16;
+
+export const shapeOf = (style = "flat") => SHAPES[style] ?? SHAPES.flat!;
+
+/** Écrit l'arrondi et l'espace ; à zéro d'espace, les zones sont jointives. */
+function applyShape(root: HTMLElement, settings: ThemeSettings | undefined) {
+  const bounded = (value: number) => Math.min(MAX_SHAPE, Math.max(0, value));
+  const style = shapeOf(settings?.style);
+  const radius = bounded(settings?.radius ?? style.radius);
+  const gap = bounded(settings?.gap ?? style.gap);
+  root.style.setProperty("--uf-radius-md", `${radius}px`);
+  root.style.setProperty("--uf-radius-sm", `${Math.round((radius * 2) / 3)}px`);
+  root.style.setProperty("--uf-gap", `${gap}px`);
+  // Automatique : les zones gardent le rayon propre au style (tokens.css).
+  if (settings?.radius === undefined) root.style.removeProperty("--uf-zone-radius");
+  else root.style.setProperty("--uf-zone-radius", `${radius}px`);
+  root.dataset.zones = gap > 0 ? "apart" : "joined";
+}
+
 /**
  * Applique le mode (`system`/`light`/`dark`), le schéma, le style et les bordures
  * choisis, sans rechargement. Un schéma inconnu retombe sur celui d'u-fetch.
@@ -191,6 +221,7 @@ export function createTheme(
     root.style.colorScheme = mode;
     root.dataset.style = s?.style ?? "flat";
     root.dataset.borders = s?.borders === false ? "off" : "on";
+    applyShape(root, s);
     root.dataset.methods = s?.methodStyle ?? "filled";
     setCues(cuesOf(scheme));
     applyScheme(root, scheme, s?.accentColor);

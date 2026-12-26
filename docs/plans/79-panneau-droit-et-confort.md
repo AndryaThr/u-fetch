@@ -47,9 +47,9 @@ B et D d'abord : petits, et utiles tous les jours. Puis C, H, E, F, G et A.
 
 ## Lot B : barre latérale et onglets
 - [ ] Le bouton qui déplie le rail quitte le menu : petit bouton rond, en position absolue sur la ligne de droite du rail, visible au survol et au focus clavier.
-- [ ] Les onglets ouverts gardent leur largeur quand on en ouvre d'autres.
-- [ ] Quand ils dépassent la largeur, le bouton **+** devient un bouton de liste avec le nombre d'onglets cachés. La liste montre les onglets cachés (icône ou méthode, nom, collection, fermeture), un filtre s'ils sont nombreux, et « Nouvel onglet » en haut.
-- [ ] L'onglet actif reste toujours visible. Compatible avec le glisser-déposer (plan 84).
+- [x] Les onglets ouverts gardent leur largeur quand on en ouvre d'autres.
+- [x] Quand ils dépassent la largeur, le bouton **+** devient un bouton de liste avec le nombre d'onglets cachés. La liste montre les onglets cachés (icône ou méthode, nom, collection, fermeture), un filtre s'ils sont nombreux, et « Nouvel onglet » en haut.
+- [x] L'onglet actif reste toujours visible. Compatible avec le glisser-déposer (plan 84).
 
 ## Lot C : variables et tableaux
 

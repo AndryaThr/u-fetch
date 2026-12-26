@@ -189,13 +189,22 @@ function Tree({
     setError(undefined);
     action().catch((reason: CoreError) => setError(reason));
   };
-  const setOpen = (path: string, value: boolean) =>
+  /** Dossier qu'on vient de déplier : ses lignes apparaissent en douceur. */
+  const [unfolded, setUnfolded] = useState<string>();
+  useEffect(() => {
+    if (!unfolded) return;
+    const timer = setTimeout(() => setUnfolded(undefined), 200);
+    return () => clearTimeout(timer);
+  }, [unfolded]);
+  const setOpen = (path: string, value: boolean) => {
+    setUnfolded(value ? path : undefined);
     setExpanded((set) => {
       const next = new Set(set);
       if (value) next.add(path);
       else next.delete(path);
       return next;
     });
+  };
   const select = (index: number) => {
     const row = rows[index];
     if (!row) return;
@@ -404,6 +413,8 @@ function Tree({
                   title={entry.url ?? entry.name}
                   className={cn(
                     "group absolute inset-x-0 top-0 flex h-row cursor-pointer items-center gap-1.5 rounded-md pr-1 hover:bg-bg-hover",
+                    // Pas au défilement : seulement le dossier qu'on vient d'ouvrir.
+                    entry.parent && entry.parent === unfolded && "uf-anim-appear",
                     index === activeIndex && "bg-bg-selected hover:bg-bg-selected",
                     dragged && "hover:outline-1 hover:outline-accent",
                     dragged?.path === entry.path && "opacity-50",
@@ -434,8 +445,8 @@ function Tree({
                 >
                   {entry.kind === "folder" ? (
                     <Icon
-                      name={isOpen ? "tree.collapse" : "tree.expand"}
-                      className="size-3.5 text-fg-muted"
+                      name="tree.expand"
+                      className={cn("uf-anim-turn size-3.5 text-fg-muted", isOpen && "rotate-90")}
                     />
                   ) : (
                     <span className="w-3.5" />

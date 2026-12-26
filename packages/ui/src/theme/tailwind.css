@@ -223,6 +223,40 @@ body > #root {
   }
 }
 
+/* Transitions courtes (plan 84), sur l'hôte qui les demande. Elles n'emploient que
+ * l'opacité et `transform` : rien n'est recalculé, et aucune action n'attend leur fin. */
+@keyframes uf-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes uf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes uf-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+:root[data-motion="on"] {
+  .uf-anim-appear {
+    animation: uf-appear 140ms ease-out;
+  }
+  .uf-anim-rise {
+    animation: uf-rise 160ms ease-out;
+  }
+  .uf-anim-drop {
+    animation: uf-drop 120ms ease-out;
+  }
+  .uf-anim-turn {
+    transition: transform 120ms ease-out;
+  }
+}
+
 /* Réglage du système « réduire les animations » : tout change d'un coup. */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -238,8 +272,9 @@ body > #root {
   }
 }
 
-/* Styles de design (`general.style`, plan 78). `flat` : zones jointives, séparées par
- * un trait. Les autres détachent les zones (`.uf-zone`) dans un cadre (`.uf-frame`).
+/* Styles de design (`general.style`, plan 78). Sans espace entre elles, les zones
+ * sont jointives, séparées par un trait ; sinon chaque zone (`.uf-zone`) est détachée dans
+ * un cadre (`.uf-frame`).
  * Hors couche : passe avant les utilitaires des zones. */
 .uf-frame {
   gap: var(--uf-gap);
@@ -248,25 +283,25 @@ body > #root {
   gap: var(--uf-gap);
   padding-inline: var(--uf-gap);
 }
-:root:not([data-style="flat"]) .uf-frame {
+:root[data-zones="apart"] .uf-frame {
   padding-block: var(--uf-gap);
 }
-:root:not([data-style="flat"]) .uf-frame > .uf-zone {
+:root[data-zones="apart"] .uf-frame > .uf-zone {
   margin-inline: var(--uf-gap);
 }
-:root:not([data-style="flat"]) .uf-zone {
+:root[data-zones="apart"] .uf-zone {
   border: var(--uf-zone-border) solid var(--color-border, var(--uf-line, var(--uf-color-border)));
   border-radius: var(--uf-zone-radius);
   box-shadow: var(--uf-zone-shadow);
 }
-:root:not([data-style="flat"]) .uf-zone:not(nav) {
+:root[data-zones="apart"] .uf-zone:not(nav) {
   overflow: clip;
 }
-:root:not([data-style="flat"]) .uf-seam {
+:root[data-zones="apart"] .uf-seam {
   inline-size: var(--uf-gap);
   background: none;
 }
 /* Sans traits, les barres prennent le fond adouci pour rester distinctes du contenu. */
-:root[data-style="flat"][data-borders="off"] .uf-zone:not(main) {
+:root[data-zones="joined"][data-borders="off"] .uf-zone:not(main) {
   --uf-color-bg: var(--uf-color-bg-subtle);
 }

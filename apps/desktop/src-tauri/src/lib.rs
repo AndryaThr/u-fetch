@@ -56,6 +56,8 @@ impl Host for Desktop {
             .inner_size(1200.0, 800.0)
             .min_inner_size(640.0, 400.0)
             .visible(!HIDDEN_WHILE_LOADING)
+            // Sous Windows, celui de Tauri prend la place du glisser-déposer de la page.
+            .disable_drag_drop_handler()
             .build()
             .map(drop)
             .map_err(|e| CoreError::new("window-open-failed").arg("reason", e.to_string()))

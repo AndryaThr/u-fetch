@@ -131,7 +131,13 @@ describe("schémas de couleurs", () => {
     const [settings, setSettings] = createSignal<ThemeSettings>({});
     createTheme(root, settings);
     expect({ ...root.dataset }).toMatchObject({ style: "flat", borders: "on", methods: "filled" });
+    const size = (name: string) => root.style.getPropertyValue(`--uf-${name}`);
+    expect([size("gap"), size("radius-md"), root.dataset.zones]).toEqual(["0px", "6px", "joined"]);
+    setSettings({ radius: 90, gap: 5 });
+    expect([size("gap"), size("radius-md"), size("radius-sm")]).toEqual(["5px", "16px", "11px"]);
+    expect([size("zone-radius"), root.dataset.zones]).toEqual(["16px", "apart"]);
     setSettings({ style: "card", borders: false, methodStyle: "text" });
+    expect([size("gap"), size("zone-radius")]).toEqual(["8px", ""]);
     expect({ ...root.dataset }).toMatchObject({ style: "card", borders: "off", methods: "text" });
   });
 });

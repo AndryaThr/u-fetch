@@ -103,7 +103,7 @@ export function ColorPicker({
             align="start"
             sideOffset={6}
             aria-label={label}
-            className="z-50 flex w-60 flex-col gap-3 rounded-md border border-border bg-bg-raised p-3 text-fg shadow-raised"
+            className="uf-anim-drop z-50 flex w-60 flex-col gap-3 rounded-md border border-border bg-bg-raised p-3 text-fg shadow-raised"
           >
             <Picker
               className="uf-colorful"

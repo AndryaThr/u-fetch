@@ -399,7 +399,10 @@ export function AppShell({
                   setSidebar((s) => (s.width === width ? s : { ...s, width }));
                 }}
               >
-                <aside aria-label={t("collections-title")} className="uf-zone flex min-w-0 flex-1">
+                <aside
+                  aria-label={t("collections-title")}
+                  className="uf-anim-appear uf-zone flex min-w-0 flex-1"
+                >
                   <TreePane
                     key={current?.id ?? ""}
                     collection={current}
@@ -421,7 +424,11 @@ export function AppShell({
               <TabStrip
                 tabs={tabs}
                 title={(tab) => tab.title ?? t(`tab-${tab.kind}`)}
+                detail={(tab) =>
+                  isItem(tab) ? known.find((c) => c.id === collectionOf(tab))?.name : undefined
+                }
                 marker={(tab) => <TabMarker tab={tab} />}
+                movable={!transport.missing}
                 onNew={newTab}
               />
               {active ? (
@@ -527,7 +534,7 @@ function RailButton({
       onClick={onClick}
     >
       <Icon name={icon} />
-      {text && <span className="truncate">{label}</span>}
+      {text && <span className="uf-anim-appear truncate">{label}</span>}
     </Button>
   );
 }

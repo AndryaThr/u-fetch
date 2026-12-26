@@ -39,7 +39,7 @@ export function Dialog({
   return (
     <Radix.Root open onOpenChange={(open) => !open && onClose()}>
       <Radix.Portal>
-        <Radix.Overlay className="fixed inset-0 z-40 bg-backdrop" />
+        <Radix.Overlay className="uf-anim-appear fixed inset-0 z-40 bg-backdrop" />
         <Radix.Content
           data-zone="ui"
           aria-describedby={undefined}
@@ -54,7 +54,7 @@ export function Dialog({
             targets.find((target) => target.isConnected)?.focus();
           }}
           className={cn(
-            "fixed top-[15vh] left-1/2 z-50 flex max-h-[70vh] w-[min(520px,90vw)] -translate-x-1/2 flex-col gap-3 rounded-md border border-border bg-bg p-4 text-fg shadow-raised",
+            "uf-anim-rise fixed top-[15vh] left-1/2 z-50 flex max-h-[70vh] w-[min(520px,90vw)] -translate-x-1/2 flex-col gap-3 rounded-md border border-border bg-bg p-4 text-fg shadow-raised",
             className,
           )}
         >

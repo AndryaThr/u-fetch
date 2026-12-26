@@ -21,7 +21,8 @@ export const PAGES = [
 ] as const satisfies readonly { id: string; icon: IconName }[];
 export type PageId = (typeof PAGES)[number]["id"];
 
-const APPEARANCE = /^general\.(theme|colorScheme|accentColor|density|style|borders|methodStyle)$/;
+const APPEARANCE =
+  /^general\.(theme|colorScheme|accentColor|density|style|borders|radius|gap|methodStyle)$/;
 const NETWORK =
   /^requestDefaults\.(timeoutMs|connectTimeoutMs|verifyTls|tls\w+|httpVersion|useAltSvc|proxy|dnsOverrides|ipPreference)$/;
 

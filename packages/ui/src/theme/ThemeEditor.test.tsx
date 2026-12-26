@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { Theme, ThemeInfo } from "../bindings";
 import { setup, stubLayout } from "../testApp";
 import { themeOf } from "../testing";
+import { createI18n, LANGUAGES } from "../i18n";
 import type { Transport } from "../transport";
+import { resolveScheme } from "./apply";
+import { tokenName } from "./ThemeEditor";
 
 stubLayout();
 
@@ -61,16 +64,25 @@ function memoryThemes() {
 async function openEditor(context: ReturnType<typeof setup>) {
   await context.user.keyboard("{Control>},{/Control}");
   await context.user.click(await screen.findByRole("button", { name: "Edit the schemes" }));
-  await screen.findByLabelText("Hexadecimal value for accent");
+  await screen.findByLabelText("Hexadecimal value for Accent");
   return within(screen.getByRole("dialog", { name: "Color scheme editor" }));
 }
 
 describe("éditeur de schémas", () => {
+  it("nomme chaque couleur dans les trois langues", () => {
+    const scheme = Object.keys(resolveScheme("u-fetch-light"));
+    for (const language of LANGUAGES) {
+      const { t } = createI18n(language);
+      const unnamed = scheme.filter((token) => tokenName(t, token) === token);
+      expect(unnamed, language).toEqual([]);
+    }
+  });
+
   it("duplique un schéma intégré, aperçu en direct, et enregistre ses deux modes", async () => {
     const api = memoryThemes();
     const { user, ...context } = setup(api.transport);
     const editor = await openEditor({ user, ...context });
-    const accent = () => editor.getByLabelText<HTMLInputElement>("Hexadecimal value for accent");
+    const accent = () => editor.getByLabelText<HTMLInputElement>("Hexadecimal value for Accent");
     expect(accent().disabled).toBe(true);
     await user.click(editor.getByRole("button", { name: "Duplicate" }));
     expect(accent().disabled).toBe(false);
@@ -87,10 +99,10 @@ describe("éditeur de schémas", () => {
     await user.click(editor.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.save.length).toBe(2));
     expect(api.save.map(([id, theme]) => [id, theme.name, theme.colors?.accent])).toEqual([
-      ["u-fetch-copie-light", "u-fetch (copie) light", "#112233"],
-      ["u-fetch-copie-dark", "u-fetch (copie) dark", dark],
+      ["u-fetch-copy-light", "u-fetch (copy) light", "#112233"],
+      ["u-fetch-copy-dark", "u-fetch (copy) dark", dark],
     ]);
-    expect(await editor.findByRole("option", { name: "u-fetch (copie) (custom)" })).toBeTruthy();
+    expect(await editor.findByRole("option", { name: "u-fetch (copy) (custom)" })).toBeTruthy();
     expect(editor.getByLabelText<HTMLInputElement>("Identifier").disabled).toBe(true);
   });
 
@@ -98,11 +110,11 @@ describe("éditeur de schémas", () => {
     const { user, ...context } = setup(memoryThemes().transport);
     const editor = await openEditor({ user, ...context });
     await user.click(editor.getByRole("button", { name: "Duplicate" }));
-    await user.click(editor.getByRole("button", { name: "Color picker for accent" }));
+    await user.click(editor.getByRole("button", { name: "Color picker for Accent" }));
     const danger = themeOf("u-fetch-light").colors!.danger!.toLowerCase();
     await user.click(await screen.findByRole("button", { name: danger }));
     await waitFor(() =>
-      expect(editor.getByLabelText<HTMLInputElement>("Hexadecimal value for accent").value).toBe(
+      expect(editor.getByLabelText<HTMLInputElement>("Hexadecimal value for Accent").value).toBe(
         danger,
       ),
     );
@@ -113,13 +125,13 @@ describe("éditeur de schémas", () => {
     const editor = await openEditor({ user, ...context });
     await user.click(editor.getByRole("button", { name: "Duplicate" }));
     for (const [token, color] of [
-      ["bg", "#000000"],
-      ["fg", "#111111"],
+      ["Background", "#000000"],
+      ["Text", "#111111"],
     ] as const)
       fireEvent.change(editor.getByLabelText(`Hexadecimal value for ${token}`), {
         target: { value: color },
       });
-    expect(await editor.findByText(/fg on bg(?!-)/)).toBeTruthy();
+    expect(await editor.findByText(/^Text on Background:/)).toBeTruthy();
   });
 
   it("importe un thème VS Code : un seul mode, l'autre se crée", async () => {
@@ -138,7 +150,7 @@ describe("éditeur de schémas", () => {
     expect(editor.getByRole<HTMLInputElement>("radio", { name: "Dark" }).checked).toBe(true);
     await user.click(editor.getByRole("radio", { name: "Light" }));
     await user.click(editor.getByRole("button", { name: "Create this version" }));
-    await editor.findByLabelText("Hexadecimal value for accent");
+    await editor.findByLabelText("Hexadecimal value for Accent");
     await user.click(editor.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(api.save.map(([id]) => id).sort()).toEqual([

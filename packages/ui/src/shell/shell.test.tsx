@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { FileStatus, GitOverview } from "../bindings";
 import { countFiles, repositoryName } from "../git/GitBar";
@@ -24,6 +24,57 @@ describe("coque", () => {
     await context.user.pointer({ keys: "[MouseRight]", target: request });
     await context.user.click(await screen.findByRole("menuitem", { name: "Close all tabs" }));
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
+  });
+
+  it("déplace un onglet par glisser-déposer et par le clic droit", async () => {
+    const uiStateSet = vi.fn(async () => null);
+    const context = setup({ uiStateSet });
+    await openRequest(context);
+    const tab = (name: RegExp) => screen.getByRole("tab", { name });
+    const strip = within(screen.getByRole("tablist", { name: "Open tabs" }));
+    const names = () => strip.getAllByRole("tab").map((one) => one.textContent);
+    expect(names().at(-1)).toContain("Health");
+    const dataTransfer = { setData: () => {} };
+    fireEvent.dragStart(tab(/Health/), { dataTransfer });
+    fireEvent.dragOver(tab(/Start/), { dataTransfer });
+    fireEvent.drop(tab(/Start/), { dataTransfer });
+    expect(names()[0]).toContain("Health");
+    await waitFor(() =>
+      expect(uiStateSet).toHaveBeenLastCalledWith(
+        "shell",
+        expect.stringMatching(/"tabs":\[\{"key":"request:/),
+      ),
+    );
+    await context.user.pointer({ keys: "[MouseRight]", target: tab(/Health/) });
+    await context.user.click(await screen.findByRole("menuitem", { name: "Move right" }));
+    expect(names()[1]).toContain("Health");
+  });
+
+  it("range les onglets cachés dans une liste, avec un filtre", async () => {
+    const context = setup();
+    await screen.findByRole("tab", { name: /Start/ });
+    // La bande montre 200 px, chaque onglet en fait 100.
+    const box = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      const strip = this.closest('[role="tablist"]');
+      if (!strip) return box.call(this);
+      const at = [...strip.children].indexOf(this);
+      return this === strip ? new DOMRect(0, 0, 200, 30) : new DOMRect(at * 100, 0, 100, 30);
+    };
+    try {
+      for (let n = 0; n < 11; n++) await context.user.keyboard("{Control>}t{/Control}");
+      fireEvent.scroll(screen.getByRole("tablist", { name: "Open tabs" }));
+      await context.user.click(await screen.findByRole("button", { name: "Hidden tabs (10)" }));
+      const list = await screen.findByRole("dialog", { name: "Hidden tabs (10)" });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(10);
+      await context.user.type(within(list).getByRole("searchbox"), "zzz");
+      expect(within(list).queryAllByRole("listitem")).toHaveLength(0);
+      await context.user.clear(within(list).getByRole("searchbox"));
+      await context.user.click(within(list).getAllByRole("button", { name: /^Close/ })[0]!);
+      expect(screen.getAllByRole("tab", { hidden: true })).toHaveLength(11);
+    } finally {
+      Element.prototype.getBoundingClientRect = box;
+    }
   });
 
   it("déplie le rail pour montrer les libellés, et s'en souvient", async () => {

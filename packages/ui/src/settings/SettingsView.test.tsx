@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import schema from "../../../../schemas/settings.schema.json?raw";
 import { setup, stubLayout } from "../testApp";
@@ -42,6 +42,22 @@ describe("écran des paramètres", () => {
     );
     expect(document.documentElement.dataset.style).toBe("card");
     expect(document.documentElement.dataset.borders).toBe("off");
+  });
+
+  it("règle l'arrondi et l'espace, puis revient au style", async () => {
+    const { user, settings } = await openSettings();
+    const slider = await screen.findByRole("slider", { name: "Rounded corners" });
+    expect(slider.getAttribute("aria-valuetext")).toBe("Automatic (6 px)");
+    fireEvent.change(slider, { target: { value: "12" } });
+    fireEvent.pointerUp(slider);
+    fireEvent.change(screen.getByRole("slider", { name: "Space between areas" }), {
+      target: { value: "4" },
+    });
+    await waitFor(() => expect(settings.user()).toEqual({ general: { radius: 12, gap: 4 } }));
+    expect(document.documentElement.style.getPropertyValue("--uf-gap")).toBe("4px");
+    await user.click(screen.getAllByRole("button", { name: "Back to inherited value" })[0]!);
+    await waitFor(() => expect(settings.user()).toEqual({ general: { gap: 4 } }));
+    expect(slider.getAttribute("aria-valuetext")).toBe("Automatic (6 px)");
   });
 
   it("cherche dans toutes les pages", async () => {

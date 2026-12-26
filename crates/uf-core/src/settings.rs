@@ -114,8 +114,12 @@ pub fn resolve(layers: &[(Layer, Node)]) -> Resolved {
 }
 
 /// `general.colorScheme` nommait un fichier par mode (`light`, `dark`) avant le plan 78 :
-/// garde le schéma du premier qui n'est pas celui d'u-fetch.
-fn one_scheme(settings: &mut Map) {
+/// garde le schéma du premier qui n'est pas celui d'u-fetch. Fait à la lecture de chaque
+/// couche, pour que le texte réécrit ou exporté soit déjà dans la forme actuelle.
+fn one_scheme(settings: &mut Node) {
+    let Node::Map(settings) = settings else {
+        return;
+    };
     let general = settings.0.iter_mut().find(|(key, _)| key == "general");
     let Some((_, Node::Map(general))) = general else {
         return;
@@ -149,7 +153,6 @@ fn sanitize(layer: Layer, node: Node, warnings: &mut Vec<CoreError>) -> Node {
             return Node::Map(Map::new());
         }
     };
-    one_scheme(&mut map);
     if layer.is_collection_scoped() {
         map.0.retain(|(key, _)| {
             let allowed = COLLECTION_KEYS.contains(&key.as_str());
@@ -539,7 +542,7 @@ impl SettingsStore {
         manifest: Option<&Path>,
         warnings: &mut Vec<CoreError>,
     ) -> Option<Document> {
-        match layer {
+        let mut document = match layer {
             Layer::Install => Some(read_layer(self.files.install.as_deref()?, warnings)),
             Layer::User => Some(read_layer(&self.files.user, warnings)),
             Layer::Collection => {
@@ -558,7 +561,9 @@ impl SettingsStore {
                 root: self.cli.clone(),
             }),
             Layer::Builtin | Layer::Folder | Layer::Request => None,
-        }
+        }?;
+        one_scheme(&mut document.root);
+        Some(document)
     }
 
     /// Couches installation, utilisateur, collection (`manifest`) et CLI.
@@ -616,7 +621,8 @@ impl SettingsStore {
 
     /// Remplace la couche utilisateur par un fichier importé, après validation.
     pub fn import(&self, text: &str) -> Result<Resolved, CoreError> {
-        let doc = yaml::parse(text)?;
+        let mut doc = yaml::parse(text)?;
+        one_scheme(&mut doc.root);
         AppSettings::from_node(doc.root.clone(), "")?;
         self.update(Layer::User, |node| {
             *node = doc.root;
@@ -966,10 +972,56 @@ mod tests {
             (" solarized", "solarized"),
         ] {
             let text = format!("general:\n  colorScheme:{scheme}\n");
-            let resolved = resolve(&[(Layer::User, yaml::parse(&text).unwrap().root)]);
+            let mut root = layer(&text);
+            one_scheme(&mut root);
+            let resolved = resolve(&[(Layer::User, root)]);
             assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
             let general = resolved.settings.general.unwrap();
             assert_eq!(general.color_scheme.as_deref(), Some(wanted), "{text}");
         }
+    }
+
+    /// Un fichier d'avant le plan 78 reste modifiable : la forme convertie est écrite.
+    #[test]
+    fn an_older_file_can_be_changed_reset_exported_and_imported() {
+        const OLD: &str =
+            "general:\n  colorScheme:\n    light: github-light\n    dark: nord\n  language: fr\n";
+        let dir = temp("older");
+        let user = dir.join("settings.yaml");
+        let store = SettingsStore::new(SettingsFiles {
+            install: None,
+            user: user.clone(),
+        });
+        let old = || std::fs::write(&user, OLD).unwrap();
+        let written = || std::fs::read_to_string(&user).unwrap();
+        let scheme = |r: &Resolved| r.settings.general.clone().unwrap().color_scheme;
+
+        old();
+        assert!(store.resolve().warnings.is_empty());
+        for (path, value) in [
+            ("general.mode", Node::string("dark")),
+            ("requestDefaults.timeoutMs", Node::plain("5")),
+        ] {
+            old();
+            let r = store.set(Layer::User, path, value).unwrap();
+            assert_eq!(scheme(&r).as_deref(), Some("nord"), "{path}");
+            assert!(written().contains("colorScheme: nord\n"), "{}", written());
+        }
+
+        old();
+        let r = store.reset(Layer::User, Some("general.language")).unwrap();
+        assert_eq!(scheme(&r).as_deref(), Some("nord"));
+        old();
+        store.reset(Layer::User, None).unwrap();
+        assert!(!written().contains("nord"));
+
+        old();
+        let exported = store.export(Layer::User).unwrap();
+        assert!(exported.contains("colorScheme: nord\n"), "{exported}");
+        store.reset(Layer::User, None).unwrap();
+        let r = store.import(OLD).unwrap();
+        assert_eq!(scheme(&r).as_deref(), Some("nord"));
+        assert_eq!(written(), exported);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

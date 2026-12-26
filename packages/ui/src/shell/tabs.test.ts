@@ -59,6 +59,22 @@ describe("onglets", () => {
     expect(keys(tabs)).toEqual(["a", "b", "c"]);
   });
 
+  it("déplace un onglet dans son groupe seulement", () => {
+    const tabs = createTabs();
+    for (const k of ["a", "b", "c", "d"]) tabs.open(start(k));
+    tabs.togglePin("a");
+    tabs.move("d", "b");
+    expect(keys(tabs)).toEqual(["a", "d", "b", "c"]);
+    tabs.move("d", "c");
+    expect(keys(tabs)).toEqual(["a", "b", "c", "d"]);
+    tabs.move("d", "a");
+    tabs.shift("b", -1);
+    tabs.shift("d", 1);
+    expect(keys(tabs)).toEqual(["a", "b", "c", "d"]);
+    tabs.shift("c", -1);
+    expect(tabs.snapshot().tabs.map((t) => t.key)).toEqual(["a", "c", "b", "d"]);
+  });
+
   it("parcourt les onglets en boucle", () => {
     const tabs = createTabs();
     for (const k of ["a", "b"]) tabs.open(start(k));

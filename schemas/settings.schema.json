@@ -90,6 +90,18 @@
           "description": "Traits qui séparent les zones ; les champs gardent toujours leur contour.",
           "type": "boolean"
         },
+        "radius": {
+          "description": "Arrondi, de 0 à 16 px ; absent : celui de `style`.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "gap": {
+          "description": "Espace entre les zones, de 0 à 16 px ; absent : celui de `style`.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "methodStyle": {
           "$ref": "#/$defs/MethodStyle"
         },

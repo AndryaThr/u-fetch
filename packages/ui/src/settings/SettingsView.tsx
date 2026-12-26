@@ -6,7 +6,7 @@ import { useSignal } from "../reactive";
 import { AppPreview } from "../theme/AppPreview";
 import { ThemeEditor } from "../theme/ThemeEditor";
 import { SchemePicker } from "../theme/SchemePicker";
-import { DEFAULT_SCHEME, findScheme } from "../theme/apply";
+import { DEFAULT_SCHEME, findScheme, MAX_SHAPE, shapeOf } from "../theme/apply";
 import { EMBEDDED_FONTS } from "../theme/fonts";
 import { schemeGroups } from "../theme/themes";
 import { Button } from "../ui/button";
@@ -27,7 +27,8 @@ const WIDE = new Set(["general.colorScheme", "general.style"]);
 const FEW = 5;
 
 const isChoice = ({ path, kind, options = [] }: Field) =>
-  path === "general.colorScheme" || (kind === "enum" && options.length <= FEW);
+  path === "general.colorScheme" ||
+  (kind === "enum" && options.length <= FEW && path !== "general.language");
 
 /**
  * Paramètres, générés depuis le JSON Schema : une page par usage, un widget par
@@ -302,6 +303,20 @@ function Widget({ field, id }: { field: Field; id: string }) {
     const embedded: string[] = [...EMBEDDED_FONTS.sans, ...EMBEDDED_FONTS.mono];
     return select([...new Set([...embedded, ...installed])].map((name) => [name, name]));
   }
+  if (path === "general.radius" || path === "general.gap") {
+    const automatic = shapeOf(settings.get<string>("general.style"))[
+      path === "general.radius" ? "radius" : "gap"
+    ];
+    return (
+      <PixelSlider
+        id={id}
+        describedBy={describedBy}
+        value={value as number | undefined}
+        automatic={automatic}
+        onChange={save}
+      />
+    );
+  }
   const options = field.options ?? [];
   if (kind === "enum" && !isChoice(field))
     return select(options.map((option) => [option, optionLabel(option)]));
@@ -383,6 +398,54 @@ function Widget({ field, id }: { field: Field; id: string }) {
         else e.target.value = text;
       }}
     />
+  );
+}
+
+/** Curseur de 0 à 16 px ; sans valeur, il montre celle du style choisi. */
+function PixelSlider({
+  id,
+  describedBy,
+  value,
+  automatic,
+  onChange,
+}: {
+  id: string;
+  describedBy: string;
+  value?: number;
+  automatic: number;
+  onChange(value: number): void;
+}) {
+  const { t } = useApp().i18n;
+  // Pendant le glissement ; l'effet se voit aussitôt, `value` suit l'écriture.
+  const [dragged, setDragged] = useState<number>();
+  const shown = dragged ?? value ?? automatic;
+  const text = t(
+    dragged === undefined && value === undefined ? "settings-automatic" : "settings-pixels",
+    {
+      value: shown,
+    },
+  );
+  return (
+    <span className="flex items-center gap-3">
+      <input
+        type="range"
+        id={id}
+        aria-describedby={describedBy}
+        aria-valuetext={text}
+        className="w-44 cursor-pointer accent-accent"
+        min={0}
+        max={MAX_SHAPE}
+        value={shown}
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          setDragged(next);
+          onChange(next);
+        }}
+        onBlur={() => setDragged(undefined)}
+        onPointerUp={() => setDragged(undefined)}
+      />
+      <span className="w-32 text-fg-muted">{text}</span>
+    </span>
   );
 }
 

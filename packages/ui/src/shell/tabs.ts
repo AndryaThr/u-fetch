@@ -32,6 +32,10 @@ export interface Tabs {
   /** Rouvre le dernier onglet fermé, à sa place. */
   reopen(): void;
   togglePin(key: string): void;
+  /** Place `key` à la position de `target`, dans son groupe (épinglés ou non). */
+  move(key: string, target: string): void;
+  /** Décale d'un cran ; sans effet au bord de son groupe. */
+  shift(key: string, step: 1 | -1): void;
   /** Transforme un aperçu en onglet normal. */
   keep(key: string): void;
   /** Onglet suivant (`+1`) ou précédent (`-1`), en boucle. */
@@ -143,6 +147,22 @@ export function createTabs(initial: TabsState = { tabs: [] }): Tabs {
         // Épinglé : en fin des épinglés ; désépinglé : en tête des autres.
         return [...pinned, changed, ...others];
       });
+    },
+    move(key, target) {
+      setTabs((list) => {
+        const from = list.findIndex((t) => t.key === key);
+        const to = list.findIndex((t) => t.key === target);
+        if (from < 0 || to < 0 || from === to || list[from]!.pinned !== list[to]!.pinned)
+          return list;
+        const next = [...list];
+        next.splice(to, 0, ...next.splice(from, 1));
+        return next;
+      });
+    },
+    shift(key, step) {
+      const list = tabs();
+      const next = list[list.findIndex((t) => t.key === key) + step];
+      if (next) this.move(key, next.key);
     },
     keep(key) {
       setTabs((list) => list.map((t) => (t.key === key ? { ...t, preview: false } : t)));

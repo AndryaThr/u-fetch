@@ -260,6 +260,7 @@ function Done({
 
   return (
     <Tabs
+      className="uf-anim-appear"
       defaultValue={
         meta.llm ? "reply" : events ? "events" : preferred === "table" ? "pretty" : preferred
       }

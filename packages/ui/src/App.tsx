@@ -39,6 +39,8 @@ function createRuntime(transport: Transport): Runtime {
   const i18n = createI18n(negotiate(navigator.languages));
   const settings = createSettings(transport);
   const agents = createAgents(transport, settings);
+  // Un hôte réduit (la page web seule) reste sans transitions.
+  root.dataset.motion = transport.missing ? "off" : "on";
   const themes = createThemes(transport);
   const [systemFonts, setSystemFonts] = createSignal<readonly string[]>([]);
   const [systemLanguage, setSystemLanguage] = createSignal<string>();

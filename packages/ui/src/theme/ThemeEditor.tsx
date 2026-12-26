@@ -20,6 +20,13 @@ const other = (mode: Mode): Mode => (mode === "light" ? "dark" : "light");
 const modeOf = (theme: Theme): Mode =>
   (luminance(theme.colors?.bg) ?? 1) < 0.4 ? "dark" : "light";
 
+/** Nom traduit d'une couleur (`method.get`) ; un thème peut en avoir d'inconnues. */
+export function tokenName(t: (id: string) => string, token: string): string {
+  const key = `theme-token-${token.replaceAll(".", "-")}`;
+  const name = t(key);
+  return name === key ? token : name;
+}
+
 /** Schéma en cours de modification : un brouillon par mode. */
 interface Draft {
   id: string;
@@ -123,7 +130,7 @@ export function ThemeEditor({ onClose }: { onClose(): void }) {
       const [light, dark] = await Promise.all(
         MODES.map((m) => themes.get(`${DEFAULT_SCHEME}-${m}`)),
       );
-      create("mon-theme", t("theme-new-name"), { light, dark }, t("theme-new-note"));
+      create(slug(t("theme-new-name")), t("theme-new-name"), { light, dark }, t("theme-new-note"));
     } catch {
       // l'erreur est déjà dans `themes.error`
     }
@@ -190,26 +197,30 @@ export function ThemeEditor({ onClose }: { onClose(): void }) {
   const palette = Object.values(theme?.colors ?? {});
   const tokens = (section: Section, entries: [string, string][]) => (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-x-4 gap-y-1.5">
-      {entries.map(([token, value]) => (
-        <div key={token} className="flex items-center gap-2">
-          <span className="w-28 shrink-0 truncate font-editor text-fg-muted" title={token}>
-            {token}
-          </span>
-          <ColorPicker
-            label={t("theme-colour-picker", { token })}
-            inputLabel={t("theme-hex", { token })}
-            value={value}
-            presets={palette}
-            disabled={readOnly}
-            onChange={(next) =>
-              editMode((edited) => ({
-                ...edited,
-                [section]: { ...edited?.[section], [token]: next },
-              }))
-            }
-          />
-        </div>
-      ))}
+      {entries.map(([token, value]) => {
+        const id = section === "syntax" ? `syntax.${token}` : token;
+        const name = tokenName(t, id);
+        return (
+          <div key={token} className="flex items-center gap-2">
+            <span className="w-36 shrink-0 truncate text-fg-muted" title={`${name} (${id})`}>
+              {name}
+            </span>
+            <ColorPicker
+              label={t("theme-colour-picker", { token: name })}
+              inputLabel={t("theme-hex", { token: name })}
+              value={value}
+              presets={palette}
+              disabled={readOnly}
+              onChange={(next) =>
+                editMode((edited) => ({
+                  ...edited,
+                  [section]: { ...edited?.[section], [token]: next },
+                }))
+              }
+            />
+          </div>
+        );
+      })}
     </div>
   );
 
@@ -245,10 +256,11 @@ export function ThemeEditor({ onClose }: { onClose(): void }) {
         <Button onClick={() => leave(() => void createNew())}>{t("theme-new")}</Button>
         <Button
           disabled={!draft}
-          onClick={() =>
-            draft &&
-            create(`${draft.id}-copie`, `${draft.name} (copie)`, draft.modes, t("theme-duplicated"))
-          }
+          onClick={() => {
+            if (!draft) return;
+            const name = t("theme-copy-name", { name: draft.name });
+            create(slug(name), name, draft.modes, t("theme-duplicated"));
+          }}
         >
           {t("theme-duplicate")}
         </Button>
@@ -310,10 +322,13 @@ export function ThemeEditor({ onClose }: { onClose(): void }) {
                 className="max-h-24 min-h-0 list-inside list-disc overflow-auto text-danger md:max-h-none"
               >
                 {issues.map((issue) => (
-                  <li key={`${issue.foreground} ${issue.background}`}>
+                  <li
+                    key={`${issue.foreground} ${issue.background}`}
+                    title={`${issue.foreground} / ${issue.background}`}
+                  >
                     {t("theme-contrast-issue", {
-                      foreground: issue.foreground,
-                      background: issue.background,
+                      foreground: tokenName(t, issue.foreground),
+                      background: tokenName(t, issue.background),
                       ratio: issue.ratio.toFixed(2),
                       minimum: issue.minimum.toFixed(1),
                     })}

@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 
 export const MENU =
-  "z-50 min-w-44 rounded-md border border-border bg-bg-raised p-1 text-fg shadow-raised";
+  "uf-anim-drop z-50 min-w-44 rounded-md border border-border bg-bg-raised p-1 text-fg shadow-raised";
 export const MENU_ITEM =
   "flex h-row cursor-pointer items-center gap-2 rounded-sm px-2 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-bg-hover";
 
