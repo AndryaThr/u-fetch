@@ -1,6 +1,10 @@
 # Mettre en ligne
 
-Tout ce qui sert à publier u-fetch et son site. Rien n'est lancé par un `git push` : une version se publie depuis **Actions → Release → Run workflow**. Chaque nuit où `main` a changé, `nightly.yml` construit des paquets non signés, à prendre dans les artefacts de l'exécution, sans rien publier.
+Tout ce qui sert à publier u-fetch et son site. Aucun workflow ne part seul, ni sur un `git push`, ni sur une demande de fusion, ni à heure fixe. Tout se lance depuis **Actions → (workflow) → Run workflow** :
+
+- **Test** : tous les contrôles, sur la branche choisie ; avec une version de comparaison, le banc de performances aussi ;
+- **Nightly** : fuzzing long et paquets d'essai non signés, à prendre dans les artefacts de l'exécution, sans rien publier ;
+- **Release** : publie une version et déploie le site.
 
 | Fichier                                       | Rôle                                                                       |
 | --------------------------------------------- | -------------------------------------------------------------------------- |
@@ -50,15 +54,14 @@ Créer l'environnement `production` (Settings → Environments), avec votre appr
 | `VPS_SSH_KEY`                           | clé privée faite pour cela : `ssh-keygen -t ed25519 -f u-fetch-deploy`, sans phrase secrète ; la moitié publique dans `authorized_keys` de `deploy` |
 | `VPS_KNOWN_HOSTS`                       | `ssh-keyscan -p <port> <adresse>`, à comparer à l'empreinte affichée sur le serveur                                                                 |
 | `MINISIGN_KEY`, `MINISIGN_PASSWORD`     | `minisign -G` ; ajouter `minisign.pub` à ce dossier, il sert aussi à vérifier la signature                                                          |
-| `RELEASE_TOKEN` (facultatif)            | jeton limité à ce dépôt (contenu et demandes de fusion) : sans lui, `test.yml` ne se lance pas seul sur la demande de version                       |
 | `WINGET_TOKEN`, et variable `WINGET_ID` | après la première demande faite à la main avec `wingetcreate new`                                                                                   |
 
-Protéger ensuite `main` : contrôles `check`, `e2e` et `bench` obligatoires.
+Dans Settings → Actions → General, autoriser GitHub Actions à créer des demandes de fusion : **Release** en a besoin. Ne pas rendre les contrôles de **Test** obligatoires sur `main` : une fusion attendrait qu'on les lance à la main.
 
 ## 3. Publier
 
 1. **Release**, sans étiquette : ouvre ou met à jour la demande de version.
-2. La relire et la fusionner.
+2. La relire, lancer **Test** sur sa branche, puis la fusionner.
 3. **Release** de nouveau : étiquette, paquets construits et essayés, publication sur GitHub, dans `ghcr.io` et sur le site, puis déploiement du site, de `/app/`, de `/admin/` et du serveur.
 
 Au premier déploiement, créer ensuite le compte d'administration, sur le serveur. Le mot de passe est demandé sans être affiché, le second facteur est donné une seule fois :

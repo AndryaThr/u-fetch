@@ -7,7 +7,7 @@ Brancher sur GitHub Actions les contrôles locaux existants. **La CI n'invente a
 
 ## À construire (`.github/workflows/`)
 
-### `test.yml` (PR et push)
+### `test.yml` (manuel)
 Matrice `windows-latest` + `ubuntu-22.04` (glibc ancienne) :
 - `cargo xtask check` (avec `--locked` pour cargo ; installer cargo-deny, cargo-audit, cible wasm32, Node 22, corepack/yarn) ;
 - `cargo xtask bench` sur runners stables, comparé à la référence de la branche principale (stocker `bench/baseline/<os>.json` de `main` comme artefact ou dans une branche dédiée) ; régression > 10 % ou budget dépassé → échec ; historique publié en artefact JSON puis page du site ;
@@ -16,15 +16,14 @@ Matrice `windows-latest` + `ubuntu-22.04` (glibc ancienne) :
 - recettes CI du plan 57 dans un dépôt d'exemple.
 
 ### `nightly.yml`
-Quotidien s'il y a eu des commits (comparer `HEAD` au dernier nightly) ou manuel : `cargo xtask fuzz <durée longue>` ; builds non signés Windows et Linux en artefacts ; appellera `package.yml` et `deploy-docs.yml` (plans 70, 71).
+Manuel : `cargo xtask fuzz <durée longue>` ; builds non signés Windows et Linux en artefacts ; appellera `package.yml` et `deploy-docs.yml` (plans 70, 71).
 
 ### Pratiques
 - Caches `Swatinem/rust-cache` et yarn.
-- Branche principale protégée : `test.yml` obligatoire.
 - Licences : `cargo deny` refuse GPL/AGPL dans le binaire (déjà dans `deny.toml`).
 
 ## Critères d'acceptation
-- [ ] Une PR qui casse clippy, un test, la compilation WASM ou un budget de performance est bloquée.
+- [ ] `test.yml`, lancé sur une branche qui casse clippy, un test, la compilation WASM ou un budget de performance, échoue.
 - [x] Les commandes lancées en CI sont exactement les commandes `cargo xtask` locales.
 - [ ] Le nightly produit des builds Windows et Linux téléchargeables et un rapport de fuzzing.
 
@@ -34,8 +33,9 @@ Le banc est bruité (plan 05) : runners dédiés ou seuils par mesure, sinon fau
 ## Décisions (26/12/2026)
 Fichiers : `.github/workflows/test.yml`, `nightly.yml` et `.github/actions/setup`. Les critères non cochés demandent une vraie exécution sur GitHub.
 
-- **Banc** : la référence du dépôt vient d'un autre ordinateur. `test.yml` mesure donc la branche visée puis la demande de fusion, à la suite, sur la même machine : la différence entre machines disparaît, et aucune référence n'est à stocker.
+- **Tout est manuel** (demande de l'utilisateur) : aucun workflow ne part sur un push, une demande de fusion ou à heure fixe. `package.yml` et `deploy-site.yml` ne sont appelés que par un workflow lancé à la main. En contrepartie, rien n'empêche de fusionner sans avoir lancé `test.yml`.
+- **Banc** : la référence du dépôt vient d'un autre ordinateur. `test.yml` mesure donc la version donnée dans `base`, puis la branche choisie, à la suite, sur la même machine : la différence entre machines disparaît, et aucune référence n'est à stocker.
 - **`cargo audit`** : non ajouté, `cargo deny` contrôle déjà les avis de sécurité dans `cargo xtask check`.
 - **`nightly.yml`** ne publie rien : paquets non signés et rapport de fuzzing dans les artefacts de l'exécution. Il n'appelle pas le déploiement du site (plan 71).
 - **Recettes du plan 57** : pas rejouées par `test.yml`. Elles emploient `ufetch` publié (image ou archive), qui n'existe pas encore.
-- **À régler sur GitHub** : protéger `main` avec les contrôles `check`, `e2e` et `bench` ([deploy/README.md](../../deploy/README.md)).
+- **À régler sur GitHub** : voir [deploy/README.md](../../deploy/README.md).

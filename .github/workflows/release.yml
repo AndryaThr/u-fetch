@@ -41,8 +41,7 @@ jobs:
       - uses: googleapis/release-please-action@v4
         id: release
         with:
-          # Une demande ouverte avec le jeton par défaut ne lance pas `test.yml`.
-          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+          token: ${{ github.token }}
 
   version:
     needs: release-please

@@ -23,7 +23,7 @@ Déployer le site du plan 25 sur le VPS par GitHub Actions : build vérifié ava
 turbodl utilise un mot de passe (`sshpass`) ; une clé SSH dédiée au déploiement serait plus sûre.
 
 ## Critères d'acceptation
-- [ ] Le site est déployé automatiquement à la release et au nightly, dans les trois langues.
+- [ ] Le site est déployé par une release lancée à la main, dans les trois langues.
 - [ ] Un build en échec ou un fichier clé manquant bloque le déploiement sans toucher au site en ligne.
 - [ ] Revenir à la version sauvegardée prend une commande.
 - [ ] Les paquets publiés dans `downloads/` ne sont jamais supprimés par un déploiement.

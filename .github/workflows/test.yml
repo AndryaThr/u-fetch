@@ -1,17 +1,21 @@
 name: Test
 
 # Les mêmes commandes `cargo xtask` qu'en local (plan 69) : aucun contrôle propre à la CI.
+# Lancé à la main seulement : Actions → Test → Run workflow, sur la branche à contrôler.
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Branche, étiquette ou commit auquel comparer les performances ; vide, pas de banc
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
   group: test-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -50,7 +54,7 @@ jobs:
   # Les deux versions sont mesurées à la suite sur la même machine : la référence du
   # dépôt vient d'un autre ordinateur, et deux machines de GitHub diffèrent trop.
   bench:
-    if: github.event_name == 'pull_request'
+    if: inputs.base != ''
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -58,13 +62,16 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
-      - name: Référence, sur la branche visée
+      - name: Référence, sur la version de comparaison
         shell: bash
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ inputs.base }}
         run: |
           head=$(git rev-parse HEAD)
-          git checkout --force "$BASE"
+          base=$(git rev-parse --verify --quiet --end-of-options "origin/$BASE^{commit}" ||
+            git rev-parse --verify --quiet --end-of-options "$BASE^{commit}") \
+            || { echo "::error::Version de comparaison introuvable"; exit 1; }
+          git checkout --force "$base"
           yarn install --immutable
           cargo xtask bench --save-baseline
           cp bench/baseline/windows.json "$RUNNER_TEMP/baseline.json"
