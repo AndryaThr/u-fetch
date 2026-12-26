@@ -153,6 +153,40 @@ jobs:
       system: Linux
     secrets: inherit
 
+  # La page du site qui cite les versions, avec ses styles et ses scripts : le reste du site,
+  # déployé à part (`deploy-site.yml`), peut venir d'un autre commit.
+  downloads-page:
+    needs: [publish-windows, publish-linux]
+    if: >-
+      ${{ !cancelled() && (needs.publish-windows.result == 'success' || needs.publish-linux.result == 'success') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    environment: production
+    concurrency:
+      group: vps
+      cancel-in-progress: false
+      queue: max # sinon une troisième tâche annulerait celle qui attend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/vps-ssh
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          port: ${{ secrets.VPS_PORT }}
+          user: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+
+      - name: Page de téléchargement
+        run: |
+          ssh vps "cat /var/www/u-fetch/downloads/versions.json" > "$RUNNER_TEMP/versions.json"
+          VERSIONS="$RUNNER_TEMP/versions.json" yarn docs:build
+          (cd apps/docs/dist && rsync -rltR --omit-dir-times --delay-updates \
+            assets downloads/index.html */downloads/index.html vps:/var/www/u-fetch/)
+          curl --fail --silent --show-error --output /dev/null --retry 3 https://u-fetch.herilanto.com/downloads/
+
   # Son interface web vient des paquets Windows, son binaire est celui de Linux : les essais
   # des deux doivent réussir.
   cli-image:

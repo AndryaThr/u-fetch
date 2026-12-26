@@ -3,10 +3,11 @@
 Tout ce qui sert à publier u-fetch et son site. Aucun workflow ne part seul, ni sur un `git push`, ni sur une demande de fusion, ni à heure fixe. Tout se lance depuis **Actions → (workflow) → Run workflow** :
 
 - **Test** : tous les contrôles, sur la branche choisie ; avec une version de comparaison, le banc de performances aussi ;
-- **Nightly** : version d'essai de `main`, non signée, publiée sur le site ; les 7 plus récentes sont gardées. À cocher en plus : site de `main`, serveur, fuzzing long ;
-- **Release** : version officielle. À cocher : paquets, site, serveur.
+- **Nightly** : version d'essai de `main`, non signée, publiée sur le site ; les 7 plus récentes sont gardées. À cocher en plus : fuzzing long ;
+- **Release** : paquets d'une version officielle ;
+- **Deploy site** : le site, `/app/`, `/admin/` et le serveur, de la branche choisie ou d'une étiquette. À cocher : site, serveur.
 
-La page de téléchargement est écrite au moment où le site est déployé : sans « site », les liens d'une nouvelle version sont seulement dans le résumé de l'exécution. Le site est mis en ligne dès qu'il est construit, pendant que les paquets se construisent encore ; le serveur suit, sans attendre les paquets non plus ; la page de téléchargement est réécrite une fois les paquets publiés.
+Le site ne dépend pas des paquets : il se déploie quand on veut, même pendant une **Release**. Après une publication, **Release** et **Nightly** réécrivent seulement sa page de téléchargement, pour citer la nouvelle version.
 
 Windows et Linux sont construits, essayés et publiés séparément, chacun avec ses sommes (`SHA256SUMS-windows`, `SHA256SUMS-linux`) : si l'un échoue, l'autre est publié quand même. L'image du CLI a besoin des deux. **Re-run failed jobs** complète ensuite la version.
 
@@ -40,7 +41,7 @@ certbot --nginx -d u-fetch.herilanto.com
 
 ### Le serveur du site (feedback, administration)
 
-Il peut attendre : le site fonctionne sans lui, « serveur » décoché.
+Il peut attendre : le site fonctionne sans lui, « serveur » décoché dans **Deploy site**.
 
 ```sh
 sh setup-api.sh UTILISATEUR
@@ -67,7 +68,8 @@ Dans Settings → Actions → General, autoriser GitHub Actions à créer des de
 
 1. **Release**, sans étiquette : ouvre ou met à jour la demande de version.
 2. La relire, lancer **Test** sur sa branche, puis la fusionner.
-3. **Release** de nouveau : étiquette, paquets construits et essayés, publication sur GitHub, dans `ghcr.io` et sur le site, et, en même temps, déploiement du site, de `/app/`, de `/admin/` et du serveur.
+3. **Release** de nouveau : étiquette, paquets construits et essayés, publication sur GitHub, dans `ghcr.io` et sur le site.
+4. **Deploy site**, avec cette étiquette : le site, `/app/`, `/admin/` et le serveur. Sans attendre la fin de **Release**.
 
 Au premier déploiement, créer ensuite le compte d'administration, sur le serveur. Le mot de passe est demandé sans être affiché, le second facteur est donné une seule fois :
 
@@ -80,7 +82,7 @@ Une étiquette posée à la main convient aussi : `git tag -a v0.1.0 -m "u-fetch
 
 ## 4. Revenir en arrière
 
-- **Site** : `ssh <vps> sh -s < deploy/restore-site.sh`, ou **Release** avec l'étiquette précédente, « site » seul.
+- **Site** : `ssh <vps> sh -s < deploy/restore-site.sh`, ou **Deploy site** avec l'étiquette précédente, « site » seul.
 - **Serveur** : automatique si la nouvelle version ne répond pas. Une base déjà migrée ne s'ouvre pas avec une version plus ancienne : il faut alors remettre aussi la copie de `/var/lib/u-fetch-previous`, ou une sauvegarde.
 
 ## 5. Restaurer une sauvegarde

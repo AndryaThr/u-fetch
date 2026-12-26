@@ -1,27 +1,22 @@
 name: Deploy site
 
-# Réutilisable, appelé par Release (étiquette) et Nightly (`main`) : le site avec `/app/`
-# et `/admin/`, et u-fetch-api. Une construction en échec n'atteint pas le serveur.
+# Lancé à la main seulement : Actions → Deploy site → Run workflow. À part de Release et de
+# Nightly, qui ne publient que les paquets. Une construction en échec n'atteint pas le serveur.
 on:
-  workflow_call:
+  workflow_dispatch:
     inputs:
       ref:
-        description: Commit ou étiquette à déployer
-        required: true
-        type: string
-      site:
-        description: Déployer le site, `/app/` et `/admin/`
-        required: true
-        type: boolean
-      server:
-        description: Mettre à jour u-fetch-api
-        required: true
-        type: boolean
-      downloads:
-        description: Réécrire seulement la page de téléchargement du site déjà déployé, au même commit
+        description: Commit ou étiquette à déployer (v0.2.0) ; vide pour la branche choisie
         required: false
-        default: false
+        default: ""
+      site:
+        description: Déployer le site, l'application web et l'administration
         type: boolean
+        default: true
+      server:
+        description: Mettre à jour le serveur du site (feedback, administration)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -32,7 +27,8 @@ env:
   DIST: apps/docs/dist
 
 jobs:
-  deploy:
+  site:
+    if: inputs.site
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     environment: production
@@ -54,7 +50,6 @@ jobs:
           known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
 
       - name: Construire le site
-        if: inputs.site
         run: |
           # Les versions déjà publiées, que la page de téléchargement affiche.
           ssh vps "cat '$DEPLOY_PATH/downloads/versions.json' 2>/dev/null || echo '{\"releases\":[]}'" > "$RUNNER_TEMP/versions.json"
@@ -65,40 +60,14 @@ jobs:
             [ -s "$DIST/$file" ] || { echo "::error::$file manque"; exit 1; }
           done
 
-      # Mêmes styles et scripts que le site du même commit : seules ses pages sont remplacées.
-      - name: Page de téléchargement
-        if: inputs.downloads
-        run: |
-          ssh vps "cat '$DEPLOY_PATH/downloads/versions.json' 2>/dev/null || echo '{\"releases\":[]}'" > "$RUNNER_TEMP/versions.json"
-          VERSIONS="$RUNNER_TEMP/versions.json" yarn docs:build
-          (cd "$DIST" && rsync -ltR --omit-dir-times --delay-updates \
-            downloads/index.html */downloads/index.html "vps:$DEPLOY_PATH/")
-          curl --fail --silent --show-error --output /dev/null --retry 3 "$SITE/downloads/"
-
-      - name: Construire le serveur
-        if: inputs.server
-        run: cargo build --locked --profile release-cli -p u-fetch-api --target x86_64-unknown-linux-musl
-
       - name: Contrôler le serveur
-        env:
-          FOLDERS: ${{ inputs.site && '/var/www/u-fetch' || '' }} ${{ inputs.server && '/srv/u-fetch-incoming' || '' }}
         run: |
           ssh vps "command -v rsync >/dev/null" \
             || { echo "::error::rsync manque sur le serveur"; exit 1; }
-          for folder in $FOLDERS; do
-            ssh vps "test -w '$folder'" \
-              || { echo "::error::$folder absent ou non accessible en écriture : voir deploy/README.md"; exit 1; }
-          done
-
-      # Revient seul à la version d'avant s'il ne répond pas.
-      - name: Serveur
-        if: inputs.server
-        run: |
-          rsync target/x86_64-unknown-linux-musl/release-cli/u-fetch-api vps:/srv/u-fetch-incoming/
-          ssh vps sudo -n /usr/local/sbin/u-fetch-update-api
+          ssh vps "test -w '$DEPLOY_PATH'" \
+            || { echo "::error::$DEPLOY_PATH absent ou non accessible en écriture : voir deploy/README.md"; exit 1; }
 
       - name: Site
-        if: inputs.site
         run: |
           # Paquets publiés : ni sauvegardés ici, ni remplacés, ni supprimés.
           ssh vps "mkdir -p ~/u-fetch-backup && rsync -rlt --delete --exclude='/downloads/*/' --exclude=/downloads/versions.json --exclude=/.well-known/ '$DEPLOY_PATH/' ~/u-fetch-backup/"
@@ -106,12 +75,7 @@ jobs:
             --exclude=/downloads/versions.json --filter='P /downloads/*/' \
             "$DIST/" "vps:$DEPLOY_PATH/"
 
-      - name: Vérifier le serveur en ligne
-        if: inputs.server
-        run: curl --fail --silent --show-error --output /dev/null --retry 3 "$SITE/api/health"
-
       - name: Vérifier le site en ligne
-        if: inputs.site
         run: |
           for path in / /fr/ /es/ /docs/getting-started/ /downloads/ /app/ /admin/; do
             curl --fail --silent --show-error --output /dev/null --retry 3 "$SITE$path" \
@@ -119,3 +83,46 @@ jobs:
           done
           node apps/web/e2e/online.mjs "$SITE"
           echo "$(git describe --tags --always) déployé sur $SITE" >> "$GITHUB_STEP_SUMMARY"
+
+  # Après le site, que sa compilation retarderait, et même si celui-ci échoue.
+  server:
+    needs: site
+    if: ${{ !cancelled() && inputs.server }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    environment: production
+    concurrency:
+      group: vps
+      cancel-in-progress: false
+      queue: max # sinon une troisième tâche annulerait celle qui attend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/vps-ssh
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          port: ${{ secrets.VPS_PORT }}
+          user: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+
+      - name: Construire le serveur
+        run: cargo build --locked --profile release-cli -p u-fetch-api --target x86_64-unknown-linux-musl
+
+      - name: Contrôler le serveur
+        run: |
+          ssh vps "command -v rsync >/dev/null" \
+            || { echo "::error::rsync manque sur le serveur"; exit 1; }
+          ssh vps "test -w '/srv/u-fetch-incoming'" \
+            || { echo "::error::/srv/u-fetch-incoming absent ou non accessible en écriture : voir deploy/README.md"; exit 1; }
+
+      # Revient seul à la version d'avant s'il ne répond pas.
+      - name: Serveur
+        run: |
+          rsync target/x86_64-unknown-linux-musl/release-cli/u-fetch-api vps:/srv/u-fetch-incoming/
+          ssh vps sudo -n /usr/local/sbin/u-fetch-update-api
+
+      - name: Vérifier le serveur en ligne
+        run: curl --fail --silent --show-error --output /dev/null --retry 3 "$SITE/api/health"

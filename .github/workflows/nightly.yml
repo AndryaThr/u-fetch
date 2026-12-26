@@ -2,8 +2,7 @@ name: Nightly
 
 # Lancé à la main seulement, malgré son nom : Actions → Nightly → Run workflow.
 # Version d'essai de `main`, `<version>-nightly.<date>.<commit>`, publiée sur la page de
-# téléchargement du site ; les 7 plus récentes sont gardées. Le site de `main` peut être
-# déployé en même temps : c'est aussi la façon de le corriger entre deux versions.
+# téléchargement du site ; les 7 plus récentes sont gardées. Le site se déploie à part : Deploy site.
 on:
   workflow_dispatch:
     inputs:
@@ -11,14 +10,6 @@ on:
         description: Construire et publier les paquets d'essai
         type: boolean
         default: true
-      site:
-        description: Déployer le site, l'application web et l'administration de main (remplace ceux en ligne)
-        type: boolean
-        default: false
-      server:
-        description: Mettre à jour le serveur du site avec celui de main
-        type: boolean
-        default: false
       fuzz:
         description: Lancer aussi le fuzzing long (environ deux heures)
         type: boolean
@@ -58,41 +49,6 @@ jobs:
       ref: ${{ needs.version.outputs.commit }}
       version: ${{ needs.version.outputs.version }}
       channel: nightly
-    secrets: inherit
-
-  # En même temps que les paquets, sans dépendre d'eux : en ligne dès qu'il est construit.
-  site:
-    needs: version
-    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.site }}
-    uses: ./.github/workflows/deploy-site.yml
-    with:
-      ref: ${{ needs.version.outputs.commit }}
-      site: true
-      server: false
-    secrets: inherit
-
-  # Après le site, que sa compilation retarderait, et même si celui-ci échoue.
-  server:
-    needs: [version, site]
-    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.server }}
-    uses: ./.github/workflows/deploy-site.yml
-    with:
-      ref: ${{ needs.version.outputs.commit }}
-      site: false
-      server: true
-    secrets: inherit
-
-  # Le site part avant les paquets : sa page de téléchargement est réécrite après eux, même
-  # si un système a échoué, pour citer la nouvelle version d'essai.
-  downloads:
-    needs: [version, packages, site]
-    if: ${{ !cancelled() && inputs.site && inputs.packages && needs.site.result == 'success' }}
-    uses: ./.github/workflows/deploy-site.yml
-    with:
-      ref: ${{ needs.version.outputs.commit }}
-      site: false
-      server: false
-      downloads: true
     secrets: inherit
 
   fuzz:

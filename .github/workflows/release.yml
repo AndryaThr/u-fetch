@@ -3,8 +3,9 @@ name: Release
 # Lancé à la main seulement : Actions → Release → Run workflow.
 # - Sans étiquette : release-please tient à jour la demande de version (numéro et
 #   CHANGELOG, d'après les commits). Une fois celle-ci fusionnée, relancer crée
-#   l'étiquette, puis construit, essaie, publie et déploie cette version.
-# - Avec une étiquette existante : refait seulement ce qui est coché.
+#   l'étiquette, puis construit, essaie et publie les paquets de cette version.
+# - Avec une étiquette existante : seulement les paquets.
+# Le site se déploie à part : Deploy site.
 on:
   workflow_dispatch:
     inputs:
@@ -12,18 +13,6 @@ on:
         description: Étiquette existante (v0.2.0) ; vide pour release-please
         required: false
         default: ""
-      packages:
-        description: Construire et publier les paquets
-        type: boolean
-        default: true
-      site:
-        description: Déployer le site, l'application web et l'administration
-        type: boolean
-        default: true
-      server:
-        description: Mettre à jour le serveur du site (feedback, administration)
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -65,7 +54,7 @@ jobs:
 
   packages:
     needs: version
-    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.packages }}
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
     uses: ./.github/workflows/package.yml
     permissions:
       contents: write
@@ -74,39 +63,4 @@ jobs:
       ref: ${{ needs.version.outputs.tag }}
       version: ${{ needs.version.outputs.version }}
       channel: release
-    secrets: inherit
-
-  # En même temps que les paquets, sans dépendre d'eux : en ligne dès qu'il est construit.
-  site:
-    needs: version
-    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.site }}
-    uses: ./.github/workflows/deploy-site.yml
-    with:
-      ref: ${{ needs.version.outputs.tag }}
-      site: true
-      server: false
-    secrets: inherit
-
-  # Après le site, que sa compilation retarderait, et même si celui-ci échoue.
-  server:
-    needs: [version, site]
-    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.server }}
-    uses: ./.github/workflows/deploy-site.yml
-    with:
-      ref: ${{ needs.version.outputs.tag }}
-      site: false
-      server: true
-    secrets: inherit
-
-  # Le site part avant les paquets : sa page de téléchargement est réécrite après eux, même
-  # si un système a échoué, pour citer la nouvelle version.
-  downloads:
-    needs: [version, packages, site]
-    if: ${{ !cancelled() && inputs.site && inputs.packages && needs.site.result == 'success' }}
-    uses: ./.github/workflows/deploy-site.yml
-    with:
-      ref: ${{ needs.version.outputs.tag }}
-      site: false
-      server: false
-      downloads: true
     secrets: inherit

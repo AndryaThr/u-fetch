@@ -58,3 +58,12 @@ runs:
         export SSH_ASKPASS="$HOME/.ssh/u-fetch-askpass" SSH_ASKPASS_REQUIRE=force
         printf '%s\n' "SSH_ASKPASS=$SSH_ASKPASS" "SSH_ASKPASS_REQUIRE=force" >> "$GITHUB_ENV"
         ssh vps true
+    # Cloudflare refuse (403) les machines de GitHub : ici, l'adresse du site mène droit à
+    # nginx, par SSH. Son certificat est vérifié comme d'habitude.
+    - shell: bash
+      run: |
+        sudo sysctl -q net.ipv4.ip_unprivileged_port_start=443
+        ssh -fN -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+          -L 127.0.0.1:443:127.0.0.1:443 vps > /dev/null 2>&1 \
+          || { echo "::error::tunnel SSH vers nginx refusé (AllowTcpForwarding ?)"; exit 1; }
+        echo "127.0.0.1 u-fetch.herilanto.com" | sudo tee -a /etc/hosts > /dev/null

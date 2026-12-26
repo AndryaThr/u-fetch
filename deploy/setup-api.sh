@@ -29,4 +29,4 @@ rm "$rule"
 
 systemctl daemon-reload
 systemctl enable u-fetch-api
-echo "prêt : lancer Nightly ou Release avec « serveur » coché"
+echo "prêt : lancer Deploy site avec « serveur » coché"
