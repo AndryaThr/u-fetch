@@ -1,8 +1,9 @@
-# Sur une machine jetable : installe la dernière version publiée, puis le paquet de
+# Sur une machine jetable : installe la dernière version publiée pour Windows, puis le paquet de
 # `packages` par-dessus, puis désinstalle. Les données restent.
 $ErrorActionPreference = 'Stop'
-$last = gh release list --exclude-drafts --limit 20 --json tagName --jq '.[].tagName' |
-  Where-Object { $_ -ne $env:PUBLISH } | Select-Object -First 1
+$last = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq ('map(select((.draft | not) ' +
+  'and .tag_name != env.PUBLISH and any(.assets[].name; endswith("-setup.exe"))))[0].tag_name // empty')
+if ($LASTEXITCODE) { throw 'liste des versions publiées illisible' }
 if (-not $last) { 'aucune version publiée : rien à mettre à jour'; exit 0 }
 gh release download $last --dir previous --pattern 'u-fetch-*-setup.exe'
 

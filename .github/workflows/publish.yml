@@ -1,0 +1,130 @@
+name: Publish
+
+# Réutilisable, appelé par Package une fois par système : sommes, signature, version GitHub
+# et téléchargements du site. Chaque système a ses propres fichiers, et ne touche pas à
+# ceux de l'autre.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit ou étiquette construit
+        required: true
+        type: string
+      version:
+        description: Version publiée, sans « v »
+        required: true
+        type: string
+      channel:
+        description: release ou nightly
+        required: true
+        type: string
+      system:
+        description: Windows ou Linux
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    permissions:
+      contents: write
+    # Une seule écriture à la fois sur le serveur : l'autre système, puis le site, attendent.
+    concurrency:
+      group: vps
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+      SYSTEM: ${{ inputs.system }}
+      SUMS: SHA256SUMS-${{ inputs.system == 'Windows' && 'windows' || 'linux' }}
+      GH_TOKEN: ${{ github.token }}
+      DOWNLOADS: /var/www/u-fetch/downloads
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-${{ inputs.system }}
+          path: artifacts
+      - name: Rassembler
+        run: |
+          case "$CHANNEL" in release | nightly) ;; *) echo "::error::Canal inconnu"; exit 1 ;; esac
+          mkdir out
+          # Un MSI n'accepte qu'un numéro simple : une version d'essai n'a le sien que
+          # dans le nom de ses fichiers.
+          find artifacts -type f | while read -r path; do
+            name=$(basename "$path")
+            mv "$path" "out/${name/"${VERSION%%-*}"/"$VERSION"}"
+          done
+      - if: inputs.channel == 'release'
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Sommes
+        run: |
+          [ ! -f sbom.cdx.json ] || mv sbom.cdx.json "out/u-fetch-$VERSION-${SYSTEM,,}-sbom.cdx.json"
+          cd out
+          sha256sum -- * > "../$SUMS" && mv "../$SUMS" .
+      - name: Signature
+        if: inputs.channel == 'release'
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          # Sans clé, comme TurboDL : les sommes sont publiées, mais pas signées.
+          [ -n "$MINISIGN_KEY" ] || { echo "::warning::MINISIGN_KEY absent : sommes non signées"; exit 0; }
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          cd out
+          umask 077
+          printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/minisign.key"
+          printf '%s\n' "$MINISIGN_PASSWORD" |
+            minisign -S -s "$RUNNER_TEMP/minisign.key" -m "$SUMS" -t "u-fetch $VERSION $SYSTEM"
+          rm "$RUNNER_TEMP/minisign.key"
+          # Signée par la clé dont la moitié publique est dans le dépôt.
+          minisign -V -p ../deploy/minisign.pub -m "$SUMS"
+          chmod 644 "$SUMS.minisig" # lu par nginx, malgré `umask`
+      - uses: ./.github/actions/vps-ssh
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          port: ${{ secrets.VPS_PORT }}
+          user: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+      - name: GitHub
+        if: inputs.channel == 'release'
+        run: |
+          # Une étiquette posée à la main n'a pas encore de version GitHub.
+          gh release view "v$VERSION" > /dev/null 2>&1 ||
+            gh release create "v$VERSION" --verify-tag --title "u-fetch $VERSION" --generate-notes
+          gh release upload "v$VERSION" out/* --clobber
+      - name: Téléchargements du site
+        run: |
+          ssh vps "command -v rsync >/dev/null && mkdir -p '$DOWNLOADS/$VERSION'"
+          rsync -rlt --omit-dir-times --delay-updates out/ "vps:$DOWNLOADS/$VERSION/"
+          # La liste après les fichiers : elle ne cite que ce qui est déjà en ligne.
+          ssh vps "cat '$DOWNLOADS/versions.json' 2>/dev/null || echo '{\"releases\":[]}'" > versions.json
+          node apps/docs/scripts/versions.mjs versions.json "$VERSION" out > removed.txt
+          rsync versions.json "vps:$DOWNLOADS/versions.json"
+          # Anciennes versions d'essai sorties de la liste ; jamais une version officielle.
+          while read -r old; do
+            case "$old" in *-nightly.*) ssh -n vps "rm -rf '$DOWNLOADS/$old'" ;; esac
+          done < removed.txt
+          {
+            echo "u-fetch $VERSION publié pour $SYSTEM :"
+            for file in out/*; do
+              echo "- https://u-fetch.herilanto.com/downloads/$VERSION/$(basename "$file")"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

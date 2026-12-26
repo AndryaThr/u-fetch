@@ -134,17 +134,24 @@ export function Downloads({ lang, releases }: { lang: Lang; releases: Release[] 
           <h2 className="text-[1.4rem] font-semibold">{text.verify}</h2>
           <p className="mt-2 text-fg-muted">{text.verifyText}</p>
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            {[
-              ["Windows (PowerShell)", `Get-FileHash .\\${latest.files[0]!.name}`],
-              ["Linux", `sha256sum ${latest.files.at(-1)!.name}`],
-            ].map(([title, command]) => (
-              <figure key={title} className="code">
-                <figcaption>{title}</figcaption>
-                <pre tabIndex={0}>
-                  <code>{command}</code>
-                </pre>
-              </figure>
-            ))}
+            {(
+              [
+                ["windows", "Windows (PowerShell)", "Get-FileHash .\\"],
+                ["linux", "Linux", "sha256sum "],
+              ] as const
+            ).map(([system, title, command]) => {
+              const file = latest.files.find((one) => one.system === system);
+              return (
+                file && (
+                  <figure key={system} className="code">
+                    <figcaption>{title}</figcaption>
+                    <pre tabIndex={0}>
+                      <code>{command + file.name}</code>
+                    </pre>
+                  </figure>
+                )
+              );
+            })}
           </div>
         </section>
       )}

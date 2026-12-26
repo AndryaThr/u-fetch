@@ -88,6 +88,23 @@ test("une version publiée s'ajoute à la liste, sans doublon", (t) => {
   assert.throws(() => withRelease(old, "../x", dir, "2026-01-02"), /refusée/);
 });
 
+test("Windows et Linux sont publiés séparément, sans effacer l'autre", (t) => {
+  const [windows, linux] = [temporary(t), temporary(t)];
+  writeFileSync(join(windows, "u-fetch-0.1.0-setup.exe"), "abc");
+  writeFileSync(join(linux, "u-fetch_0.1.0_amd64.deb"), "abc");
+  const names = ([release]) => release.files.map(({ name }) => name);
+  const one = withRelease([], "0.1.0", linux, "2026-01-02");
+  assert.deepEqual(names(one), ["u-fetch_0.1.0_amd64.deb"]);
+  const both = withRelease(one, "0.1.0", windows, "2026-01-02");
+  assert.equal(both.length, 1);
+  assert.deepEqual(names(both), ["u-fetch_0.1.0_amd64.deb", "u-fetch-0.1.0-setup.exe"]);
+  // Republié : remplacé, pas doublé.
+  writeFileSync(join(linux, "u-fetch_0.1.0_amd64.deb"), "abcd");
+  const again = withRelease(both, "0.1.0", linux, "2026-01-03");
+  assert.equal(again[0].files.length, 2);
+  assert.equal(again[0].files.find(({ system }) => system === "linux").size, 4);
+});
+
 test("les versions d'essai sont à part, et seules les 7 plus récentes restent", (t) => {
   const dir = temporary(t);
   const publish = (releases, version) => {

@@ -34,7 +34,10 @@ const newestFirst = (a, b) => {
   return i < 0 ? 0 : y[i] - x[i];
 };
 
-/** `releases`, avec `version` ajoutée, ou remplacée si elle est publiée de nouveau. */
+/**
+ * `releases`, avec `version` ajoutée. Publiée de nouveau, seuls les systèmes présents dans
+ * `dir` sont remplacés : Windows et Linux sont publiés séparément (`publish.yml`).
+ */
 export function withRelease(releases, version, dir, date) {
   if (!VERSION.test(version)) throw new Error(`version refusée : ${version}`);
   const names = readdirSync(dir);
@@ -47,13 +50,15 @@ export function withRelease(releases, version, dir, date) {
         return { name, system, kind, size: statSync(path).size, sha256 };
       }),
   );
-  for (const system of ["windows", "linux"])
-    if (!files.some((file) => file.system === system))
-      throw new Error(`aucun paquet ${system} pour ${version} dans ${dir}`);
+  if (files.length === 0) throw new Error(`aucun paquet pour ${version} dans ${dir}`);
+  const published = releases.find((release) => release.version === version)?.files ?? [];
+  const kept = published.filter((old) => !files.some((file) => file.system === old.system));
   const others = releases.filter((release) => release.version !== version);
   const channel = version.includes("-nightly.") ? "nightly" : "stable";
   // Ajoutée en tête : à date égale, la dernière publiée reste devant.
-  const all = [{ version, channel, date, files }, ...others].toSorted(newestFirst);
+  const all = [{ version, channel, date, files: [...kept, ...files] }, ...others].toSorted(
+    newestFirst,
+  );
   const nightly = all.filter((release) => release.channel === "nightly").slice(0, KEPT_NIGHTLY);
   return all.filter((release) => release.channel === "stable" || nightly.includes(release));
 }

@@ -77,11 +77,10 @@ jobs:
     secrets: inherit
 
   # Après les paquets : la page de téléchargement cite la nouvelle version.
+  # Même s'ils échouent : elle garde alors les versions déjà publiées.
   site:
     needs: [version, packages]
-    if: >-
-      ${{ !cancelled() && needs.version.result == 'success' && (inputs.site || inputs.server)
-      && (needs.packages.result == 'success' || !inputs.packages) }}
+    if: ${{ !cancelled() && needs.version.result == 'success' && (inputs.site || inputs.server) }}
     uses: ./.github/workflows/deploy-site.yml
     with:
       ref: ${{ needs.version.outputs.tag }}

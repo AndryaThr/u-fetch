@@ -1,7 +1,9 @@
 name: Package
 
 # Réutilisable, appelé par Release et Nightly : construit et essaie les paquets d'un commit
-# (`cargo xtask package`), puis les publie.
+# (`cargo xtask package`), puis les publie. Windows et Linux avancent chacun de leur côté :
+# construction, essais et publication (`publish.yml`). Si l'un échoue, l'autre est publié
+# quand même, et l'exécution reste en échec.
 # - `release` : version GitHub, image du CLI, téléchargements du site, sommes signées ;
 # - `nightly` : téléchargements du site seulement, non signés, les 7 plus récentes gardées.
 on:
@@ -24,13 +26,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    strategy:
-      # Un échec d'un côté laisse finir l'autre : toutes les erreurs en une exécution.
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
+  build-windows:
+    runs-on: windows-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +37,25 @@ jobs:
       - run: cargo xtask package
       - uses: actions/upload-artifact@v4
         with:
-          name: packages-${{ runner.os }}
+          name: packages-Windows
+          path: |
+            dist/*/u-fetch*.*
+            dist/*/ufetch-*.*
+          if-no-files-found: error
+          compression-level: 0
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/setup
+      - run: cargo xtask package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-Linux
           path: |
             dist/*/u-fetch*.*
             dist/*/ufetch-*.*
@@ -50,7 +65,7 @@ jobs:
   # À part de la construction : un essai en échec se relance seul (« Re-run failed jobs »),
   # et le cache de Rust, enregistré après une réussite seulement, sert à la suivante.
   install-windows:
-    needs: build
+    needs: build-windows
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -67,7 +82,7 @@ jobs:
       - run: cargo xtask package --test-only
 
   install-linux:
-    needs: build
+    needs: build-linux
     strategy:
       fail-fast: false
       matrix:
@@ -75,6 +90,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      PUBLISH: v${{ inputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,12 +99,12 @@ jobs:
         with:
           name: packages-Linux
           path: packages
-      # La version publiée la plus récente, s'il y en a une, pour essayer la mise à jour.
+      # La version la plus récente publiée pour Linux, s'il y en a une, pour essayer la mise à jour.
       - name: Version précédente
         run: |
           mkdir -p previous
-          last=$(gh release list --exclude-drafts --limit 20 --json tagName --jq '.[].tagName' |
-            grep -vxF "v${{ inputs.version }}" | head -n 1 || true)
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 'map(select((.draft | not)
+            and .tag_name != env.PUBLISH and any(.assets[].name; endswith(".deb"))))[0].tag_name // empty')
           [ -z "$last" ] || gh release download "$last" --dir previous --pattern '*.deb' --pattern '*.rpm'
       - run: >
           docker run --rm
@@ -97,7 +113,7 @@ jobs:
           ${{ matrix.image }} sh /test-install.sh
 
   upgrade-windows:
-    needs: build
+    needs: build-windows
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -113,83 +129,55 @@ jobs:
       - shell: pwsh
         run: ./deploy/test-upgrade.ps1
 
-  publish:
-    needs: [build, install-windows, install-linux, upgrade-windows]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    environment: production
+  publish-windows:
+    needs: [install-windows, upgrade-windows]
+    uses: ./.github/workflows/publish.yml
     permissions:
       contents: write
+    with:
+      ref: ${{ inputs.ref }}
+      version: ${{ inputs.version }}
+      channel: ${{ inputs.channel }}
+      system: Windows
+    secrets: inherit
+
+  publish-linux:
+    needs: install-linux
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: write
+    with:
+      ref: ${{ inputs.ref }}
+      version: ${{ inputs.version }}
+      channel: ${{ inputs.channel }}
+      system: Linux
+    secrets: inherit
+
+  # Son interface web vient des paquets Windows, son binaire est celui de Linux : les essais
+  # des deux doivent réussir.
+  cli-image:
+    needs: [install-windows, upgrade-windows, install-linux]
+    if: inputs.channel == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
       packages: write
-    # Une seule écriture à la fois sur le serveur, déploiement du site compris.
-    concurrency:
-      group: vps
-      cancel-in-progress: false
     env:
       VERSION: ${{ inputs.version }}
-      CHANNEL: ${{ inputs.channel }}
       GH_TOKEN: ${{ github.token }}
-      DOWNLOADS: /var/www/u-fetch/downloads
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          pattern: packages-*
-          merge-multiple: true
+          name: packages-Windows
           path: artifacts
-      - name: Rassembler
-        run: |
-          case "$CHANNEL" in release | nightly) ;; *) echo "::error::Canal inconnu"; exit 1 ;; esac
-          mkdir out
-          # Un MSI n'accepte qu'un numéro simple : une version d'essai n'a le sien que
-          # dans le nom de ses fichiers.
-          find artifacts -type f | while read -r path; do
-            name=$(basename "$path")
-            mv "$path" "out/${name/"${VERSION%%-*}"/"$VERSION"}"
-          done
-          rm -f out/SHA256SUMS
-      - if: inputs.channel == 'release'
-        uses: anchore/sbom-action@v0
-        with:
-          path: .
-          format: cyclonedx-json
-          output-file: sbom.cdx.json
-          upload-artifact: false
-          upload-release-assets: false
-      - name: Sommes
-        run: |
-          [ ! -f sbom.cdx.json ] || mv sbom.cdx.json "out/u-fetch-$VERSION-sbom.cdx.json"
-          cd out
-          sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .
-      - name: Signature
-        if: inputs.channel == 'release'
-        env:
-          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
-          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
-        run: |
-          # Sans clé, comme TurboDL : les sommes sont publiées, mais pas signées.
-          [ -n "$MINISIGN_KEY" ] || { echo "::warning::MINISIGN_KEY absent : sommes non signées"; exit 0; }
-          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
-          cd out
-          umask 077
-          printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/minisign.key"
-          printf '%s\n' "$MINISIGN_PASSWORD" |
-            minisign -S -s "$RUNNER_TEMP/minisign.key" -m SHA256SUMS -t "u-fetch $VERSION"
-          rm "$RUNNER_TEMP/minisign.key"
-          # Signée par la clé dont la moitié publique est dans le dépôt.
-          minisign -V -p ../deploy/minisign.pub -m SHA256SUMS
-          chmod 644 SHA256SUMS.minisig # lu par nginx, malgré `umask`
-      - name: Image du CLI
-        if: inputs.channel == 'release'
-        run: |
+      - run: |
           # L'interface web, embarquée dans `ufetch`, vient des paquets essayés plus haut.
           mkdir -p apps/web/dist
-          unzip -q "out/u-fetch-web-$VERSION.zip" -d apps/web/dist
+          unzip -q artifacts/*/"u-fetch-web-$VERSION.zip" -d apps/web/dist
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ufetch"
           docker build --file apps/cli/Dockerfile --target alpine --tag "$image:$VERSION" .
           docker build --file apps/cli/Dockerfile --target distroless --tag "$image:$VERSION-distroless" .
@@ -198,42 +186,10 @@ jobs:
           docker push "$image:$VERSION"
           docker tag "$image:$VERSION" "$image:latest" && docker push "$image:latest"
           docker push "$image:$VERSION-distroless"
-      - uses: ./.github/actions/vps-ssh
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          port: ${{ secrets.VPS_PORT }}
-          user: ${{ secrets.VPS_USER }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
-      - name: GitHub
-        if: inputs.channel == 'release'
-        run: |
-          # Une étiquette posée à la main n'a pas encore de version GitHub.
-          gh release view "v$VERSION" > /dev/null 2>&1 ||
-            gh release create "v$VERSION" --verify-tag --title "u-fetch $VERSION" --generate-notes
-          gh release upload "v$VERSION" out/* --clobber
-      - name: Téléchargements du site
-        run: |
-          ssh vps "command -v rsync >/dev/null && mkdir -p '$DOWNLOADS/$VERSION'"
-          rsync -rlt --omit-dir-times --delay-updates out/ "vps:$DOWNLOADS/$VERSION/"
-          # La liste après les fichiers : elle ne cite que ce qui est déjà en ligne.
-          ssh vps "cat '$DOWNLOADS/versions.json' 2>/dev/null || echo '{\"releases\":[]}'" > versions.json
-          node apps/docs/scripts/versions.mjs versions.json "$VERSION" out > removed.txt
-          rsync versions.json "vps:$DOWNLOADS/versions.json"
-          # Anciennes versions d'essai sorties de la liste ; jamais une version officielle.
-          while read -r old; do
-            case "$old" in *-nightly.*) ssh -n vps "rm -rf '$DOWNLOADS/$old'" ;; esac
-          done < removed.txt
-          {
-            echo "u-fetch $VERSION publié :"
-            for file in out/*; do
-              echo "- https://u-fetch.herilanto.com/downloads/$VERSION/$(basename "$file")"
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
 
   # Après une première demande faite à la main (deploy/README.md).
   winget:
-    needs: publish
+    needs: publish-windows
     if: inputs.channel == 'release' && vars.WINGET_ID != ''
     runs-on: windows-latest
     steps:

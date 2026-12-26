@@ -6,7 +6,9 @@ Tout ce qui sert à publier u-fetch et son site. Aucun workflow ne part seul, ni
 - **Nightly** : version d'essai de `main`, non signée, publiée sur le site ; les 7 plus récentes sont gardées. À cocher en plus : site de `main`, serveur, fuzzing long ;
 - **Release** : version officielle. À cocher : paquets, site, serveur.
 
-La page de téléchargement est écrite au moment où le site est déployé : sans « site », les liens d'une nouvelle version sont seulement dans le résumé de l'exécution.
+La page de téléchargement est écrite au moment où le site est déployé : sans « site », les liens d'une nouvelle version sont seulement dans le résumé de l'exécution. Le site et le serveur cochés sont déployés après les paquets, même si ceux-ci échouent : la page garde alors les versions déjà publiées.
+
+Windows et Linux sont construits, essayés et publiés séparément, chacun avec ses sommes (`SHA256SUMS-windows`, `SHA256SUMS-linux`) : si l'un échoue, l'autre est publié quand même. L'image du CLI a besoin des deux. **Re-run failed jobs** complète ensuite la version.
 
 | Fichier                                       | Rôle                                                                               |
 | --------------------------------------------- | ---------------------------------------------------------------------------------- |
