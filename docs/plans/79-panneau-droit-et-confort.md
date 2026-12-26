@@ -78,18 +78,18 @@ Aujourd'hui, la ligne vide d'ajout répète les titres des colonnes et se confon
 - [x] Même composant pour les erreurs des fenêtres et des volets.
 
 ## Lot E : format des réponses
-- [ ] Menu « Format » dans la barre de la réponse : indentation (2 ou 4 espaces, tabulation), retour à la ligne, numéros de ligne, tri des clés JSON, mise en forme automatique.
-- [ ] Le choix vaut pour la réponse affichée ; « Garder par défaut » l'écrit dans les paramètres (`response.*`). Le retour à la ligne des réponses se sépare de celui de l'éditeur.
-- [ ] Les grandes réponses, mises en forme par le cœur, suivent les mêmes réglages.
-- [ ] Copier et enregistrer proposent « tel que reçu » ou « mis en forme ».
+- [x] Menu « Format » dans la barre de la réponse : indentation (2 ou 4 espaces, tabulation), retour à la ligne, numéros de ligne, tri des clés JSON, mise en forme automatique.
+- [x] Le choix vaut pour la réponse affichée ; « Garder par défaut » l'écrit dans les paramètres (`response.*`). Le retour à la ligne des réponses se sépare de celui de l'éditeur.
+- [x] Les grandes réponses, mises en forme par le cœur, suivent les mêmes réglages.
+- [x] Copier et enregistrer proposent « tel que reçu » ou « mis en forme ».
 
 ## Lot F : descriptions
 Le champ `docs` existe déjà dans les fichiers et dans la documentation générée, mais rien ne permet de l'écrire dans l'application.
 
-- [ ] Description en markdown pour une collection, un dossier, une requête de tout protocole et une automatisation. Le format des fichiers ne change pas.
+- [x] Description en markdown pour une collection, un dossier, une requête de tout protocole et une automatisation. Le format des fichiers ne change pas.
 - [ ] Modifiable dans la vue de la collection et dans la section « Infos », avec le même éditeur riche que les notes ; lecture, puis édition au clic.
-- [ ] Première ligne en infobulle dans l'arbre ; texte trouvé par la recherche.
-- [ ] Les descriptions importées (Postman, OpenAPI) s'affichent au même endroit.
+- [x] Première ligne en infobulle dans l'arbre ; texte trouvé par la recherche.
+- [x] Les descriptions importées (Postman, OpenAPI) s'affichent au même endroit.
 
 ## Lot G : aperçu des pages web
 Aujourd'hui, l'aperçu de `www.facebook.com` n'a ni image ni style. Deux causes : la page est affichée sans son adresse d'origine, donc ses liens relatifs ne mènent nulle part ; et la politique de sécurité de l'application interdit à une réponse de joindre un autre serveur.

@@ -362,25 +362,13 @@ fn page_markdown(
         Item::Ws(request) => md.push_str(&ws_details(request)),
         _ => {
             // Autres protocoles : au moins la documentation déclarée.
-            if let Some(docs) = docs_of(item) {
+            if let Some(docs) = item.docs().and_then(Option::as_deref) {
                 let _ = write!(md, "\n## Documentation\n\n{docs}\n");
             }
         }
     }
     md.push_str(&examples_markdown(examples));
     md
-}
-
-fn docs_of(item: &Item) -> Option<&str> {
-    match item {
-        Item::Request(request) => request.docs.as_deref(),
-        Item::Graphql(request) => request.docs.as_deref(),
-        Item::Soap(request) => request.docs.as_deref(),
-        Item::Ws(request) => request.docs.as_deref(),
-        Item::Sse(request) => request.docs.as_deref(),
-        Item::Sio(request) => request.docs.as_deref(),
-        _ => None,
-    }
 }
 
 fn headers_and_body(request: &Request) -> String {

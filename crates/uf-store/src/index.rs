@@ -104,6 +104,28 @@ pub struct IndexEntry {
     pub parent: Option<String>,
     pub method: Option<String>,
     pub url: Option<String>,
+    /// Première ligne de la description. Champ exigé : une entrée de cache écrite
+    /// avant lui est relue sur le disque.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(feature = "specta", specta(type = Option<String>))]
+    pub docs: Option<String>,
+}
+
+/// Au-delà, l'infobulle de l'arbre ne se lit plus d'un coup d'œil.
+const SUMMARY_CHARS: usize = 200;
+
+/// Première ligne d'un markdown, sans sa mise en forme.
+fn summary(markdown: &str) -> Option<String> {
+    let line = markdown
+        .lines()
+        .map(|line| line.trim().trim_start_matches(['#', '>', '*', '-', ' ']))
+        .find(|line| !line.is_empty())?;
+    let line = line.replace("**", "").replace('`', "");
+    let mut out: String = line.chars().take(SUMMARY_CHARS).collect();
+    if out.len() < line.len() {
+        out.push('…');
+    }
+    Some(out)
 }
 
 /// Nœud d'après un fichier lu ; `None` pour ce qui n'est pas dans l'arbre.
@@ -117,6 +139,11 @@ pub fn entry_of(path: &str, file: &ItemFile) -> Option<IndexEntry> {
         parent: None,
         method: None,
         url: None,
+        docs: file
+            .item
+            .docs()
+            .and_then(Option::as_deref)
+            .and_then(summary),
     };
     match &file.item {
         Item::Folder(_) if path == root_folder() => None,

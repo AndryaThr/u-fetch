@@ -4,6 +4,7 @@ import { useApp, useSecretType } from "../context";
 import { EnvironmentSelect, ProtectedConfirm } from "../environments/EnvironmentSelect";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
+import { RichText } from "../richtext/RichText";
 import { useItemDraft } from "../request/useRequest";
 import { isRequestKind, REQUEST_MIME } from "../tree/TreePane";
 import { Button } from "../ui/button";
@@ -56,12 +57,7 @@ export function AutomationView({
   const { i18n, transport, trees, automations, environments, settings } = useApp();
   const { t } = i18n;
   const { draft, edit, save, saveState, saveError, loadError, missing } =
-    useItemDraft<AutomationDraft>(
-      collectionId,
-      automationId,
-      transport.automationRead,
-      transport.automationSave,
-    );
+    useItemDraft<AutomationDraft>(collectionId, automationId);
   const entries = useSignal(trees.get(collectionId).entries);
   const run = automations.get(collectionId, automationId);
   const state = useSignal(run.state);
@@ -862,6 +858,16 @@ function AutomationSettings({
     onChange({ defaults: compact({ ...draft.defaults, ...patch }) });
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto p-3">
+      <section className="flex max-w-3xl flex-col gap-2">
+        <h2 className="font-semibold">{t("description-title")}</h2>
+        <RichText
+          label={t("description-title")}
+          add={t("description-add")}
+          collectionId={collectionId}
+          value={draft.docs ?? ""}
+          onChange={(docs) => onChange({ docs: docs.trim() ? docs : undefined })}
+        />
+      </section>
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">{t("automation-inputs")}</h2>
         <p className="text-fg-muted">{t("automation-inputs-hint")}</p>

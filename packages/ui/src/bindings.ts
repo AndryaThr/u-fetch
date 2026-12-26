@@ -929,6 +929,11 @@ export type IndexEntry = {
 	parent?: string | null,
 	method?: string | null,
 	url?: string | null,
+	/**
+	 *  Première ligne de la description. Champ exigé : une entrée de cache écrite
+	 *  avant lui est relue sur le disque.
+	 */
+	docs: string | null,
 };
 
 export type InspectEntry = {
@@ -2299,6 +2304,10 @@ export const createCommands = (invoke: Invoke) => ({
 	requestSave: (collectionId: string, path: string, request: JsonValue) => invoke("request_save", { collectionId, path, request }) as Promise<null>,
 	/** Headers que l'envoi ajoutera à ce brouillon (affichés grisés). */
 	requestImplicitHeaders: (collectionId: string, path: string, request: JsonValue) => invoke("request_implicit_headers", { collectionId, path, request }) as Promise<ImplicitHeader[]>,
+	/** Description en markdown d'un dossier (`null` : la collection). */
+	folderDocs: (collectionId: string, path: string | null) => invoke("folder_docs", { collectionId, path }) as Promise<string>,
+	/** Enregistre la description d'un dossier (`null` : la collection). */
+	folderDocsSave: (collectionId: string, path: string | null, docs: string) => invoke("folder_docs_save", { collectionId, path, docs }) as Promise<null>,
 	/** Ce brouillon vérifie-t-il le certificat du serveur ? Réglage hérité compris. */
 	requestVerifiesTls: (collectionId: string, path: string, request: JsonValue) => invoke("request_verifies_tls", { collectionId, path, request }) as Promise<boolean>,
 	/**

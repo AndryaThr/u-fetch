@@ -162,6 +162,84 @@ body > #root {
     content: "!";
     font-weight: 700;
   }
+  /* Texte en markdown : réponse d'un modèle, description, note, éditeur riche. */
+  .uf-prose {
+    overflow-wrap: break-word;
+    line-height: 1.6;
+  }
+  .uf-prose > * + * {
+    margin-block-start: 0.6em;
+  }
+  .uf-prose :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: 600;
+  }
+  .uf-prose h1 {
+    font-size: 1.3em;
+  }
+  .uf-prose h2 {
+    font-size: 1.15em;
+  }
+  .uf-prose :is(ul, ol) {
+    padding-inline-start: 1.5em;
+    list-style: disc;
+  }
+  .uf-prose ol {
+    list-style: decimal;
+  }
+  .uf-prose :is(ul[data-type="taskList"], .contains-task-list) {
+    padding-inline-start: 0.2em;
+    list-style: none;
+  }
+  .uf-prose ul[data-type="taskList"] > li {
+    display: flex;
+    gap: 0.5em;
+  }
+  .uf-prose ul[data-type="taskList"] > li > div {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .uf-prose blockquote {
+    border-inline-start: 2px solid var(--uf-color-border);
+    padding-inline-start: 0.8em;
+  }
+  .uf-prose code {
+    font-family: var(--uf-font-editor-family);
+    font-size: 0.95em;
+  }
+  .uf-prose pre {
+    overflow-x: auto;
+    border-radius: var(--uf-radius-md);
+    background-color: var(--uf-color-bg-subtle);
+    padding: 0.6em;
+    font-family: var(--uf-font-editor-family);
+    white-space: pre;
+  }
+  .uf-prose a {
+    color: var(--uf-color-accent);
+    text-decoration: underline;
+  }
+  .uf-prose hr {
+    border-color: var(--uf-color-border);
+  }
+  .uf-prose table {
+    display: block;
+    overflow-x: auto;
+  }
+  .uf-prose :is(td, th) {
+    border: 1px solid var(--uf-color-border);
+    padding: 0.2em 0.6em;
+    text-align: start;
+    vertical-align: top;
+    min-inline-size: 4em;
+  }
+  .uf-prose .uf-raw {
+    border: 1px dashed var(--uf-color-border);
+    color: var(--uf-color-fg-muted);
+  }
+  .uf-prose .ProseMirror-selectednode,
+  .uf-prose .selectedCell {
+    background-color: var(--uf-color-bg-selected);
+  }
   /* Tableaux éditables : un trait entre les cellules délimite chaque champ. */
   .uf-line > td + td {
     border-inline-start: 1px solid var(--uf-color-border);

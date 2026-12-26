@@ -6,6 +6,7 @@ export interface AutomationDraft {
   format: number;
   id: string;
   name: string;
+  docs?: string;
   inputs?: InputDraft[];
   defaults?: TimingDraft & { onError?: OnError };
   maxDurationMs?: number;

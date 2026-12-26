@@ -160,12 +160,15 @@ export function ErrorDetails({ errors }: { errors: readonly CoreError[] }) {
 export function ConfirmDialog({
   title,
   confirm,
+  variant = "danger",
   onConfirm,
   onClose,
   children,
 }: {
   title: string;
   confirm: string;
+  /** `primary` : rien n'est détruit. */
+  variant?: "danger" | "primary";
   onConfirm(): void;
   onClose(): void;
   children: ReactNode;
@@ -177,7 +180,7 @@ export function ConfirmDialog({
       <DialogActions>
         <Button onClick={onClose}>{t("collection-cancel")}</Button>
         <Button
-          variant="danger"
+          variant={variant}
           onClick={() => {
             onClose();
             onConfirm();

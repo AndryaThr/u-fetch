@@ -70,6 +70,7 @@ export function SearchView({
         path: hit.path,
         kind: "request",
         name,
+        docs: null,
       });
     }
   };

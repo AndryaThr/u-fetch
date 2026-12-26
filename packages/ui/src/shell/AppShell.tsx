@@ -99,6 +99,8 @@ export function AppShell({
     features,
     language,
     environments,
+    navigation,
+    trees,
   } = useApp();
   const editing = useSignal(environments.editing);
   const { t } = i18n;
@@ -171,6 +173,19 @@ export function AppShell({
     const kind = entry.kind === "automation" ? "automation" : "request";
     tabs.open({ key: `${kind}:${collectionId}:${entry.id}`, kind, title: entry.name });
   };
+
+  // Citation cliquée dans une description ou une note.
+  const openById = useEffectEvent((collectionId: string, itemId: string) => {
+    const entry = trees
+      .get(collectionId)
+      .entries()
+      .find((e) => e.id === itemId);
+    if (entry) openItem(collectionId, entry);
+  });
+  useEffect(
+    () => navigation.handle({ openItem: (...target) => openById(...target), inspect: ignore }),
+    [navigation],
+  );
 
   // Fenêtre ouverte pour une collection : l'ouvrir dès que la liste est lue.
   const pending = useRef(collection);

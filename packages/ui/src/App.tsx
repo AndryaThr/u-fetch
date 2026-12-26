@@ -6,7 +6,9 @@ import { AppContext, type AppServices } from "./context";
 import { createEnvironments } from "./environments/store";
 import { createFeatures, FeatureNotice } from "./features";
 import { createI18n, negotiate } from "./i18n";
+import { createNavigation } from "./navigation";
 import { createSignal, derive, useSignal, watch, type Setter } from "./reactive";
+import { createDrafts } from "./request/drafts";
 import { createRuns } from "./request/runs";
 import { createAgents } from "./settings/agents";
 import { createSettings } from "./settings/settings";
@@ -67,6 +69,7 @@ function createRuntime(transport: Transport): Runtime {
     root.dataset.density = settings.get<string>("general.density") ?? "comfortable";
   });
   const environments = createEnvironments(transport);
+  const trees = createTrees(transport);
   return {
     i18n,
     transport,
@@ -74,13 +77,15 @@ function createRuntime(transport: Transport): Runtime {
     settings,
     agents,
     themes,
+    navigation: createNavigation(),
     features: createFeatures(transport.missing),
     panes: createPanes((text) => void transport.uiStateSet(PANES_KEY, text).catch(ignore)),
     systemFonts,
     setSystemFonts,
     setSystemLanguage,
     collections: createCollections(transport),
-    trees: createTrees(transport),
+    trees,
+    drafts: createDrafts(transport, trees),
     runs: createRuns(transport),
     automations: createAutomationRuns(transport),
     environments,

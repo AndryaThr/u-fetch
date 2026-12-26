@@ -10,6 +10,7 @@ use serde::Serialize;
 use uf_db::{CachedFile, LocalDb};
 use uf_model::CoreError;
 use uf_model::automation::Automation;
+use uf_model::collection::Folder;
 use uf_store::file::{self, Kind};
 use uf_store::index::{self, Change, EntryKind, Index, IndexEntry, entry_of};
 use uf_store::storage::{FsStorage, Metadata, SKIPPED_DIRS, Storage};
@@ -20,6 +21,9 @@ use crate::collections::new_id;
 use crate::request::{self, EffectiveRequest};
 use crate::settings::SettingsStore;
 use crate::watch::{self, Watcher};
+
+/// Réglages et description de la collection elle-même.
+const ROOT_FOLDER: &str = "collection/_folder.yaml";
 
 /// Fichier de collection illisible, avec son erreur.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -338,6 +342,46 @@ impl Tree {
         self.reconcile().map(drop)
     }
 
+    /// Description d'un dossier ; `None` : celle de la collection, portée par son
+    /// dossier racine (créé au premier enregistrement s'il manque).
+    pub fn folder_docs(&self, path: Option<&str>) -> Result<String, CoreError> {
+        match self.folder(path)? {
+            Some(folder) => Ok(folder.docs.unwrap_or_default()),
+            None => Ok(String::new()),
+        }
+    }
+
+    /// Enregistre la description d'un dossier (voir [`Tree::folder_docs`]).
+    pub fn save_folder_docs(&self, path: Option<&str>, docs: &str) -> Result<(), CoreError> {
+        let file = path.unwrap_or(ROOT_FOLDER);
+        let folder = match self.folder(path)? {
+            Some(folder) => folder,
+            None => {
+                let text = format!("format: 1\nid: {}\n", new_id());
+                self.storage.write(file, text.as_bytes()).map_err(|e| {
+                    CoreError::new("io")
+                        .arg("path", file)
+                        .arg("message", e.to_string())
+                })?;
+                return self.save_folder_docs(path, docs);
+            }
+        };
+        let docs = (!docs.trim().is_empty()).then(|| docs.to_owned());
+        self.save_item(file, file::Item::Folder(Folder { docs, ..folder }))
+    }
+
+    /// Dossier de `path` ; `None` si la racine n'a pas de `_folder.yaml`.
+    fn folder(&self, path: Option<&str>) -> Result<Option<Folder>, CoreError> {
+        let file = path.unwrap_or(ROOT_FOLDER);
+        if path.is_none() && !self.storage.exists(file) {
+            return Ok(None);
+        }
+        match read_file(&self.storage, file)?.item {
+            file::Item::Folder(folder) => Ok(Some(folder)),
+            _ => Err(CoreError::new("item-unknown").arg("path", file)),
+        }
+    }
+
     /// Requête effective de `path` d'après `item` (le fichier ou un brouillon).
     pub fn effective(
         &self,
@@ -458,6 +502,33 @@ mod tests {
         assert!(tree.reconcile().unwrap());
         assert!(tree.snapshot().issues.is_empty());
         drop(tree); // libère local.db (verrouillé sous Windows)
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn descriptions_are_kept_and_summed_up_in_the_tree() {
+        let dir = collection("docs", 1);
+        let tree = Tree::open(&dir);
+        tree.reconcile().unwrap();
+        let folder = tree.create(EntryKind::Folder, None, "Users").unwrap();
+        let text = "# Les **comptes**\n\nTout sur `users`.\n";
+        tree.save_folder_docs(Some(&folder), text).unwrap();
+        assert_eq!(tree.folder_docs(Some(&folder)).unwrap(), text);
+        let entry = |tree: &Tree| tree.snapshot().entries[0].clone();
+        assert_eq!(entry(&tree).docs.as_deref(), Some("Les comptes"));
+        // La collection : son `id` reste, et son fichier est recréé s'il manque.
+        tree.save_folder_docs(None, "Boutique").unwrap();
+        let root = dir.join("collection/_folder.yaml");
+        assert!(std::fs::read_to_string(&root).unwrap().contains("id: ROOT"));
+        std::fs::remove_file(&root).unwrap();
+        assert_eq!(tree.folder_docs(None).unwrap(), "");
+        tree.save_folder_docs(None, "Boutique").unwrap();
+        assert_eq!(tree.folder_docs(None).unwrap(), "Boutique");
+        // Une requête n'est pas un dossier.
+        assert!(tree.folder_docs(Some("collection/r0000.req.yaml")).is_err());
+        tree.save_folder_docs(Some(&folder), " ").unwrap();
+        assert_eq!(entry(&tree).docs, None);
+        drop(tree);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

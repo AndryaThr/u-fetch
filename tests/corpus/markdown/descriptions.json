@@ -1,0 +1,101 @@
+{
+  "_": "Descriptions telles qu'en portent les exports Postman et OpenAPI (plan 79) : aller-retour de l'éditeur riche.",
+  "items": [
+    {
+      "description": "The API to manage pets."
+    },
+    {
+      "description": "Returns a list of users.\n\nThis endpoint is **paginated**: use `page` and `limit`."
+    },
+    {
+      "description": "# Introduction\n\nWelcome to the *Shop API*.\n\n## Authentication\n\nSend `Authorization: Bearer {{access_token}}`.\n"
+    },
+    {
+      "description": "### Query Params\n\n| **Param** | **value** |\n| --- | --- |\n| limit | 10 |\n| page | 1 |\n"
+    },
+    {
+      "description": "This generates a <b>new</b> token.<br/>It lasts 1 hour."
+    },
+    {
+      "description": "<p>Imported from <a href=\"https://example.com\">example</a></p>"
+    },
+    {
+      "description": "Creates an order.\r\n\r\nReturns `201`.\r\n"
+    },
+    {
+      "description": "Possible values:\n* `asc`\n* `desc`\n\nDefault: `asc`"
+    },
+    {
+      "description": "1. Create a client\n2. Get a token\n   ```bash\n   curl -X POST https://example.com/token\n   ```\n3. Call the API"
+    },
+    {
+      "description": "The `GET` method echoes the request.\n\nLearn more in [the docs](https://example.com/docs#echo)."
+    },
+    {
+      "description": "![logo](https://example.com/logo.png)\n\nA *sample* server."
+    },
+    {
+      "description": "```json\n{\n  \"id\": 1,\n  \"name\": \"A\"\n}\n```"
+    },
+    {
+      "description": "```\nno language\n```"
+    },
+    {
+      "description": "~~Deprecated~~: use **[v2](https://example.com/v2)** instead."
+    },
+    {
+      "description": "> **Note**\n> The rate limit is 100 requests per minute."
+    },
+    {
+      "description": "Special characters: 5 * 3 * 2, a_b_c, <id>, C:\\path\\to, #1, 50% & more."
+    },
+    {
+      "description": "Path is /users/{id}/orders/{orderId}, with {{base_url}} and {{my_secret_key}}."
+    },
+    {
+      "description": "- parent\n  - child\n    - grandchild\n- sibling"
+    },
+    {
+      "description": "- [ ] validate\n- [x] document"
+    },
+    {
+      "description": "Line one  \nLine two after a hard break."
+    },
+    {
+      "description": "Soft\nwrapped\ntext, as in an OpenAPI `|` block.\n"
+    },
+    {
+      "description": "Setext\n======\n\nText\n\n---\n\nAfter"
+    },
+    {
+      "description": "Email support@example.com or visit https://example.com/help."
+    },
+    {
+      "description": "Unicode: déjà vu, 日本語, emoji 🎉 — “quotes”."
+    },
+    {
+      "description": "Header names:\n\n- `X-Request-Id`: *unique* id\n- `X-Trace`: **trace** ~~old~~\n\nSee **`code in bold`** and *`code in italic`*."
+    },
+    {
+      "description": "| Code | Meaning |\n|:----:|--------:|\n| `200` | OK |\n| `a|b` | broken |\n| 404 | Not \\| found |"
+    },
+    {
+      "description": "Reference [link][1].\n\n[1]: https://example.com"
+    },
+    {
+      "description": "\n\nLeading and trailing lines\n\n\n"
+    },
+    {
+      "description": "    indented code\n    second line"
+    },
+    {
+      "description": "***bold italic*** and **bold with *nested italic* inside**"
+    },
+    {
+      "description": "+ plus list\n+ other\n\n\n1) paren\n2) list"
+    },
+    {
+      "description": "Text with trailing spaces   \n\n* * *\n\nEnd."
+    }
+  ]
+}

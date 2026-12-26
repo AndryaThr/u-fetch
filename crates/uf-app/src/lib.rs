@@ -750,6 +750,34 @@ async fn request_save(
     .await
 }
 
+/// Description en markdown d'un dossier (`null` : la collection).
+#[command]
+async fn folder_docs(
+    app: App,
+    collection_id: String,
+    path: Option<String>,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        tree.folder_docs(path.as_deref())
+    })
+    .await
+}
+
+/// Enregistre la description d'un dossier (`null` : la collection).
+#[command]
+async fn folder_docs_save(
+    app: App,
+    collection_id: String,
+    path: Option<String>,
+    docs: String,
+) -> Result<(), CoreError> {
+    tree_edit(app, collection_id, move |t| {
+        t.save_folder_docs(path.as_deref(), &docs)
+    })
+    .await
+}
+
 /// Ce brouillon vérifie-t-il le certificat du serveur ? Réglage hérité compris.
 #[command]
 async fn request_verifies_tls(
@@ -5021,6 +5049,8 @@ pub fn commands() -> Vec<Command> {
         request_read,
         request_save,
         request_implicit_headers,
+        folder_docs,
+        folder_docs_save,
         request_verifies_tls,
         request_send,
         script_lint,

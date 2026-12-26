@@ -9,7 +9,6 @@ import { methodColor } from "../ui/method";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { AuthTab } from "./AuthTab";
 import { BodyTab } from "./BodyTab";
-import { CodeEditor } from "./CodeEditor";
 import { TemplateInput } from "../variables/TemplateInput";
 import { KeyValueTable } from "./KeyValueTable";
 import {
@@ -21,8 +20,10 @@ import {
   isSoap,
   type AnyRequestDraft,
   type RequestDraft,
+  withDocs,
 } from "./model";
 import { ScriptsTab } from "./ScriptsTab";
+import { RichText } from "../richtext/RichText";
 import { SettingsTab } from "./SettingsTab";
 import { fullUrl, listedParams, paramsFromUrl, syncPathParams, urlWithParams } from "./url";
 
@@ -300,10 +301,13 @@ export function RequestTabs({
         />
       </TabsContent>
       <TabsContent value="docs">
-        <CodeEditor
+        <RichText
+          className="p-3"
           label={t("request-docs")}
+          add={t("description-add")}
+          collectionId={collectionId}
           value={draft.docs ?? ""}
-          onChange={(docs) => edit((d) => ({ ...d, docs }))}
+          onChange={(docs) => edit((d) => withDocs(d, docs))}
         />
       </TabsContent>
     </Tabs>

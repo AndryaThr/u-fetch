@@ -374,6 +374,9 @@ export interface Transport {
   // Requêtes et envoi HTTP (plan 13).
   /** Contenu d'un fichier de requête (`.req.yaml`, `.soap.yaml`), en JSON. */
   requestRead(collectionId: string, path: string): Promise<JsonValue>;
+  /** Description en markdown d'un dossier (`null` : la collection). */
+  folderDocs(collectionId: string, path: string | null): Promise<string>;
+  folderDocsSave(collectionId: string, path: string | null, docs: string): Promise<null>;
   /** Enregistre le brouillon en forme canonique ; le cœur diffuse l'arbre. */
   requestSave(collectionId: string, path: string, request: JsonValue): Promise<null>;
   /** En-têtes ajoutés par l'envoi (affichés grisés dans l'éditeur). */

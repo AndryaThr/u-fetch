@@ -113,7 +113,7 @@ function filtered(entries: readonly IndexEntry[], query: string): readonly Index
 /** Les exemples suivent leur requête, les automatisations restent à la racine. */
 const isMovable = (entry: IndexEntry) => entry.kind !== "example" && entry.kind !== "automation";
 
-const iconOf = (kind: EntryKind, open: boolean): IconName => {
+export const iconOf = (kind: EntryKind, open: boolean): IconName => {
   if (kind === "folder") return open ? "tree.folder-open" : "tree.folder";
   if (kind === "automation") return "app.automation";
   if (kind === "example") return "tree.example";
@@ -406,7 +406,7 @@ function Tree({
                   aria-setsize={row.siblings}
                   aria-expanded={entry.kind === "folder" ? isOpen : undefined}
                   aria-selected={index === activeIndex}
-                  title={entry.url ?? entry.name}
+                  title={[entry.url ?? entry.name, entry.docs].filter(Boolean).join("\n")}
                   className={cn(
                     "group absolute inset-x-0 top-0 flex h-row cursor-pointer items-center gap-1.5 rounded-md pr-1 hover:bg-bg-hover",
                     // Pas au défilement : seulement le dossier qu'on vient d'ouvrir.

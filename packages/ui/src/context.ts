@@ -6,7 +6,9 @@ import type { Features } from "./features";
 import type { I18n, Language } from "./i18n";
 import type { Agents } from "./settings/agents";
 import type { Settings } from "./settings/settings";
+import type { Navigation } from "./navigation";
 import type { Accessor } from "./reactive";
+import type { Drafts } from "./request/drafts";
 import type { Runs } from "./request/runs";
 import type { Fonts } from "./theme/fonts";
 import type { Themes } from "./theme/themes";
@@ -31,6 +33,8 @@ export interface AppServices {
   collections: CollectionsStore;
   /** Arbres des collections ouvertes (plan 12). */
   trees: Trees;
+  /** Fichiers ouverts et modifiés, partagés par l'onglet et le panneau. */
+  drafts: Drafts;
   /** Envois et réponses des requêtes ouvertes. */
   runs: Runs;
   /** Exécutions des automatisations (plan 31). */
@@ -39,6 +43,8 @@ export interface AppServices {
   environments: EnvironmentsStore;
   /** Valeur et origine des variables des champs ouverts. */
   lookups: Lookups;
+  /** Ouverture d'un élément depuis n'importe quel écran. */
+  navigation: Navigation;
   /** Ce que cet hôte offre ou non (version web). */
   features: Features;
   /** Tailles des zones redimensionnables. */

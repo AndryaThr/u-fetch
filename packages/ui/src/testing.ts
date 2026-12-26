@@ -315,6 +315,7 @@ export function entry(
     name,
     order: null,
     parent,
+    docs: null,
     method: kind === "request" ? "GET" : null,
     url: kind === "request" ? `/${slug}` : null,
     ...extra,
@@ -868,6 +869,8 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
         "graphql-urql",
         "graphql-gql",
       ].map((code) => ({ code, label: null })),
+    folderDocs: async () => "",
+    folderDocsSave: async () => null,
     responseLines: async () => ({ view: "raw", lines: 0, bytes: 0 }),
     responseFormatted: async function (this: Transport, execId: number, format: BodyFormat) {
       const text = await (await this.readBody(`/body/${execId}`)).text();

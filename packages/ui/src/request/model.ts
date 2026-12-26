@@ -248,3 +248,9 @@ export const COMMON_HEADERS = [
   "X-Requested-With",
   "X-Request-Id",
 ] as const;
+
+/** Description d'un fichier ; vide, la clé disparaît. */
+export function withDocs<T extends { docs?: string }>(item: T, docs: string): T {
+  const { docs: _, ...rest } = item;
+  return (docs.trim() ? { ...rest, docs } : rest) as T;
+}

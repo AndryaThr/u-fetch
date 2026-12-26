@@ -239,6 +239,25 @@ impl Item {
         })
     }
 
+    /// Description en markdown ; `None` pour un fichier qui n'en porte pas.
+    pub fn docs(&self) -> Option<&Option<String>> {
+        Some(match self {
+            Item::Folder(i) => &i.docs,
+            Item::Request(i) => &i.docs,
+            Item::Soap(i) => &i.docs,
+            Item::Graphql(i) => &i.docs,
+            Item::Ws(i) => &i.docs,
+            Item::Sse(i) => &i.docs,
+            Item::Sio(i) => &i.docs,
+            Item::Grpc(i) => &i.docs,
+            Item::Mqtt(i) => &i.docs,
+            Item::Llm(i) => &i.docs,
+            Item::Mcp(i) => &i.docs,
+            Item::Automation(i) => &i.docs,
+            _ => return None,
+        })
+    }
+
     pub fn to_node(&self) -> Node {
         match self {
             Item::Manifest(i) => i.to_node(),

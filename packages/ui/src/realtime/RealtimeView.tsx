@@ -10,10 +10,9 @@ import { PublishComposer, Subscriptions } from "../mqtt/MqttPanel";
 import { useSignal } from "../reactive";
 import { AuthTab } from "../request/AuthTab";
 import { BodyTab } from "../request/BodyTab";
-import { CodeEditor } from "../request/CodeEditor";
 import { CodegenDialog } from "../request/CodegenDialog";
 import { KeyValueTable } from "../request/KeyValueTable";
-import { COMMON_HEADERS, COMMON_METHODS, type AnyRequestDraft } from "../request/model";
+import { COMMON_HEADERS, COMMON_METHODS, withDocs, type AnyRequestDraft } from "../request/model";
 import { formatMs } from "../request/response";
 import type { Run } from "../request/runs";
 import { ScriptConsole } from "../request/ScriptConsole";
@@ -26,6 +25,7 @@ import {
   urlWithParams,
 } from "../request/url";
 import type { SaveState } from "../request/useRequest";
+import { RichText } from "../richtext/RichText";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Select } from "../ui/field";
@@ -435,10 +435,13 @@ export default function RealtimeView({
                 />
               </TabsContent>
               <TabsContent value="docs">
-                <CodeEditor
+                <RichText
+                  className="p-3"
                   label={t("request-docs")}
+                  add={t("description-add")}
+                  collectionId={collectionId}
                   value={draft.docs ?? ""}
-                  onChange={(docs) => edit((d) => ({ ...d, docs }))}
+                  onChange={(docs) => edit((d) => withDocs(d, docs))}
                 />
               </TabsContent>
             </Tabs>

@@ -6,6 +6,7 @@ import { ImportDialog } from "../collections/ImportDialog";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
+import { FolderDescription } from "../richtext/FolderDescription";
 import { isRequestKind } from "../tree/TreePane";
 import { Button } from "../ui/button";
 import { Pane } from "../ui/pane";
@@ -63,6 +64,7 @@ export function CollectionView({
             </span>
           ))}
         </p>
+        <FolderDescription collectionId={id} path={null} className="max-w-3xl pt-3" />
         <div className="flex flex-wrap gap-2 pt-3">
           <Button onClick={() => setDialog("import")}>
             <Icon name="action.import" />

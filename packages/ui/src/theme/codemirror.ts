@@ -53,7 +53,7 @@ const theme = EditorView.theme({
   },
 });
 
-const highlight = HighlightStyle.define([
+export const ufHighlight = HighlightStyle.define([
   {
     tag: [tags.keyword, tags.operatorKeyword, tags.controlKeyword, tags.definitionKeyword],
     color: "var(--uf-syntax-keyword)",
@@ -88,4 +88,4 @@ const highlight = HighlightStyle.define([
   { tag: [tags.invalid], color: "var(--uf-color-danger)" },
 ]);
 
-export const ufEditorTheme: Extension = [theme, syntaxHighlighting(highlight)];
+export const ufEditorTheme: Extension = [theme, syntaxHighlighting(ufHighlight)];
