@@ -10,7 +10,7 @@ Construire et publier les installeurs par GitHub Actions (release-please, workfl
 |---|---|---|
 | `release.yml` | manuel | release-please maintient la PR de version (numéro + CHANGELOG ; `release-please-config.json`, `.release-please-manifest.json`). À la publication : `package.yml` (canal `stable`), `deploy-docs.yml` (71), `deploy-web.yml` (73) |
 | `nightly.yml` | manuel | version `nightly` : `package.yml` (canal `nightly`) et `deploy-docs.yml` |
-| `package.yml` | réutilisable (`workflow_call`) | matrice Windows / Linux : `cargo xtask package --test` ; archives du CLI (dont musl) ; image Docker ; `SHA256SUMS`, signature minisign, SBOM CycloneDX (`cargo cyclonedx` + npm) ; publication |
+| `package.yml` | réutilisable (`workflow_call`) | matrice Windows / Linux : `cargo xtask package` ; essais d'installation dans des tâches à part (`cargo xtask package --test-only` sous Windows) ; archives du CLI (dont musl) ; image Docker ; `SHA256SUMS`, signature minisign, SBOM CycloneDX (`cargo cyclonedx` + npm) ; publication |
 
 ## Publication
 - GitHub Releases : artefacts du plan 24, archives du CLI (`ufetch-cli-<version>-windows-x64.zip`, `ufetch-cli-<version>-linux-x64-musl.tar.gz`), `SHA256SUMS`, `SHA256SUMS.minisig` (clé publique minisign publiée, comme `pub_key` dans turbodl), SBOM.

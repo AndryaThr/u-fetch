@@ -11,7 +11,7 @@ $data = Join-Path $env:LOCALAPPDATA 'u-fetch'
 New-Item -ItemType Directory -Force $data | Out-Null
 Set-Content (Join-Path $data 'temoin.txt') 'garde'
 foreach ($folder in 'previous', 'packages') {
-  $setup = Get-Item "$folder/u-fetch-*-setup.exe"
+  $setup = Get-ChildItem $folder -Recurse -Filter 'u-fetch-*-setup.exe' # `packages` : rangés par version
   Start-Process $setup.FullName -ArgumentList '/S', "/D=$dir" -Wait
   if (-not (Test-Path "$dir/u-fetch.exe")) { throw "$($setup.Name) : application absente" }
   $expected = $setup.Name -replace '^u-fetch-(.+)-setup\.exe$', '$1'

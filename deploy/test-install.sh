@@ -18,7 +18,7 @@ else
   remove() { dnf remove -y -q "$(rpm -qp --qf '%{NAME}' "$1")"; }
 fi
 
-new=$(ls /packages/*."$suffix")
+new=$(ls /packages/*/*."$suffix") # rangés par version
 old=$(ls /previous/*."$suffix" 2>/dev/null || true)
 [ -z "$old" ] || { add "$old"; ufetch --version; }
 add "$new"

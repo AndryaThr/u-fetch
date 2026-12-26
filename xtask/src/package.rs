@@ -1,6 +1,6 @@
 //! Packaging local (plan 24) : installeurs de la plateforme courante, copie
-//! portable (Windows) ou archive tar.gz (Linux), `SHA256SUMS`, et `--test` :
-//! structure des artefacts, installation silencieuse, lancement, désinstallation.
+//! portable (Windows) ou archive tar.gz (Linux), `SHA256SUMS`, structure
+//! vérifiée ; et `--test` : installation silencieuse, lancement, désinstallation.
 //!
 //! Tauri télécharge NSIS et WiX à la demande. Sous Linux, `tauri build` produit
 //! deb, rpm et AppImage (WebKitGTK 4.1 requis) ; non vérifié depuis Windows.
@@ -15,10 +15,12 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 
 const USAGE: &str =
-    "usage : cargo xtask package [--cli] [--docker] [--test] [--skip-build] [--help]
+    "usage : cargo xtask package [--cli] [--docker] [--test] [--test-only] [--skip-build] [--help]
 
---cli     seulement l'archive de `ufetch`
---docker  construit `ufetch` pour Linux dans un conteneur (apps/cli/Dockerfile)";
+--cli        seulement l'archive de `ufetch`
+--docker     construit `ufetch` pour Linux dans un conteneur (apps/cli/Dockerfile)
+--test       essaie ensuite les installeurs
+--test-only  essaie les installeurs déjà présents dans `dist`, sans rien construire";
 /// Cible statique de `ufetch` sous Linux.
 const MUSL: &str = "x86_64-unknown-linux-musl";
 /// Profil cargo des binaires livrés.
@@ -712,6 +714,19 @@ fn test_msi(msi: &Path) -> crate::Result {
     Ok(())
 }
 
+/// Essaie les installeurs de `output`.
+fn test_installers(output: &Path) -> crate::Result {
+    if !cfg!(windows) {
+        println!("package --test : deb et rpm s'essaient avec deploy/test-install.sh");
+        return Ok(());
+    }
+    let version = env!("CARGO_PKG_VERSION");
+    // Le MSI d'abord : le désinstalleur NSIS laisse son dossier dans le registre
+    // (HKCU\Software\u-fetch\u-fetch), et le MSI le préfère à `INSTALLDIR`.
+    test_msi(&output.join(msi_name(version)))?;
+    test_nsis(&output.join(setup_name(version)))
+}
+
 // ---------------------------------------------------------------------------
 
 /// Dossier de l'application dans `dist` : copie portable (Windows) ou contenu du tar.gz.
@@ -732,6 +747,9 @@ pub fn package(args: &[String]) -> crate::Result {
     let root = crate::root();
     let version = env!("CARGO_PKG_VERSION");
     let output = root.join("dist").join(version);
+    if args.iter().any(|a| a == "--test-only") {
+        return test_installers(&output);
+    }
     fs::create_dir_all(&output).map_err(|e| format!("dist : {e}"))?;
 
     let third_party = third_party(&root)?;
@@ -819,6 +837,20 @@ pub fn package(args: &[String]) -> crate::Result {
         .join("package")
         .join(target.file_name().unwrap());
     stage(&root, &staging, &exe, &cli, &third_party)?;
+    let problems = check_layout(
+        &staging,
+        &layout(if cfg!(windows) {
+            "install-layout-windows-portable.txt"
+        } else {
+            "install-layout-linux.txt"
+        })?,
+    );
+    if !problems.is_empty() {
+        return Err(format!(
+            "structure de l'archive :\n  {}",
+            problems.join("\n  ")
+        ));
+    }
     refresh(&staging, &target)?;
     let archive = output.join(artifact_name(version));
     archive_dir(&staging, &archive)?;
@@ -863,25 +895,7 @@ pub fn package(args: &[String]) -> crate::Result {
     }
 
     if test {
-        let expected = if cfg!(windows) {
-            layout("install-layout-windows-portable.txt")?
-        } else {
-            layout("install-layout-linux.txt")?
-        };
-        let problems = check_layout(&staging, &expected);
-        if !problems.is_empty() {
-            return Err(format!(
-                "structure de l'archive :\n  {}",
-                problems.join("\n  ")
-            ));
-        }
-        println!("package --test : structure de l'archive conforme");
-        if cfg!(windows) {
-            test_nsis(&output.join(setup_name(version)))?;
-            test_msi(&output.join(msi_name(version)))?;
-        } else {
-            println!("package --test : deb et rpm s'essaient avec deploy/test-install.sh");
-        }
+        test_installers(&output)?;
     }
     Ok(())
 }

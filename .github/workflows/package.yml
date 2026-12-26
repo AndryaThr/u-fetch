@@ -37,7 +37,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
-      - run: cargo xtask package --test
+      - run: cargo xtask package
       - uses: actions/upload-artifact@v4
         with:
           name: packages-${{ runner.os }}
@@ -46,6 +46,25 @@ jobs:
             dist/*/ufetch-*.*
           if-no-files-found: error
           compression-level: 0
+
+  # À part de la construction : un essai en échec se relance seul (« Re-run failed jobs »),
+  # et le cache de Rust, enregistré après une réussite seulement, sert à la suivante.
+  install-windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-Windows
+          path: dist
+      - run: cargo xtask package --test-only
 
   install-linux:
     needs: build
@@ -95,7 +114,7 @@ jobs:
         run: ./deploy/test-upgrade.ps1
 
   publish:
-    needs: [build, install-linux, upgrade-windows]
+    needs: [build, install-windows, install-linux, upgrade-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: production
