@@ -17,7 +17,7 @@ Publier la version web (plans 66 à 68) sur le VPS et en bundle statique, sur le
 
 ## Critères d'acceptation
 - [ ] La version web est déployée automatiquement à chaque release et fonctionne hors ligne une fois installée (PWA).
-- [ ] Le bundle zip, servi par n'importe quel serveur statique, donne la même application.
+- [x] Le bundle zip, servi par n'importe quel serveur statique, donne la même application. *(contenu identique à `apps/web/dist`, que `direct.test.mjs` sert sans aucun en-tête particulier)*
 
 ## Décisions (26/12/2026)
 - Déploiement par `deploy-site.yml`, avec le site (plan 71), sous `/app/`.
