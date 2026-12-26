@@ -54,6 +54,10 @@ fn cli_name(version: &str, windows: bool) -> String {
     }
 }
 
+fn web_name(version: &str) -> String {
+    format!("u-fetch-web-{version}.zip")
+}
+
 fn hex_sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -734,6 +738,11 @@ pub fn package(args: &[String]) -> crate::Result {
     if args.iter().any(|a| a == "--cli") {
         return checksums(&output);
     }
+    // Version web à héberger soi-même. Un seul système l'écrit : elle est la même
+    // partout, et le `tar` de Linux ne fait pas de zip.
+    if cfg!(windows) {
+        archive_dir(&root.join("apps/web/dist"), &output.join(web_name(version)))?;
+    }
     if !skip_build {
         if !root.join("assets/generated/nsis/header.bmp").is_file() {
             crate::icons()?;
@@ -864,7 +873,7 @@ pub fn package(args: &[String]) -> crate::Result {
             test_nsis(&output.join(setup_name(version)))?;
             test_msi(&output.join(msi_name(version)))?;
         } else {
-            println!("package --test : tests deb/rpm/AppImage en conteneurs à faire (plan 24)");
+            println!("package --test : deb et rpm s'essaient avec deploy/test-install.sh");
         }
     }
     Ok(())

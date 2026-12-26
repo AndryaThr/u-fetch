@@ -37,6 +37,9 @@ import type {
   Event as RealtimeEvent,
   ExecEvent,
   ExportWritten,
+  FeedbackDraft,
+  FeedbackReceipt,
+  FeedbackTechnical,
   FieldVersion,
   FilePatch,
   FileStatus,
@@ -145,6 +148,12 @@ export interface Transport {
   /** Place libre, en octets, quand les réponses vont dans le stockage du navigateur. */
   freeSpace?(): Promise<number | undefined>;
   appInfo(): Promise<AppInfo>;
+  /** Informations techniques qu'un feedback peut joindre ; `null` s'il est caché ici. */
+  feedbackInfo(language: string): Promise<FeedbackTechnical | null>;
+  /** Textes du feedback qui ressemblent à un secret. */
+  feedbackCheck(draft: FeedbackDraft): Promise<Finding[]>;
+  /** Envoie un feedback ; seul le bouton « Envoyer » l'appelle. */
+  feedbackSend(draft: FeedbackDraft, elapsed: number): Promise<FeedbackReceipt>;
   /** Signale que l'interface est affichée et interactive (mesure du démarrage, plan 05). */
   uiReady(): Promise<void>;
   /** Familles de polices installées, uniques et triées. */

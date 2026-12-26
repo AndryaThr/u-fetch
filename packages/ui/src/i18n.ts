@@ -7,14 +7,14 @@ export const LANGUAGES = ["en", "fr", "es"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 // Sources uniques : locales/<langue>/*.ftl, partagées avec le cœur Rust (plan 06).
-// `cli.ftl` et `report.ftl` ne servent qu'au cœur et au CLI.
-const sources = import.meta.glob<string>(["../../../locales/*/*.ftl", "!**/{cli,report}.ftl"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+// `cli.ftl` et `report.ftl` ne servent qu'au cœur et au CLI, `admin.ftl` qu'à
+// l'administration du site, qui le donne à `createI18n`.
+const shared = import.meta.glob<string>(
+  ["../../../locales/*/*.ftl", "!**/{admin,cli,report}.ftl"],
+  { query: "?raw", import: "default", eager: true },
+);
 
-function createBundle(language: Language): FluentBundle {
+function createBundle(language: Language, sources: Record<string, string>): FluentBundle {
   // Langues livrées toutes LTR : pas de marques d’isolation bidi autour des arguments.
   const bundle = new FluentBundle(language, { useIsolating: false });
   for (const [path, source] of Object.entries(sources)) {
@@ -26,7 +26,9 @@ function createBundle(language: Language): FluentBundle {
   return bundle;
 }
 
-const bundles = new Map<Language, FluentBundle>(LANGUAGES.map((l) => [l, createBundle(l)]));
+const bundlesOf = (sources: Record<string, string>) =>
+  new Map<Language, FluentBundle>(LANGUAGES.map((l) => [l, createBundle(l, sources)]));
+const common = bundlesOf(shared);
 
 /** Première langue livrée parmi celles demandées, sinon `en`. */
 export function negotiate(requested: readonly string[]): Language {
@@ -49,7 +51,9 @@ export interface I18n {
   error(error: CoreError): string;
 }
 
-export function createI18n(initial: Language): I18n {
+/** `extra` : textes en plus de ceux de l'application, par chemin comme `import.meta.glob`. */
+export function createI18n(initial: Language, extra?: Record<string, string>): I18n {
+  const bundles = extra ? bundlesOf({ ...shared, ...extra }) : common;
   const [language, setLanguage] = createSignal<Language>(initial);
 
   const format = (id: string, args?: Args): string | undefined => {

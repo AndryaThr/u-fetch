@@ -21,7 +21,7 @@ Le fichier peut être modifié à la main : un changement s’applique aussitôt
 
 ## Accès au réseau
 
-u-fetch ne contacte aucun serveur de lui-même. Le fetch automatique et la recherche de mises à jour sont désactivés par défaut. Il n’y a aucune télémétrie.
+u-fetch ne contacte aucun serveur de lui-même. Le fetch automatique et la recherche de mises à jour sont désactivés par défaut. Il n’y a aucune télémétrie : un feedback ne part que si vous en écrivez un et cliquez sur « Envoyer ».
 
 ## Apparence
 

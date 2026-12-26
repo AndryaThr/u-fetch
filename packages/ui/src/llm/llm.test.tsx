@@ -109,7 +109,7 @@ describe("requêtes LLM (plan 50)", () => {
 
   it("montre la réponse au fil de l'eau, puis tokens, coût et outils", async () => {
     const { user, saved, openExternal, send } = await open();
-    await user.click(screen.getByRole("button", { name: /^Send/ }));
+    await user.click(screen.getByRole("button", { name: "Send" }));
     await send({ event: "stream", events: [], text: "**gr" });
     // Premier affichage : le module est chargé à la demande.
     await screen.findByText("**gr", undefined, { timeout: 10_000 });

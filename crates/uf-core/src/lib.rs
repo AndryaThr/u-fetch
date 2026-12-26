@@ -10,6 +10,7 @@ pub mod collections;
 pub mod contract;
 pub mod docs;
 pub mod essential;
+pub mod feedback;
 pub mod fonts;
 pub mod git_semantic;
 pub mod graphql;

@@ -39,10 +39,7 @@ export async function demo(): Promise<(transport: Transport) => Promise<void>> {
   if (localStorage.getItem(SEEDED)) return async () => {};
   const names = await write();
   return async (transport) => {
-    for (const name of names) {
-      const { collection } = await transport.collectionAdd(`/collections/${name}`);
-      await transport.collectionTrust(collection.id, true);
-    }
+    for (const name of names) await transport.collectionAdd(`/collections/${name}`);
     localStorage.setItem(SEEDED, "1");
   };
 }

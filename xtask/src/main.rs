@@ -1,6 +1,6 @@
 //! Commandes locales de vérification et d'outillage : `cargo xtask <commande>`.
 //!
-//! La CI (plan 69) se contentera d'appeler ces mêmes commandes.
+//! La CI (`.github/workflows/`) se contente d'appeler ces mêmes commandes.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Output};
@@ -439,7 +439,7 @@ fn generate() -> Result {
     // Pont des jetons de couleur vers Tailwind (plan 77, §7).
     let tokens = tokens::write(&root())?;
     println!(
-        "régénérés : bindings TypeScript (packages/ui), schemas/*.schema.json, options du CLI (apps/docs), bibliothèques de scripts (crates/uf-script/js/dist) et {} ({})",
+        "régénérés : bindings TypeScript (packages/ui), schemas/*.schema.json, options du CLI et règles de secrets (apps/docs), bibliothèques de scripts (crates/uf-script/js/dist) et {} ({})",
         tokens::GENERATED,
         if tokens { "modifié" } else { "inchangé" }
     );

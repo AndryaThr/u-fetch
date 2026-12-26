@@ -24,6 +24,12 @@ The site and the web application are offered as they are. They can change, be in
 
 Do not attack the site, do not try to get around its limits, and do not use it to spread harmful software.
 
+## Feedback
+
+A feedback is a message to the authors, not a public page. Write what helps us understand, and leave out passwords, tokens and the data of other people. By sending it, you let us use your ideas in u-fetch, free of charge and without having to name you.
+
+We read what we receive, but cannot promise an answer, a correction or a date. Insults, advertising and mass sending are deleted.
+
 ## No guarantee
 
 As both licenses say, u-fetch is provided “as is”, without a guarantee of any kind. As far as the law allows, its authors are not responsible for damage caused by its use. Nothing here removes the rights the law of your country gives you.

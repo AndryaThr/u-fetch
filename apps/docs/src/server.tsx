@@ -1,10 +1,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { createI18n } from "@u-fetch/ui/i18n";
 import { Icon, type IconName } from "@u-fetch/ui/icons";
 import { applyScheme, resolveScheme } from "@u-fetch/ui/theme/apply";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { Doc, Plain, type Known } from "./doc";
 import { Downloads, type Release } from "./downloads";
+import { Feedback } from "./feedback";
 import { Home } from "./home";
 import { ButtonLink, Page, type Assets } from "./layout";
 import { plain, splitMeta, toHtml } from "./markdown";
@@ -162,6 +164,20 @@ export function render(site: Site): Map<string, string> {
           description={TEXT[lang].downloads.lead}
         >
           <Downloads lang={lang} releases={site.releases} />
+        </Page>,
+      ),
+    );
+    const { t } = createI18n(lang);
+    out.set(
+      at(lang, "feedback.md"),
+      html(
+        <Page
+          {...home}
+          file="feedback.md"
+          title={t("feedback-title")}
+          description={t("feedback-text")}
+        >
+          <Feedback lang={lang} />
         </Page>,
       ),
     );

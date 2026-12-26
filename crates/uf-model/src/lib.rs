@@ -8,6 +8,7 @@ pub mod automation;
 pub mod collection;
 pub mod error;
 pub mod expect;
+pub mod feedback;
 pub mod id;
 pub mod load;
 pub mod mock;

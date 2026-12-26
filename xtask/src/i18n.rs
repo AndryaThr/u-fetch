@@ -62,8 +62,8 @@ pub fn check(root: &Path) -> (Vec<String>, Vec<String>) {
         all.extend(union.into_iter().cloned());
     }
 
-    let ui = root.join("packages/ui/src");
-    for path in files(&ui, &["tsx"]) {
+    let screens = ["packages/ui/src", "apps/web/admin"].map(|dir| files(&root.join(dir), &["tsx"]));
+    for path in screens.into_iter().flatten() {
         if path.to_string_lossy().ends_with(".test.tsx") {
             continue;
         }

@@ -43,7 +43,9 @@ async function open(path, options = {}) {
   page.setDefaultTimeout(10_000);
   page.on("pageerror", (error) => problems.push(`${path} : ${error.message}`));
   page.on("console", (message) => {
-    if (message.type() === "error") problems.push(`${path} : ${message.text()}`);
+    // Ici `u-fetch-api` ne tourne pas : le site marche sans lui, seule sa réponse manque.
+    if (message.type() === "error" && !message.location().url.startsWith(`${base}/api/`))
+      problems.push(`${path} : ${message.text()}`);
   });
   page.on("request", (request) => {
     const url = request.url();

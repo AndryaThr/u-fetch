@@ -1,0 +1,47 @@
+# /etc/systemd/system/u-fetch-api.service
+[Unit]
+Description=u-fetch : feedback, mesure du site et administration
+After=network.target
+
+[Service]
+ExecStart=/opt/u-fetch/u-fetch-api serve
+EnvironmentFile=/etc/u-fetch/api.env
+User=u-fetch
+Group=u-fetch
+# /var/lib/u-fetch, à lui seul : le seul dossier où il écrit.
+StateDirectory=u-fetch
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=2
+MemoryMax=512M
+TasksMax=64
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# Aucune connexion vers l'extérieur.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

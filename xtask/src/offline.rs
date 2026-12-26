@@ -25,6 +25,32 @@ const ALLOWED: &[&str] = &[
     // Texte d'une erreur du runtime Handlebars embarqué pour le visualiseur (plan 59).
     "https://handlebarsjs.com/api-reference/runtime-options.html#options-to-control-prototype-access",
     "http://`",
+    // Adresse composée d'une variable : ce que l'utilisateur a écrit, complété.
+    "http://${",
+    "https://${",
+    // Le site : ouvert par un clic, dans le navigateur (`packages/ui/src/site.ts`).
+    "https://u-fetch.herilanto.com",
+    // Lecteur PDF (plan 82) : espaces de noms XML et mention de licence de core-js.
+    "http://www.xfa.org/schema/",
+    "http://ns.adobe.com/",
+    "https://github.com/zloirock/core-js",
+    // Éditeur riche (plan 79) : texte d'une erreur.
+    "https://prosemirror.net/docs/",
+];
+
+/// Adresses d'exemple, comparées en entier : trop courtes pour servir de préfixe.
+const EXAMPLES: &[&str] = &[
+    "https://",
+    "https://api.test/users",
+    // core-js essaie `URL` avec elles, sans rien demander au réseau.
+    "http://example.com",
+    "https://a",
+    "https://a@b",
+    "https://a#б",
+    "https://a/c%20d?a=1&c=3",
+    "https://foo.bar",
+    "https://x",
+    "https://тест",
 ];
 
 /// URL externes trouvées dans les fichiers de `dist`, sous la forme `fichier : url`.
@@ -42,6 +68,11 @@ fn scan(root: &Path, dir: &Path, found: &mut Vec<String>) {
         let path = entry.path();
         if path.is_dir() {
             scan(root, &path, found);
+            continue;
+        }
+        // Cœur WASM : schémas, documentation et adresses de fournisseurs, en texte dans du
+        // code Rust. La page ne peut rien en charger ; `apps/web/e2e` compte les hôtes joints.
+        if path.extension().is_some_and(|ext| ext == "wasm") {
             continue;
         }
         // Fichiers binaires (polices, images) : lus en texte avec perte, les URL restent visibles.
@@ -68,7 +99,10 @@ fn urls(text: &str) -> Vec<String> {
                 .find(|c: char| c.is_whitespace() || "\"'`)<>".contains(c))
                 .unwrap_or(rest.len())
                 .min(120);
-            out.push(rest[..rest.floor_char_boundary(end)].to_owned());
+            let url = &rest[..rest.floor_char_boundary(end)];
+            if !EXAMPLES.contains(&url) {
+                out.push(url.to_owned());
+            }
         }
     }
     out
@@ -82,5 +116,8 @@ mod tests {
     fn finds_external_urls_but_not_xml_namespaces() {
         let text = r#"a="http://www.w3.org/2000/svg";b=`https://cdn.example.com/x.js`;"#;
         assert_eq!(urls(text), ["https://cdn.example.com/x.js"]);
+        // Un exemple admis n'ouvre pas la porte à ce qui commence comme lui.
+        let text = r#"a="https://a";b="https://a.example/x.js""#;
+        assert_eq!(urls(text), ["https://a.example/x.js"]);
     }
 }

@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import type { AutomationRuns } from "./automation/runs";
 import type { CollectionsStore } from "./collections/store";
 import type { EnvironmentsStore } from "./environments/store";
+import type { Feedback } from "./feedback/store";
 import type { I18n, Language } from "./i18n";
 import type { Agents } from "./settings/agents";
 import type { Settings } from "./settings/settings";
@@ -26,6 +27,8 @@ export interface AppServices {
   settings: Settings;
   /** Serveur MCP et demandes d'accord des agents (plan 52). */
   agents: Agents;
+  /** Formulaire de feedback (plan 80). */
+  feedback: Feedback;
   /** Schémas de couleurs intégrés et personnalisés (plan 10). */
   themes: Themes;
   /** Collections connues, favoris et récents (plan 11). */

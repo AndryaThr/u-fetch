@@ -757,6 +757,9 @@ export function importSummary(extra: Partial<ImportSummary> = {}): ImportSummary
 /** Transport factice pour les tests : recherche par sous-chaîne, paramètres en mémoire. */
 export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
   return {
+    feedbackInfo: async (language) => ({ version: "1.2.3", system: "Windows x86_64", language }),
+    feedbackCheck: async () => [],
+    feedbackSend: async () => ({ ticket: "UF-ABCD-2345" }),
     appInfo: async () => ({ name: "u-fetch", version: "1.2.3", systemLanguage: "en" }),
     uiReady: async () => {},
     readBody: async () => new Response(null, { status: 404 }),

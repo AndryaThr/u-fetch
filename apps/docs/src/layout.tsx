@@ -150,6 +150,7 @@ function Footer({ lang, file }: { lang: Lang; file: string }) {
       [
         [REPOSITORY, text.source],
         [href(lang, "changelog.md"), text.changelog],
+        [href(lang, "feedback.md"), text.feedback],
       ],
     ],
     [

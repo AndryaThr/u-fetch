@@ -100,7 +100,9 @@ describe("tâches longues (plan 32)", () => {
       assert.equal(created.status, 202);
       const location = created.headers.get("location");
       assert.equal(location, `/jobs/${created.body.id}`);
-      const states = [];
+      // L'état de départ vient de la création : sur une machine chargée, la première
+      // question arrive parfois quand la tâche tourne déjà.
+      const states = [created.body.state];
       while (states.at(-1) !== end && states.length < 200) {
         const { body } = await t.json(location);
         if (states.at(-1) !== body.state) states.push(body.state);

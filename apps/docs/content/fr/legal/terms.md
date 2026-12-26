@@ -24,6 +24,12 @@ Le site et l’application web sont proposés tels quels. Ils peuvent changer, �
 
 N’attaquez pas le site, n’essayez pas de contourner ses limites, et ne vous en servez pas pour diffuser des logiciels nuisibles.
 
+## Le feedback
+
+Un feedback est un message aux auteurs, pas une page publique. Écrivez ce qui nous aide à comprendre, sans mot de passe, ni jeton, ni données d’autres personnes. En l’envoyant, vous nous laissez reprendre vos idées dans u-fetch, gratuitement et sans devoir vous citer.
+
+Nous lisons ce que nous recevons, sans pouvoir promettre une réponse, une correction ou une date. Les insultes, la publicité et les envois en masse sont supprimés.
+
 ## Aucune garantie
 
 Comme le disent les deux licences, u-fetch est fourni « tel quel », sans garantie d’aucune sorte. Dans la mesure permise par la loi, ses auteurs ne répondent pas des dommages causés par son utilisation. Rien ici ne retire les droits que vous donne la loi de votre pays.

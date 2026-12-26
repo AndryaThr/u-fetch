@@ -26,6 +26,7 @@
     "test": "yarn workspaces foreach -A --parallel run test",
     "docs:dev": "yarn workspace @u-fetch/docs dev",
     "site:build": "yarn workspace @u-fetch/docs build --app",
+    "site:dev": "yarn site:build && node apps/docs/scripts/api.mjs",
     "docs:build": "yarn workspace @u-fetch/docs build",
     "docs:preview": "yarn workspace @u-fetch/docs preview"
   },

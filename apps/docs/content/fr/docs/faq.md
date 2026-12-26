@@ -2,7 +2,7 @@
 
 ## Faut-il un compte ?
 
-Non. Il n’y a ni compte, ni serveur à nous, ni télémétrie.
+Non. Il n’y a ni compte ni télémétrie, et vos collections et vos requêtes ne passent jamais par un serveur à nous. Nous recevons seulement le feedback que vous choisissez d’envoyer.
 
 ## Où sont mes données ?
 

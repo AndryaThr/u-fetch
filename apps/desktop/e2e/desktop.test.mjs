@@ -11,6 +11,8 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -46,6 +48,8 @@ let server;
 let url;
 let remote;
 let sshd;
+/** Serveur de feedback : ce qu'il a reçu, sans jamais répondre un numéro. */
+const feedback = { server: undefined, calls: [] };
 
 before(async () => {
   mkdirSync(join(dir, "app/data"), { recursive: true });
@@ -60,6 +64,13 @@ before(async () => {
   writeFileSync(env.GIT_CONFIG_GLOBAL, `[user]\n\tname = Ada\n\temail = ada@example.test\n${http}`);
   server = createTestServer();
   url = await server.listen(0, "127.0.0.1");
+  feedback.server = createServer((request, response) => {
+    feedback.calls.push(`${request.method} ${request.url}`);
+    response.writeHead(503).end();
+  });
+  feedback.server.listen(0, "127.0.0.1");
+  await once(feedback.server, "listening");
+  env.UF_FEEDBACK = `http://127.0.0.1:${feedback.server.address().port}`;
   app = await launch(join(dir, "app", name), dir, env);
 });
 
@@ -68,6 +79,7 @@ after(async () => {
   await remote?.close();
   sshd?.kill();
   await server?.close();
+  feedback.server?.close();
   rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
 });
 
@@ -255,6 +267,8 @@ if (users && users.trim().split(/\s+/)[2] !== "1")
 step("une collection se retire, ses fichiers restent", async () => {
   await app.click("tab", "par-https", { exact: false });
   await app.click("button", "Remove");
+  // Avant que le dialogue soit là, « Remove » est encore le bouton de la page.
+  await app.see("Also delete the folder from disk");
   await app.click("button", "Remove");
   // Avec les onglets de ses requêtes.
   await until("onglets fermés", () =>
@@ -271,6 +285,35 @@ step("une collection se retire, ses fichiers restent", async () => {
     app.evaluate(() => !document.body.innerText.includes("par-https")),
   );
   assert.ok(readdirSync(work).includes("par-https"));
+});
+
+step("un feedback ne part qu'au clic sur « Envoyer »", async () => {
+  await palette("Send feedback");
+  await app.fill("Title", "From the desktop");
+  await app.fill("Message", "A message written in the application.");
+  // Rien n'est joint sans l'avoir coché.
+  assert.equal(
+    await app.evaluate(() => document.querySelector("[role=dialog] [type=checkbox]").checked),
+    false,
+  );
+  assert.deepEqual(feedback.calls, []);
+  await app.click("button", "Send");
+  await app.see("The feedback server cannot be reached");
+  assert.ok(feedback.calls.every((call) => call.includes(" /api/feedback")));
+  assert.notEqual(feedback.calls.length, 0);
+  // L'échec garde le texte, et rien ne repart tout seul.
+  const count = feedback.calls.length;
+  await app.click("button", "Cancel");
+  await palette("Send feedback");
+  await until("brouillon gardé", () =>
+    app.evaluate(() =>
+      [...document.querySelectorAll("[role=dialog] input")].some(
+        ({ value }) => value === "From the desktop",
+      ),
+    ),
+  );
+  assert.equal(feedback.calls.length, count);
+  await app.click("button", "Cancel");
 });
 
 step("aucun hôte étranger, aucune erreur", async () => {

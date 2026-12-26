@@ -1,6 +1,6 @@
 # 78 : Version web ouverte à tous et retouches de l'interface
 
-**Phase** P9 · **Statut** en cours · **Dépend de** 10, 25, 66, 77 · Modèle pour les builds et le déploiement : turbodl.
+**Phase** P9 · **Statut** fait (Windows) · **Dépend de** 10, 25, 66, 77 · Modèle pour les builds et le déploiement : turbodl.
 
 ## But
 Rendre u-fetch accessible à tout le monde : une page d'accueil publique, une version web utilisable sans installation, une aide complète. Corriger en même temps ce qui gêne dans l'interface, et rendre le thème cohérent.
@@ -52,7 +52,7 @@ Domaine prévu : `https://u-fetch.herilanto.com`. Le déploiement se fera plus t
 | J : finitions du bureau | [84](84-bureau-finitions.md), et [85](85-git-connexion.md) pour la connexion git |
 
 ## Reste à faire
-- [ ] Vérifications finales des lots A, B, C, D et F : tests complets, tests de bout en bout du bureau. Linux n'a pas été vérifié.
+- [x] Vérifications finales des lots A, B, C, D et F : tests complets, tests de bout en bout du bureau. *(26/12/2026, sous Windows ; Linux n'a pas été vérifié. Trouvés et corrigés : les boutons d'une collection descendaient quand sa description arrivait, les collections de démonstration ne s'installaient plus sur le web en développement, et le contrôle des adresses externes ne connaissait ni le lecteur PDF, ni l'éditeur riche, ni le cœur WASM.)*
 
 ## Décisions
 - **Schéma** : un schéma `x` est la paire de fichiers `x-light` et `x-dark`. Le format des fichiers ne change pas ; un thème personnel sans suffixe reste utilisable.

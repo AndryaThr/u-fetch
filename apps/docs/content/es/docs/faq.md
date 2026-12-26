@@ -2,7 +2,7 @@
 
 ## ¿Hace falta una cuenta?
 
-No. No hay cuenta, ni servidor nuestro, ni telemetría.
+No. No hay cuenta ni telemetría, y sus colecciones y peticiones nunca pasan por un servidor nuestro. Solo recibimos los comentarios que usted decide enviar.
 
 ## ¿Dónde están mis datos?
 

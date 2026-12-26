@@ -50,3 +50,45 @@ Un navegador no tiene llavero del sistema: los secretos y los tokens van a una c
 ## Inicio de sesión OAuth 2
 
 El proveedor le devuelve a `callback.html`, en la carpeta de la aplicación (`https://u-fetch.herilanto.com/app/callback.html`): añada esta dirección a las direcciones de retorno de su cliente OAuth.
+
+## Alojarla usted mismo
+
+Cada versión incluye `u-fetch-web-<version>.zip`, en [GitHub](https://github.com/AndryaThr/u-fetch/releases): descomprímala en una carpeta de cualquier servidor web, con HTTPS. No hay nada más que ejecutar, y la página se aísla sola si su servidor no envía ninguna cabecera particular. Con estas, lo está desde la primera visita:
+
+:::tabs
+
+### nginx
+
+```nginx
+location /u-fetch/ {
+  add_header Cross-Origin-Opener-Policy   "same-origin"     always;
+  add_header Cross-Origin-Embedder-Policy "require-corp"    always;
+  add_header Content-Security-Policy      "frame-ancestors 'self'" always;
+  add_header X-Content-Type-Options       "nosniff"         always;
+  add_header Referrer-Policy              "no-referrer"     always;
+  add_header Cache-Control                "no-cache"        always;
+}
+```
+
+### Caddy
+
+```caddyfile
+header /u-fetch/* {
+  Cross-Origin-Opener-Policy "same-origin"
+  Cross-Origin-Embedder-Policy "require-corp"
+  Content-Security-Policy "frame-ancestors 'self'"
+  X-Content-Type-Options "nosniff"
+  Referrer-Policy "no-referrer"
+  Cache-Control "no-cache"
+}
+```
+
+:::
+
+`no-cache` no impide guardar los archivos: el navegador comprueba que están al día, primero `sw.js`, y una versión nueva llega enseguida.
+
+La página envía sus comentarios a su propio servidor, que no los espera. Para ocultar el formulario, escriba `off` en `index.html`:
+
+```html
+<meta name="u-fetch-feedback" content="off" />
+```

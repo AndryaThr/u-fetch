@@ -21,7 +21,7 @@ The file can be edited by hand: a change is applied at once, and an invalid valu
 
 ## Network accesses
 
-u-fetch contacts no server of its own accord. Automatic fetch and the search for updates are off by default. There is no telemetry.
+u-fetch contacts no server of its own accord. Automatic fetch and the search for updates are off by default. There is no telemetry: a feedback leaves only when you write one and click “Send”.
 
 ## Appearance
 

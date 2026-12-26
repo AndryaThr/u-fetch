@@ -64,7 +64,6 @@ export function CollectionView({
             </span>
           ))}
         </p>
-        <FolderDescription collectionId={id} path={null} className="max-w-3xl pt-3" />
         <div className="flex flex-wrap gap-2 pt-3">
           <Button onClick={() => setDialog("import")}>
             <Icon name="action.import" />
@@ -82,6 +81,8 @@ export function CollectionView({
             {t("collection-remove-confirm")}
           </Button>
         </div>
+        {/* Lue après coup : au-dessus des boutons, elle les déplacerait sous le clic. */}
+        <FolderDescription collectionId={id} path={null} className="max-w-3xl pt-3" />
         <ErrorText error={error} />
         <p role="status" className="text-fg-muted empty:hidden">
           {status}

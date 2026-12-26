@@ -1,0 +1,7 @@
+# /etc/systemd/system/u-fetch-backup.service
+[Unit]
+Description=u-fetch : sauvegarde chiffrée de la base
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/u-fetch-backup

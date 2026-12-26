@@ -25,7 +25,7 @@ Règles transverses. Les budgets chiffrés sont dans l'[index](00-index.md#budge
 | Accessibilité | `axe-core` + audit manuel en P6 | |
 
 ## 3. Garantie hors ligne
-1. Connexions sortantes autorisées, liste fermée : requêtes envoyées par l'utilisateur (dont `pm.sendRequest`, runner), opérations git distantes, flux OAuth lancés par l'utilisateur, import depuis une URL saisie, vérification de mise à jour **si activée**, LLM configuré par l'utilisateur. Rien d'autre (ni télémétrie, ni rapport de crash automatique, ni police/CDN distant, ni licence).
+1. Connexions sortantes autorisées, liste fermée : requêtes envoyées par l'utilisateur (dont `pm.sendRequest`, runner), opérations git distantes, flux OAuth lancés par l'utilisateur, import depuis une URL saisie, vérification de mise à jour **si activée**, LLM configuré par l'utilisateur, envoi d'un feedback par un clic sur « Envoyer » (plan 80). Rien d'autre (ni télémétrie, ni rapport de crash automatique, ni police/CDN distant, ni licence).
 2. Tout est embarqué : polices, icônes, bibliothèques JS, schémas, données faker.
 3. Test automatisé (`cargo xtask e2e`, puis CI) : app et CLI dans un espace réseau isolé (namespace Linux ou proxy qui journalise) ; parcours complet → zéro connexion hors du backend de test.
 4. CSP stricte de la webview : `default-src 'self'`, aucune origine distante ; Preview HTML isolée.

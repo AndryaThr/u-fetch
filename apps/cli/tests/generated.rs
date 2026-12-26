@@ -43,6 +43,25 @@ fn profile_schema_is_up_to_date() {
     check(&repo().join("schemas/profile.schema.json"), &text);
 }
 
+/// Règles de secrets du formulaire du site, avec les drapeaux de JavaScript.
+#[test]
+fn site_secret_rules_are_up_to_date() {
+    let rules: Vec<Value> = uf_core::secret_scan::RULES
+        .iter()
+        .map(|rule| {
+            let (flags, pattern) = match rule.pattern.strip_prefix("(?") {
+                Some(rest) if rest.starts_with(['i', 's']) => {
+                    rest.split_once(')').expect("drapeaux fermés")
+                }
+                _ => ("", rule.pattern),
+            };
+            serde_json::json!({ "id": rule.id, "pattern": pattern, "flags": flags })
+        })
+        .collect();
+    let text = serde_json::to_string_pretty(&rules).unwrap() + "\n";
+    check(&repo().join("apps/docs/src/secret-rules.json"), &text);
+}
+
 fn text(words: &Localizer, id: &str) -> String {
     words
         .message(id, None)

@@ -3,6 +3,7 @@ import type { CoreMessage } from "./core/core.worker";
 import FilesWorker from "./core/files.worker?worker";
 import type { FilesMessage, Mount } from "./core/files.worker";
 import type { BodyRead, Joined, Relay, ToPage } from "./core/shared";
+import { browserName } from "@u-fetch/ui/browser";
 import wasmUrl from "./core/uf_core_wasm.wasm?url";
 import { pickFolder, savedMounts } from "./folders";
 import { connectPage, type Connection, type Message } from "./page";
@@ -48,6 +49,9 @@ export async function startCore(relay: Relay | null, blocked: () => void): Promi
       "HOME=/collections",
       // Dossier de la page, sans barre finale : elle peut vivre sous `/app/`.
       `UF_ORIGIN=${new URL(".", location.href).href.slice(0, -1)}`,
+      `UF_SYSTEM=${browserName()}`,
+      // Une équipe qui héberge cette page y écrit `off`, ou l'adresse de son serveur.
+      `UF_FEEDBACK=${document.querySelector<HTMLMetaElement>('meta[name="u-fetch-feedback"]')?.content ?? ""}`,
     ],
     relay,
     tids: new Int32Array(new SharedArrayBuffer(8)).fill(1),

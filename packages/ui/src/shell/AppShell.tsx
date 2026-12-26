@@ -4,6 +4,7 @@ import type { AppInfo, CollectionInfo, CoreError, IndexEntry } from "../bindings
 import { collectionRef } from "../collections/store";
 import { useApp } from "../context";
 import { DesktopOnly, MoreDialog, useEssential } from "../essential";
+import { FeedbackDialog } from "../feedback/FeedbackDialog";
 import { Icon, type IconName } from "../icons";
 import { useSignal } from "../reactive";
 import { RequestView } from "../request/RequestView";
@@ -110,6 +111,7 @@ export function AppShell({
     environments,
     navigation,
     trees,
+    feedback,
   } = useApp();
   const editing = useSignal(environments.editing);
   const { t } = i18n;
@@ -291,6 +293,8 @@ export function AppShell({
   const label = (action: Action) => t(`action-${action.replace(".", "-")}`);
   const hint = (action: Action) =>
     keymap[action] ? `${label(action)} (${keymap[action]})` : label(action);
+  const feedbackAvailable = useSignal(feedback.available);
+  const feedbackOpened = useSignal(feedback.opened) !== undefined;
   const openHelp = () =>
     attempt("help", transport.openExternal(siteUrl(language, "docs/getting-started/")));
   // Outils de la collection courante ; sans collection, il n'y a rien à ouvrir.
@@ -312,6 +316,16 @@ export function AppShell({
       run: () => setTool(id),
     })),
     { id: "help", label: t("app-help"), icon: "app.help", run: openHelp },
+    ...(feedbackAvailable
+      ? [
+          {
+            id: "feedback",
+            label: t("feedback-open"),
+            icon: "app.feedback" as const,
+            run: () => feedback.open(),
+          },
+        ]
+      : []),
   ];
 
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
@@ -470,6 +484,14 @@ export function AppShell({
             />
           )}
           <RailButton icon="app.help" label={t("app-help")} text={rail} onClick={openHelp} />
+          {feedbackAvailable && (
+            <RailButton
+              icon="app.feedback"
+              label={t("feedback-open")}
+              text={rail}
+              onClick={() => feedback.open()}
+            />
+          )}
           <RailButton
             icon="app.settings"
             label={t("rail-settings")}
@@ -646,6 +668,7 @@ export function AppShell({
           <GitQuestion />
         </>
       )}
+      {feedbackOpened && <FeedbackDialog />}
       {web === "settings" && <QuickSettings onClose={() => setWeb(undefined)} />}
       {web === "more" && <MoreDialog onClose={() => setWeb(undefined)} />}
       {paletteOpen && <CommandPalette entries={entries} onClose={() => setPaletteOpen(false)} />}

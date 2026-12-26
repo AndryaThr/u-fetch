@@ -3,6 +3,7 @@ import type { CoreError } from "../bindings";
 import { useApp } from "../context";
 import { errorFacts, hasDetails, sameError, type ErrorFacts } from "../errors";
 import { Icon } from "../icons";
+import { useSignal } from "../reactive";
 import { Button } from "./button";
 import { cn } from "./cn";
 import { Dialog, DialogActions } from "./dialog";
@@ -80,8 +81,9 @@ export function ErrorText({
 
 /** « Détails » d'une erreur, si elle en a, ou de plusieurs (la plus récente d'abord). */
 export function ErrorDetails({ errors }: { errors: readonly CoreError[] }) {
-  const { i18n } = useApp();
+  const { i18n, feedback } = useApp();
   const { t } = i18n;
+  const available = useSignal(feedback.available);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [last] = errors;
@@ -146,6 +148,19 @@ export function ErrorDetails({ errors }: { errors: readonly CoreError[] }) {
               <Icon name={copied ? "status.done" : "action.duplicate"} />
               {t(copied ? "error-copied" : "error-copy")}
             </Button>
+            {available && (
+              <Button
+                onClick={() => {
+                  setOpen(false);
+                  // Le code seulement : un message d'erreur peut citer une adresse ou un nom.
+                  const codes = [...new Set(errors.map(({ code }) => code))].join(", ");
+                  feedback.open({ kind: "bug", actual: t("feedback-error", { code: codes }) });
+                }}
+              >
+                <Icon name="app.feedback" />
+                {t("feedback-open")}
+              </Button>
+            )}
             <Button variant="primary" onClick={() => setOpen(false)}>
               {t("diagnostics-close")}
             </Button>

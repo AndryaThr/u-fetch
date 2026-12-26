@@ -25,6 +25,13 @@ export async function server() {
 const versions = (path = process.env.VERSIONS ?? join(DOCS, "downloads", "versions.json")) =>
   JSON.parse(readFileSync(path, "utf8")).releases;
 
+/** Page d'administration, dans `/admin/` : ni le cœur, ni le service worker de `/app/`. */
+export async function administration(dist) {
+  const admin = join(ROOT, "apps", "web", "admin");
+  await vite({ configFile: join(admin, "vite.config.ts"), logLevel: "warn" });
+  cpSync(join(admin, "dist"), join(dist, "admin"), { recursive: true });
+}
+
 export async function build({ app = false, dist = DIST, releases = versions() } = {}) {
   rmSync(dist, { recursive: true, force: true });
   mkdirSync(dist, { recursive: true });
@@ -89,6 +96,7 @@ export async function build({ app = false, dist = DIST, releases = versions() } 
       throw new Error("cœur absent : lancer d'abord `cargo xtask web-core`");
     await vite({ root: web, logLevel: "warn" });
     cpSync(join(web, "dist"), join(dist, "app"), { recursive: true });
+    await administration(dist);
   }
   const report = verifyDist(dist, ROOT);
   console.log(

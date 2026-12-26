@@ -50,3 +50,45 @@ A browser has no system keychain: secrets and tokens go to an encrypted vault. Y
 ## OAuth 2 sign-in
 
 The provider sends you back to `callback.html`, in the folder of the app (`https://u-fetch.herilanto.com/app/callback.html`): add this address to the redirect addresses of your OAuth client.
+
+## Host it yourself
+
+Each version comes with `u-fetch-web-<version>.zip`, on [GitHub](https://github.com/AndryaThr/u-fetch/releases): unzip it into a folder of any web server, over HTTPS. There is nothing else to run, and the page isolates itself if your server sends no particular header. With these, it does so from the first visit:
+
+:::tabs
+
+### nginx
+
+```nginx
+location /u-fetch/ {
+  add_header Cross-Origin-Opener-Policy   "same-origin"     always;
+  add_header Cross-Origin-Embedder-Policy "require-corp"    always;
+  add_header Content-Security-Policy      "frame-ancestors 'self'" always;
+  add_header X-Content-Type-Options       "nosniff"         always;
+  add_header Referrer-Policy              "no-referrer"     always;
+  add_header Cache-Control                "no-cache"        always;
+}
+```
+
+### Caddy
+
+```caddyfile
+header /u-fetch/* {
+  Cross-Origin-Opener-Policy "same-origin"
+  Cross-Origin-Embedder-Policy "require-corp"
+  Content-Security-Policy "frame-ancestors 'self'"
+  X-Content-Type-Options "nosniff"
+  Referrer-Policy "no-referrer"
+  Cache-Control "no-cache"
+}
+```
+
+:::
+
+`no-cache` does not forbid keeping the files: the browser checks that they are current, `sw.js` first, so that a new version arrives at once.
+
+The page sends its feedback to your own server, which does not expect any. To hide the form, write `off` in `index.html`:
+
+```html
+<meta name="u-fetch-feedback" content="off" />
+```

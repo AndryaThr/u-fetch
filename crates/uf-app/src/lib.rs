@@ -114,6 +114,29 @@ fn app_info() -> uf_core::AppInfo {
     uf_core::app_info()
 }
 
+/// Informations techniques qu'un feedback peut joindre ; rien s'il est caché ici.
+#[command]
+fn feedback_info(language: String) -> Option<uf_model::feedback::FeedbackTechnical> {
+    uf_core::feedback::technical(&language)
+}
+
+/// Textes du feedback qui ressemblent à un secret.
+#[command]
+fn feedback_check(draft: uf_model::feedback::FeedbackDraft) -> Vec<uf_core::secret_scan::Finding> {
+    uf_core::feedback::check(&draft)
+}
+
+/// Envoie un feedback (clic sur « Envoyer »). `elapsed` : millisecondes de rédaction.
+#[command]
+async fn feedback_send(
+    app: App,
+    draft: uf_model::feedback::FeedbackDraft,
+    elapsed: u32,
+) -> Result<uf_model::feedback::FeedbackReceipt, CoreError> {
+    blocking(move || uf_core::feedback::send(&app.state::<Http>().engine, draft, elapsed.into()))
+        .await
+}
+
 /// L'UI est affichée et interactive. Avec `UF_BENCH=1`, l'événement est écrit
 /// sur stdout pour le harnais de démarrage (`cargo xtask bench`, plan 05).
 #[command]
@@ -5274,6 +5297,9 @@ pub fn commands() -> Vec<Command> {
     #[cfg_attr(target_os = "wasi", allow(unused_mut))]
     let mut commands = commands![
         app_info,
+        feedback_info,
+        feedback_check,
+        feedback_send,
         ui_ready,
         system_fonts,
         palette_search,

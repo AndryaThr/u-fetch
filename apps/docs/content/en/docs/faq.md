@@ -2,7 +2,7 @@
 
 ## Do I need an account?
 
-No. There is no account, no server of ours and no telemetry.
+No. There is no account and no telemetry, and your collections and requests never go through a server of ours. We only receive the feedback you choose to send.
 
 ## Where is my data?
 

@@ -17,6 +17,7 @@ const REQUIRED = [
   "docs/getting-started.md",
   "docs/browser-limits/index.html",
   "downloads/index.html",
+  "feedback/index.html",
   "downloads/versions.json",
   "legal/terms/index.html",
   "legal/privacy/index.html",
@@ -58,9 +59,12 @@ export function verifyDist(dist, root) {
     throw new Error("profile.schema.json existe mais n'est pas publié");
   }
   let links = 0;
-  // L'application web est un autre projet, vérifié par ses propres tests.
+  // L'application web et l'administration ont leurs propres tests.
   const app = join(dist, "app");
-  const htmlFiles = files(dist).filter((file) => file.endsWith(".html") && !file.startsWith(app));
+  const others = [app, join(dist, "admin")];
+  const htmlFiles = files(dist).filter(
+    (file) => file.endsWith(".html") && !others.some((dir) => file.startsWith(dir)),
+  );
   const pages = new Map(htmlFiles.map((file) => [file, readFileSync(file, "utf8")]));
   for (const [file, html] of pages) {
     for (const match of html.matchAll(/(?:href|src)="([^"]+)"/g)) {

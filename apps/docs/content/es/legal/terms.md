@@ -24,6 +24,12 @@ El sitio y la aplicación web se ofrecen tal cual. Pueden cambiar, interrumpirse
 
 No ataque el sitio, no intente saltarse sus límites y no lo use para difundir software dañino.
 
+## Los comentarios
+
+Unos comentarios son un mensaje a los autores, no una página pública. Escriba lo que nos ayude a entender, sin contraseñas, tokens ni datos de otras personas. Al enviarlos, nos permite usar sus ideas en u-fetch, gratis y sin tener que citarle.
+
+Leemos lo que recibimos, pero no podemos prometer una respuesta, una corrección ni una fecha. Los insultos, la publicidad y los envíos masivos se eliminan.
+
 ## Sin garantía
 
 Como dicen las dos licencias, u-fetch se ofrece «tal cual», sin garantía de ningún tipo. En la medida en que la ley lo permita, sus autores no responden de los daños causados por su uso. Nada de esto elimina los derechos que le da la ley de su país.

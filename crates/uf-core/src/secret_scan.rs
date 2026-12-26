@@ -20,6 +20,7 @@ use uf_store::storage::{FsStorage, Storage};
 use crate::secrets::{self, SecretStore};
 use crate::variables;
 
+pub use uf_git::rules::RULES;
 pub use uf_git::scan::Finding;
 
 /// Dossiers jamais parcourus lors d'un scan de chemins.

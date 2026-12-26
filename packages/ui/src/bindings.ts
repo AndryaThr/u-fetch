@@ -616,6 +616,33 @@ export type Extracted = {
 	secret: boolean,
 };
 
+/**  Ce que l'utilisateur a écrit et coché, rien d'autre. */
+export type FeedbackDraft = {
+	kind: FeedbackKind,
+	title: string,
+	message: string,
+	/**  Bug seulement, comme `expected` et `actual`. */
+	steps?: string,
+	expected?: string,
+	actual?: string,
+	email?: string,
+	technical?: FeedbackTechnical | null,
+};
+
+export type FeedbackKind = "bug" | "improvement" | "remark" | "other";
+
+/**  Réponse de `/api/feedback` : le numéro à donner pour une question ou une suppression. */
+export type FeedbackReceipt = {
+	ticket: string,
+};
+
+/**  Informations techniques, jointes seulement si la case est cochée. */
+export type FeedbackTechnical = {
+	version: string,
+	system: string,
+	language: string,
+};
+
 /**  Version d'un champ dans un commit qui l'a modifié. */
 export type FieldVersion = {
 	commit: string,
@@ -2277,6 +2304,12 @@ export type Invoke = (command: string, args: Record<string, unknown>) => Promise
 export const createCommands = (invoke: Invoke) => ({
 	/** Renvoie le nom et la version de l'application. */
 	appInfo: () => invoke("app_info", {  }) as Promise<AppInfo>,
+	/** Informations techniques qu'un feedback peut joindre ; rien s'il est caché ici. */
+	feedbackInfo: (language: string) => invoke("feedback_info", { language }) as Promise<FeedbackTechnical | null>,
+	/** Textes du feedback qui ressemblent à un secret. */
+	feedbackCheck: (draft: FeedbackDraft) => invoke("feedback_check", { draft }) as Promise<Finding[]>,
+	/** Envoie un feedback (clic sur « Envoyer »). `elapsed` : millisecondes de rédaction. */
+	feedbackSend: (draft: FeedbackDraft, elapsed: number) => invoke("feedback_send", { draft, elapsed }) as Promise<FeedbackReceipt>,
 	/**
 	 * L'UI est affichée et interactive. Avec `UF_BENCH=1`, l'événement est écrit
 	 * sur stdout pour le harnais de démarrage (`cargo xtask bench`, plan 05).

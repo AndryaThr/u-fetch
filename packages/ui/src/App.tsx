@@ -4,6 +4,7 @@ import type { AppInfo } from "./bindings";
 import { createCollections } from "./collections/store";
 import { AppContext, type AppServices } from "./context";
 import { createEnvironments } from "./environments/store";
+import { createFeedback } from "./feedback/store";
 import { createI18n, negotiate } from "./i18n";
 import { createNavigation } from "./navigation";
 import { createSignal, derive, useSignal, watch, type Setter } from "./reactive";
@@ -77,6 +78,7 @@ function createRuntime(transport: Transport): Runtime {
     fonts,
     settings,
     agents,
+    feedback: createFeedback(transport),
     themes,
     navigation: createNavigation(),
     panes: createPanes((text) => void transport.uiStateSet(PANES_KEY, text).catch(ignore)),

@@ -36,6 +36,7 @@ const en = {
     privacy: "Privacy",
     licenses: "Licenses",
     changelog: "Changelog",
+    feedback: "Send feedback",
     use: "Use",
     project: "Project",
     legal: "Legal",
@@ -43,6 +44,9 @@ const en = {
     missing: "Page not found",
     missingText: "This address does not exist, or no longer does.",
     back: "Back to the home page",
+  },
+  feedback: {
+    mail: "This form needs JavaScript. You can also write to",
   },
   home: {
     title: "The API client that stays on your machine",
@@ -263,6 +267,7 @@ const fr: Text = {
     privacy: "Confidentialité",
     licenses: "Licences",
     changelog: "Journal des versions",
+    feedback: "Envoyer un feedback",
     use: "Utiliser",
     project: "Projet",
     legal: "Informations légales",
@@ -270,6 +275,9 @@ const fr: Text = {
     missing: "Page introuvable",
     missingText: "Cette adresse n’existe pas, ou n’existe plus.",
     back: "Retour à l’accueil",
+  },
+  feedback: {
+    mail: "Ce formulaire a besoin de JavaScript. Vous pouvez aussi écrire à",
   },
   home: {
     title: "Le client d’API qui reste sur votre machine",
@@ -494,6 +502,7 @@ const es: Text = {
     privacy: "Privacidad",
     licenses: "Licencias",
     changelog: "Registro de versiones",
+    feedback: "Enviar comentarios",
     use: "Usar",
     project: "Proyecto",
     legal: "Información legal",
@@ -501,6 +510,9 @@ const es: Text = {
     missing: "Página no encontrada",
     missingText: "Esta dirección no existe, o ya no existe.",
     back: "Volver al inicio",
+  },
+  feedback: {
+    mail: "Este formulario necesita JavaScript. También puede escribir a",
   },
   home: {
     title: "El cliente de API que se queda en su equipo",

@@ -227,16 +227,16 @@ Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'appli
 - [x] [68 Web : git](68-web-git.md) (vrais dépôts GitHub et GitLab à vérifier)
 
 ### P8 : CI, publication, déploiements
-- [ ] [69 CI GitHub Actions](69-ci-github.md)
-- [ ] [70 Release et publication](70-release-publication.md)
-- [ ] [71 Déploiement du site](71-deploiement-docs.md)
-- [ ] [72 Signature et canaux](72-signature-canaux.md)
-- [ ] [73 Déploiement web](73-deploiement-web.md)
+- [ ] [69 CI GitHub Actions](69-ci-github.md) (écrit, jamais lancé)
+- [ ] [70 Release et publication](70-release-publication.md) (écrit, jamais lancé)
+- [ ] [71 Déploiement du site](71-deploiement-docs.md) (écrit, jamais lancé)
+- [ ] [72 Signature et canaux](72-signature-canaux.md) (demande un certificat et une première version)
+- [ ] [73 Déploiement web](73-deploiement-web.md) (écrit, jamais lancé)
 
 ### P9 : ouverture au public
-- [ ] [78 Version web ouverte à tous, retouches de l'interface](78-site-web-public-et-interface.md) (vérifications finales à faire)
+- [x] [78 Version web ouverte à tous, retouches de l'interface](78-site-web-public-et-interface.md)
 - [x] [79 Panneau latéral droit, notes d'équipe et confort d'édition](79-panneau-droit-et-confort.md)
-- [ ] [80 Feedback, serveur du site et administration](80-feedback-et-administration.md)
+- [x] [80 Feedback, serveur du site et administration](80-feedback-et-administration.md) (déploiement préparé, jamais lancé)
 - [x] [81 Refonte totale du site](81-site-refonte.md)
 - [x] [82 Téléchargements et gros fichiers](82-telechargements-et-gros-fichiers.md)
 - [x] [83 Version web réduite à l'essentiel](83-web-essentiel.md)

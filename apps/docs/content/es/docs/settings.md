@@ -21,7 +21,7 @@ El archivo se puede modificar a mano: un cambio se aplica de inmediato, y un val
 
 ## Accesos a la red
 
-u-fetch no contacta con ningún servidor por su cuenta. El fetch automático y la búsqueda de actualizaciones están desactivados por defecto. No hay telemetría.
+u-fetch no contacta con ningún servidor por su cuenta. El fetch automático y la búsqueda de actualizaciones están desactivados por defecto. No hay telemetría: unos comentarios solo salen si usted los escribe y hace clic en «Enviar».
 
 ## Apariencia
 

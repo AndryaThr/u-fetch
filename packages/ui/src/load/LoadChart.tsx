@@ -15,12 +15,15 @@ export interface Series {
  */
 export function LoadChart({
   title,
+  hideTitle = false,
   at,
   series,
   format,
   seconds,
 }: {
   title: string;
+  /** Titre déjà affiché au-dessus : il ne reste que pour les lecteurs d'écran. */
+  hideTitle?: boolean;
   /** Millisecondes depuis le départ, une par point. */
   at: readonly number[];
   series: readonly Series[];
@@ -40,7 +43,7 @@ export function LoadChart({
   return (
     <figure className="flex flex-col gap-1">
       <figcaption className="flex flex-wrap items-center gap-x-3">
-        <span className="font-semibold">{title}</span>
+        {!hideTitle && <span className="font-semibold">{title}</span>}
         {series.length > 1 &&
           series.map((one) => (
             <span key={one.name} className="flex items-center gap-1 text-fg-muted">

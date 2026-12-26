@@ -50,3 +50,45 @@ Un navigateur n’a pas de trousseau système : les secrets et les jetons vont d
 ## Connexion OAuth 2
 
 Le fournisseur renvoie vers `callback.html`, dans le dossier de l’application (`https://u-fetch.herilanto.com/app/callback.html`) : ajoutez cette adresse aux adresses de retour de votre client OAuth.
+
+## L’héberger soi-même
+
+Chaque version est accompagnée de `u-fetch-web-<version>.zip`, sur [GitHub](https://github.com/AndryaThr/u-fetch/releases) : décompressez-la dans un dossier de n’importe quel serveur web, en HTTPS. Rien d’autre à lancer, et la page s’isole elle-même si votre serveur n’envoie aucun en-tête particulier. Avec ceux-ci, elle l’est dès la première visite :
+
+:::tabs
+
+### nginx
+
+```nginx
+location /u-fetch/ {
+  add_header Cross-Origin-Opener-Policy   "same-origin"     always;
+  add_header Cross-Origin-Embedder-Policy "require-corp"    always;
+  add_header Content-Security-Policy      "frame-ancestors 'self'" always;
+  add_header X-Content-Type-Options       "nosniff"         always;
+  add_header Referrer-Policy              "no-referrer"     always;
+  add_header Cache-Control                "no-cache"        always;
+}
+```
+
+### Caddy
+
+```caddyfile
+header /u-fetch/* {
+  Cross-Origin-Opener-Policy "same-origin"
+  Cross-Origin-Embedder-Policy "require-corp"
+  Content-Security-Policy "frame-ancestors 'self'"
+  X-Content-Type-Options "nosniff"
+  Referrer-Policy "no-referrer"
+  Cache-Control "no-cache"
+}
+```
+
+:::
+
+`no-cache` n’interdit pas de garder les fichiers : le navigateur vérifie qu’ils sont à jour, `sw.js` d’abord, et une nouvelle version arrive aussitôt.
+
+La page envoie ses feedbacks à votre propre serveur, qui n’en attend pas. Pour cacher le formulaire, écrivez `off` dans `index.html` :
+
+```html
+<meta name="u-fetch-feedback" content="off" />
+```
