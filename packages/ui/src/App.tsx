@@ -16,6 +16,7 @@ import { createFonts, type FontSettings } from "./theme/fonts";
 import { createThemes } from "./theme/themes";
 import type { Transport } from "./transport";
 import { createTrees } from "./tree/store";
+import { createLookups } from "./variables/lookup";
 import {
   createPanes,
   DEFAULT_UI_STATE,
@@ -65,6 +66,7 @@ function createRuntime(transport: Transport): Runtime {
     root.lang = i18n.language();
     root.dataset.density = settings.get<string>("general.density") ?? "comfortable";
   });
+  const environments = createEnvironments(transport);
   return {
     i18n,
     transport,
@@ -81,7 +83,8 @@ function createRuntime(transport: Transport): Runtime {
     trees: createTrees(transport),
     runs: createRuns(transport),
     automations: createAutomationRuns(transport),
-    environments: createEnvironments(transport),
+    environments,
+    lookups: createLookups(transport, environments),
     dispose() {
       agents.dispose();
       stopTheme();

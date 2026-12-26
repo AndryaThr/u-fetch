@@ -1,6 +1,5 @@
 import { useApp } from "../context";
-import { Button } from "../ui/button";
-import { Input } from "../ui/field";
+import { CellInput, RowsTable } from "../ui/table";
 
 /** Fichier envoyé avec une requête, désigné par la clé `Name` (`variable`, `id`…). */
 export type FileRow<Name extends string> = { [key in Name]: string } & {
@@ -24,42 +23,36 @@ export function FileRows<Name extends string>({
   onChange(rows: FileRow<Name>[] | undefined): void;
 }) {
   const { t } = useApp().i18n;
-  const set = (next: FileRow<Name>[]) => onChange(next.length ? next : undefined);
-  const patch = (index: number, change: Partial<Record<string, string>>) =>
-    set(rows.map((row, at) => (at === index ? { ...row, ...change } : row)));
-  const cell = (index: number, key: string, className: string) => (
-    <Input
-      className={className}
-      aria-label={t(`${prefix}-${key === "contentType" ? "type" : key}`)}
-      placeholder={t(`${prefix}-${key === "contentType" ? "type" : key}`)}
-      value={(rows[index] as Partial<Record<string, string>>)[key] ?? ""}
-      onChange={(e) =>
-        patch(index, {
-          [key]: e.target.value || (key === "contentType" ? undefined : ""),
-        })
-      }
-    />
-  );
+  const columns = [name, "src", "contentType"] as const;
+  const labelOf = (key: string) => `${prefix}-${key === "contentType" ? "type" : key}`;
   return (
     <section aria-label={t(prefix)} className="flex flex-col gap-2 p-3 pt-0">
       <h2 className="font-semibold">{t(prefix)}</h2>
       <p className="text-fg-muted">{t(`${prefix}-hint`)}</p>
-      {rows.map((_, index) => (
-        <div key={index} className="flex flex-wrap gap-2">
-          {cell(index, name, "flex-1")}
-          {cell(index, "src", "flex-2")}
-          {cell(index, "contentType", "flex-1")}
-          <Button onClick={() => set(rows.filter((_, at) => at !== index))}>
-            {t(`${prefix}-remove`)}
-          </Button>
-        </div>
-      ))}
-      <Button
-        className="self-start"
-        onClick={() => set([...rows, { [name]: fallback, src: "" } as FileRow<Name>])}
+      <RowsTable<FileRow<Name>>
+        label={t(prefix)}
+        columns={columns.map(labelOf)}
+        rows={rows}
+        blank={{ [name]: fallback, src: "" } as FileRow<Name>}
+        add={t(`${prefix}-add`)}
+        onChange={(next) => onChange(next.length ? next : undefined)}
       >
-        {t(`${prefix}-add`)}
-      </Button>
+        {(row, update) =>
+          columns.map((key) => (
+            <td key={key}>
+              <CellInput
+                aria-label={t(labelOf(key))}
+                value={(row as Partial<Record<string, string>>)[key] ?? ""}
+                onChange={(e) =>
+                  update({
+                    [key]: e.target.value || (key === "contentType" ? undefined : ""),
+                  } as Partial<FileRow<Name>>)
+                }
+              />
+            </td>
+          ))
+        }
+      </RowsTable>
     </section>
   );
 }

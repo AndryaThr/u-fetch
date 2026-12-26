@@ -1,8 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useApp } from "../context";
-import { Button } from "../ui/button";
 import { Input, Select } from "../ui/field";
-import { Icon } from "../icons";
+import { CellCheck, CellInput, RowsTable } from "../ui/table";
 import { KeyValueTable } from "./KeyValueTable";
 import {
   BODY_TYPES,
@@ -91,6 +90,7 @@ function HttpBody({ collectionId, path, draft, edit }: BodyProps<RequestDraft>) 
       {body.type === "urlencoded" && (
         <div className="p-3">
           <KeyValueTable
+            noun="field"
             label={t("request-body-urlencoded")}
             rows={body.fields ?? []}
             onChange={(fields) => patch({ fields })}
@@ -135,72 +135,71 @@ function FormFields({
   onChange(fields: FormFieldDraft[]): void;
 }) {
   const { t } = useApp().i18n;
-  const update = (index: number, patch: Partial<FormFieldDraft>) =>
-    onChange(fields.map((field, i) => (i === index ? { ...field, ...patch } : field)));
   return (
-    <div className="flex flex-col gap-2 p-3">
-      {fields.length === 0 && <p className="text-fg-muted">{t("request-body-form-empty")}</p>}
-      {fields.map((field, index) => {
-        const file = field.type === "file";
-        return (
-          <div key={index} className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={field.enabled !== false}
-              aria-label={t("request-kv-enabled", { name: field.name || t("request-kv-unnamed") })}
-              onChange={(e) => update(index, { enabled: e.target.checked })}
-            />
-            <Input
-              className="flex-1"
-              aria-label={t("request-kv-name")}
-              placeholder={t("request-kv-name")}
-              value={field.name}
-              onChange={(e) => update(index, { name: e.target.value })}
-            />
-            <Select
-              aria-label={t("request-body-field-type")}
-              value={field.type ?? "text"}
-              onChange={(e) => update(index, { type: e.target.value as "text" | "file" })}
-            >
-              <option value="text">{t("request-body-field-text")}</option>
-              <option value="file">{t("request-body-field-file")}</option>
-            </Select>
-            <Input
-              className="flex-2"
-              aria-label={t(file ? "request-body-src" : "request-kv-value")}
-              placeholder={t(file ? "request-body-src-placeholder" : "request-kv-value")}
-              value={(file ? field.src : field.value) ?? ""}
-              onChange={(e) =>
-                update(index, file ? { src: e.target.value } : { value: e.target.value })
-              }
-            />
-            <Input
-              className="flex-1"
-              aria-label={t("request-body-content-type")}
-              placeholder={t("request-body-content-type")}
-              value={field.contentType ?? ""}
-              onChange={(e) => update(index, { contentType: e.target.value || undefined })}
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("request-kv-remove")}
-              title={t("request-kv-remove")}
-              onClick={() => onChange(fields.filter((_, i) => i !== index))}
-            >
-              <Icon name="action.delete" />
-            </Button>
-          </div>
-        );
-      })}
-      <Button
-        variant="ghost"
-        className="self-start"
-        onClick={() => onChange([...fields, { name: "", value: "", type: "text", enabled: true }])}
+    <div className="p-3">
+      <RowsTable<FormFieldDraft>
+        label={t("request-body-form")}
+        className="min-w-120"
+        columns={[
+          "request-kv-enabled-column",
+          "request-kv-name",
+          "request-body-field-type",
+          "request-kv-value",
+          "request-body-content-type",
+        ]}
+        rows={fields}
+        blank={{ name: "", value: "", type: "text", enabled: true }}
+        add={t("request-kv-add-field")}
+        empty={t("request-kv-empty-field")}
+        isOff={(field) => field.enabled === false}
+        onChange={onChange}
       >
-        <Icon name="action.new" />
-        {t("request-body-add-field")}
-      </Button>
+        {(field, update) => {
+          const file = field.type === "file";
+          return (
+            <>
+              <CellCheck
+                checked={field.enabled !== false}
+                label={t("request-kv-enabled", { name: field.name || t("request-kv-unnamed") })}
+                onChange={(e) => update({ enabled: e.target.checked })}
+              />
+              <td>
+                <CellInput
+                  aria-label={t("request-kv-name")}
+                  value={field.name}
+                  onChange={(e) => update({ name: e.target.value })}
+                />
+              </td>
+              <td>
+                <Select
+                  className="w-full rounded-none border-transparent bg-transparent"
+                  aria-label={t("request-body-field-type")}
+                  value={field.type ?? "text"}
+                  onChange={(e) => update({ type: e.target.value as "text" | "file" })}
+                >
+                  <option value="text">{t("request-body-field-text")}</option>
+                  <option value="file">{t("request-body-field-file")}</option>
+                </Select>
+              </td>
+              <td>
+                <CellInput
+                  aria-label={t(file ? "request-body-src" : "request-kv-value")}
+                  placeholder={file ? t("request-body-src-placeholder") : undefined}
+                  value={(file ? field.src : field.value) ?? ""}
+                  onChange={(e) => update({ [file ? "src" : "value"]: e.target.value })}
+                />
+              </td>
+              <td>
+                <CellInput
+                  aria-label={t("request-body-content-type")}
+                  value={field.contentType ?? ""}
+                  onChange={(e) => update({ contentType: e.target.value || undefined })}
+                />
+              </td>
+            </>
+          );
+        }}
+      </RowsTable>
     </div>
   );
 }

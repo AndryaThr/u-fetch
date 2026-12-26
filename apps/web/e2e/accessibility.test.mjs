@@ -138,9 +138,9 @@ test("tous les paramètres", async () => {
   }
   // La première page, « Apparence », est la dernière visitée.
   await page.getByRole("button", { name: "Edit the schemes" }).click();
-  await page.getByLabel("Hexadecimal value for accent", { exact: true }).waitFor();
+  await page.getByLabel("Hexadecimal value for Accent", { exact: true }).waitFor();
   found.push(...(await audit(page, "éditeur de schémas")));
-  await page.getByRole("button", { name: "Color picker for accent", exact: true }).focus();
+  await page.getByRole("button", { name: "Color picker for Accent", exact: true }).focus();
   await page.keyboard.press("Escape");
   for (const style of ["Cards", "Soft", "Outline", "Sharp"]) {
     await page.getByRole("radio", { name: style }).click({ force: true });

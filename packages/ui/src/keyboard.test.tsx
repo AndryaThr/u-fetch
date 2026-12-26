@@ -113,16 +113,28 @@ describe("sans souris", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
-  it("supprimer la dernière ligne d'un tableau amène à la ligne d'ajout", async () => {
+  it("un tableau s'édite au clavier : ajout, ordre, retrait", async () => {
     const context = setup();
     const { user } = context;
     await openHealth(context);
-    const names = () => screen.getAllByRole("textbox", { name: "Name" });
-    await tabTo(context, names()[0]!);
-    await user.keyboard("a");
-    await tabTo(context, screen.getByRole("button", { name: "Remove row" }));
-    await user.keyboard("{Enter}");
-    expect(names()).toHaveLength(1);
-    expect(document.activeElement).toBe(names()[0]);
+    const names = () =>
+      screen
+        .queryAllByRole("textbox", { name: "Name" })
+        .map((input) => (input as HTMLInputElement).value);
+    const add = screen.getByRole("button", { name: "Add a parameter" });
+    await tabTo(context, add);
+    await user.keyboard("{Enter}a{Enter}b");
+    expect(names()).toEqual(["a", "b"]);
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(names()).toEqual(["b", "a"]);
+    // Le focus suit la ligne déplacée.
+    expect((document.activeElement as HTMLInputElement).value).toBe("b");
+    for (const left of [["a"], []]) {
+      const remove = screen.getAllByRole("button", { name: "Remove row" })[0]!;
+      await tabTo(context, remove);
+      await user.keyboard("{Enter}");
+      expect(names()).toEqual(left);
+    }
+    expect(document.activeElement).toBe(add);
   });
 });

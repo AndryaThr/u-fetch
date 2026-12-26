@@ -9,12 +9,13 @@ import type {
 } from "../bindings";
 import { useApp, useSecretType } from "../context";
 import { Icon } from "../icons";
+import type { VariableTarget } from "../environments/store";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
 import { ColorPicker } from "../ui/color";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Field, Input } from "../ui/field";
-import { DataTable } from "../ui/table";
+import { CellCheck, CellInput, DataTable, RowsTable } from "../ui/table";
 import { Split } from "../ui/split";
 import { SecretInput } from "./SecretPromptDialog";
 import { TeamPanel } from "./TeamPanel";
@@ -40,7 +41,6 @@ interface EnvironmentDraft {
 
 /** Ligne éditée : la valeur d'un secret suit sa ligne, jamais son rang. */
 interface VariableRow {
-  key: number;
   data: VariableDraft;
   secretValue: string;
 }
@@ -51,16 +51,22 @@ const NEW = "new";
 const COLLECTION = "collection";
 const GLOBALS = "globals";
 const TEAM = "team";
-let nextKey = 0;
 
-const cell = "w-full border-transparent bg-transparent px-2 hover:border-border";
+/** Champ à montrer d'emblée : la valeur de la variable demandée. */
+const showTarget = (row: HTMLTableRowElement | null) => {
+  row?.scrollIntoView?.({ block: "center" });
+  row?.querySelector<HTMLElement>("[data-value], input[type=password]")?.focus();
+};
 
 /** Environnements, variables de collection, globales et secrets d'équipe. */
 export function VariablesDialog({
   collectionId,
+  target,
   onClose,
 }: {
   collectionId: string;
+  /** Variable à montrer ; sans définition, elle est ajoutée à l'environnement actif. */
+  target?: VariableTarget;
   onClose(): void;
 }) {
   const { i18n, transport, environments } = useApp();
@@ -78,9 +84,16 @@ export function VariablesDialog({
   useEffect(() => {
     store.load().then(() => {
       const next = store.state();
-      setSelected(next?.active ?? next?.environments[0]?.id ?? GLOBALS);
+      const active = next?.active ?? next?.environments[0]?.id ?? GLOBALS;
+      if (target?.scope === "global") setSelected(GLOBALS);
+      else if (target?.scope === "collection") setSelected(COLLECTION);
+      else
+        setSelected(
+          next?.environments.find((env) => target?.scope && env.name === target.scopeName)?.id ??
+            active,
+        );
     }, setError);
-  }, [store]);
+  }, [store, target]);
 
   const environment = state?.environments.find((env) => env.id === selected);
   const scope = (key: string, content: ReactNode) => (
@@ -153,6 +166,7 @@ export function VariablesDialog({
                 collectionId={collectionId}
                 environment={environment}
                 known={state.environments}
+                target={target}
                 run={run}
                 onState={apply}
                 onSelect={setSelected}
@@ -161,6 +175,7 @@ export function VariablesDialog({
             {selected === COLLECTION && (
               <CollectionVariables
                 variables={state.collection}
+                target={target?.name}
                 onCurrent={(name, value) =>
                   run(async () =>
                     apply(
@@ -180,6 +195,7 @@ export function VariablesDialog({
               <Globals
                 key={JSON.stringify(state.globals)}
                 globals={state.globals}
+                target={target}
                 run={run}
                 onSaved={(globals) => apply({ ...state, globals })}
               />
@@ -203,12 +219,21 @@ export function VariablesDialog({
 }
 
 /** Valeur courante : écrite à la sortie du champ, pas à chaque frappe. */
-function CurrentInput({ value, onCommit }: { value: string; onCommit(value: string): void }) {
+function CurrentInput({
+  value,
+  main = false,
+  onCommit,
+}: {
+  value: string;
+  /** Seule valeur modifiable de sa ligne. */
+  main?: boolean;
+  onCommit(value: string): void;
+}) {
   const { t } = useApp().i18n;
   return (
-    <Input
+    <CellInput
       key={value}
-      className={cell}
+      data-value={main || undefined}
       aria-label={t("variables-current")}
       defaultValue={value}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
@@ -219,25 +244,11 @@ function CurrentInput({ value, onCommit }: { value: string; onCommit(value: stri
   );
 }
 
-function RemoveButton({ onClick }: { onClick(): void }) {
-  const { t } = useApp().i18n;
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={t("request-kv-remove")}
-      title={t("request-kv-remove")}
-      onClick={onClick}
-    >
-      <Icon name="action.delete" />
-    </Button>
-  );
-}
-
 function EnvironmentEditor({
   collectionId,
   environment,
   known,
+  target,
   run,
   onState,
   onSelect,
@@ -246,6 +257,7 @@ function EnvironmentEditor({
   /** Absent : nouvel environnement. */
   environment?: EnvironmentView;
   known: readonly EnvironmentView[];
+  target?: VariableTarget;
   run: Run;
   onState(state: EnvironmentsState): void;
   onSelect(key: string): void;
@@ -262,19 +274,16 @@ function EnvironmentEditor({
         protected: false,
       },
   );
-  const [rows, setRows] = useState<readonly VariableRow[]>(() =>
-    ((draft.variables as VariableDraft[] | undefined) ?? []).map((data) => ({
-      key: ++nextKey,
-      data,
-      secretValue: "",
-    })),
-  );
+  const [rows, setRows] = useState<readonly VariableRow[]>(() => {
+    const list = (draft.variables as VariableDraft[] | undefined) ?? [];
+    const added =
+      target && !target.scope && !list.some(({ name }) => name === target.name)
+        ? [{ name: target.name, value: "", secret: false, enabled: true }]
+        : [];
+    return [...list, ...added].map((data) => ({ data, secretValue: "" }));
+  });
   const [confirming, setConfirming] = useState(false);
 
-  const patchRow = (key: number, change: Partial<VariableDraft>) =>
-    setRows((list) =>
-      list.map((row) => (row.key === key ? { ...row, data: { ...row.data, ...change } } : row)),
-    );
   const viewOf = (name: string | undefined) =>
     environment?.variables.find((variable) => variable.name === name);
 
@@ -343,7 +352,8 @@ function EnvironmentEditor({
           {t("variables-protected")}
         </label>
       </div>
-      <DataTable
+      <RowsTable<VariableRow>
+        label={t("variables-list")}
         className="min-w-120"
         columns={[
           "request-kv-enabled-column",
@@ -352,29 +362,30 @@ function EnvironmentEditor({
           "variables-current",
           "variables-secret",
           "request-kv-description",
-          "request-kv-remove-column",
         ]}
+        rows={rows}
+        blank={{ data: { name: "", value: "", secret: false, enabled: true }, secretValue: "" }}
+        add={t("variables-add")}
+        isOff={({ data }) => data.enabled === false}
+        rowRef={({ data }) => (target && data.name === target.name ? showTarget : undefined)}
+        onChange={setRows}
       >
-        {rows.map(({ key, data, secretValue }) => {
+        {({ data, secretValue }, update) => {
           const view = viewOf(data.name);
+          const patch = (change: Partial<VariableDraft>) =>
+            update({ data: { ...data, ...change } });
           return (
-            <tr key={key} className="border-b border-border">
-              <td className="px-2">
-                <input
-                  type="checkbox"
-                  aria-label={t("request-kv-enabled", {
-                    name: data.name || t("request-kv-unnamed"),
-                  })}
-                  checked={data.enabled !== false}
-                  onChange={(e) => patchRow(key, { enabled: e.target.checked })}
-                />
-              </td>
+            <>
+              <CellCheck
+                label={t("request-kv-enabled", { name: data.name || t("request-kv-unnamed") })}
+                checked={data.enabled !== false}
+                onChange={(e) => patch({ enabled: e.target.checked })}
+              />
               <td>
-                <Input
-                  className={cell}
+                <CellInput
                   aria-label={t("request-kv-name")}
                   value={data.name ?? ""}
-                  onChange={(e) => patchRow(key, { name: e.target.value })}
+                  onChange={(e) => patch({ name: e.target.value })}
                 />
               </td>
               {data.secret ? (
@@ -384,21 +395,17 @@ function EnvironmentEditor({
                     placeholder={t(
                       view?.defined ? "variables-secret-defined" : "variables-secret-missing",
                     )}
-                    onChange={(value) =>
-                      setRows((list) =>
-                        list.map((row) => (row.key === key ? { ...row, secretValue: value } : row)),
-                      )
-                    }
+                    onChange={(value) => update({ secretValue: value })}
                   />
                 </td>
               ) : (
                 <>
                   <td>
-                    <Input
-                      className={cell}
+                    <CellInput
                       aria-label={t("variables-initial")}
+                      data-value
                       value={data.value ?? ""}
-                      onChange={(e) => patchRow(key, { value: e.target.value })}
+                      onChange={(e) => patch({ value: e.target.value })}
                     />
                   </td>
                   <td>
@@ -424,47 +431,23 @@ function EnvironmentEditor({
                   </td>
                 </>
               )}
-              <td className="px-2">
-                <input
-                  type="checkbox"
-                  aria-label={t("variables-secret")}
-                  checked={data.secret === true}
-                  onChange={(e) => patchRow(key, { secret: e.target.checked })}
-                />
-              </td>
+              <CellCheck
+                label={t("variables-secret")}
+                checked={data.secret === true}
+                onChange={(e) => patch({ secret: e.target.checked })}
+              />
               <td>
-                <Input
-                  className={cell}
+                <CellInput
                   aria-label={t("request-kv-description")}
                   value={data.description ?? ""}
-                  onChange={(e) => patchRow(key, { description: e.target.value })}
+                  onChange={(e) => patch({ description: e.target.value })}
                 />
               </td>
-              <td>
-                <RemoveButton
-                  onClick={() => setRows((list) => list.filter((row) => row.key !== key))}
-                />
-              </td>
-            </tr>
+            </>
           );
-        })}
-      </DataTable>
+        }}
+      </RowsTable>
       <div className="flex flex-wrap gap-2">
-        <Button
-          onClick={() =>
-            setRows((list) => [
-              ...list,
-              {
-                key: ++nextKey,
-                data: { name: "", value: "", secret: false, enabled: true },
-                secretValue: "",
-              },
-            ])
-          }
-        >
-          <Icon name="action.new" />
-          {t("variables-add")}
-        </Button>
         <Button variant="primary" disabled={!draft.name.trim()} onClick={save}>
           {t("variables-save-environment")}
         </Button>
@@ -514,9 +497,11 @@ function EnvironmentEditor({
 
 function CollectionVariables({
   variables,
+  target,
   onCurrent,
 }: {
   variables: readonly VariableView[];
+  target?: string;
   onCurrent(name: string, value: string): void;
 }) {
   const { t } = useApp().i18n;
@@ -529,11 +514,16 @@ function CollectionVariables({
         columns={["request-kv-name", "variables-initial", "variables-current"]}
       >
         {variables.map((variable) => (
-          <tr key={variable.name} className="h-row border-b border-border">
+          <tr
+            key={variable.name}
+            ref={variable.name === target ? showTarget : undefined}
+            className="h-row border-b border-border"
+          >
             <td className="px-2">{variable.name}</td>
             <td className="px-2">{variable.initial}</td>
             <td>
               <CurrentInput
+                main
                 value={variable.current ?? ""}
                 onCommit={(value) => onCurrent(variable.name, value)}
               />
@@ -547,24 +537,25 @@ function CollectionVariables({
 
 function Globals({
   globals,
+  target,
   run,
   onSaved,
 }: {
   globals: readonly GlobalVariable[];
+  target?: VariableTarget;
   run: Run;
   onSaved(globals: GlobalVariable[]): void;
 }) {
   const secretType = useSecretType();
   const { i18n, transport } = useApp();
   const { t } = i18n;
-  const [rows, setRows] = useState(() => globals.map((data) => ({ key: ++nextKey, data })));
-  const patch = (key: number, change: Partial<GlobalVariable>) =>
-    setRows((list) =>
-      list.map((row) => (row.key === key ? { ...row, data: { ...row.data, ...change } } : row)),
-    );
+  const [rows, setRows] = useState(() => {
+    const added = target && !target.scope ? [{ name: target.name, value: "", secret: false }] : [];
+    return [...globals, ...added];
+  });
   const save = () =>
     run(async () => {
-      const wanted = rows.map((row) => row.data).filter((row) => row.name.trim() !== "");
+      const wanted = rows.filter((row) => row.name.trim() !== "");
       let last = [...globals];
       for (const old of globals) {
         if (!wanted.some((row) => row.name === old.name)) {
@@ -577,62 +568,44 @@ function Globals({
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-semibold">{t("variables-globals")}</h2>
-      <DataTable
+      <RowsTable<GlobalVariable>
+        label={t("variables-globals")}
         className="min-w-120"
-        columns={[
-          "request-kv-name",
-          "request-kv-value",
-          "variables-secret",
-          "request-kv-remove-column",
-        ]}
+        columns={["request-kv-name", "request-kv-value", "variables-secret"]}
+        rows={rows}
+        blank={{ name: "", value: "", secret: false }}
+        add={t("variables-add-global")}
+        reorder={false}
+        rowRef={({ name }) => (target && name === target.name ? showTarget : undefined)}
+        onChange={setRows}
       >
-        {rows.map(({ key, data }) => (
-          <tr key={key} className="border-b border-border">
+        {(row, update) => (
+          <>
             <td>
-              <Input
-                className={cell}
+              <CellInput
                 aria-label={t("request-kv-name")}
-                value={data.name}
-                onChange={(e) => patch(key, { name: e.target.value })}
+                value={row.name}
+                onChange={(e) => update({ name: e.target.value })}
               />
             </td>
             <td>
-              <Input
-                type={data.secret ? secretType : "text"}
-                className={cell}
+              <CellInput
+                type={row.secret ? secretType : "text"}
                 aria-label={t("request-kv-value")}
-                value={data.value}
-                onChange={(e) => patch(key, { value: e.target.value })}
+                data-value
+                value={row.value}
+                onChange={(e) => update({ value: e.target.value })}
               />
             </td>
-            <td className="px-2">
-              <input
-                type="checkbox"
-                aria-label={t("variables-secret")}
-                checked={data.secret}
-                onChange={(e) => patch(key, { secret: e.target.checked })}
-              />
-            </td>
-            <td>
-              <RemoveButton
-                onClick={() => setRows((list) => list.filter((row) => row.key !== key))}
-              />
-            </td>
-          </tr>
-        ))}
-      </DataTable>
+            <CellCheck
+              label={t("variables-secret")}
+              checked={row.secret}
+              onChange={(e) => update({ secret: e.target.checked })}
+            />
+          </>
+        )}
+      </RowsTable>
       <div className="flex gap-2">
-        <Button
-          onClick={() =>
-            setRows((list) => [
-              ...list,
-              { key: ++nextKey, data: { name: "", value: "", secret: false } },
-            ])
-          }
-        >
-          <Icon name="action.new" />
-          {t("variables-add-global")}
-        </Button>
         <Button variant="primary" onClick={save}>
           {t("variables-save-globals")}
         </Button>

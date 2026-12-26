@@ -11,14 +11,13 @@ import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Empty } from "../ui/empty";
 import { Field, Input, Select } from "../ui/field";
+import { CellCheck, CellInput, RowsTable } from "../ui/table";
 import { ErrorText } from "../ui/notice";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
-  cellInput,
   DelayField,
   NumberField,
   OnErrorField,
-  RowsTable,
   StatusesField,
   TimingFields,
   useLocal,
@@ -842,7 +841,7 @@ function ExtractTab({ step, patch }: { step: StepDraft; patch: Patch }) {
             patch({ extract: extractMap(next) });
           }}
         >
-          {(row, update, real) => {
+          {(row, update) => {
             // Un XPath écrit à la main dans le fichier reste modifiable ici.
             const pattern =
               row.from === "body" && row.xpath !== undefined
@@ -850,19 +849,17 @@ function ExtractTab({ step, patch }: { step: StepDraft; patch: Patch }) {
                 : PATTERN[row.from];
             return (
               <>
-                <td className="py-0.5">
-                  <input
-                    className={`${cellInput} min-w-28`}
+                <td>
+                  <CellInput
+                    className="min-w-28"
                     aria-label={t("request-kv-name")}
-                    placeholder={real ? undefined : t("request-kv-name")}
-                    spellCheck={false}
                     value={row.name}
                     onChange={(e) => update({ name: e.target.value })}
                   />
                 </td>
-                <td className="py-0.5">
+                <td>
                   <Select
-                    className="w-full min-w-36"
+                    className="w-full min-w-36 rounded-none border-transparent bg-transparent"
                     aria-label={t("automation-extract-from")}
                     value={pattern?.key === "xpath" ? "xpath" : row.from}
                     onChange={(e) => {
@@ -892,10 +889,10 @@ function ExtractTab({ step, patch }: { step: StepDraft; patch: Patch }) {
                     ))}
                   </Select>
                 </td>
-                <td className="py-0.5">
+                <td>
                   {pattern && (
-                    <input
-                      className={`${cellInput} min-w-48 font-editor`}
+                    <CellInput
+                      className="min-w-48 font-editor"
                       aria-label={t("automation-extract-pattern")}
                       placeholder={pattern.placeholder}
                       spellCheck={false}
@@ -904,35 +901,25 @@ function ExtractTab({ step, patch }: { step: StepDraft; patch: Patch }) {
                     />
                   )}
                 </td>
-                <td className="py-0.5">
-                  <input
-                    className={`${cellInput} min-w-20`}
+                <td>
+                  <CellInput
+                    className="min-w-20"
                     aria-label={t("automation-extract-default")}
                     spellCheck={false}
                     value={row.default ?? ""}
                     onChange={(e) => update({ default: e.target.value })}
                   />
                 </td>
-                <td className="text-center">
-                  <input
-                    type="checkbox"
-                    className="align-middle"
-                    aria-label={t("automation-extract-secret")}
-                    checked={row.secret === true}
-                    onChange={(e) => update({ secret: e.target.checked || undefined })}
-                  />
-                </td>
-                <td className="text-center">
-                  <input
-                    type="checkbox"
-                    className="align-middle"
-                    aria-label={t("automation-extract-save")}
-                    checked={row.saveTo === "environment"}
-                    onChange={(e) =>
-                      update({ saveTo: e.target.checked ? "environment" : undefined })
-                    }
-                  />
-                </td>
+                <CellCheck
+                  label={t("automation-extract-secret")}
+                  checked={row.secret === true}
+                  onChange={(e) => update({ secret: e.target.checked || undefined })}
+                />
+                <CellCheck
+                  label={t("automation-extract-save")}
+                  checked={row.saveTo === "environment"}
+                  onChange={(e) => update({ saveTo: e.target.checked ? "environment" : undefined })}
+                />
               </>
             );
           }}
@@ -951,14 +938,11 @@ function ExtractTab({ step, patch }: { step: StepDraft; patch: Patch }) {
             patch({ with: withMap(next) });
           }}
         >
-          {(row, update, real) =>
+          {(row, update) =>
             (["name", "value"] as const).map((column) => (
-              <td key={column} className="py-0.5">
-                <input
-                  className={cellInput}
+              <td key={column}>
+                <CellInput
                   aria-label={t(`request-kv-${column}`)}
-                  placeholder={real ? undefined : t(`request-kv-${column}`)}
-                  spellCheck={false}
                   value={row[column]}
                   onChange={(e) => update({ [column]: e.target.value })}
                 />

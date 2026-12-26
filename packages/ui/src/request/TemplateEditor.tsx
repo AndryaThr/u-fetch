@@ -1,10 +1,11 @@
 import { lintGutter } from "@codemirror/lint";
 import type { EditorView } from "@codemirror/view";
 import { useEffect, useRef, type ComponentProps } from "react";
+import { useApp } from "../context";
 import { useEditorMarks, type EditorMark, type EditorPlace } from "../editor/marks";
 import { setVariables, variablesExtension } from "../editor/variables";
+import { useVariables, useVariableScope } from "../variables/scope";
 import { CodeEditor } from "./CodeEditor";
-import { useTemplate } from "./useTemplate";
 
 type EditorProps = ComponentProps<typeof CodeEditor>;
 interface TemplateEditorProps extends Omit<EditorProps, "extensions" | "ref"> {
@@ -17,7 +18,7 @@ interface TemplateEditorProps extends Omit<EditorProps, "extensions" | "ref"> {
 
 const withMarks = [variablesExtension, lintGutter()];
 
-/** Éditeur d'un texte envoyé : ses `{{variables}}` sont colorées, expliquées et complétées. */
+/** Éditeur d'un texte envoyé : ses `{{variables}}` sont des pastilles expliquées et complétées. */
 export function TemplateEditor({
   collectionId,
   path,
@@ -26,12 +27,14 @@ export function TemplateEditor({
   ...props
 }: TemplateEditorProps) {
   const view = useRef<EditorView>(null);
-  const { refs, names, describe } = useTemplate(collectionId, path, props.value);
+  const { i18n } = useApp();
+  const runtime = useVariableScope()?.runtime;
+  const { names, describe, edit } = useVariables(collectionId, path, props.value, runtime);
   const { label } = props;
   useEffect(() => {
-    view.current?.dispatch({ effects: setVariables.of({ refs, names, describe }) });
+    view.current?.dispatch({ effects: setVariables.of({ names, describe, edit, t: i18n.t }) });
     // `label` recrée l'éditeur.
-  }, [refs, names, describe, label]);
+  }, [names, describe, edit, i18n, label]);
   useEditorMarks(view, label, marks, focus);
   return <CodeEditor {...props} ref={view} extensions={marks ? withMarks : variablesExtension} />;
 }

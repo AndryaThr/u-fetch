@@ -6,61 +6,126 @@ import {
   type CompletionResult,
 } from "@codemirror/autocomplete";
 import { EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
-import { Decoration, EditorView, hoverTooltip, type DecorationSet } from "@codemirror/view";
-import type { ResolvedVarView } from "../bindings";
-
-// Les positions renvoyées par Rust sont en octets UTF-8 ; CodeMirror compte en unités UTF-16.
-function byteToChar(text: string, byteOffset: number | null | undefined): number {
-  if (byteOffset === null || byteOffset === undefined) return 0;
-  const bytes = new TextEncoder().encode(text);
-  const clamped = Math.max(0, Math.min(byteOffset, bytes.length));
-  return new TextDecoder().decode(bytes.subarray(0, clamped)).length;
-}
-
-function decorations(text: string, refs: readonly ResolvedVarView[]): DecorationSet {
-  const ranges = [];
-  for (const ref of refs) {
-    const start = byteToChar(text, ref.start);
-    const end = byteToChar(text, ref.end);
-    if (end <= start || end > text.length) continue;
-    const cls =
-      ref.value === null || ref.value === undefined ? "uf-var uf-var-undefined" : "uf-var";
-    ranges.push(Decoration.mark({ class: cls }).range(start, end));
-  }
-  return Decoration.set(ranges, true);
-}
+import {
+  Decoration,
+  EditorView,
+  hoverTooltip,
+  ViewPlugin,
+  WidgetType,
+  type DecorationSet,
+  type ViewUpdate,
+} from "@codemirror/view";
+import { tokensOf, type VariableState } from "../variables/lookup";
+import type { Described } from "../variables/scope";
 
 export interface VariablesView {
-  /** Références du gabarit rendu, avec leurs positions. */
-  refs: readonly ResolvedVarView[];
   /** Noms proposés après `{{`. */
   names: readonly string[];
-  /** Texte de l'infobulle : provenance et valeur, ou « non définie ». */
-  describe(reference: ResolvedVarView): string;
+  /** État, valeur et origine d'une variable. */
+  describe(name: string): Described;
+  /** Ouvre l'écran des variables sur celle-ci ; absent si elle ne s'y modifie pas. */
+  edit(name: string): (() => void) | undefined;
+  /** Textes de l'infobulle et des lecteurs d'écran. */
+  t(id: string, args?: Record<string, string>): string;
 }
 
 /** Remplace les variables connues de l'éditeur. */
 export const setVariables = StateEffect.define<VariablesView>();
 
-interface VariablesState extends VariablesView {
-  deco: DecorationSet;
+const field = StateField.define<VariablesView>({
+  create: () => ({
+    names: [],
+    describe: (name) => ({ state: "defined", text: name }),
+    edit: () => undefined,
+    t: (id) => id,
+  }),
+  update(value, transaction) {
+    for (const effect of transaction.effects) if (effect.is(setVariables)) value = effect.value;
+    return value;
+  },
+});
+
+/** Pastille à la place de `{{nom}}` ; le document n'est pas touché. */
+class Pill extends WidgetType {
+  constructor(
+    readonly name: string,
+    readonly state: VariableState,
+    readonly label: string,
+  ) {
+    super();
+  }
+  override eq(other: Pill) {
+    return this.name === other.name && this.state === other.state && this.label === other.label;
+  }
+  toDOM() {
+    const pill = document.createElement("span");
+    pill.className = "uf-pill";
+    pill.dataset.state = this.state;
+    pill.setAttribute("role", "img");
+    pill.setAttribute("aria-label", this.label);
+    pill.textContent = this.name;
+    return pill;
+  }
+  /** Le clic place le curseur dans la pastille, qui montre alors ses accolades. */
+  override ignoreEvent() {
+    return false;
+  }
 }
 
-const field = StateField.define<VariablesState>({
-  create: () => ({ refs: [], names: [], describe: (ref) => ref.name, deco: Decoration.none }),
-  update(value, transaction) {
-    let next = value;
-    // Une frappe invalide les positions : l'aperçu asynchrone les remplace.
-    if (transaction.docChanged) next = { ...value, refs: [], deco: Decoration.none };
-    for (const effect of transaction.effects) {
-      if (!effect.is(setVariables)) continue;
-      const deco = decorations(transaction.state.doc.toString(), effect.value.refs);
-      next = { ...effect.value, deco };
+/** Jetons visibles, avec leur place dans le document. */
+function visibleTokens(view: EditorView) {
+  return view.visibleRanges.flatMap(({ from, to }) => {
+    // Une plage visible peut couper un jeton : partir de lignes entières.
+    const start = view.state.doc.lineAt(from).from;
+    const end = view.state.doc.lineAt(to).to;
+    return tokensOf(view.state.sliceDoc(start, end)).map((token) => ({
+      name: token.name,
+      start: token.start + start,
+      end: token.end + start,
+    }));
+  });
+}
+
+function decorate(view: EditorView): DecorationSet {
+  const { describe, t } = view.state.field(field);
+  const { ranges } = view.state.selection;
+  const seen = new Set<number>();
+  return Decoration.set(
+    visibleTokens(view).flatMap(({ name, start, end }) => {
+      if (seen.has(start)) return [];
+      seen.add(start);
+      const { state } = describe(name);
+      // Le curseur touche la variable : ses accolades reviennent pour l'éditer.
+      if (view.hasFocus && ranges.some((range) => range.from <= end && range.to >= start))
+        return [Decoration.mark({ class: `uf-var uf-var-${state}` }).range(start, end)];
+      const spoken = t("variables-pill", { name });
+      const label = state === "defined" ? spoken : `${spoken}, ${t(`variables-state-${state}`)}`;
+      return [Decoration.replace({ widget: new Pill(name, state, label) }).range(start, end)];
+    }),
+    true,
+  );
+}
+
+const pills = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = decorate(view);
     }
-    return next;
+    update(update: ViewUpdate) {
+      const known = update.startState.field(field) !== update.state.field(field);
+      if (
+        known ||
+        update.docChanged ||
+        update.selectionSet ||
+        update.viewportChanged ||
+        update.focusChanged
+      )
+        this.decorations = decorate(update.view);
+    }
   },
-  provide: (self) => EditorView.decorations.from(self, (state) => state.deco),
-});
+  { decorations: (plugin) => plugin.decorations },
+);
 
 /** Insère le nom et ferme `}}`, sauf si l'éditeur l'a déjà fait. */
 function apply(view: EditorView, completion: Completion, from: number, to: number) {
@@ -84,54 +149,39 @@ export function completeVariables(context: CompletionContext): CompletionResult 
 }
 
 const tooltip = hoverTooltip((view, pos) => {
-  const state = view.state.field(field, false);
-  if (!state) return null;
-  const text = view.state.doc.toString();
-  for (const ref of state.refs) {
-    const start = byteToChar(text, ref.start);
-    const end = byteToChar(text, ref.end);
-    if (pos < start || pos > end) continue;
-    return {
-      pos: start,
-      end,
-      above: true,
-      create() {
-        const dom = document.createElement("div");
-        dom.className = "uf-var-tooltip";
-        dom.textContent = state.describe(ref);
-        return { dom };
-      },
-    };
-  }
-  return null;
+  const { describe, edit, t } = view.state.field(field);
+  const token = visibleTokens(view).find(({ start, end }) => start <= pos && pos <= end);
+  if (!token) return null;
+  return {
+    pos: token.start,
+    end: token.end,
+    above: true,
+    create() {
+      const { state, text } = describe(token.name);
+      const dom = document.createElement("div");
+      dom.className = "uf-var-tooltip";
+      dom.append(document.createElement("p"));
+      dom.firstElementChild!.textContent = text;
+      const open = edit(token.name);
+      if (open) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = t(state === "undefined" ? "variables-create" : "variables-edit");
+        button.addEventListener("click", open);
+        dom.append(button);
+      }
+      return { dom };
+    },
+  };
 });
 
 /**
- * Extension CodeMirror : colore `{{nom}}`, souligne les variables non définies,
- * montre la provenance (« baseUrl ← env staging ») au survol et complète les noms.
+ * Extension CodeMirror : `{{nom}}` devient une pastille (définie, secrète, dynamique ou
+ * non définie), avec sa valeur et son origine au survol ; `{{` propose les noms.
  */
 export const variablesExtension: Extension = [
   field,
+  pills,
   tooltip,
   EditorState.languageData.of(() => [{ autocomplete: completeVariables }]),
-  EditorView.baseTheme({
-    ".uf-var": { color: "var(--uf-syntax-variable)" },
-    ".uf-var-undefined": {
-      color: "var(--uf-color-danger)",
-      textDecoration: "underline wavy var(--uf-color-danger)",
-      textUnderlineOffset: "2px",
-    },
-    ".uf-var-tooltip": {
-      maxWidth: "420px",
-      padding: "4px 8px",
-      border: "1px solid var(--uf-color-border)",
-      borderRadius: "var(--uf-radius-md)",
-      background: "var(--uf-color-bg-raised)",
-      color: "var(--uf-color-fg)",
-      fontFamily: "var(--uf-font-ui-family)",
-      fontSize: "var(--uf-font-ui-size)",
-      whiteSpace: "pre-wrap",
-      overflowWrap: "anywhere",
-    },
-  }),
 ];

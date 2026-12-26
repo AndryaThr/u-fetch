@@ -10,11 +10,30 @@ export interface Environments {
   set(state: EnvironmentsState): void;
 }
 
+/** Variable à montrer dans l'écran des variables. */
+export interface VariableTarget {
+  collectionId: string;
+  name: string;
+  /** Portée et nom de portée de sa définition ; absents : elle reste à définir. */
+  scope?: string | null;
+  scopeName?: string | null;
+}
+
+export interface EnvironmentsStore {
+  get(collectionId: string): Environments;
+  /** Variable dont on demande la modification. */
+  editing: Accessor<VariableTarget | undefined>;
+  edit(target: VariableTarget | undefined): void;
+}
+
 /** Environnements par collection, partagés par la requête et l'éditeur de variables. */
-export function createEnvironments(transport: Transport) {
+export function createEnvironments(transport: Transport): EnvironmentsStore {
   const known = new Map<string, Environments>();
+  const [editing, edit] = createSignal<VariableTarget>();
   return {
-    get(collectionId: string): Environments {
+    editing,
+    edit,
+    get(collectionId) {
       let environments = known.get(collectionId);
       if (!environments) {
         const [state, set] = createSignal<EnvironmentsState>();

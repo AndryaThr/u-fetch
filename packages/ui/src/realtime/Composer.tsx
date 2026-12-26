@@ -229,6 +229,7 @@ export function MessageComposer(props: ComposerProps) {
           <summary className="cursor-pointer">{t("stomp-headers")}</summary>
           <div className="max-h-64 overflow-auto pt-2">
             <KeyValueTable
+              noun="header"
               label={t("stomp-headers")}
               rows={item.headers ?? []}
               onChange={(headers) => patch({ headers: headers.length ? headers : undefined })}

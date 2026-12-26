@@ -16,7 +16,8 @@ import { Method } from "../ui/method";
 import { ErrorText } from "../ui/notice";
 import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
 import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
-import { cellInput, NumberField, OnErrorField, RowsTable, TimingFields, useLocal } from "./fields";
+import { CellCheck, CellInput, RowsTable } from "../ui/table";
+import { NumberField, OnErrorField, TimingFields, useLocal } from "./fields";
 import {
   compact,
   copyStep,
@@ -878,7 +879,7 @@ function AutomationSettings({
             onChange({ inputs: inputsOf(rows) });
           }}
         >
-          {(row, update, real) => (
+          {(row, update) => (
             <>
               {(
                 [
@@ -887,26 +888,19 @@ function AutomationSettings({
                   ["description", "request-kv-description"],
                 ] as const
               ).map(([key, label]) => (
-                <td key={key} className="py-0.5">
-                  <input
-                    className={cellInput}
+                <td key={key}>
+                  <CellInput
                     aria-label={t(label)}
-                    placeholder={real ? undefined : t(label)}
-                    spellCheck={false}
                     value={row[key] ?? ""}
                     onChange={(e) => update({ [key]: e.target.value })}
                   />
                 </td>
               ))}
-              <td className="text-center">
-                <input
-                  type="checkbox"
-                  className="align-middle"
-                  aria-label={t("automation-extract-secret")}
-                  checked={row.secret === true}
-                  onChange={(e) => update({ secret: e.target.checked || undefined })}
-                />
-              </td>
+              <CellCheck
+                label={t("automation-extract-secret")}
+                checked={row.secret === true}
+                onChange={(e) => update({ secret: e.target.checked || undefined })}
+              />
             </>
           )}
         </RowsTable>

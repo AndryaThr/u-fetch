@@ -64,8 +64,8 @@ describe("coque", () => {
     try {
       for (let n = 0; n < 11; n++) await context.user.keyboard("{Control>}t{/Control}");
       fireEvent.scroll(screen.getByRole("tablist", { name: "Open tabs" }));
-      await context.user.click(await screen.findByRole("button", { name: "Hidden tabs (10)" }));
-      const list = await screen.findByRole("dialog", { name: "Hidden tabs (10)" });
+      await context.user.click(await screen.findByRole("button", { name: "Hidden tabs: 10" }));
+      const list = await screen.findByRole("dialog", { name: "Hidden tabs: 10" });
       expect(within(list).getAllByRole("listitem")).toHaveLength(10);
       await context.user.type(within(list).getByRole("searchbox"), "zzz");
       expect(within(list).queryAllByRole("listitem")).toHaveLength(0);

@@ -1,8 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useApp } from "../context";
-import { Icon } from "../icons";
 import { Field, Input, Select } from "../ui/field";
-import { DataTable } from "../ui/table";
 import {
   compact,
   formatDelay,
@@ -193,63 +191,5 @@ export function OnErrorField({
         <option value="continue">{t("automation-on-error-continue")}</option>
       </Select>
     </Field>
-  );
-}
-
-export const cellInput =
-  "h-row w-full min-w-0 rounded-sm border border-transparent bg-transparent px-2 placeholder:text-fg-muted hover:border-border";
-
-/**
- * Lignes nommées éditables. La dernière, vide, sert à ajouter ; retirer une
- * ligne passe par son bouton.
- */
-export function RowsTable<T extends { name: string }>({
-  label,
-  columns,
-  rows,
-  blank,
-  onChange,
-  children,
-}: {
-  label: string;
-  /** Clés de traduction des titres, sans celle du bouton de retrait. */
-  columns: readonly string[];
-  rows: readonly T[];
-  blank: T;
-  onChange(rows: T[]): void;
-  /** Cellules d'une ligne ; `real` est faux pour la ligne d'ajout. */
-  children(row: T, update: (patch: Partial<T>) => void, real: boolean): ReactNode;
-}) {
-  const { t } = useApp().i18n;
-  return (
-    <DataTable label={label} columns={[...columns, "request-kv-remove-column"]}>
-      {[...rows, blank].map((row, index) => {
-        const real = index < rows.length;
-        const update = (patch: Partial<T>) =>
-          onChange(
-            real
-              ? rows.map((r, i) => (i === index ? { ...r, ...patch } : r))
-              : [...rows, { ...blank, ...patch }],
-          );
-        return (
-          <tr key={index} className="group border-b border-border">
-            {children(row, update, real)}
-            <td className="w-8 text-center">
-              {real && (
-                <button
-                  type="button"
-                  className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-fg-muted opacity-0 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100"
-                  aria-label={t("request-kv-remove")}
-                  title={t("request-kv-remove")}
-                  onClick={() => onChange(rows.filter((_, i) => i !== index))}
-                >
-                  <Icon name="action.delete" className="size-3.5" />
-                </button>
-              )}
-            </td>
-          </tr>
-        );
-      })}
-    </DataTable>
   );
 }

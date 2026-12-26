@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { AuthTab } from "./AuthTab";
 import { BodyTab } from "./BodyTab";
 import { CodeEditor } from "./CodeEditor";
+import { TemplateInput } from "../variables/TemplateInput";
 import { KeyValueTable } from "./KeyValueTable";
 import {
   COMMON_HEADERS,
@@ -138,8 +139,9 @@ export function RequestBar({
         </Menu>
       )}
       <span className="h-5 w-px bg-border" />
-      <input
-        className="h-full min-w-0 flex-1 rounded-r-md bg-transparent px-3 font-editor outline-none placeholder:text-fg-muted"
+      <TemplateInput
+        className="h-full min-w-0 flex-1 rounded-r-md font-editor"
+        inputClassName="px-3 outline-none placeholder:text-fg-muted"
         aria-label={t("request-url")}
         placeholder={t(isLlm(draft) ? "llm-url-placeholder" : "request-url-placeholder")}
         spellCheck={false}
@@ -227,6 +229,7 @@ export function RequestTabs({
       {http && (
         <TabsContent value="params" className="flex flex-col gap-4 p-3">
           <KeyValueTable
+            noun="param"
             label={t("request-tab-params")}
             rows={listedParams(http.url, http.params)}
             onChange={(params) =>
@@ -248,6 +251,7 @@ export function RequestTabs({
       )}
       <TabsContent value="headers" className="flex flex-col gap-4 p-3">
         <KeyValueTable
+          noun="header"
           label={t("request-tab-headers")}
           suggestions={COMMON_HEADERS}
           rows={draft.headers ?? []}
@@ -338,9 +342,11 @@ function ImplicitHeaders({
   }, [transport, collectionId, path, draft]);
   if (headers.length === 0) return null;
   return (
-    <section className="flex flex-col gap-1 text-fg-muted">
-      <h2 className="font-semibold">{t("request-headers-implicit")}</h2>
-      <p>{t("request-headers-implicit-hint")}</p>
+    <details className="text-fg-muted">
+      <summary className="w-fit cursor-pointer font-semibold">
+        {t("request-headers-implicit-count", { count: headers.length })}
+      </summary>
+      <p className="py-1">{t("request-headers-implicit-hint")}</p>
       <dl className="grid grid-cols-[minmax(120px,1fr)_2fr] gap-x-4">
         {headers.map((header) => (
           <div key={header.name} className="contents">
@@ -349,6 +355,6 @@ function ImplicitHeaders({
           </div>
         ))}
       </dl>
-    </section>
+    </details>
   );
 }

@@ -39,7 +39,9 @@ describe("aides à la saisie", () => {
     await context.user.click(screen.getByRole("tab", { name: "Body" }));
     const editor = await screen.findByRole("textbox", { name: "Body content" });
     await waitFor(() =>
-      expect(editor.querySelector(".uf-var-undefined")?.textContent).toBe("{{absent}}"),
+      expect(
+        within(editor).getByRole("img", { name: "variable absent, not defined" }).textContent,
+      ).toBe("absent"),
     );
     const view = viewOf(editor);
     type(view, " {{ba");

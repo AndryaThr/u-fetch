@@ -377,6 +377,7 @@ export default function RealtimeView({
               )}
               <TabsContent value="params" className="flex flex-col gap-4 p-3">
                 <KeyValueTable
+                  noun="param"
                   label={t("request-tab-params")}
                   rows={listedParams(typed, draft.params)}
                   onChange={(params) =>
@@ -394,6 +395,7 @@ export default function RealtimeView({
               </TabsContent>
               <TabsContent value="headers" className="p-3">
                 <KeyValueTable
+                  noun="header"
                   label={t("request-tab-headers")}
                   suggestions={COMMON_HEADERS}
                   rows={draft.headers ?? []}

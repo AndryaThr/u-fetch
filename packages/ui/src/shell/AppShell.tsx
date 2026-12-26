@@ -21,6 +21,8 @@ import { Method } from "../ui/method";
 import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
 import { UI_STATE_KEY, type UiState } from "../uiState";
 import { CollectionView } from "../views/CollectionView";
+import { VariableScope } from "../variables/scope";
+import { VariablesDialog } from "../variables/VariablesDialog";
 import { SearchView } from "../views/SearchView";
 import { StartView } from "../views/StartView";
 import { CommandPalette, type PaletteEntry } from "./CommandPalette";
@@ -86,8 +88,19 @@ export function AppShell({
   persist: boolean;
   collection?: string;
 }) {
-  const { i18n, transport, fonts, settings, collections, runs, automations, features, language } =
-    useApp();
+  const {
+    i18n,
+    transport,
+    fonts,
+    settings,
+    collections,
+    runs,
+    automations,
+    features,
+    language,
+    environments,
+  } = useApp();
+  const editing = useSignal(environments.editing);
   const { t } = i18n;
   const [tabs] = useState(() => createTabs(initial.tabs));
   const list = useSignal(tabs.tabs);
@@ -459,21 +472,25 @@ export function AppShell({
                     />
                   )}
                   {active.kind === "request" && (
-                    <RequestView
-                      collectionId={collectionOf(active)!}
-                      requestId={itemTarget(active.key).itemId}
-                      split={split}
-                      onSplitToggle={handlers["split.toggle"]}
-                      onSplitResize={(size) =>
-                        setSplit((s) => (s.size === size ? s : { ...s, size }))
-                      }
-                    />
+                    <VariableScope {...itemTarget(active.key)}>
+                      <RequestView
+                        collectionId={collectionOf(active)!}
+                        requestId={itemTarget(active.key).itemId}
+                        split={split}
+                        onSplitToggle={handlers["split.toggle"]}
+                        onSplitResize={(size) =>
+                          setSplit((s) => (s.size === size ? s : { ...s, size }))
+                        }
+                      />
+                    </VariableScope>
                   )}
                   {active.kind === "automation" && (
-                    <AutomationView
-                      collectionId={collectionOf(active)!}
-                      automationId={itemTarget(active.key).itemId}
-                    />
+                    <VariableScope {...itemTarget(active.key)} runtime>
+                      <AutomationView
+                        collectionId={collectionOf(active)!}
+                        automationId={itemTarget(active.key).itemId}
+                      />
+                    </VariableScope>
                   )}
                 </div>
               ) : (
@@ -498,6 +515,13 @@ export function AppShell({
       )}
       {tool && current && (
         <ToolDialog tool={tool} collectionId={current.id} onClose={() => setTool(undefined)} />
+      )}
+      {editing && (
+        <VariablesDialog
+          collectionId={editing.collectionId}
+          target={editing}
+          onClose={() => environments.edit(undefined)}
+        />
       )}
       <AgentConfirm />
       {paletteOpen && <CommandPalette entries={entries} onClose={() => setPaletteOpen(false)} />}

@@ -24,7 +24,6 @@ request-docs-hint = Le Markdown est pris en charge.
 request-split-label = Redimensionner le volet de réponse
 request-path-hint = Les paramètres écrits `:nom` dans l’URL apparaissent ici.
 request-path-empty = Aucun paramètre de chemin. Écrivez `:nom` dans l’URL pour en créer un.
-request-headers-implicit = Ajoutés automatiquement
 request-headers-implicit-hint = Ces en-têtes sont calculés par le cœur au moment de l’envoi.
 request-header-implicit = En-tête implicite { $name }
 request-header-computed = Calculé à l’envoi
@@ -41,7 +40,7 @@ request-kv-remove = Retirer la ligne
 request-kv-add = Ajouter une ligne
 request-kv-bulk = Édition en masse
 request-kv-bulk-hint = Une paire `nom: valeur` par ligne. Un # en tête désactive la ligne.
-request-kv-empty = Aucune ligne.
+request-kv-empty = Rien pour l’instant.
 
 ## Corps
 request-body-type = Type de corps
@@ -56,7 +55,6 @@ request-body-urlencoded = URL encodée
 request-body-binary = Fichier binaire
 request-body-none-hint = Aucun corps n’est envoyé.
 request-body-content = Contenu du corps
-request-body-form-empty = Aucun champ.
 request-body-field-type = Type
 request-body-field-text = Texte
 request-body-field-file = Fichier
@@ -64,7 +62,6 @@ request-body-content-type = Content-Type (facultatif)
 request-body-src = Fichier
 request-body-src-placeholder = ./collection/chemin/fichier.bin
 request-body-binary-hint = Chemin d’un fichier dans la collection, envoyé tel quel.
-request-body-add-field = Ajouter un champ
 
 ## Réglages de la requête
 request-settings-hint = Un champ vide hérite de la collection, du dossier et de la valeur par défaut.
@@ -149,3 +146,14 @@ snapshot-ignore = JSONPaths ignorés (séparés par des virgules)
 snapshot-ignore-placeholder = $.timestamp, $..id
 snapshot-save = Enregistrer le snapshot
 snapshot-saved = Snapshot enregistré dans { $path }.
+request-kv-add-param = Ajouter un paramètre
+request-kv-add-header = Ajouter un en-tête
+request-kv-add-field = Ajouter un champ
+request-kv-empty-param = Cette requête n’a pas de paramètre.
+request-kv-empty-header = Aucun en-tête en plus des automatiques.
+request-kv-empty-field = Ce formulaire n’a pas de champ.
+request-kv-descriptions = Descriptions
+request-kv-move = Glisser pour déplacer, ou Alt+↑ et Alt+↓ dans la ligne
+request-kv-move-hint = Alt+Haut et Alt+Bas déplacent la ligne.
+request-kv-move-column = Déplacer
+request-headers-implicit-count = Ajoutés automatiquement ({ $count })

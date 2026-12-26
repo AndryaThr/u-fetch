@@ -1,8 +1,8 @@
+import { useEffect, useState } from "react";
 import { useApp } from "../context";
-import { cn } from "../ui/cn";
-import { useTemplate } from "./useTemplate";
+import { useSignal } from "../reactive";
 
-/** Variables de l'URL, avec leur valeur et leur origine, puis l'URL résolue. */
+/** URL après remplacement des variables, si elle en contient. */
 export function UrlVariables({
   collectionId,
   path,
@@ -12,32 +12,35 @@ export function UrlVariables({
   path: string;
   url: string;
 }) {
-  const { t } = useApp().i18n;
-  const { refs, text, describe } = useTemplate(collectionId, path, url);
-  if (refs.length === 0) return null;
+  const { i18n, transport, environments } = useApp();
+  // Un nouvel état (environnement activé, variable modifiée) relance le calcul.
+  const known = useSignal(environments.get(collectionId).state);
+  const [resolved, setResolved] = useState<{ url: string; text: string }>();
+  const templated = url.includes("{{");
+  useEffect(() => {
+    if (!templated) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      transport.resolvePreview(collectionId, path, url).then(
+        ({ text }) => live && setResolved({ url, text }),
+        () => live && setResolved(undefined),
+      );
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [transport, collectionId, path, url, templated, known]);
+  const text = templated ? resolved?.text : undefined;
+  if (!text || text === resolved?.url) return null;
   return (
-    <div
-      className="flex min-w-0 items-center gap-1.5"
-      aria-label={t("variables-preview")}
+    <p
       role="group"
+      aria-label={i18n.t("variables-preview")}
+      title={text}
+      className="truncate font-editor text-fg-muted select-text"
     >
-      {refs.map((ref, index) => (
-        <span
-          key={index}
-          title={describe(ref)}
-          className={cn(
-            "shrink-0 rounded-full border px-2",
-            ref.value === null || ref.value === undefined
-              ? "border-danger text-danger"
-              : "border-border text-accent",
-          )}
-        >
-          {ref.name}
-        </span>
-      ))}
-      <span className="truncate font-editor text-fg-muted" title={text}>
-        {text}
-      </span>
-    </div>
+      {text}
+    </p>
   );
 }

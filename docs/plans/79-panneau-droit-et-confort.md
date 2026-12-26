@@ -54,21 +54,21 @@ B et D d'abord : petits, et utiles tous les jours. Puis C, H, E, F, G et A.
 ## Lot C : variables et tableaux
 
 ### Variables
-- [ ] `{{nom}}` s'affiche comme une pastille colorée portant seulement le nom, sans accolades. Couleur et icône selon l'état : définie, secrète, dynamique, non définie.
-- [ ] Le texte ne change pas : fichiers, copie, collage, recherche et envoi gardent `{{nom}}`. Les accolades reviennent quand le curseur entre dans la pastille.
-- [ ] Survol : valeur, origine, et lien pour la modifier. Taper `{{` propose les variables.
-- [ ] Même rendu partout : URL, paramètres, en-têtes, body, authentification, automatisations. Les champs simples affichent les pastilles au repos et n'ouvrent un éditeur qu'au focus, pour ne pas ralentir les longs tableaux.
-- [ ] Lisible par un lecteur d'écran (« variable nom ») et reconnaissable sans la couleur.
+- [x] `{{nom}}` s'affiche comme une pastille colorée portant seulement le nom, sans accolades. Couleur et icône selon l'état : définie, secrète, dynamique, non définie.
+- [x] Le texte ne change pas : fichiers, copie, collage, recherche et envoi gardent `{{nom}}`. Les accolades reviennent quand le curseur entre dans la pastille.
+- [x] Survol : valeur, origine, et lien pour la modifier. Taper `{{` propose les variables.
+- [x] Même rendu partout : URL, paramètres, en-têtes, body, authentification, automatisations. Les champs simples affichent les pastilles au repos et n'ouvrent un éditeur qu'au focus, pour ne pas ralentir les longs tableaux.
+- [x] Lisible par un lecteur d'écran (« variable nom ») et reconnaissable sans la couleur.
 
 ### Tableaux des paramètres et des en-têtes
 Aujourd'hui, la ligne vide d'ajout répète les titres des colonnes et se confond avec eux.
 
-- [ ] Titres sur un fond distinct, en petites capitales ; lignes avec bordures et champs visibles.
-- [ ] La ligne vide est remplacée par un bouton « Ajouter un paramètre » (ou « un en-tête »). Entrée sur la dernière ligne en ajoute une ; coller plusieurs lignes les crée toutes.
-- [ ] Tableau vide : une phrase et le bouton, sans grille.
-- [ ] Description masquée par défaut, affichable par un bouton ; elle reste visible si une ligne en a une.
-- [ ] Lignes désactivées atténuées, lignes réordonnables, en-têtes ajoutés automatiquement visibles dans un bloc repliable.
-- [ ] Même composant pour les paramètres, les en-têtes, les formulaires et les variables.
+- [x] Titres sur un fond distinct, en petites capitales ; lignes avec bordures et champs visibles.
+- [x] La ligne vide est remplacée par un bouton « Ajouter un paramètre » (ou « un en-tête »). Entrée sur la dernière ligne en ajoute une ; coller plusieurs lignes les crée toutes.
+- [x] Tableau vide : une phrase et le bouton, sans grille.
+- [x] Description masquée par défaut, affichable par un bouton ; elle reste visible si une ligne en a une.
+- [x] Lignes désactivées atténuées, lignes réordonnables, en-têtes ajoutés automatiquement visibles dans un bloc repliable.
+- [x] Même composant pour les paramètres, les en-têtes, les formulaires et les variables.
 
 ## Lot D : erreurs
 - [x] Le bandeau d'erreur se ferme avec un bouton ou Échap ; il disparaît aussi quand l'action réussit.
