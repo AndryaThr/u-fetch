@@ -35,6 +35,7 @@ export function CodeEditor({
   label,
   readOnly = false,
   extensions = [],
+  display,
   ref,
   onChange,
 }: {
@@ -45,6 +46,8 @@ export function CodeEditor({
   readOnly?: boolean;
   /** Aides propres à l'appelant (complétion, diagnostics…), lues à la création. */
   extensions?: Extension;
+  /** Affichage d'une réponse, à la place des réglages de l'éditeur. */
+  display?: Partial<EditorPreferences>;
   /** Vue CodeMirror, pour y envoyer des effets. */
   ref?: Ref<EditorView>;
   onChange?(value: string): void;
@@ -67,7 +70,8 @@ export function CodeEditor({
       live = false;
     };
   }, [wantsVim]);
-  const custom = () => preferenceExtensions(preferences ?? {}, wantsVim ? vim : undefined);
+  const custom = () =>
+    preferenceExtensions({ ...preferences, ...display }, wantsVim ? vim : undefined);
   const initialCustom = useEffectEvent(custom);
   const applyCustom = useEffectEvent(() =>
     view.current?.dispatch({ effects: preferred.current.reconfigure(custom()) }),
@@ -121,7 +125,7 @@ export function CodeEditor({
     view.current?.dispatch({ effects: mode.current.reconfigure(extensionOf(language)) });
   }, [language]);
 
-  useEffect(() => applyCustom(), [preferences, vim]);
+  useEffect(() => applyCustom(), [preferences, display, vim]);
 
   return <div ref={host} className="h-full min-h-0 overflow-hidden" data-zone="editor" />;
 }

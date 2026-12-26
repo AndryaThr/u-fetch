@@ -9,6 +9,7 @@ import { TemplateEditor } from "../request/TemplateEditor";
 import { Button } from "../ui/button";
 import { Input, Select } from "../ui/field";
 import { ErrorText } from "../ui/notice";
+import { PathField } from "../ui/path-field";
 import { useTask } from "../ui/useTask";
 
 const bar = "flex flex-wrap items-center gap-2 border-b border-border p-2";
@@ -41,6 +42,11 @@ export function GrpcPanel({
   }>();
   const [known, setKnown] = useState<GrpcMessage | null>(null);
   const [index, setIndex] = useState(0);
+  const [typedProto, setTypedProto] = useState<string>();
+  const keepProto = (next: string) => {
+    setTypedProto(undefined);
+    if (next.trim() !== proto) patch({ proto: next.trim() || undefined });
+  };
 
   const describe = useEffectEvent(() =>
     transport.grpcDescribe(collectionId, path, draft as never, false),
@@ -105,17 +111,19 @@ export function GrpcPanel({
     <div className="flex h-full min-h-0 flex-col">
       <div className={bar}>
         {/* Écrit à la sortie du champ : chaque lettre lancerait la lecture d'un fichier. */}
-        <Input
-          key={proto}
+        <PathField
           className="min-w-32 flex-1"
+          collectionId={collectionId}
+          extensions={["proto"]}
           aria-label={t("grpc-proto")}
           title={t("grpc-proto")}
           placeholder={t("grpc-proto-placeholder")}
-          defaultValue={proto}
-          onBlur={(e) => {
-            const next = e.target.value.trim();
-            if (next !== proto) patch({ proto: next || undefined });
+          value={typedProto ?? proto}
+          onChange={(next, picked) => {
+            setTypedProto(next);
+            if (picked) keepProto(next);
           }}
+          onBlur={() => typedProto !== undefined && keepProto(typedProto)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.ctrlKey) e.currentTarget.blur();
           }}

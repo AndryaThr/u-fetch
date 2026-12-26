@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../context";
+import { cn } from "../ui/cn";
 import { linesPath } from "./response";
+import { tabSizeOf, type ResponseDisplay } from "./ResponseFormat";
 
 /** Hauteur d'une ligne (px), fixe pour calculer la position sans mesurer. */
 const ROW = 18;
@@ -18,14 +20,17 @@ const MAX_CHUNKS = 8;
  */
 export function VirtualViewer({
   execId,
-  pretty,
+  view,
   lines,
   label,
+  display,
 }: {
   execId: number;
-  pretty: boolean;
+  /** Vue préparée par `responseLines`. */
+  view: string;
   lines: number;
   label: string;
+  display: ResponseDisplay;
 }) {
   const { transport } = useApp();
   const scroller = useRef<HTMLDivElement>(null);
@@ -55,7 +60,7 @@ export function VirtualViewer({
       if (chunks.has(n) || pending.current.has(n)) continue;
       pending.current.add(n);
       transport
-        .readBody(linesPath(execId, n * CHUNK, CHUNK, pretty))
+        .readBody(linesPath(execId, n * CHUNK, CHUNK, view))
         .then((response) => response.json() as Promise<string[]>)
         .then((text) =>
           setChunks((map) => {
@@ -67,7 +72,7 @@ export function VirtualViewer({
         .catch(() => {})
         .finally(() => pending.current.delete(n));
     }
-  }, [transport, chunks, from, to, execId, pretty]);
+  }, [transport, chunks, from, to, execId, view]);
 
   return (
     <div
@@ -76,7 +81,8 @@ export function VirtualViewer({
       tabIndex={0}
       role="region"
       aria-label={label}
-      className="relative h-full overflow-auto"
+      className={cn("relative h-full overflow-auto", !display.lineNumbers && "pl-3")}
+      style={{ tabSize: tabSizeOf(display) }}
       onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
     >
       <div style={{ height: spacer }} />
@@ -85,7 +91,11 @@ export function VirtualViewer({
           const line = first + i;
           return (
             <div key={i} className="flex gap-4 whitespace-pre" style={{ height: ROW }}>
-              <span className="w-16 shrink-0 text-right text-fg-muted select-none">{line + 1}</span>
+              {display.lineNumbers && (
+                <span className="w-16 shrink-0 text-right text-fg-muted select-none">
+                  {line + 1}
+                </span>
+              )}
               <span>{chunks.get(Math.floor(line / CHUNK))?.[line % CHUNK] ?? "…"}</span>
             </div>
           );

@@ -466,6 +466,11 @@ impl Writer {
 /// Réindente un document sans changer ses balises, ses préfixes ni ses commentaires.
 /// Un élément qui contient du texte garde son contenu tel quel.
 pub fn format(text: &str) -> Result<String, CoreError> {
+    format_with(text, "  ")
+}
+
+/// [`format`], avec l'indentation `unit`.
+pub fn format_with(text: &str, unit: &str) -> Result<String, CoreError> {
     #[derive(PartialEq)]
     enum Kind {
         Open,
@@ -527,7 +532,7 @@ pub fn format(text: &str) -> Result<String, CoreError> {
         if copying.is_none() && !blank {
             if !out.is_empty() && !(*kind == Kind::Close && last_open) {
                 out.push('\n');
-                out.push_str(&"  ".repeat(depth));
+                out.push_str(&unit.repeat(depth));
             }
             out.push_str(piece.trim());
             last_open = *kind == Kind::Open;

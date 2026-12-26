@@ -48,7 +48,7 @@ use uf_app_macros::command;
 use uf_core::automation::{
     self, AutoEvent, AutomationReport, Control, Launch, Resumable, RunContext, StepResponse,
 };
-use uf_core::body::BodyReader;
+use uf_core::body::{BodyFormat, BodyReader};
 use uf_core::collections::{
     Added, CloneProgress, CollectionInfo, Collections, GlobalVariable, ImportReport, ItemRef,
 };
@@ -2364,26 +2364,26 @@ async fn response_table(
 #[derive(serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct LinesInfo {
+    /// Nom de la vue, pour en lire les lignes.
+    view: String,
     lines: f64,
     bytes: f64,
 }
 
-/// Prépare la vue par lignes d'un body (reformaté en flux si `pretty` et JSON) ;
-/// les lignes se lisent ensuite par `uf://localhost/lines/{id}?start=&count=&pretty=`.
+/// Prépare la vue par lignes d'un body, mis en forme ou tel que reçu ; les lignes se
+/// lisent ensuite par `uf://localhost/lines/{id}?start=&count=&view=`.
 #[command]
-async fn response_lines(app: App, exec_id: ExecId, pretty: bool) -> Result<LinesInfo, CoreError> {
+async fn response_lines(
+    app: App,
+    exec_id: ExecId,
+    format: Option<BodyFormat>,
+) -> Result<LinesInfo, CoreError> {
     blocking(move || {
         let http = app.state::<Http>();
         let store = http.engine.store();
-        let mut head = [0u8; 64];
-        let head_len = {
-            let mut reader = BodyReader::new(store, exec_id);
-            std::io::Read::read(&mut reader, &mut head).unwrap_or(0)
-        };
-        let pretty = pretty && uf_core::body::looks_like_json(&head[..head_len]);
-        let index = http
+        let (view, index) = http
             .views
-            .open(exec_id, pretty, BodyReader::new(store, exec_id))
+            .open(exec_id, format, BodyReader::new(store, exec_id))
             .map_err(|error| {
                 if error.kind() == std::io::ErrorKind::NotFound {
                     CoreError::new("response-expired")
@@ -2394,6 +2394,7 @@ async fn response_lines(app: App, exec_id: ExecId, pretty: bool) -> Result<Lines
                 }
             })?;
         Ok(LinesInfo {
+            view,
             lines: index.lines() as f64,
             bytes: index.bytes() as f64,
         })
@@ -2401,9 +2402,32 @@ async fn response_lines(app: App, exec_id: ExecId, pretty: bool) -> Result<Lines
     .await
 }
 
-/// Enregistre le body d'une réponse dans un fichier choisi par l'utilisateur.
+/// Body mis en forme, en entier.
 #[command]
-async fn response_save(app: App, exec_id: ExecId, name: String) -> Result<bool, CoreError> {
+async fn response_formatted(
+    app: App,
+    exec_id: ExecId,
+    format: BodyFormat,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let mut out = Vec::new();
+        format
+            .write(response_reader(app.state::<Http>(), exec_id)?, &mut out)
+            .map_err(|_| CoreError::new("response-expired"))?;
+        Ok(String::from_utf8_lossy(&out).into_owned())
+    })
+    .await
+}
+
+/// Enregistre le body d'une réponse, tel que reçu ou mis en forme, dans un fichier
+/// choisi par l'utilisateur.
+#[command]
+async fn response_save(
+    app: App,
+    exec_id: ExecId,
+    name: String,
+    format: Option<BodyFormat>,
+) -> Result<bool, CoreError> {
     blocking(move || {
         let http = app.state::<Http>();
         let saved = app.host().save_file(&name, &mut |path| {
@@ -2414,8 +2438,11 @@ async fn response_save(app: App, exec_id: ExecId, name: String) -> Result<bool, 
             };
             let mut reader = BodyReader::new(http.engine.store(), exec_id);
             let mut file = std::fs::File::create(path).map_err(io_error)?;
-            std::io::copy(&mut reader, &mut file).map_err(io_error)?;
-            Ok(())
+            match format {
+                Some(format) => format.write(reader, file),
+                None => std::io::copy(&mut reader, &mut file).map(drop),
+            }
+            .map_err(io_error)
         })?;
         Ok(saved.is_some())
     })
@@ -4227,22 +4254,23 @@ pub struct BodyChunk {
     pub bytes: Vec<u8>,
 }
 
-/// Lit `/body/{exec_id}?offset=&len=` ou `/lines/{exec_id}?start=&count=&pretty=`
+/// Lit `/body/{exec_id}?offset=&len=` ou `/lines/{exec_id}?start=&count=&view=`
 /// dans le `BodyStore`, jamais un chemin de fichier. `Ok(None)` : inconnu.
 pub fn read_body(app: &App, path: &str, query: &str) -> std::io::Result<Option<BodyChunk>> {
-    let query = |name: &str| {
+    let text = |name: &str| {
         query
             .split('&')
             .filter_map(|kv| kv.split_once('='))
             .find(|(k, _)| *k == name)
-            .and_then(|(_, v)| v.parse::<u64>().ok())
+            .map(|(_, v)| v)
     };
+    let query = |name: &str| text(name).and_then(|v| v.parse::<u64>().ok());
     let http = app.state::<Http>();
     if let Some(id) = path.strip_prefix("/lines/") {
         let index = id
             .parse::<ExecId>()
             .ok()
-            .and_then(|id| http.views.get(id, query("pretty") == Some(1)));
+            .and_then(|id| http.views.get(id, text("view")?));
         let Some(index) = index else { return Ok(None) };
         let start = query("start").unwrap_or(0);
         let count = query("count").unwrap_or(256).min(4096);
@@ -5037,6 +5065,7 @@ pub fn commands() -> Vec<Command> {
         graphql_edit,
         graphql_save_schema,
         response_save,
+        response_formatted,
         history_query,
         history_get,
         history_clear,

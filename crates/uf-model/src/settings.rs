@@ -50,6 +50,11 @@ string_enum! {
 }
 
 string_enum! {
+    /// Indentation d'une réponse mise en forme.
+    pub enum ResponseIndent { Two = "spaces-2", Four = "spaces-4", Tab = "tab" }
+}
+
+string_enum! {
     pub enum PullMode { Merge = "merge", Rebase = "rebase" }
 }
 
@@ -225,6 +230,11 @@ record! {
     pub struct ResponseSettings {
         opt default_view: Option<ResponseView> = "defaultView",
         opt auto_format: Option<bool> = "autoFormat",
+        opt indent: Option<ResponseIndent> = "indent",
+        /// Clés des objets JSON dans l'ordre alphabétique.
+        opt sort_keys: Option<bool> = "sortKeys",
+        opt word_wrap: Option<bool> = "wordWrap",
+        opt line_numbers: Option<bool> = "lineNumbers",
         /// Au-delà, le visualiseur virtuel est utilisé (Mo).
         opt virtual_threshold_mb: Option<u32> = "virtualThresholdMb",
         opt html_preview_scripts: Option<bool> = "htmlPreviewScripts",
@@ -457,6 +467,10 @@ pub fn builtin(version: &str) -> AppSettings {
         response: Some(ResponseSettings {
             default_view: Some(ResponseView::Pretty),
             auto_format: Some(true),
+            indent: Some(ResponseIndent::Two),
+            sort_keys: Some(false),
+            word_wrap: Some(false),
+            line_numbers: Some(true),
             virtual_threshold_mb: Some(5),
             html_preview_scripts: Some(false),
             extra: Default::default(),

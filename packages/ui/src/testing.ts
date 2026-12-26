@@ -12,6 +12,7 @@ import type {
   ExecEvent,
   GitOverview,
   GlobalVariable,
+  BodyFormat,
   ImplicitHeader,
   IndexEntry,
   JsonValue,
@@ -867,7 +868,16 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
         "graphql-urql",
         "graphql-gql",
       ].map((code) => ({ code, label: null })),
-    responseLines: async () => ({ lines: 0, bytes: 0 }),
+    responseLines: async () => ({ view: "raw", lines: 0, bytes: 0 }),
+    responseFormatted: async function (this: Transport, execId: number, format: BodyFormat) {
+      const text = await (await this.readBody(`/body/${execId}`)).text();
+      const unit = { "spaces-2": "  ", "spaces-4": "    ", tab: "\t" }[format.indent];
+      try {
+        return JSON.stringify(JSON.parse(text), null, unit);
+      } catch {
+        return text;
+      }
+    },
     responseGraphql: async () => null,
     responseXml: async () => null,
     responseInspection: async () => null,

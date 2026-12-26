@@ -3,6 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ExecEvent } from "./bindings";
+import type { Transport } from "./transport";
 import { file, health, openRequest, setup, stubLayout } from "./testApp";
 import { fakeRequests } from "./testing";
 
@@ -11,7 +12,12 @@ stubLayout();
 const BODY = '{"b":[1,2]}';
 
 /** Envoie la requête ouverte ; la réponse est `text`. */
-async function answer(settings: Record<string, unknown>, type: string, text: string) {
+async function answer(
+  settings: Record<string, unknown>,
+  type: string,
+  text: string,
+  extra: Partial<Transport> = {},
+) {
   const bytes = new TextEncoder().encode(text);
   const requests = fakeRequests({ [health.path]: file("Health") });
   const context = setup({
@@ -33,6 +39,7 @@ async function answer(settings: Record<string, unknown>, type: string, text: str
       ),
     readBody: async () => new Response(bytes),
     responseTable: async () => ({ columns: ["b"], rows: [["1"]], total: 1, offset: 0 }),
+    ...extra,
   });
   await openRequest(context);
   act(() => context.settings.replace(settings));
@@ -107,6 +114,44 @@ describe("paramètres suivis par l'interface", () => {
   it("sans mise en forme automatique, le JSON s'affiche comme reçu", async () => {
     await answer({ response: { autoFormat: false } }, "application/json", BODY);
     expect(await shown()).toBe(BODY);
+  });
+
+  it("le menu Format vaut pour cette réponse, puis par défaut si on le garde", async () => {
+    const saved: [string, unknown][] = [];
+    const formats: unknown[] = [];
+    const { user } = await answer({}, "application/json", BODY, {
+      settingsSet: async (_scope, key, value) => {
+        saved.push([key, value]);
+        return { value: {}, origin: {}, warnings: [] };
+      },
+      responseSave: async (_id, _name, format) => {
+        formats.push(format);
+        return true;
+      },
+    });
+    const open = (name: string) => user.click(screen.getByRole("button", { name }));
+    await open("Format");
+    await user.click(await screen.findByRole("menuitemradio", { name: "4 spaces" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Wrap long lines" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Sort JSON keys" }));
+    expect(saved).toEqual([]);
+    await user.click(screen.getByRole("menuitem", { name: "Keep as default" }));
+    expect(saved).toEqual([
+      ["response.indent", "spaces-4"],
+      ["response.sortKeys", true],
+      ["response.wordWrap", true],
+    ]);
+    expect(await shown()).toBe(JSON.stringify(JSON.parse(BODY), null, 4));
+    const editor = screen.getByRole("textbox", { name: "Response" });
+    expect(editor.classList.contains("cm-lineWrapping")).toBe(true);
+    await open("Copy or save");
+    await user.click(await screen.findByRole("menuitem", { name: "Save as received…" }));
+    await open("Copy or save");
+    await user.click(await screen.findByRole("menuitem", { name: "Save formatted…" }));
+    expect(formats).toEqual([null, { indent: "spaces-4", sortKeys: true }]);
+    await open("Copy or save");
+    await user.click(await screen.findByRole("menuitem", { name: "Copy as received" }));
+    expect(await navigator.clipboard.readText()).toBe(BODY);
   });
 
   it("les scripts de l'aperçu HTML restent coupés, sauf dans une page isolée", async () => {

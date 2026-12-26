@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 // Seul fichier autorisé à importer Lucide (règle oxlint).
 import {
+  AlignLeft,
   Cable,
   ChevronDown,
   ChevronRight,
@@ -155,6 +156,7 @@ export const icons = {
   "env.manage": Braces,
   "variable.dynamic": Dices,
   "action.code": CodeXml,
+  "action.format": AlignLeft,
   "action.check": Stethoscope,
   "action.run": Play,
   "action.watch": Eye,

@@ -568,3 +568,4 @@ error-settings-address-invalid = «{ $value }» no es una dirección IP, por eje
 error-settings-header-invalid = «{ $value }» no es un nombre de encabezado: letras, cifras y guiones, sin espacios.
 error-settings-file-missing = Elija un archivo.
 error-settings-list-invalid = Lista JSON no válida.
+error-response-too-large-to-copy = Esta respuesta es demasiado grande para el portapapeles (32 MB como máximo). Guárdela en su lugar.

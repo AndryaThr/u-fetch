@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type {
+  BodyFormat,
   CoreError,
   Event as RealtimeEvent,
   JsonValue,
@@ -34,7 +35,15 @@ import { ScriptFrame } from "./ScriptFrame";
 import { VirtualViewer } from "./VirtualViewer";
 import { VisualizerView } from "./VisualizerView";
 import { FaultView, XmlTree } from "./XmlResponse";
+import { Menu, MenuItem, MenuSeparator } from "../ui/menu";
 import { ErrorDetails, ErrorText } from "../ui/notice";
+import {
+  displayOf,
+  editorDisplayOf,
+  FormatMenu,
+  formatOf,
+  type ResponseDisplay,
+} from "./ResponseFormat";
 
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
 const LlmReplyView = lazy(() => import("../llm/LlmReplyView"));
@@ -45,6 +54,8 @@ const PREVIEW_HEAD = `<!doctype html><meta http-equiv="Content-Security-Policy" 
 
 /** Octets lus d'un body affiché en entier ; au-delà du seuil, visualiseur virtuel. */
 const MAX_PREVIEW = 1_000_000;
+/** Au-delà, le presse-papiers fige l'application : il faut enregistrer. */
+const MAX_COPIED = 32 * 1024 * 1024;
 
 const MODES = ["pretty", "raw", "hex", "preview"] as const;
 type Mode = (typeof MODES)[number];
@@ -251,15 +262,38 @@ function Done({
     meta.redirects ? t("request-response-redirects", { count: meta.redirects }) : undefined,
   ].filter(Boolean);
 
-  const save = () => {
-    if (execId === undefined) return;
-    const type = contentType(meta);
-    const extension = languageOf(type) ?? (type.startsWith("text/") ? "txt" : "bin");
+  const type = contentType(meta);
+  const extension = languageOf(type) ?? (type.startsWith("text/") ? "txt" : "bin");
+  const [display, setDisplay] = useState(() => displayOf(settings));
+  const run = (action: () => Promise<unknown>) => {
     setSaveError(undefined);
-    transport
-      .responseSave(execId, `response.${extension === "javascript" ? "js" : extension}`)
-      .catch((reason: CoreError) => setSaveError(reason));
+    action().catch((reason: CoreError) => setSaveError(reason));
   };
+  const save = (format: BodyFormat | null) =>
+    run(() =>
+      transport.responseSave(
+        execId!,
+        `response.${extension === "javascript" ? "js" : extension}`,
+        format,
+      ),
+    );
+  const copy = (format: BodyFormat | null) =>
+    run(async () => {
+      if ((meta.size ?? 0) > MAX_COPIED) throw { code: "response-too-large-to-copy", args: {} };
+      const text = format
+        ? await transport.responseFormatted(execId!, format)
+        : await (await transport.readBody(bodyPath(execId!))).text();
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    });
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const editorDisplay = useMemo(() => editorDisplayOf(display), [display]);
+  const structured = extension === "json" || extension === "xml";
 
   return (
     <Tabs
@@ -359,15 +393,46 @@ function Done({
             </Button>
           </>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("viewer-save")}
-          title={t("viewer-save")}
-          onClick={save}
-        >
-          <Icon name="action.export" />
-        </Button>
+        <FormatMenu
+          display={display}
+          structured={structured}
+          large={(meta.size ?? 0) > threshold}
+          onChange={setDisplay}
+          onError={setSaveError}
+        />
+        {execId !== undefined && (
+          <Menu
+            trigger={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("viewer-export")}
+                title={t("viewer-export")}
+              >
+                <Icon name={copied ? "status.done" : "action.export"} />
+              </Button>
+            }
+          >
+            {extension !== "bin" && (
+              <MenuItem onSelect={() => copy(null)}>{t("viewer-copy-raw")}</MenuItem>
+            )}
+            {structured && (
+              <MenuItem onSelect={() => copy(formatOf(display))}>
+                {t("viewer-copy-formatted")}
+              </MenuItem>
+            )}
+            {extension !== "bin" && <MenuSeparator />}
+            <MenuItem onSelect={() => save(null)}>{t("viewer-save-raw")}</MenuItem>
+            {structured && (
+              <MenuItem onSelect={() => save(formatOf(display))}>
+                {t("viewer-save-formatted")}
+              </MenuItem>
+            )}
+          </Menu>
+        )}
+        <span role="status" className="sr-only">
+          {copied && t("viewer-copied")}
+        </span>
       </PaneHeader>
       <ErrorText error={saveError} className="px-3 py-2" />
       {toolsOpen && execId !== undefined && (
@@ -402,7 +467,7 @@ function Done({
       )}
       {MODES.map((mode) => (
         <TabsContent key={mode} value={mode}>
-          <Body meta={meta} execId={execId} mode={mode} pretty={xml?.pretty} />
+          <Body meta={meta} execId={execId} mode={mode} display={display} />
         </TabsContent>
       ))}
       {xml && (
@@ -423,7 +488,13 @@ function Done({
             />
           </TabsContent>
           <TabsContent value="json">
-            <CodeEditor readOnly label={t("viewer-tab-json")} language="json" value={xml.json} />
+            <CodeEditor
+              readOnly
+              label={t("viewer-tab-json")}
+              language="json"
+              value={xml.json}
+              display={editorDisplay}
+            />
           </TabsContent>
         </>
       )}
@@ -557,41 +628,48 @@ function Timings({ meta }: { meta: ResponseMeta }) {
 interface BodyProps {
   meta: ResponseMeta;
   mode: Mode;
-  /** Texte déjà mis en forme par le cœur (XML). */
-  pretty?: string;
+  display: ResponseDisplay;
 }
 
 function Body({ execId, ...props }: BodyProps & { execId?: number }) {
-  const { i18n, settings } = useApp();
-  const { t } = i18n;
-  const { meta, mode } = props;
+  const { t } = useApp().i18n;
+  const { meta, mode, display } = props;
   const size = meta.size ?? 0;
   const threshold = useThreshold();
-  const format = settings.get<boolean>("response.autoFormat") !== false;
   if (size === 0) return <p className="p-3 text-fg-muted">{t("request-response-body-empty")}</p>;
   if (execId === undefined) return null;
   return size > threshold && (mode === "pretty" || mode === "raw") ? (
-    <LargeBody execId={execId} pretty={mode === "pretty" && format} />
+    <LargeBody execId={execId} mode={mode} display={display} />
   ) : (
-    <SmallBody {...props} execId={execId} format={format} />
+    <SmallBody {...props} execId={execId} />
   );
 }
 
-function LargeBody({ execId, pretty }: { execId: number; pretty: boolean }) {
+function LargeBody({
+  execId,
+  mode,
+  display,
+}: {
+  execId: number;
+  mode: "pretty" | "raw";
+  display: ResponseDisplay;
+}) {
   const { i18n, transport } = useApp();
   const { t } = i18n;
   const [info, setInfo] = useState<LinesInfo>();
   const [error, setError] = useState<CoreError>();
+  const { autoFormat, indent, sortKeys } = display;
+  const pretty = mode === "pretty" && autoFormat;
   useEffect(() => {
     let live = true;
     transport
-      .responseLines(execId, pretty)
+      .responseLines(execId, pretty ? { indent, sortKeys } : null)
       .then((value) => live && setInfo(value))
       .catch((reason: CoreError) => live && setError(reason));
     return () => {
       live = false;
     };
-  }, [transport, execId, pretty]);
+  }, [transport, execId, pretty, indent, sortKeys]);
   if (error) {
     return (
       <p role="alert" className="p-3 text-danger">
@@ -602,27 +680,40 @@ function LargeBody({ execId, pretty }: { execId: number; pretty: boolean }) {
   if (!info) return <p className="p-3 text-fg-muted">{t("viewer-indexing")}</p>;
   return (
     <VirtualViewer
+      key={info.view}
       execId={execId}
-      pretty={pretty}
+      view={info.view}
       lines={info.lines ?? 0}
-      label={t(pretty ? "viewer-tab-pretty" : "viewer-tab-raw")}
+      label={t(mode === "pretty" ? "viewer-tab-pretty" : "viewer-tab-raw")}
+      display={display}
     />
   );
 }
 
-function SmallBody({
-  meta,
-  execId,
-  mode,
-  pretty,
-  format,
-}: BodyProps & { execId: number; format: boolean }) {
+function SmallBody({ meta, execId, mode, display }: BodyProps & { execId: number }) {
   const { i18n, language, settings, transport } = useApp();
   const { t } = i18n;
   const size = meta.size ?? 0;
   const [bytes, setBytes] = useState<Uint8Array>();
+  const [pretty, setPretty] = useState<string>();
+  const { autoFormat, indent, sortKeys } = display;
+  const type = contentType(meta);
+  // Réponse GraphQL incrémentale, réunie en un seul JSON (plan 45).
+  const spoken = type.startsWith("multipart/mixed") ? "json" : languageOf(type);
+  // Le cœur met en forme : un grand nombre garde tous ses chiffres.
+  const formatted = mode === "pretty" && autoFormat;
   const [error, setError] = useState<string>();
   useEffect(() => {
+    if (formatted) {
+      let live = true;
+      transport.responseFormatted(execId, { indent, sortKeys }).then(
+        (value) => live && setPretty(value),
+        (reason: CoreError) => live && setError(i18n.error(reason)),
+      );
+      return () => {
+        live = false;
+      };
+    }
     const controller = new AbortController();
     transport
       .readBody(bodyPath(execId, 0, Math.min(size, MAX_PREVIEW)), controller.signal)
@@ -636,20 +727,13 @@ function SmallBody({
         }
       });
     return () => controller.abort();
-  }, [transport, execId, size]);
+  }, [transport, i18n, execId, size, formatted, indent, sortKeys]);
   const text = useMemo(() => {
+    if (formatted) return pretty ?? "";
     if (!bytes) return "";
-    if (mode === "hex") return hexDump(bytes);
-    const raw = new TextDecoder().decode(bytes);
-    // L'aperçu montre la page reçue, jamais un JSON mis en forme.
-    if (mode === "raw" || mode === "preview" || !format) return raw;
-    if (mode === "pretty" && pretty !== undefined) return pretty;
-    try {
-      return JSON.stringify(JSON.parse(raw), null, 2);
-    } catch {
-      return raw;
-    }
-  }, [bytes, mode, pretty, format]);
+    return mode === "hex" ? hexDump(bytes) : new TextDecoder().decode(bytes);
+  }, [bytes, mode, pretty, formatted]);
+  const editorDisplay = useMemo(() => editorDisplayOf(display), [display]);
 
   if (error) {
     return (
@@ -658,10 +742,11 @@ function SmallBody({
       </p>
     );
   }
-  if (!bytes) return <p className="p-3 text-fg-muted">{t("request-response-loading-body")}</p>;
+  if (formatted ? pretty === undefined : !bytes)
+    return <p className="p-3 text-fg-muted">{t("request-response-loading-body")}</p>;
   return (
     <div className="flex h-full flex-col">
-      {bytes.byteLength < size && (
+      {!formatted && bytes && bytes.byteLength < size && (
         <p className="px-3 py-1.5 text-warning">
           {t("request-response-truncated", {
             shown: formatSize(bytes.byteLength, language),
@@ -688,15 +773,9 @@ function SmallBody({
           <CodeEditor
             readOnly
             label={t("request-response")}
-            language={
-              mode !== "pretty"
-                ? undefined
-                : // Réponse GraphQL incrémentale, réunie en un seul JSON (plan 45).
-                  contentType(meta).startsWith("multipart/mixed")
-                  ? "json"
-                  : languageOf(contentType(meta))
-            }
+            language={mode === "pretty" ? spoken : undefined}
             value={text}
+            display={editorDisplay}
           />
         )}
       </div>

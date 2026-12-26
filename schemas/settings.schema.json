@@ -436,6 +436,19 @@
         "autoFormat": {
           "type": "boolean"
         },
+        "indent": {
+          "$ref": "#/$defs/ResponseIndent"
+        },
+        "sortKeys": {
+          "description": "Clés des objets JSON dans l'ordre alphabétique.",
+          "type": "boolean"
+        },
+        "wordWrap": {
+          "type": "boolean"
+        },
+        "lineNumbers": {
+          "type": "boolean"
+        },
         "virtualThresholdMb": {
           "description": "Au-delà, le visualiseur virtuel est utilisé (Mo).",
           "type": "integer",
@@ -455,6 +468,15 @@
         "raw",
         "preview",
         "table"
+      ]
+    },
+    "ResponseIndent": {
+      "description": "Indentation d'une réponse mise en forme.",
+      "type": "string",
+      "enum": [
+        "spaces-2",
+        "spaces-4",
+        "tab"
       ]
     },
     "HistorySettings": {

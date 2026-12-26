@@ -11,6 +11,8 @@ export interface EditorPreferences {
   vimMode?: boolean;
   closeBrackets?: boolean;
   formatJsonOnPaste?: boolean;
+  /** Absent des paramètres de l'éditeur : seules les réponses peuvent les masquer. */
+  lineNumbers?: boolean;
 }
 
 const JSON_NAME = json().language.name;
@@ -51,6 +53,9 @@ export function preferenceExtensions(preferences: EditorPreferences, vim?: Exten
     EditorState.tabSize.of(tabSize),
     indentUnit.of(unit),
     preferences.wordWrap ? EditorView.lineWrapping : [],
+    preferences.lineNumbers === false
+      ? EditorView.theme({ ".cm-lineNumbers": { display: "none !important" } })
+      : [],
     // `basicSetup` ferme les parenthèses : une liste vide l'en empêche.
     preferences.closeBrackets === false
       ? Prec.highest(EditorState.languageData.of(() => [{ closeBrackets: { brackets: [] } }]))

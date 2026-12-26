@@ -131,6 +131,16 @@ export type AutomationStart = {
 	resume: boolean,
 };
 
+/**  Mise en forme demandée par l'utilisateur (plan 79, lot E). */
+export type BodyFormat = {
+	indent: BodyIndent,
+	/**  Clés JSON triées, au plus jusqu'à 64 Mo. */
+	sortKeys: boolean,
+};
+
+/**  Indentation d'un body mis en forme. */
+export type BodyIndent = "spaces-2" | "spaces-4" | "tab";
+
 export type BranchRow = {
 	name: string,
 	current: boolean,
@@ -1027,6 +1037,8 @@ export type Layer = "builtin" | "install" | "user" | "collection" | "folder" | "
 
 /**  Nombre de lignes et taille d'une vue par lignes. */
 export type LinesInfo = {
+	/**  Nom de la vue, pour en lire les lignes. */
+	view: string,
 	lines: number | null,
 	bytes: number | null,
 };
@@ -2348,10 +2360,10 @@ export const createCommands = (invoke: Invoke) => ({
 	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */
 	responseTable: (execId: number, path: string | null, offset: number | null, limit: number | null) => invoke("response_table", { execId, path, offset, limit }) as Promise<TablePage>,
 	/**
-	 * Prépare la vue par lignes d'un body (reformaté en flux si `pretty` et JSON) ;
-	 * les lignes se lisent ensuite par `uf://localhost/lines/{id}?start=&count=&pretty=`.
+	 * Prépare la vue par lignes d'un body, mis en forme ou tel que reçu ; les lignes se
+	 * lisent ensuite par `uf://localhost/lines/{id}?start=&count=&view=`.
 	 */
-	responseLines: (execId: number, pretty: boolean) => invoke("response_lines", { execId, pretty }) as Promise<LinesInfo>,
+	responseLines: (execId: number, format: BodyFormat | null) => invoke("response_lines", { execId, format }) as Promise<LinesInfo>,
 	/** `data` et `errors` d'une réponse GraphQL (positions et chemins des erreurs). */
 	responseGraphql: (execId: number) => invoke("response_graphql", { execId }) as Promise<GraphqlParts | null>,
 	/**
@@ -2394,8 +2406,13 @@ export const createCommands = (invoke: Invoke) => ({
 	graphqlEdit: (schema: string, query: string, operation: string | null, edit: GraphqlEdit) => invoke("graphql_edit", { schema, query, operation, edit }) as Promise<string>,
 	/** Enregistre un SDL dans `specs/` de la collection ; renvoie son chemin. */
 	graphqlSaveSchema: (collectionId: string, name: string, sdl: string) => invoke("graphql_save_schema", { collectionId, name, sdl }) as Promise<string>,
-	/** Enregistre le body d'une réponse dans un fichier choisi par l'utilisateur. */
-	responseSave: (execId: number, name: string) => invoke("response_save", { execId, name }) as Promise<boolean>,
+	/**
+	 * Enregistre le body d'une réponse, tel que reçu ou mis en forme, dans un fichier
+	 * choisi par l'utilisateur.
+	 */
+	responseSave: (execId: number, name: string, format: BodyFormat | null) => invoke("response_save", { execId, name, format }) as Promise<boolean>,
+	/** Body mis en forme, en entier. */
+	responseFormatted: (execId: number, format: BodyFormat) => invoke("response_formatted", { execId, format }) as Promise<string>,
 	/** Recherche dans l'historique de la collection (FTS5 + filtres). */
 	historyQuery: (collectionId: string, query: HistoryQuery) => invoke("history_query", { collectionId, query }) as Promise<HistoryRow[]>,
 	/** Détail décodé d'une entrée d'historique. */

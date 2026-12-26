@@ -10,6 +10,9 @@ use std::io::{self, BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use serde::Deserialize;
+use serde_json::value::RawValue;
+
 /// Lignes entre deux points de l'index.
 pub const STRIDE: u64 = 256;
 
@@ -110,10 +113,163 @@ pub fn looks_like_json(head: &[u8]) -> bool {
     )
 }
 
-/// Reformate du JSON **en flux** (indentation de 2 espaces) sans construire d'arbre :
+/// Au-delà, un body n'est ni trié ni reformaté en XML : il faut l'avoir en mémoire.
+const MAX_IN_MEMORY: u64 = 64 * 1024 * 1024;
+
+/// Indentation d'un body mis en forme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum BodyIndent {
+    #[default]
+    #[serde(rename = "spaces-2")]
+    Two,
+    #[serde(rename = "spaces-4")]
+    Four,
+    #[serde(rename = "tab")]
+    Tab,
+}
+
+/// Mise en forme demandée par l'utilisateur (plan 79, lot E).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct BodyFormat {
+    pub indent: BodyIndent,
+    /// Clés JSON triées, au plus jusqu'à 64 Mo.
+    pub sort_keys: bool,
+}
+
+impl BodyFormat {
+    fn unit(self) -> &'static str {
+        match self.indent {
+            BodyIndent::Two => "  ",
+            BodyIndent::Four => "    ",
+            BodyIndent::Tab => "\t",
+        }
+    }
+
+    /// Nom de la vue par lignes de ce format.
+    fn view(format: Option<Self>) -> String {
+        match format {
+            None => "raw".to_owned(),
+            Some(Self { indent, sort_keys }) => {
+                let sorted = if sort_keys { "-sorted" } else { "" };
+                format!("{indent:?}{sorted}").to_lowercase()
+            }
+        }
+    }
+
+    /// Écrit `input` mis en forme : JSON en flux, XML en mémoire. Tout le reste, et un
+    /// document illisible, est recopié sans changement.
+    pub fn write(self, mut input: impl Read, mut output: impl Write) -> io::Result<()> {
+        let mut head = Vec::new();
+        input.by_ref().take(1024).read_to_end(&mut head)?;
+        let first = head
+            .strip_prefix(b"\xEF\xBB\xBF")
+            .unwrap_or(&head)
+            .iter()
+            .find(|byte| !byte.is_ascii_whitespace());
+        let json = looks_like_json(&head);
+        let xml = first == Some(&b'<');
+        if (json && self.sort_keys) || xml {
+            let left = MAX_IN_MEMORY - head.len() as u64;
+            input.by_ref().take(left).read_to_end(&mut head)?;
+            if (head.len() as u64) < MAX_IN_MEMORY {
+                if json && let Some(sorted) = sort_json(&head) {
+                    return pretty_json_stream(sorted.as_slice(), output, self.unit());
+                }
+                if xml
+                    && let Ok(text) =
+                        uf_soap::xml::format_with(&uf_soap::xml::decode(&head), self.unit())
+                {
+                    return output.write_all(text.as_bytes());
+                }
+            }
+        }
+        let mut input = head.as_slice().chain(input);
+        if json {
+            return pretty_json_stream(input, output, self.unit());
+        }
+        io::copy(&mut input, &mut output)?;
+        output.flush()
+    }
+}
+
+/// Objet JSON dont chaque valeur garde son texte : ni un grand nombre ni une clé en
+/// double ne se perd.
+struct Members<'a>(Vec<(String, &'a RawValue)>);
+
+impl<'de: 'a, 'a> Deserialize<'de> for Members<'a> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = Vec<(String, &'de RawValue)>;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("un objet")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut out = Vec::new();
+                while let Some(entry) = map.next_entry()? {
+                    out.push(entry);
+                }
+                Ok(out)
+            }
+        }
+        deserializer.deserialize_map(Visitor).map(Members)
+    }
+}
+
+/// Profondeur au-delà de laquelle les clés gardent leur ordre.
+const MAX_SORTED_DEPTH: usize = 100;
+
+/// Même JSON, clés triées à tous les niveaux ; `None` s'il est invalide.
+fn sort_json(bytes: &[u8]) -> Option<Vec<u8>> {
+    fn write(raw: &str, depth: usize, out: &mut Vec<u8>) -> serde_json::Result<()> {
+        let raw = raw.trim();
+        if depth > MAX_SORTED_DEPTH {
+            out.extend_from_slice(raw.as_bytes());
+        } else if raw.starts_with('{') {
+            let Members(mut members) = serde_json::from_str(raw)?;
+            // Tri stable : deux clés égales gardent leur ordre.
+            members.sort_by(|a, b| a.0.cmp(&b.0));
+            out.push(b'{');
+            for (index, (key, value)) in members.into_iter().enumerate() {
+                if index > 0 {
+                    out.push(b',');
+                }
+                serde_json::to_writer(&mut *out, &key)?;
+                out.push(b':');
+                write(value.get(), depth + 1, out)?;
+            }
+            out.push(b'}');
+        } else if raw.starts_with('[') {
+            let items: Vec<&RawValue> = serde_json::from_str(raw)?;
+            out.push(b'[');
+            for (index, value) in items.into_iter().enumerate() {
+                if index > 0 {
+                    out.push(b',');
+                }
+                write(value.get(), depth + 1, out)?;
+            }
+            out.push(b']');
+        } else {
+            out.extend_from_slice(raw.as_bytes());
+        }
+        Ok(())
+    }
+    let text = std::str::from_utf8(bytes).ok()?;
+    let mut out = Vec::with_capacity(bytes.len());
+    write(text.trim_start_matches('\u{feff}'), 0, &mut out).ok()?;
+    Some(out)
+}
+
+/// Reformate du JSON **en flux** (indentation `unit`) sans construire d'arbre :
 /// mémoire constante quelle que soit la taille. Un JSON invalide est reformaté au
 /// mieux (le texte n'est jamais perdu, seuls les blancs hors chaînes changent).
-pub fn pretty_json_stream(input: impl Read, output: impl Write) -> io::Result<()> {
+pub fn pretty_json_stream(input: impl Read, output: impl Write, unit: &str) -> io::Result<()> {
     let mut reader = BufReader::with_capacity(1 << 16, input);
     let mut out = BufWriter::with_capacity(1 << 16, output);
     let mut depth: usize = 0;
@@ -126,7 +282,7 @@ pub fn pretty_json_stream(input: impl Read, output: impl Write) -> io::Result<()
     let newline = |out: &mut BufWriter<_>, depth: usize| -> io::Result<()> {
         out.write_all(b"\n")?;
         for _ in 0..depth {
-            out.write_all(b"  ")?;
+            out.write_all(unit.as_bytes())?;
         }
         Ok(())
     };
@@ -203,8 +359,8 @@ pub fn pretty_json_stream(input: impl Read, output: impl Write) -> io::Result<()
     out.flush()
 }
 
-/// Vues ouvertes, de la plus ancienne à la plus récente, par `(exec, pretty)`.
-type Views = VecDeque<((u32, bool), Arc<LineIndex>)>;
+/// Vues ouvertes, de la plus ancienne à la plus récente, par envoi et par format.
+type Views = VecDeque<((u32, String), Arc<LineIndex>)>;
 
 /// Lecteur séquentiel du body `id` du [`BodyStore`](uf_exec::body::BodyStore), par blocs de 1 Mo.
 #[derive(Debug)]
@@ -250,7 +406,7 @@ impl Read for BodyReader<'_> {
 }
 
 /// Vues par lignes des gros bodies (visualiseur virtuel) : un fichier texte
-/// (reformaté ou brut) et son [`LineIndex`] par `(exec, pretty)`. Les plus anciennes
+/// (reformaté ou brut) et son [`LineIndex`] par envoi et par format. Les plus anciennes
 /// sont oubliées au-delà de `max`, et leur fichier supprimé ; le dossier est
 /// supprimé à la destruction.
 #[derive(Debug)]
@@ -273,27 +429,30 @@ impl LineViews {
         self.views.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Vue existante.
-    pub fn get(&self, exec: u32, pretty: bool) -> Option<Arc<LineIndex>> {
+    /// Vue existante, désignée par le nom que rend [`LineViews::open`].
+    pub fn get(&self, exec: u32, view: &str) -> Option<Arc<LineIndex>> {
         self.views()
             .iter()
-            .find(|(key, _)| *key == (exec, pretty))
+            .find(|((id, name), _)| *id == exec && name == view)
             .map(|(_, index)| index.clone())
     }
 
-    /// Vue de `source` (reformatée en JSON si `pretty`), créée au premier appel.
-    pub fn open(&self, exec: u32, pretty: bool, source: impl Read) -> io::Result<Arc<LineIndex>> {
-        if let Some(index) = self.get(exec, pretty) {
-            return Ok(index);
+    /// Vue de `source`, mise en forme si `format`, créée au premier appel ; et son nom.
+    pub fn open(
+        &self,
+        exec: u32,
+        format: Option<BodyFormat>,
+        source: impl Read,
+    ) -> io::Result<(String, Arc<LineIndex>)> {
+        let view = BodyFormat::view(format);
+        if let Some(index) = self.get(exec, &view) {
+            return Ok((view, index));
         }
         std::fs::create_dir_all(&self.dir)?;
-        let path = self.dir.join(format!(
-            "{exec}-{}.txt",
-            if pretty { "pretty" } else { "raw" }
-        ));
+        let path = self.dir.join(format!("{exec}-{view}.txt"));
         let file = File::create(&path)?;
-        if pretty {
-            pretty_json_stream(source, file)?;
+        if let Some(format) = format {
+            format.write(source, file)?;
         } else {
             let mut writer = BufWriter::new(file);
             io::copy(&mut BufReader::new(source), &mut writer)?;
@@ -301,13 +460,13 @@ impl LineViews {
         }
         let index = Arc::new(LineIndex::build(&path)?);
         let mut views = self.views();
-        views.push_back(((exec, pretty), index.clone()));
+        views.push_back(((exec, view.clone()), index.clone()));
         while views.len() > self.max {
             if let Some((_, old)) = views.pop_front() {
                 let _ = std::fs::remove_file(old.path());
             }
         }
-        Ok(index)
+        Ok((view, index))
     }
 }
 
@@ -344,7 +503,7 @@ mod tests {
 
     fn pretty(text: &str) -> String {
         let mut out = Vec::new();
-        pretty_json_stream(text.as_bytes(), &mut out).unwrap();
+        pretty_json_stream(text.as_bytes(), &mut out, "  ").unwrap();
         String::from_utf8(out).unwrap()
     }
 
@@ -379,17 +538,55 @@ mod tests {
     }
 
     #[test]
+    fn a_format_changes_blanks_and_order_only() {
+        let write = |text: &str, indent, sort_keys| {
+            let mut out = Vec::new();
+            BodyFormat { indent, sort_keys }
+                .write(text.as_bytes(), &mut out)
+                .unwrap();
+            String::from_utf8(out).unwrap()
+        };
+        let text = r#"{"b":12345678901234567890,"a":{"d":1.50,"c":[{"z":1,"y":2}]},"a":0}"#;
+        assert_eq!(
+            write(text, BodyIndent::Tab, true),
+            "{\n\t\"a\": {\n\t\t\"c\": [\n\t\t\t{\n\t\t\t\t\"y\": 2,\n\t\t\t\t\"z\": 1\n\t\t\t}\n\t\t],\n\t\t\"d\": 1.50\n\t},\n\t\"a\": 0,\n\t\"b\": 12345678901234567890\n}"
+        );
+        assert!(
+            write(text, BodyIndent::Four, false).starts_with("{\n    \"b\": 12345678901234567890")
+        );
+        // Un JSON invalide se lit quand même, sans tri.
+        assert_eq!(
+            write("{\"b\":1,", BodyIndent::Two, true),
+            "{\n  \"b\": 1,\n  "
+        );
+        assert_eq!(
+            write("<a><b/></a>", BodyIndent::Four, true),
+            "<a>\n    <b/>\n</a>\n"
+        );
+        for same in ["plain { text", "<br>", ""] {
+            assert_eq!(write(same, BodyIndent::Two, true), same);
+        }
+        let deep = "[".repeat(5000);
+        assert!(write(&deep, BodyIndent::Two, true).starts_with('['));
+    }
+
+    #[test]
     fn line_views_keep_a_bounded_number_of_files() {
         let dir = std::env::temp_dir().join(format!("uf-views-{}", std::process::id()));
         let views = LineViews::new(dir.clone(), 2);
-        let first = views.open(1, true, br#"{"a":[1,2]}"#.as_slice()).unwrap();
+        let pretty = Some(BodyFormat::default());
+        let source = br#"{"a":[1,2]}"#.as_slice();
+        let (name, first) = views.open(1, pretty, source).unwrap();
         assert_eq!(first.lines(), 6);
         assert_eq!(first.read(1, 1).unwrap(), [r#"  "a": ["#]);
-        let raw = views.open(1, false, b"x\ny".as_slice()).unwrap();
+        let (_, raw) = views.open(1, None, b"x\ny".as_slice()).unwrap();
         assert_eq!(raw.read(0, 5).unwrap(), ["x", "y"]);
-        assert!(views.get(1, true).is_some());
-        views.open(2, false, b"z".as_slice()).unwrap();
-        assert!(views.get(1, true).is_none(), "la plus ancienne est oubliée");
+        assert!(views.get(1, &name).is_some());
+        views.open(2, None, b"z".as_slice()).unwrap();
+        assert!(
+            views.get(1, &name).is_none(),
+            "la plus ancienne est oubliée"
+        );
         assert!(!first.path().exists());
         drop(views);
         assert!(!dir.exists());

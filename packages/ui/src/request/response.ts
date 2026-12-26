@@ -78,12 +78,8 @@ export function reduceResponse(state: ResponseViewState, event: ExecEvent): Resp
 }
 
 /** Chemin (`readBody`) d'une fenêtre de lignes d'une vue préparée par `responseLines`. */
-export function linesPath(execId: number, start: number, count: number, pretty: boolean): string {
-  const query = new URLSearchParams({
-    start: String(start),
-    count: String(count),
-    pretty: pretty ? "1" : "0",
-  });
+export function linesPath(execId: number, start: number, count: number, view: string): string {
+  const query = new URLSearchParams({ start: String(start), count: String(count), view });
   return `/lines/${execId}?${query.toString()}`;
 }
 

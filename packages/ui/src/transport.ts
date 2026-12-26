@@ -122,6 +122,7 @@ import type {
   PluginInfo,
   PluginOffer,
   PathCheck,
+  BodyFormat,
 } from "./bindings";
 import type { Feature } from "./features";
 
@@ -456,9 +457,11 @@ export interface Transport {
   /** Adresse de `frame.html`, que l'hôte sert avec sa propre politique (`ScriptFrame`). */
   frame: string;
   /** Prépare la vue par lignes d'un gros body (lue ensuite par `linesPath`). */
-  responseLines(execId: number, pretty: boolean): Promise<LinesInfo>;
+  responseLines(execId: number, format: BodyFormat | null): Promise<LinesInfo>;
+  /** Body mis en forme, en entier. */
+  responseFormatted(execId: number, format: BodyFormat): Promise<string>;
   /** Enregistre le body dans un fichier choisi par l'utilisateur ; faux si annulé. */
-  responseSave(execId: number, name: string): Promise<boolean>;
+  responseSave(execId: number, name: string, format: BodyFormat | null): Promise<boolean>;
   /** SDL du schéma d'une requête GraphQL : fichier `schema:` ou introspection (plan 20). */
   graphqlSchema(collectionId: string, path: string, request: JsonValue): Promise<string>;
   /** Diagnostics de la requête et des variables (rendues), contre `schema` s'il est donné. */
