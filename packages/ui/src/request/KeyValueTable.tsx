@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { Button } from "../ui/button";
@@ -34,6 +34,7 @@ export function KeyValueTable({
   label,
   noun,
   onBlame,
+  problem,
 }: {
   rows: readonly KeyValueDraft[];
   onChange(rows: KeyValueDraft[]): void;
@@ -44,6 +45,8 @@ export function KeyValueTable({
   noun?: "param" | "header" | "field";
   /** Ouvre l'historique du champ nommé par `name`. */
   onBlame?(name: string): void;
+  /** Erreur d'une ligne, affichée dessous. */
+  problem?(index: number): ReactNode;
 }) {
   const { t } = useApp().i18n;
   const listId = useId();
@@ -125,6 +128,7 @@ export function KeyValueTable({
               </button>
             ))
         }
+        problem={problem}
         onChange={onChange}
       >
         {(row, update) => (

@@ -13,17 +13,19 @@ import { Button } from "../ui/button";
 import { Choices } from "../ui/choice";
 import { cn } from "../ui/cn";
 import { ColorPicker } from "../ui/color";
-import { Input, Select, Textarea } from "../ui/field";
+import { Input, Select } from "../ui/field";
 import { Pane } from "../ui/pane";
+import { PathField } from "../ui/path-field";
 import { Split } from "../ui/split";
 import { Switch } from "../ui/switch";
 import { AgentServer } from "./AgentServer";
+import { ListSetting } from "./ListSetting";
 import { CATEGORY_FEATURE, PAGES, pageOf, type PageId } from "./pages";
 import { fields, labelId, type Field } from "./settings";
 import { ErrorText } from "../ui/notice";
 
 /** Réglages dont la valeur tient toute la largeur, sous leur libellé. */
-const WIDE = new Set(["general.colorScheme", "general.style"]);
+const WIDE = new Set(["general.colorScheme", "general.style", "general.collections.defaultFolder"]);
 /** Au-delà, une liste déroulante. */
 const FEW = 5;
 
@@ -202,10 +204,15 @@ function SettingRow({ field, onEditSchemes }: { field: Field; onEditSchemes(): v
   const label = labelId(field.path);
   const origin = settings.origin(field.path);
   const wide = WIDE.has(field.path) || field.kind === "list";
+  // Une liste n'est pas un champ : son libellé la nomme sans la viser.
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
       <div className="min-w-56 flex-1">
-        {isChoice(field) ? <span>{t(label)}</span> : <label htmlFor={id}>{t(label)}</label>}
+        {isChoice(field) || field.kind === "list" ? (
+          <span>{t(label)}</span>
+        ) : (
+          <label htmlFor={id}>{t(label)}</label>
+        )}
         <p id={`${id}-help`} className="text-fg-muted">
           {t(`${label}-help`)}
           {origin && ` ${t("settings-origin", { layer: t(`layer-${origin}`) })}`}
@@ -235,7 +242,6 @@ function Widget({ field, id }: { field: Field; id: string }) {
   const installed = useSignal(systemFonts);
   const themeList = useSignal(themes.list);
   const custom = useSignal(themes.custom);
-  const [listError, setListError] = useState(false);
   const { path, kind } = field;
   const value = settings.get<unknown>(path);
   const save = (next: unknown) => void settings.set(path, next).catch(() => {});
@@ -347,37 +353,17 @@ function Widget({ field, id }: { field: Field; id: string }) {
       />
     );
   }
-  if (kind === "list") {
-    const text = JSON.stringify(value ?? [], null, 2);
+  if (kind === "list") return <ListSetting path={path} id={id} describedBy={describedBy} />;
+  if (path === "general.collections.defaultFolder")
     return (
-      <div className="flex w-full flex-col gap-1">
-        <Textarea
-          key={text}
-          id={id}
-          aria-describedby={describedBy}
-          aria-invalid={listError}
-          className="w-full font-editor"
-          rows={Math.min(10, text.split("\n").length + 1)}
-          defaultValue={text}
-          onBlur={(e) => {
-            if (e.target.value === text) return;
-            try {
-              const next: unknown = JSON.parse(e.target.value);
-              setListError(!Array.isArray(next));
-              if (Array.isArray(next)) save(next);
-            } catch {
-              setListError(true);
-            }
-          }}
-        />
-        {listError && (
-          <p role="alert" className="text-danger">
-            {t("settings-list-invalid")}
-          </p>
-        )}
-      </div>
+      <FolderSetting
+        key={String(value ?? "")}
+        id={id}
+        describedBy={describedBy}
+        value={String(value ?? "")}
+        onSave={save}
+      />
     );
-  }
   const text = value === undefined || value === null ? "" : String(value);
   return (
     <Input
@@ -394,6 +380,56 @@ function Widget({ field, id }: { field: Field; id: string }) {
         else if (next.trim() !== "" && Number.isFinite(Number(next))) save(Number(next));
         else e.target.value = text;
       }}
+    />
+  );
+}
+
+/** Dossier écrit en entier ; `~` n'est qu'une façon de l'écrire dans le fichier. */
+function FolderSetting({
+  id,
+  describedBy,
+  value,
+  onSave,
+}: {
+  id: string;
+  describedBy: string;
+  value: string;
+  onSave(value: string): void;
+}) {
+  const { transport } = useApp();
+  const [text, setText] = useState(value);
+  const [initial, setInitial] = useState(value);
+  useEffect(() => {
+    if (!value.startsWith("~")) return;
+    let live = true;
+    transport.pathCheck(value, null, true).then(
+      ({ resolved }) => {
+        if (!live) return;
+        setInitial(resolved);
+        setText((now) => (now === value ? resolved : now));
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [transport, value]);
+  const commit = (next: string) => {
+    if (next.trim() && next !== initial) onSave(next.trim());
+  };
+  return (
+    <PathField
+      kind="folder"
+      id={id}
+      aria-describedby={describedBy}
+      className="w-xl max-w-full"
+      value={text}
+      onChange={(next, picked) => {
+        setText(next);
+        if (picked) commit(next);
+      }}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onBlur={() => commit(text)}
     />
   );
 }

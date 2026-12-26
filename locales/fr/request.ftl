@@ -157,3 +157,4 @@ request-kv-move = Glisser pour déplacer, ou Alt+↑ et Alt+↓ dans la ligne
 request-kv-move-hint = Alt+Haut et Alt+Bas déplacent la ligne.
 request-kv-move-column = Déplacer
 request-headers-implicit-count = Ajoutés automatiquement ({ $count })
+request-kv-restore = Annuler la suppression

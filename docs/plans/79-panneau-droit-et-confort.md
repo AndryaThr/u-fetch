@@ -46,7 +46,7 @@ B et D d'abord : petits, et utiles tous les jours. Puis C, H, E, F, G et A.
 - [ ] Format documenté, schéma JSON, `ufetch fmt` à jour.
 
 ## Lot B : barre latérale et onglets
-- [ ] Le bouton qui déplie le rail quitte le menu : petit bouton rond, en position absolue sur la ligne de droite du rail, visible au survol et au focus clavier.
+- [x] Le bouton qui déplie le rail quitte le menu : petit bouton rond, en position absolue sur la ligne de droite du rail, visible au survol et au focus clavier.
 - [x] Les onglets ouverts gardent leur largeur quand on en ouvre d'autres.
 - [x] Quand ils dépassent la largeur, le bouton **+** devient un bouton de liste avec le nombre d'onglets cachés. La liste montre les onglets cachés (icône ou méthode, nom, collection, fermeture), un filtre s'ils sont nombreux, et « Nouvel onglet » en haut.
 - [x] L'onglet actif reste toujours visible. Compatible avec le glisser-déposer (plan 84).
@@ -106,32 +106,32 @@ Aujourd'hui, l'aperçu de `www.facebook.com` n'a ni image ni style. Deux causes 
 ### Listes sans JSON
 Aujourd'hui, sept paramètres se modifient en écrivant du JSON dans une zone de texte. Chacun devient une liste lisible, avec un bouton **+** qui ouvre les champs à remplir.
 
-- [ ] **Raccourcis clavier** : action choisie dans une liste avec recherche, touches enregistrées en les pressant ; un conflit est signalé avant d'enregistrer. Toutes les actions sont visibles, avec leur raccourci d'origine et « Réinitialiser ».
-- [ ] **Hôtes ignorés** (capture) et **exceptions du proxy** : un hôte par ligne, vérifié à la saisie ; exemple des formes acceptées.
-- [ ] **En-têtes par défaut** : le tableau du lot C.
-- [ ] **Résolution DNS** : hôte et adresse.
-- [ ] **Autorités de certification** : fichier et hôtes concernés.
-- [ ] **Certificats client** : hôtes, puis certificat et clé, ou fichier PFX ; phrase de passe gardée comme secret, jamais affichée.
-- [ ] Un seul composant pour toutes : ajouter, modifier, supprimer avec « Annuler », réordonner si l'ordre compte, liste vide expliquée. Une erreur s'affiche sous le champ concerné et rien n'est enregistré tant qu'elle reste.
-- [ ] Le format de `settings.yaml` ne change pas. « Modifier en JSON » reste disponible pour les longues listes.
-- [ ] Même traitement pour les saisies de ce genre ailleurs : fichiers joints à une requête (SOAP, GraphQL), dossiers et fichiers surveillés, cookies. Relever au début du lot les zones de texte qui attendent une liste.
+- [x] **Raccourcis clavier** : action choisie dans une liste avec recherche, touches enregistrées en les pressant ; un conflit est signalé avant d'enregistrer. Toutes les actions sont visibles, avec leur raccourci d'origine et « Réinitialiser ».
+- [x] **Hôtes ignorés** (capture) et **exceptions du proxy** : un hôte par ligne, vérifié à la saisie ; exemple des formes acceptées.
+- [x] **En-têtes par défaut** : le tableau du lot C.
+- [x] **Résolution DNS** : hôte et adresse.
+- [x] **Autorités de certification** : fichier et hôtes concernés.
+- [x] **Certificats client** : hôtes, puis certificat et clé, ou fichier PFX ; phrase de passe gardée comme secret, jamais affichée.
+- [x] Un seul composant pour toutes : ajouter, modifier, supprimer avec « Annuler », réordonner si l'ordre compte, liste vide expliquée. Une erreur s'affiche sous le champ concerné et rien n'est enregistré tant qu'elle reste.
+- [x] Le format de `settings.yaml` ne change pas. « Modifier en JSON » reste disponible pour les longues listes.
+- [x] Même traitement pour les saisies de ce genre ailleurs : fichiers joints à une requête (SOAP, GraphQL), dossiers et fichiers surveillés, cookies. Relever au début du lot les zones de texte qui attendent une liste.
 
 ### Choix d'un fichier ou d'un dossier
-- [ ] Un seul champ partout : chemin écrit à la main, bouton « Parcourir » qui ouvre la fenêtre du système (Windows, macOS, Linux), et glisser-déposer. Types de fichiers filtrés selon l'usage.
-- [ ] **Dossier des collections** : ce champ remplace la saisie seule. La valeur d'origine suit le système : le dossier personnel de l'utilisateur, affiché en entier et non sous la forme `~`.
-- [ ] Le chemin écrit est vérifié : existe, est bien un dossier, accepte l'écriture. S'il n'existe pas, l'application propose de le créer.
-- [ ] Changer ce dossier ne déplace rien : l'interface le dit, et les collections déjà ouvertes le restent.
-- [ ] « Ouvrir dans l'explorateur » et dossiers récents à côté du champ.
-- [ ] Un fichier pris dans une collection s'écrit en chemin relatif. S'il est en dehors, l'application propose de l'y copier, pour que l'équipe l'ait aussi ; jamais pour une clé privée ou un certificat client.
-- [ ] `ufetch serve` : la fenêtre du système n'existe pas dans un navigateur ; la saisie à la main reste, avec les sous-dossiers proposés pendant la frappe.
+- [x] Un seul champ partout : chemin écrit à la main, bouton « Parcourir » qui ouvre la fenêtre du système (Windows, macOS, Linux), et glisser-déposer. Types de fichiers filtrés selon l'usage.
+- [x] **Dossier des collections** : ce champ remplace la saisie seule. La valeur d'origine suit le système : le dossier personnel de l'utilisateur, affiché en entier et non sous la forme `~`.
+- [x] Le chemin écrit est vérifié : existe, est bien un dossier, accepte l'écriture. S'il n'existe pas, l'application propose de le créer.
+- [x] Changer ce dossier ne déplace rien : l'interface le dit, et les collections déjà ouvertes le restent.
+- [x] « Ouvrir dans l'explorateur » et dossiers récents à côté du champ.
+- [x] Un fichier pris dans une collection s'écrit en chemin relatif. S'il est en dehors, l'application propose de l'y copier, pour que l'équipe l'ait aussi ; jamais pour une clé privée ou un certificat client.
+- [x] `ufetch serve` : la fenêtre du système n'existe pas dans un navigateur ; la saisie à la main reste, avec les sous-dossiers proposés pendant la frappe.
 
 ## Version web
 La version web réduite (plan 83) reprend les lots B, C, D, E et F. Son panneau droit ne garde que « Infos », « Code » et « Historique ».
 
 ## Vérifications
-- [ ] Listes : un `settings.yaml` existant s'ouvre, se modifie et s'enregistre sans perdre un champ ; raccourcis en conflit, hôte invalide et chemin absent essayés. Aucun test n'ouvre la fenêtre du système.
+- [x] Listes : un `settings.yaml` existant s'ouvre, se modifie et s'enregistre sans perdre un champ ; raccourcis en conflit, hôte invalide et chemin absent essayés. Aucun test n'ouvre la fenêtre du système.
 - [ ] Textes et aide en trois langues ; clavier et axe-core sur chaque nouvel écran, en clair et en sombre.
-- [ ] Un fichier qui contient des variables, ouvert puis enregistré sans changement, reste identique à l'octet près.
+- [x] Un fichier qui contient des variables, ouvert puis enregistré sans changement, reste identique à l'octet près.
 - [ ] Notes : deux clones écrivent chacun une note, commit, push, pull ; aucun conflit, les deux notes sont visibles des deux côtés.
 - [ ] Éditeur riche : aller-retour sans perte d'un corpus de markdown (dont des descriptions importées de Postman et d'OpenAPI), collage hostile, clavier et lecteur d'écran.
 - [ ] Aperçu : serveur de test avec images, styles, polices, `<base>`, redirection et lien vers une adresse locale (refusé).
@@ -143,3 +143,7 @@ La version web réduite (plan 83) reprend les lots B, C, D, E et F. Son panneau 
 - **Pas de date dans les fichiers** : règle du format. L'auteur et la date d'une note viennent de git ; un historique réécrit peut donc les changer.
 - **Panneau, pas fenêtres** : le générateur de code quitte sa fenêtre ; l'historique complet et git gardent la leur, ouverte depuis le panneau.
 - **Aperçu fermé par défaut** : ouvrir une réponse ne doit pas prévenir un tiers.
+- **Fichier déposé** (lot H) : sous Windows, la page ne reçoit pas le chemin d'un fichier déposé, seulement son contenu. Dans une collection, il est donc copié dans `files/` ; ailleurs, l'application le dit et propose « Parcourir ». Le glisser-déposer natif de Tauri rendrait le chemin, mais couperait celui des onglets et de l'arbre.
+- **Contrôle des listes** : fait par le cœur à l'enregistrement (`setting_lists.rs`), pas à la lecture : un fichier écrit à la main garde ses entrées.
+- **Phrase de passe d'un certificat** : gardée comme variable globale secrète, dont le nom va dans `passphraseSecret`.
+- **Listes déjà lisibles, laissées telles quelles** : arguments d'un serveur MCP (un par ligne), import de cookies au format Netscape (texte à coller).

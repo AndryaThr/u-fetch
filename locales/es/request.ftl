@@ -157,3 +157,4 @@ request-kv-move = Arrastrar para mover, o Alt+↑ y Alt+↓ en la fila
 request-kv-move-hint = Alt+Arriba y Alt+Abajo mueven la fila.
 request-kv-move-column = Mover
 request-headers-implicit-count = Añadidos automáticamente ({ $count })
+request-kv-restore = Deshacer la eliminación

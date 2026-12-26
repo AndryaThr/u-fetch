@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useApp } from "../context";
-import { Input, Select } from "../ui/field";
+import { Select } from "../ui/field";
+import { PathField } from "../ui/path-field";
 import { CellCheck, CellInput, RowsTable } from "../ui/table";
 import { KeyValueTable } from "./KeyValueTable";
 import {
@@ -98,15 +99,20 @@ function HttpBody({ collectionId, path, draft, edit }: BodyProps<RequestDraft>) 
         </div>
       )}
       {body.type === "form" && (
-        <FormFields fields={body.fields ?? []} onChange={(fields) => patch({ fields })} />
+        <FormFields
+          collectionId={collectionId}
+          fields={body.fields ?? []}
+          onChange={(fields) => patch({ fields })}
+        />
       )}
       {body.type === "binary" && (
         <label className="flex flex-col gap-1 p-3">
           {t("request-body-src")}
-          <Input
+          <PathField
+            collectionId={collectionId}
             placeholder={t("request-body-src-placeholder")}
             value={body.src ?? ""}
-            onChange={(e) => patch({ src: e.target.value })}
+            onChange={(src) => patch({ src })}
           />
           <span className="text-fg-muted">{t("request-body-binary-hint")}</span>
         </label>
@@ -128,9 +134,11 @@ function HttpBody({ collectionId, path, draft, edit }: BodyProps<RequestDraft>) 
 }
 
 function FormFields({
+  collectionId,
   fields,
   onChange,
 }: {
+  collectionId: string;
   fields: readonly FormFieldDraft[];
   onChange(fields: FormFieldDraft[]): void;
 }) {
@@ -182,12 +190,22 @@ function FormFields({
                 </Select>
               </td>
               <td>
-                <CellInput
-                  aria-label={t(file ? "request-body-src" : "request-kv-value")}
-                  placeholder={file ? t("request-body-src-placeholder") : undefined}
-                  value={(file ? field.src : field.value) ?? ""}
-                  onChange={(e) => update({ [file ? "src" : "value"]: e.target.value })}
-                />
+                {file ? (
+                  <PathField
+                    as={CellInput}
+                    collectionId={collectionId}
+                    aria-label={t("request-body-src")}
+                    placeholder={t("request-body-src-placeholder")}
+                    value={field.src ?? ""}
+                    onChange={(src) => update({ src })}
+                  />
+                ) : (
+                  <CellInput
+                    aria-label={t("request-kv-value")}
+                    value={field.value ?? ""}
+                    onChange={(e) => update({ value: e.target.value })}
+                  />
+                )}
               </td>
               <td>
                 <CellInput

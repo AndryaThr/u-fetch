@@ -141,7 +141,7 @@ describe("SOAP (plan 46)", () => {
     await user.type(within(panel).getByLabelText(certificate), "client.crt");
     await user.click(within(panel).getByRole("button", { name: "Add an attachment" }));
     await user.type(
-      within(panel).getByRole("textbox", { name: "File of the collection" }),
+      within(panel).getByRole("combobox", { name: "File of the collection" }),
       "a.png",
     );
     expect(await axeViolations(container)).toEqual([]);

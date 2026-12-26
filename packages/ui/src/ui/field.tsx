@@ -12,8 +12,8 @@ const field =
  */
 export function Input({ className, type = "text", ...props }: ComponentProps<"input">) {
   const scoped = useVariableScope() !== undefined;
-  const { value, list, readOnly } = props;
-  if (scoped && /^(text|password)$/.test(type) && typeof value === "string" && !list && !readOnly)
+  const { value, readOnly } = props;
+  if (scoped && /^(text|password)$/.test(type) && typeof value === "string" && !readOnly)
     return (
       <TemplateInput
         {...props}

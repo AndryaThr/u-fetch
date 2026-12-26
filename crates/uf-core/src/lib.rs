@@ -38,6 +38,7 @@ pub mod search;
 pub mod secret_scan;
 pub mod secrets;
 pub mod send;
+pub mod setting_lists;
 pub mod settings;
 pub mod snapshot;
 pub mod soap;

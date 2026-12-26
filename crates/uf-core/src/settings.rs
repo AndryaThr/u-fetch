@@ -602,6 +602,7 @@ impl SettingsStore {
 
     /// Écrit `value` au chemin `path` de la couche `scope`, puis renvoie l'effectif.
     pub fn set(&self, scope: Layer, path: &str, value: Node) -> Result<Resolved, CoreError> {
+        crate::setting_lists::check(path, &value)?;
         self.update(scope, |node| {
             set_path(node, path, value);
             Ok(())

@@ -11,17 +11,11 @@ import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Empty } from "../ui/empty";
 import { Field, Input, Select } from "../ui/field";
+import { useLocal } from "../ui/local";
 import { CellCheck, CellInput, RowsTable } from "../ui/table";
 import { ErrorText } from "../ui/notice";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import {
-  DelayField,
-  NumberField,
-  OnErrorField,
-  StatusesField,
-  TimingFields,
-  useLocal,
-} from "./fields";
+import { DelayField, NumberField, OnErrorField, StatusesField, TimingFields } from "./fields";
 import { CollectFields } from "./CollectFields";
 import { LoopFields } from "./LoopFields";
 import {

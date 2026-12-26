@@ -1249,6 +1249,22 @@ export type OutputResult = {
 	error?: CoreError | null,
 };
 
+/**  Fichier ou dossier écrit par l'utilisateur (plan 79, lot H). */
+export type PathCheck = {
+	/**  Chemin complet, `~` développé. */
+	resolved: string,
+	exists: boolean,
+	folder: boolean,
+	/**  Un dossier où rien ne peut être écrit. */
+	readOnly: boolean,
+	/**  Chemin à écrire dans un fichier de la collection, s'il est dedans. */
+	relative?: string | null,
+	/**  Clé privée ou certificat client : ne se copie jamais dans une collection. */
+	secret: boolean,
+	/**  Chemins qui complètent la saisie ; un dossier finit par un séparateur. */
+	suggestions: string[],
+};
+
 /**  Phase d'exécution. */
 export type Phase = "preRequest" | "postResponse";
 
@@ -2214,6 +2230,18 @@ export const createCommands = (invoke: Invoke) => ({
 	uiStateSet: (key: string, value: string) => invoke("ui_state_set", { key, value }) as Promise<null>,
 	/** Dialogue natif de choix de dossier. */
 	pickFolder: () => invoke("pick_folder", {  }) as Promise<string | null>,
+	/** Dialogue natif de choix de fichier ; `extensions` vide : tous. */
+	pickFile: (extensions: string[]) => invoke("pick_file", { extensions }) as Promise<string | null>,
+	/** Vérifie un chemin écrit par l'utilisateur, relatif à la collection s'il y en a une. */
+	pathCheck: (path: string, collectionId: string | null, folder: boolean) => invoke("path_check", { path, collectionId, folder }) as Promise<PathCheck>,
+	/** Crée un dossier écrit par l'utilisateur. */
+	folderCreate: (path: string) => invoke("folder_create", { path }) as Promise<null>,
+	/** Montre un dossier dans l'explorateur du système. */
+	folderOpen: (path: string) => invoke("folder_open", { path }) as Promise<null>,
+	/** Copie un fichier dans la collection et rend son chemin relatif. */
+	fileAdopt: (collectionId: string, path: string) => invoke("file_adopt", { collectionId, path }) as Promise<string>,
+	/** Même chose pour un fichier déposé, dont la page n'a que le contenu (base64). */
+	fileAdoptContent: (collectionId: string, name: string, content: string) => invoke("file_adopt_content", { collectionId, name, content }) as Promise<string>,
 	/** Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé. */
 	saveText: (name: string, text: string) => invoke("save_text", { name, text }) as Promise<boolean>,
 	/**

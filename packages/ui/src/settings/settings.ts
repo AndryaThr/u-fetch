@@ -93,7 +93,8 @@ export function createSettings(transport: Transport): Settings {
       setEffective(await run());
       setError(undefined);
     } catch (e) {
-      setError(e as CoreError);
+      // L'erreur d'une entrée de liste s'affiche sous elle, pas en haut de l'écran.
+      if ((e as CoreError).args?.index === undefined) setError(e as CoreError);
       throw e;
     }
   };

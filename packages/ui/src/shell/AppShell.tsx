@@ -341,16 +341,20 @@ export function AppShell({
         <nav
           aria-label={t("sidebar-label")}
           className={cn(
-            "uf-zone flex shrink-0 flex-col gap-1 border-r border-border bg-bg p-1.5",
+            "uf-zone group/rail relative flex shrink-0 flex-col gap-1 border-r border-border bg-bg p-1.5",
             rail && "w-52",
           )}
         >
-          <RailButton
-            icon={rail ? "rail.collapse" : "rail.expand"}
-            label={t(rail ? "rail-collapse" : "rail-expand")}
-            expanded={rail}
+          <button
+            type="button"
+            className="absolute top-3 -right-3 z-10 inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-border bg-bg-raised text-fg-muted opacity-0 shadow-raised transition-opacity group-hover/rail:opacity-100 hover:text-fg focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+            aria-label={t(rail ? "rail-collapse" : "rail-expand")}
+            title={t(rail ? "rail-collapse" : "rail-expand")}
+            aria-expanded={rail}
             onClick={() => setRail(!rail)}
-          />
+          >
+            <Icon name="tree.expand" className={cn("size-3.5", rail && "rotate-180")} />
+          </button>
           <RailButton icon="app.home" label={t("tab-start")} text={rail} onClick={openStart} />
           <RailButton
             icon="app.collections"
@@ -536,7 +540,6 @@ function RailButton({
   hint = label,
   text = false,
   pressed,
-  expanded,
   onClick,
 }: {
   icon: IconName;
@@ -545,7 +548,6 @@ function RailButton({
   hint?: string;
   text?: boolean;
   pressed?: boolean;
-  expanded?: boolean;
   onClick(): void;
 }) {
   return (
@@ -556,7 +558,6 @@ function RailButton({
       aria-label={text ? undefined : hint}
       title={hint}
       aria-pressed={pressed}
-      aria-expanded={expanded}
       onClick={onClick}
     >
       <Icon name={icon} />

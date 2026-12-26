@@ -72,6 +72,7 @@ use uf_core::lint::Diagnostic;
 use uf_core::load::report::{LoadComparison, LoadReport};
 use uf_core::load::{self, LoadEvent, SavedLoad};
 use uf_core::oauth::{CallbackPage, Interaction, OAuthProgress, OAuthTokenInfo, Redirect, Session};
+use uf_core::paths::PathCheck;
 use uf_core::realtime::{ArchivedSession, Draft, Live, LiveUpdate, Realtime, SequenceRow};
 use uf_core::request::{
     EffectiveAuth, ImplicitHeader, implicit_headers, item_from_json, item_to_json,
@@ -4817,6 +4818,84 @@ async fn pick_folder(app: App) -> Option<String> {
         .map(|path| path.to_string_lossy().into_owned())
 }
 
+/// Dialogue natif de choix de fichier ; `extensions` vide : tous.
+#[command]
+async fn pick_file(app: App, extensions: Vec<String>) -> Option<String> {
+    blocking(move || {
+        let extensions: Vec<&str> = extensions.iter().map(String::as_str).collect();
+        let label = extensions.join(", ");
+        Ok(app.host().pick_file(&label, &extensions))
+    })
+    .await
+    .ok()
+    .flatten()
+    .map(|path| path.to_string_lossy().into_owned())
+}
+
+/// Vérifie un chemin écrit par l'utilisateur, relatif à la collection s'il y en a une.
+#[command]
+async fn path_check(
+    app: App,
+    path: String,
+    collection_id: Option<String>,
+    folder: bool,
+) -> Result<PathCheck, CoreError> {
+    blocking(move || {
+        let tree = collection_id
+            .map(|id| open_tree(&app, &id, None))
+            .transpose()?;
+        let base = tree.as_ref().map(|(tree, _)| tree.root());
+        Ok(uf_core::paths::check(&path, base, folder))
+    })
+    .await
+}
+
+/// Crée un dossier écrit par l'utilisateur.
+#[command]
+async fn folder_create(path: String) -> Result<(), CoreError> {
+    blocking(move || uf_core::paths::create_folder(&path)).await
+}
+
+/// Montre un dossier dans l'explorateur du système.
+#[command]
+async fn folder_open(app: App, path: String) -> Result<(), CoreError> {
+    blocking(move || {
+        let path = uf_core::collections::expand_home(&path);
+        if !path.is_dir() {
+            return Err(CoreError::new("path-not-found").arg("path", path.display().to_string()));
+        }
+        app.host()
+            .open_url(&path.to_string_lossy())
+            .map_err(|error| CoreError::new("open-failed").arg("message", error))
+    })
+    .await
+}
+
+/// Copie un fichier dans la collection et rend son chemin relatif.
+#[command]
+async fn file_adopt(app: App, collection_id: String, path: String) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::paths::adopt(tree.root(), &uf_core::collections::expand_home(&path))
+    })
+    .await
+}
+
+/// Même chose pour un fichier déposé, dont la page n'a que le contenu (base64).
+#[command]
+async fn file_adopt_content(
+    app: App,
+    collection_id: String,
+    name: String,
+    content: String,
+) -> Result<String, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::paths::adopt_base64(tree.root(), &name, &content)
+    })
+    .await
+}
+
 /// Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé.
 #[command]
 async fn save_text(app: App, name: String, text: String) -> Result<bool, CoreError> {
@@ -4893,6 +4972,12 @@ pub fn commands() -> Vec<Command> {
         ui_state_get,
         ui_state_set,
         pick_folder,
+        pick_file,
+        path_check,
+        folder_create,
+        folder_open,
+        file_adopt,
+        file_adopt_content,
         save_text,
         collection_open,
         item_create,

@@ -1,30 +1,15 @@
-import { useState } from "react";
 import { useApp } from "../context";
 import { Field, Input, Select } from "../ui/field";
+import { useLocal } from "../ui/local";
 import {
   compact,
   formatDelay,
   parseDelay,
   parseStatuses,
-  same,
   type DelayDraft,
   type OnError,
   type TimingDraft,
 } from "./model";
-
-/**
- * Brouillon local d'une valeur dont l'écriture normalise la saisie (lignes sans
- * nom, nombres incomplets) : il n'est remplacé que si `value` change ailleurs.
- */
-export function useLocal<L, V>(value: V, toLocal: (value: V) => L, toValue: (local: L) => V) {
-  const [local, setLocal] = useState(() => toLocal(value));
-  const [seen, setSeen] = useState(value);
-  if (value !== seen) {
-    setSeen(value);
-    if (!same(toValue(local) ?? null, value ?? null)) setLocal(toLocal(value));
-  }
-  return [local, setLocal] as const;
-}
 
 /** Texte lu à chaque frappe ; `parse` rend `undefined` si la saisie est incomplète. */
 export function ParsedInput<V>({

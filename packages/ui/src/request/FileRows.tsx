@@ -1,4 +1,6 @@
 import { useApp } from "../context";
+import { useVariableScope } from "../variables/scope";
+import { PathField } from "../ui/path-field";
 import { CellInput, RowsTable } from "../ui/table";
 
 /** Fichier envoyé avec une requête, désigné par la clé `Name` (`variable`, `id`…). */
@@ -23,6 +25,7 @@ export function FileRows<Name extends string>({
   onChange(rows: FileRow<Name>[] | undefined): void;
 }) {
   const { t } = useApp().i18n;
+  const scope = useVariableScope();
   const columns = [name, "src", "contentType"] as const;
   const labelOf = (key: string) => `${prefix}-${key === "contentType" ? "type" : key}`;
   return (
@@ -40,15 +43,25 @@ export function FileRows<Name extends string>({
         {(row, update) =>
           columns.map((key) => (
             <td key={key}>
-              <CellInput
-                aria-label={t(labelOf(key))}
-                value={(row as Partial<Record<string, string>>)[key] ?? ""}
-                onChange={(e) =>
-                  update({
-                    [key]: e.target.value || (key === "contentType" ? undefined : ""),
-                  } as Partial<FileRow<Name>>)
-                }
-              />
+              {key === "src" ? (
+                <PathField
+                  as={CellInput}
+                  collectionId={scope?.collectionId}
+                  aria-label={t(labelOf(key))}
+                  value={row.src}
+                  onChange={(src) => update({ src } as Partial<FileRow<Name>>)}
+                />
+              ) : (
+                <CellInput
+                  aria-label={t(labelOf(key))}
+                  value={(row as Partial<Record<string, string>>)[key] ?? ""}
+                  onChange={(e) =>
+                    update({
+                      [key]: e.target.value || (key === "contentType" ? undefined : ""),
+                    } as Partial<FileRow<Name>>)
+                  }
+                />
+              )}
             </td>
           ))
         }

@@ -1,3 +1,4 @@
+import { same } from "../ui/local";
 import type { AnyRequestDraft } from "../request/model";
 
 /** Brouillon d'automatisation échangé avec le cœur (même forme que le YAML, en JSON). */
@@ -204,19 +205,6 @@ export function withFields<T extends object>(target: T, patch: Partial<T>): T {
   return Object.fromEntries(
     Object.entries({ ...target, ...patch }).filter(([, v]) => v !== undefined),
   ) as T;
-}
-
-/** Valeurs égales, quel que soit l'ordre des clés. */
-export function same(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const left = Object.entries(a).filter(([, v]) => v !== undefined);
-  const right = new Map(Object.entries(b).filter(([, v]) => v !== undefined));
-  return (
-    left.length === right.size &&
-    left.every(([key, v]) => right.has(key) && same(v, right.get(key)))
-  );
 }
 
 const isTable = (value: unknown): value is PatchDraft =>

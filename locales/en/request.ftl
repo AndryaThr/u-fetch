@@ -157,3 +157,4 @@ request-kv-move = Drag to move, or Alt+↑ and Alt+↓ in the row
 request-kv-move-hint = Alt+Up and Alt+Down move the row.
 request-kv-move-column = Move
 request-headers-implicit-count = Added automatically ({ $count })
+request-kv-restore = Undo removal

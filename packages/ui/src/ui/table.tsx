@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useLayoutEffect,
   useRef,
   useState,
@@ -98,6 +99,7 @@ export function RowsTable<T extends object>({
   rowRef,
   parse,
   actions,
+  problem,
   onChange,
   children,
 }: {
@@ -121,12 +123,15 @@ export function RowsTable<T extends object>({
   parse?(text: string): T[];
   /** Boutons d'une ligne, avant celui du retrait. */
   actions?(row: T): ReactNode;
+  /** Erreur d'une ligne, affichée dessous. */
+  problem?(index: number): ReactNode;
   onChange(rows: T[]): void;
-  children(row: T, update: (patch: Partial<T>) => void): ReactNode;
+  children(row: T, update: (patch: Partial<T>) => void, index: number): ReactNode;
 }) {
   const { t } = useApp().i18n;
   const root = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
+  const [removed, setRemoved] = useState<{ row: T; index: number }>();
   const [dragged, setDragged] = useState<number>();
   const [over, setOver] = useState<number>();
   // Une identité par ligne, pour que le focus et l'état d'un champ suivent la sienne.
@@ -144,7 +149,7 @@ export function RowsTable<T extends object>({
     focus.current = undefined;
   });
   const rowAt = (index: number) =>
-    root.current?.querySelectorAll<HTMLElement>("tbody > tr").item(index);
+    root.current?.querySelectorAll<HTMLElement>("[data-row]").item(index);
 
   const fixed = blank === undefined;
   const pending = !fixed && adding;
@@ -154,6 +159,7 @@ export function RowsTable<T extends object>({
     setAdding(true);
   };
   const update = (index: number, patch: Partial<T>) => {
+    setRemoved(undefined);
     if (index < rows.length)
       return onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
     setAdding(false);
@@ -166,7 +172,14 @@ export function RowsTable<T extends object>({
     focus.current = () => removeButton(index);
     if (index >= rows.length) return setAdding(false);
     setIds(ids.filter((_, i) => i !== index));
+    setRemoved({ row: rows[index]!, index });
     onChange(rows.filter((_, i) => i !== index));
+  };
+  const restore = ({ row, index }: { row: T; index: number }) => {
+    setRemoved(undefined);
+    focus.current = () => rowAt(index)?.querySelector<HTMLElement>(TEXT);
+    setIds([...ids.slice(0, index), Math.max(...ids) + 1, ...ids.slice(index)]);
+    onChange([...rows.slice(0, index), row, ...rows.slice(index)]);
   };
   const move = (from: number, to: number) => {
     if (from === to || to < 0 || to >= rows.length || from >= rows.length) return;
@@ -230,75 +243,84 @@ export function RowsTable<T extends object>({
             aria-description={movable ? t("request-kv-move-hint") : undefined}
           >
             {shown.map((row, index) => (
-              <tr
-                key={ids[index]}
-                ref={rowRef?.(row)}
-                data-off={isOff?.(row) || undefined}
-                className={cn(
-                  "uf-row group border-b border-border last:border-b-0",
-                  index === dragged && "opacity-50",
-                  index === over &&
-                    dragged !== undefined &&
-                    index !== dragged &&
-                    (index < dragged ? "uf-row-before" : "uf-row-after"),
+              <Fragment key={ids[index]}>
+                <tr
+                  data-row
+                  ref={rowRef?.(row)}
+                  data-off={isOff?.(row) || undefined}
+                  className={cn(
+                    "uf-line group border-b border-border last:border-b-0",
+                    index === dragged && "opacity-50",
+                    index === over &&
+                      dragged !== undefined &&
+                      index !== dragged &&
+                      (index < dragged ? "uf-line-before" : "uf-line-after"),
+                  )}
+                  onKeyDown={(e) => onKeyDown(e, index)}
+                  onPaste={(e) => onPaste(e, index)}
+                  onDragOver={(e) => {
+                    if (dragged === undefined || index >= rows.length) return;
+                    e.preventDefault();
+                    setOver(index);
+                  }}
+                  onDrop={(e) => {
+                    if (dragged === undefined) return;
+                    e.preventDefault();
+                    move(dragged, index);
+                  }}
+                >
+                  {movable && (
+                    <td className="w-6 text-center align-middle">
+                      {index < rows.length && (
+                        <span
+                          draggable
+                          title={t("request-kv-move")}
+                          className="inline-flex cursor-grab align-middle text-fg-muted opacity-0 group-hover:opacity-100"
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", "");
+                            setDragged(index);
+                          }}
+                          onDragEnd={() => {
+                            setDragged(undefined);
+                            setOver(undefined);
+                          }}
+                        >
+                          <Icon name="action.move" className="size-3.5" />
+                        </span>
+                      )}
+                    </td>
+                  )}
+                  {children(row, (patch) => update(index, patch), index)}
+                  {(!fixed || actions) && (
+                    <td className="w-8 px-1 text-center whitespace-nowrap">
+                      {index < rows.length && actions?.(row)}
+                      {!fixed && (
+                        <button
+                          type="button"
+                          data-remove
+                          className={cn(
+                            small,
+                            "opacity-0 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100",
+                          )}
+                          aria-label={t("request-kv-remove")}
+                          title={t("request-kv-remove")}
+                          onClick={() => remove(index)}
+                        >
+                          <Icon name="action.delete" className="size-3.5" />
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+                {problem?.(index) && (
+                  <tr className="border-b border-border last:border-b-0">
+                    <td colSpan={heads.length} className="px-2 py-1">
+                      {problem(index)}
+                    </td>
+                  </tr>
                 )}
-                onKeyDown={(e) => onKeyDown(e, index)}
-                onPaste={(e) => onPaste(e, index)}
-                onDragOver={(e) => {
-                  if (dragged === undefined || index >= rows.length) return;
-                  e.preventDefault();
-                  setOver(index);
-                }}
-                onDrop={(e) => {
-                  if (dragged === undefined) return;
-                  e.preventDefault();
-                  move(dragged, index);
-                }}
-              >
-                {movable && (
-                  <td className="w-6 text-center align-middle">
-                    {index < rows.length && (
-                      <span
-                        draggable
-                        title={t("request-kv-move")}
-                        className="inline-flex cursor-grab align-middle text-fg-muted opacity-0 group-hover:opacity-100"
-                        onDragStart={(e) => {
-                          e.dataTransfer.effectAllowed = "move";
-                          e.dataTransfer.setData("text/plain", "");
-                          setDragged(index);
-                        }}
-                        onDragEnd={() => {
-                          setDragged(undefined);
-                          setOver(undefined);
-                        }}
-                      >
-                        <Icon name="action.move" className="size-3.5" />
-                      </span>
-                    )}
-                  </td>
-                )}
-                {children(row, (patch) => update(index, patch))}
-                {(!fixed || actions) && (
-                  <td className="w-8 px-1 text-center whitespace-nowrap">
-                    {index < rows.length && actions?.(row)}
-                    {!fixed && (
-                      <button
-                        type="button"
-                        data-remove
-                        className={cn(
-                          small,
-                          "opacity-0 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100",
-                        )}
-                        aria-label={t("request-kv-remove")}
-                        title={t("request-kv-remove")}
-                        onClick={() => remove(index)}
-                      >
-                        <Icon name="action.delete" className="size-3.5" />
-                      </button>
-                    )}
-                  </td>
-                )}
-              </tr>
+              </Fragment>
             ))}
           </DataTable>
         </div>
@@ -311,6 +333,12 @@ export function RowsTable<T extends object>({
             <Icon name="action.new" />
             {add ?? t("request-kv-add")}
           </Button>
+          {removed && removed.index <= rows.length && (
+            <Button variant="ghost" onClick={() => restore(removed)}>
+              <Icon name="action.reopen" />
+              {t("request-kv-restore")}
+            </Button>
+          )}
           <span className="flex-1" />
           {tools}
         </div>

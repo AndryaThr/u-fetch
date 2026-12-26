@@ -121,6 +121,7 @@ import type {
   PluginChoice,
   PluginInfo,
   PluginOffer,
+  PathCheck,
 } from "./bindings";
 import type { Feature } from "./features";
 
@@ -132,6 +133,8 @@ import type { Feature } from "./features";
 export interface Transport {
   /** Fonctions que cet hôte n'offre pas ; absent : tout y est. */
   missing?: readonly Feature[];
+  /** L'hôte ouvre les fenêtres de choix du système et l'explorateur ; un navigateur, non. */
+  native?: boolean;
   appInfo(): Promise<AppInfo>;
   /** Signale que l'interface est affichée et interactive (mesure du démarrage, plan 05). */
   uiReady(): Promise<void>;
@@ -278,6 +281,17 @@ export interface Transport {
   uiStateSet(key: string, value: string): Promise<null>;
   /** Dialogue natif de choix de dossier ; `null` si annulé. */
   pickFolder(): Promise<string | null>;
+  /** Dialogue natif de choix de fichier ; `extensions` vide : tous. */
+  pickFile(extensions: string[]): Promise<string | null>;
+  /** Vérifie un chemin écrit à la main ; `collectionId` : base des chemins relatifs. */
+  pathCheck(path: string, collectionId: string | null, folder: boolean): Promise<PathCheck>;
+  folderCreate(path: string): Promise<null>;
+  /** Montre un dossier dans l'explorateur du système. */
+  folderOpen(path: string): Promise<null>;
+  /** Copie un fichier dans la collection et rend son chemin relatif. */
+  fileAdopt(collectionId: string, path: string): Promise<string>;
+  /** Même chose pour un fichier déposé, dont seul le contenu (base64) est connu. */
+  fileAdoptContent(collectionId: string, name: string, content: string): Promise<string>;
   /** Enregistre `text` dans un fichier choisi par l'utilisateur ; `false` si annulé. */
   saveText(name: string, text: string): Promise<boolean>;
 

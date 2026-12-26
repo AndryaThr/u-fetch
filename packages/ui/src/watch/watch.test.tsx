@@ -95,10 +95,8 @@ describe("mode watch (plan 40)", () => {
         path: "collection/health.req.yaml",
       }),
     );
-    await user.type(
-      within(dialog).getByLabelText("External paths to watch (one per line)"),
-      "/tmp/src",
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Add a path" }));
+    await user.keyboard("/tmp/src");
     await user.type(within(dialog).getByLabelText("Interval (seconds, empty: none)"), "10");
     watchStart.mockImplementationOnce(async () => "W2");
     await user.click(within(dialog).getByRole("button", { name: "Start watching" }));

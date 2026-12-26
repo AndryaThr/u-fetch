@@ -7,8 +7,10 @@ import { isRequestKind } from "../tree/TreePane";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Dialog, DialogActions } from "../ui/dialog";
-import { Field, Input, Select, Textarea } from "../ui/field";
+import { Field, Input, Select } from "../ui/field";
 import { ErrorText } from "../ui/notice";
+import { PathField } from "../ui/path-field";
+import { CellInput, RowsTable } from "../ui/table";
 
 const ignore = () => {};
 
@@ -35,7 +37,7 @@ export function WatchDialog({ collectionId, onClose }: { collectionId: string; o
   const entries = useSignal(trees.get(collectionId).entries);
   const [targetKey, setTargetKey] = useState("folder|collection");
   const [collection, setCollection] = useState(true);
-  const [paths, setPaths] = useState("");
+  const [paths, setPaths] = useState<readonly { path: string }[]>([]);
   const [intervalSeconds, setIntervalSeconds] = useState("");
   const [debounce, setDebounce] = useState("300");
   const watchIdRef = useRef<string | undefined>(undefined);
@@ -120,10 +122,7 @@ export function WatchDialog({ collectionId, onClose }: { collectionId: string; o
       target: decodeTarget(targetKey),
       triggers: {
         collection,
-        paths: paths
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean),
+        paths: paths.map(({ path }) => path.trim()).filter(Boolean),
         interval: interval !== null && Number.isFinite(interval) && interval > 0 ? interval : null,
       },
       debounce: Number.isFinite(ms) && ms > 0 ? ms : 300,
@@ -188,9 +187,27 @@ export function WatchDialog({ collectionId, onClose }: { collectionId: string; o
             />
             {t("watch-trigger-collection")}
           </label>
-          <Field label={t("watch-trigger-paths")}>
-            <Textarea rows={2} value={paths} onChange={(event) => setPaths(event.target.value)} />
-          </Field>
+          <RowsTable
+            label={t("watch-trigger-paths")}
+            columns={["watch-trigger-paths"]}
+            rows={paths}
+            blank={{ path: "" }}
+            add={t("watch-trigger-add-path")}
+            empty={t("watch-trigger-no-path")}
+            reorder={false}
+            onChange={setPaths}
+          >
+            {(row, update) => (
+              <td>
+                <PathField
+                  as={CellInput}
+                  aria-label={t("watch-trigger-path")}
+                  value={row.path}
+                  onChange={(path) => update({ path })}
+                />
+              </td>
+            )}
+          </RowsTable>
           <div className="flex flex-wrap gap-3">
             <Field label={t("watch-interval")}>
               <Input

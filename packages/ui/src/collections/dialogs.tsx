@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Added, CloneProgress, CollectionInfo } from "../bindings";
 import { useApp } from "../context";
 import { Button } from "../ui/button";
 import { ColorPicker } from "../ui/color";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Input } from "../ui/field";
+import { PathField } from "../ui/path-field";
 import { ErrorText } from "../ui/notice";
 import { useTask } from "../ui/useTask";
 
@@ -20,30 +21,29 @@ function FolderField({
 }) {
   const { i18n, transport, settings } = useApp();
   const { t } = i18n;
+  const initial = settings.get<string>("general.collections.defaultFolder") ?? "";
+  const [suggested, setSuggested] = useState(initial);
+  useEffect(() => {
+    let live = true;
+    transport.pathCheck(initial, null, true).then(
+      ({ resolved }) => live && setSuggested(resolved),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [transport, initial]);
   return (
-    <div className="flex items-end gap-2">
-      <label className="flex min-w-0 flex-1 flex-col gap-1">
-        {t("collection-folder")}
-        <Input
-          disabled={disabled}
-          placeholder={t("collection-folder-default", {
-            folder: settings.get<string>("general.collections.defaultFolder") ?? "",
-          })}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      </label>
-      <Button
+    <label className="flex min-w-0 flex-col gap-1">
+      {t("collection-folder")}
+      <PathField
+        kind="folder"
         disabled={disabled}
-        onClick={() =>
-          void transport.pickFolder().then((path) => {
-            if (path) onChange(path);
-          })
-        }
-      >
-        {t("collection-browse")}
-      </Button>
-    </div>
+        placeholder={t("collection-folder-default", { folder: suggested })}
+        value={value}
+        onChange={onChange}
+      />
+    </label>
   );
 }
 

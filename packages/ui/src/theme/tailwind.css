@@ -163,20 +163,20 @@ body > #root {
     font-weight: 700;
   }
   /* Tableaux éditables : un trait entre les cellules délimite chaque champ. */
-  .uf-row > td + td {
+  .uf-line > td + td {
     border-inline-start: 1px solid var(--uf-color-border);
   }
-  .uf-row[data-off] {
+  .uf-line[data-off] {
     background-color: var(--uf-color-bg-subtle);
     color: var(--uf-color-fg-muted);
   }
-  .uf-row[data-off] .uf-pill {
+  .uf-line[data-off] .uf-pill {
     color: inherit;
   }
-  .uf-row-before {
+  .uf-line-before {
     box-shadow: inset 0 2px 0 var(--uf-color-accent);
   }
-  .uf-row-after {
+  .uf-line-after {
     box-shadow: inset 0 -2px 0 var(--uf-color-accent);
   }
   .uf-var-tooltip {

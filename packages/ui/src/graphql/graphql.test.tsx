@@ -210,7 +210,7 @@ describe("GraphQL avancé (plan 45)", () => {
     );
     await user.click(within(panel).getByRole("button", { name: "Add a file" }));
     await user.type(
-      within(panel).getByRole("textbox", { name: "File in the collection" }),
+      within(panel).getByRole("combobox", { name: "File in the collection" }),
       "photo.png",
     );
     await user.selectOptions(

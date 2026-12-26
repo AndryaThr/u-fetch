@@ -102,6 +102,12 @@ export function fakeSettings() {
         if (path === "requestDefaults.timeoutMs" && typeof value !== "number") {
           throw { code: "settings-invalid", args: { path, layer: "user", value: String(value) } };
         }
+        const bad =
+          path === "proxy.exclude" ? (value as string[]).findIndex((v) => /\//.test(v)) : -1;
+        if (bad >= 0) {
+          const args = { value: (value as string[])[bad]!, index: bad, field: "value" };
+          throw { code: "settings-host-invalid", args };
+        }
         setPath(user, path, value);
         return effective();
       },
@@ -265,7 +271,22 @@ export function fakeCollections(initial: CollectionInfo[] = []) {
         ui.set(key, value);
         return null;
       },
+      native: true,
       pickFolder: async () => "/picked/folder",
+      pickFile: async () => "/picked/file",
+      pathCheck: async (path: string) => ({
+        resolved: path.replace(/^~/, "/home/me"),
+        exists: true,
+        folder: false,
+        readOnly: false,
+        relative: path.startsWith(".") ? path : null,
+        secret: false,
+        suggestions: [],
+      }),
+      folderCreate: async () => null,
+      folderOpen: async () => null,
+      fileAdopt: async (_collectionId: string, path: string) => `./files/${path.split("/").pop()}`,
+      fileAdoptContent: async (_collectionId: string, name: string) => `./files/${name}`,
       saveText: async (name: string, text: string) => {
         calls.push(["save", name, text]);
         return true;

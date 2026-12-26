@@ -17,7 +17,8 @@ import { ErrorText } from "../ui/notice";
 import { Pane, PaneHeader, PaneTitle } from "../ui/pane";
 import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
 import { CellCheck, CellInput, RowsTable } from "../ui/table";
-import { NumberField, OnErrorField, TimingFields, useLocal } from "./fields";
+import { NumberField, OnErrorField, TimingFields } from "./fields";
+import { useLocal } from "../ui/local";
 import {
   compact,
   copyStep,
