@@ -135,7 +135,7 @@ export function GitDialog({ collectionId, onClose }: { collectionId: string; onC
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={busy}
-            onClick={() => act(() => transport.gitFetch(collectionId, null, false))}
+            onClick={() => act(() => transport.gitFetch(collectionId, null, false, false))}
           >
             {t("git-fetch")}
           </Button>

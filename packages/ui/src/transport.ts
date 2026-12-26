@@ -1,4 +1,5 @@
 import type {
+  GitAsk,
   AgentCall,
   AgentEvent,
   AgentServer,
@@ -647,7 +648,17 @@ export interface Transport {
   gitBranchCreate(collectionId: string, name: string): Promise<GitOverview>;
   gitBranchDelete(collectionId: string, name: string, force: boolean): Promise<GitOverview>;
   gitMerge(collectionId: string, name: string, noFf: boolean): Promise<GitOverview>;
-  gitFetch(collectionId: string, remote: string | null, prune: boolean): Promise<GitOverview>;
+  /** `quiet` : travail de fond, qui échoue plutôt que de poser une question. */
+  gitFetch(
+    collectionId: string,
+    remote: string | null,
+    prune: boolean,
+    quiet: boolean,
+  ): Promise<GitOverview>;
+  /** Questions de git et de SSH pendant une opération (plan 85). */
+  onGitAsk(listener: (event: GitAsk) => void): Promise<void | null>;
+  /** `answer` nul annule l'opération ; `keep` charge la clé dans l'agent SSH. */
+  gitAskAnswer(id: string, answer: string | null, keep: boolean): Promise<void | null>;
   /** Pull, par fusion ou par rebase selon `git.pullMode`. */
   gitPull(collectionId: string, remote: string | null): Promise<GitOverview>;
   gitPush(collectionId: string, remote: string | null, setUpstream: boolean): Promise<GitOverview>;

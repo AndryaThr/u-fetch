@@ -241,7 +241,7 @@ Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'appli
 - [ ] [82 Téléchargements et gros fichiers](82-telechargements-et-gros-fichiers.md)
 - [ ] [83 Version web réduite à l'essentiel](83-web-essentiel.md)
 - [x] [84 Application de bureau, corrections et finitions](84-bureau-finitions.md)
-- [ ] [85 Connexion aux dépôts git](85-git-connexion.md)
+- [x] [85 Connexion aux dépôts git](85-git-connexion.md)
 
 ## Références
 

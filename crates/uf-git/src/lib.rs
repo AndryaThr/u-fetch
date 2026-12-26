@@ -23,6 +23,9 @@ mod cli;
 #[cfg(not(any(target_os = "wasi", feature = "builtin")))]
 use cli as backend;
 
+// Le moteur intégré ne pose pas de question : seuls les types servent alors.
+#[cfg_attr(any(target_os = "wasi", feature = "builtin"), allow(dead_code))]
+pub mod askpass;
 pub mod conventional;
 pub mod forge;
 pub mod graph;
@@ -83,9 +86,31 @@ impl Output {
 }
 
 fn failed(args: &[&str], message: impl Into<String>) -> CoreError {
-    CoreError::new("git-failed")
+    let message = message.into();
+    CoreError::new(failure(&message))
         .arg("command", format!("git {}", args.join(" ")))
-        .arg("message", message.into())
+        .arg("message", message)
+}
+
+/// Ce que dit une erreur de git ou de SSH, écrite en anglais (`LC_ALL=C`).
+fn failure(message: &str) -> &'static str {
+    const SIGN_IN: [&str; 8] = [
+        "Host key verification failed",
+        "Permission denied (",
+        "terminal prompts disabled",
+        "could not read Username",
+        "could not read Password",
+        "unable to read askpass response",
+        "Authentication failed for",
+        "Too many authentication failures",
+    ];
+    if message.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
+        "git-host-changed"
+    } else if SIGN_IN.iter().any(|text| message.contains(text)) {
+        "git-sign-in-needed"
+    } else {
+        "git-failed"
+    }
 }
 
 fn output(dir: &Path, args: &[&str]) -> Result<Output, CoreError> {

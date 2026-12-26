@@ -1,8 +1,7 @@
 //! Serveur MCP de l'application (plan 52) : démarré par les paramètres, il expose les
 //! collections ouvertes et demande l'accord de l'utilisateur dans la fenêtre.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -13,6 +12,7 @@ use uf_core::i18n::Lang;
 use uf_mcp::{Ask, HttpServer, Options, Server, Workspace};
 use uf_model::collection::McpMode;
 
+use crate::asks::Asks;
 use crate::{
     App, AppSecrets, Channel, CollectionsState, Http, LiveSessions, Scripting, Settings, State,
     Trees, blocking, open_tree,
@@ -42,39 +42,23 @@ pub(crate) enum AgentEvent {
     Done { id: String },
 }
 
-#[derive(Default)]
-struct Asks {
-    windows: Mutex<Vec<Channel<AgentEvent>>>,
-    waiting: Mutex<HashMap<String, mpsc::Sender<bool>>>,
-}
+type AgentAsks = Asks<AgentEvent, bool>;
 
-impl Asks {
-    /// Prévient chaque fenêtre ; faux s'il n'y en a plus.
-    fn tell(&self, event: &AgentEvent) -> bool {
-        let mut windows = self.windows.lock().expect("verrou");
-        windows.retain(|window| window.send(event.clone()).is_ok());
-        !windows.is_empty()
-    }
-
-    fn ask(&self, ask: &Ask) -> Option<bool> {
-        let id = uf_core::collections::new_id();
-        let (answer, answered) = mpsc::channel();
-        self.waiting
-            .lock()
-            .expect("verrou")
-            .insert(id.clone(), answer);
-        let shown = self.tell(&AgentEvent::Ask {
-            id: id.clone(),
+/// `None` : aucune fenêtre pour répondre ; sans réponse à temps, c'est non.
+fn approve(asks: &AgentAsks, ask: &Ask) -> Option<bool> {
+    asks.ask(
+        |id| AgentEvent::Ask {
+            id,
             client: ask.client.clone(),
             collection: ask.collection.clone(),
             tool: ask.tool.clone(),
             summary: ask.summary.clone(),
-        });
-        let allowed = shown.then(|| answered.recv_timeout(PATIENCE).unwrap_or(false));
-        self.waiting.lock().expect("verrou").remove(&id);
-        self.tell(&AgentEvent::Done { id });
-        allowed
-    }
+        },
+        |id| AgentEvent::Done { id },
+        PATIENCE,
+        &|| true,
+    )
+    .map(|answer| answer.unwrap_or(false))
 }
 
 /// Réglages avec lesquels le serveur tourne.
@@ -93,7 +77,7 @@ struct Running {
 
 #[derive(Default)]
 pub(crate) struct Agents {
-    asks: Arc<Asks>,
+    asks: Arc<AgentAsks>,
     running: Mutex<Option<Running>>,
 }
 
@@ -181,7 +165,7 @@ pub(crate) async fn agent_server_sync(app: App) -> Result<Option<AgentServer>, C
                 let options = Options {
                     mode: config.mode,
                     lang: Some(config.lang),
-                    confirm: Some(Arc::new(move |ask| asks.ask(ask))),
+                    confirm: Some(Arc::new(move |ask| approve(&asks, ask))),
                     written: Some(Arc::new(move |id| refresh(&handle, id))),
                     ..Options::default()
                 };
@@ -212,16 +196,13 @@ fn refresh(app: &App, id: &str) {
 /// Abonne la fenêtre aux demandes d'accord.
 #[command]
 pub(crate) fn agent_server_watch(agents: State<'_, Agents>, on_event: Channel<AgentEvent>) {
-    agents.asks.windows.lock().expect("verrou").push(on_event);
+    agents.asks.watch(on_event);
 }
 
 /// Réponse de l'utilisateur à la demande `id`.
 #[command]
 pub(crate) fn agent_server_answer(agents: State<'_, Agents>, id: String, allow: bool) {
-    if let Some(waiting) = agents.asks.waiting.lock().expect("verrou").remove(&id) {
-        // La demande a pu expirer entre-temps.
-        let _ = waiting.send(allow);
-    }
+    agents.asks.answer(&id, allow);
 }
 
 /// Derniers appels des agents sur une collection.

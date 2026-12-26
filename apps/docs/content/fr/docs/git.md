@@ -14,6 +14,17 @@ Ouvrez l’outil **Git** :
 
 Branches, dépôts distants, étiquettes, remisages, rebase interactif et graphe de l’historique sont dans la même fenêtre. Avant une opération dangereuse, un aperçu dit ce qui sera perdu ; **Annuler** revient une opération en arrière.
 
+## Se connecter à un dépôt
+
+Vos clés, votre agent SSH et votre gestionnaire d’identifiants servent d’abord, comme dans un terminal. S’il manque une réponse, u-fetch montre la question de Git, avec le dépôt et la clé concernés :
+
+- la passphrase d’une clé SSH, un nom d’utilisateur, un mot de passe ou un jeton d’accès. u-fetch transmet la réponse à Git et ne la garde pas. Si un agent SSH tourne, une case permet d’y charger la clé ;
+- l’empreinte d’un serveur SSH à la première connexion. Comparez-la avec celle que publie votre hébergeur avant de l’accepter.
+
+**Annuler** arrête l’opération. Si la clé d’un serveur connu a changé, u-fetch refuse la connexion et dit pourquoi.
+
+Le fetch automatique ne pose jamais de question : la barre du bas affiche **Connexion requise**, et un clic lance la demande.
+
 ## Conflits
 
 Les fichiers sont fusionnés champ par champ, pas ligne par ligne. Si un collègue change l’adresse et vous un en-tête, il n’y a pas de conflit. Quand le même champ a changé des deux côtés, vous choisissez la version, champ par champ.

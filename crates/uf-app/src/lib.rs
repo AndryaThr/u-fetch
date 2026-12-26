@@ -26,6 +26,7 @@ mod agents {
         drop(on_event);
     }
 }
+mod asks;
 #[cfg(not(target_os = "wasi"))]
 mod assistant;
 #[cfg(not(target_os = "wasi"))]
@@ -44,6 +45,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use asks::with_questions;
 use uf_app_macros::command;
 use uf_core::automation::{
     self, AutoEvent, AutomationReport, Control, Launch, Resumable, RunContext, StepResponse,
@@ -386,15 +388,17 @@ async fn collection_clone(
         let dir = uf_core::collections::free_dir(&parent_dir(app.state(), parent), &name);
         let manager = app.state::<CollectionsState>();
         manager.cancel.store(false, Ordering::Relaxed);
-        Collections::clone(
-            &manager.collections,
-            &url,
-            &dir,
-            |p| {
-                let _ = on_progress.send(CloneProgress::new(&name, p));
-            },
-            &manager.cancel,
-        )
+        with_questions(&app, || {
+            Collections::clone(
+                &manager.collections,
+                &url,
+                &dir,
+                |p| {
+                    let _ = on_progress.send(CloneProgress::new(&name, p));
+                },
+                &manager.cancel,
+            )
+        })
     })
     .await
 }
@@ -3168,15 +3172,18 @@ async fn git_commit(
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         // Le contrôle reçoit les fichiers indexés et bloque le commit si le
         // réglage git.scanBeforeCommit est actif et qu'un secret est trouvé.
-        uf_core::git::commit_checked(tree.root(), &message, amend, sign_off, |_| {
-            if scan_before_commit {
-                let report = uf_core::secret_scan::scan_staged(tree.root(), tree.storage())?;
-                if !report.findings.is_empty() {
-                    return Err(CoreError::new("git-secret-scan")
-                        .arg("count", report.findings.len() as u32));
+        // La signature d'un commit peut demander la passphrase d'une clé.
+        with_questions(&app, || {
+            uf_core::git::commit_checked(tree.root(), &message, amend, sign_off, |_| {
+                if scan_before_commit {
+                    let report = uf_core::secret_scan::scan_staged(tree.root(), tree.storage())?;
+                    if !report.findings.is_empty() {
+                        return Err(CoreError::new("git-secret-scan")
+                            .arg("count", report.findings.len() as u32));
+                    }
                 }
-            }
-            Ok(())
+                Ok(())
+            })
         })?;
         uf_core::git::overview(tree.root())
     })
@@ -3243,16 +3250,23 @@ async fn git_merge(
     .await
 }
 
+/// `quiet` : fetch de fond, qui échoue plutôt que de poser une question.
 #[command]
 async fn git_fetch(
     app: App,
     collection_id: String,
     remote: Option<String>,
     prune: bool,
+    quiet: bool,
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::fetch_prune(tree.root(), remote.as_deref(), prune)?;
+        let fetch = || uf_core::git::fetch_prune(tree.root(), remote.as_deref(), prune);
+        if quiet {
+            fetch()
+        } else {
+            with_questions(&app, fetch)
+        }?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -3270,7 +3284,9 @@ async fn git_pull(
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
         uf_core::git_semantic::operate(tree.root(), || {
-            uf_core::git::pull(tree.root(), rebase, remote.as_deref()).map(drop)
+            with_questions(&app, || {
+                uf_core::git::pull(tree.root(), rebase, remote.as_deref()).map(drop)
+            })
         })?;
         uf_core::git::overview(tree.root())
     })
@@ -3286,7 +3302,9 @@ async fn git_push(
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::push(tree.root(), remote.as_deref(), set_upstream)?;
+        with_questions(&app, || {
+            uf_core::git::push(tree.root(), remote.as_deref(), set_upstream)
+        })?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -3711,7 +3729,9 @@ async fn git_tag_push(
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::push_tag(tree.root(), remote.as_deref(), &name)?;
+        with_questions(&app, || {
+            uf_core::git::push_tag(tree.root(), remote.as_deref(), &name)
+        })?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -3726,7 +3746,9 @@ async fn git_tag_delete_remote(
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::delete_remote_tag(tree.root(), &remote, &name)?;
+        with_questions(&app, || {
+            uf_core::git::delete_remote_tag(tree.root(), &remote, &name)
+        })?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -3770,7 +3792,9 @@ async fn git_branch_delete_remote(
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::branch_delete_remote(tree.root(), &remote, &name)?;
+        with_questions(&app, || {
+            uf_core::git::branch_delete_remote(tree.root(), &remote, &name)
+        })?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -3876,7 +3900,9 @@ async fn git_push_force_with_lease(
 ) -> Result<GitOverview, CoreError> {
     blocking(move || {
         let (tree, _) = open_tree(&app, &collection_id, None)?;
-        uf_core::git::push_force_with_lease(tree.root(), remote.as_deref())?;
+        with_questions(&app, || {
+            uf_core::git::push_force_with_lease(tree.root(), remote.as_deref())
+        })?;
         uf_core::git::overview(tree.root())
     })
     .await
@@ -5233,6 +5259,8 @@ pub fn commands() -> Vec<Command> {
         graphql_save_schema,
         response_save,
         response_formatted,
+        asks::git_ask_watch,
+        asks::git_ask_answer,
         response_page,
         history_query,
         history_get,
@@ -5537,6 +5565,7 @@ pub fn bindings() -> Result<String, Box<dyn std::error::Error>> {
         .register::<uf_proxy::CapturePage>()
         .register::<uf_proxy::CaptureQuery>()
         .register::<uf_proxy::CaptureState>()
+        .register::<asks::GitAsk>()
         .register::<uf_core::specs::Specs>()
         .register::<uf_core::specs::SpecReport>()
         .register::<uf_core::specs::SpecKey>()
@@ -5559,6 +5588,13 @@ pub fn bindings() -> Result<String, Box<dyn std::error::Error>> {
 #[cfg(not(target_os = "wasi"))]
 pub fn start(host: Arc<dyn Host>) -> App {
     start_with(host, Arc::new(KeyringStore::new()))
+}
+
+/// À appeler avant tout, avec les arguments du programme : voir
+/// [`uf_core::git::askpass::helper`].
+#[cfg(not(target_os = "wasi"))]
+pub fn git_helper(words: &[std::ffi::OsString]) -> Option<std::process::ExitCode> {
+    uf_core::git::askpass::helper(words)
 }
 
 /// [`start`] avec un autre trousseau que celui du système.
@@ -5602,6 +5638,7 @@ pub fn start_with(host: Arc<dyn Host>, secrets: Arc<dyn SecretStore>) -> App {
         cancel: AtomicBool::new(false),
     })
     .manage(Trees::default())
+    .manage(asks::GitAsks::default())
     .manage(plugins::PendingPlugin::default())
     .manage(Replacements::default())
     .manage(Runs::default())

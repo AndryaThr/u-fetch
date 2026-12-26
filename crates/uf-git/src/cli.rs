@@ -8,10 +8,11 @@ use std::time::Duration;
 
 use uf_model::CoreError;
 
+use crate::askpass::{Desk, cancelled, kill_tree};
 use crate::{Output, Progress, failed, parse_progress};
 
 /// Commande `git` en locale `C`, sans invite de terminal ni fenêtre de console.
-fn git(dir: &Path) -> Command {
+pub(crate) fn git(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
     cmd.current_dir(dir)
         .env("LC_ALL", "C")
@@ -42,43 +43,63 @@ fn finished(out: std::process::Output) -> Output {
     }
 }
 
-pub(crate) fn output(dir: &Path, args: &[&str], input: &[u8]) -> Result<Output, CoreError> {
-    if input.is_empty() {
-        return git(dir)
-            .args(args)
-            .output()
-            .map(finished)
-            .map_err(|e| spawn_error(args, e));
+/// Lance `command` jusqu'au bout ; ses questions vont à l'application.
+fn complete(
+    dir: &Path,
+    args: &[&str],
+    command: &mut Command,
+    input: &[u8],
+) -> Result<Output, CoreError> {
+    let desk = Desk::open(dir, dir.to_string_lossy().into_owned());
+    desk.dress(command);
+    if !input.is_empty() {
+        command.stdin(Stdio::piped());
     }
-    let mut child = git(dir)
+    let mut child = command
         .args(args)
-        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| spawn_error(args, e))?;
-    let Some(mut stdin) = child.stdin.take() else {
-        return Err(failed(args, "no stdin"));
-    };
+    desk.started(&child);
+    let stdin = child.stdin.take();
     // Écrit à part : les deux tubes pourraient se remplir et se bloquer.
-    std::thread::scope(|scope| {
-        scope.spawn(move || stdin.write_all(input));
+    let out = std::thread::scope(|scope| {
+        if let Some(mut stdin) = stdin {
+            scope.spawn(move || stdin.write_all(input));
+        }
         child.wait_with_output()
     })
     .map(finished)
-    .map_err(|e| failed(args, e.to_string()))
+    .map_err(|e| failed(args, e.to_string()))?;
+    if cancelled() && !out.success() {
+        return Err(CoreError::new("git-cancelled"));
+    }
+    Ok(out)
+}
+
+pub(crate) fn output(dir: &Path, args: &[&str], input: &[u8]) -> Result<Output, CoreError> {
+    complete(dir, args, &mut git(dir), input)
 }
 
 /// Rebase piloté par les éditeurs de `state` (voir [`crate::rebase`]).
 pub(crate) fn rebase(dir: &Path, args: &[&str], state: &Path) -> Result<Output, CoreError> {
     let editor = |name: &str| crate::rebase::editor_command(&state.join(name));
-    git(dir)
-        .args(args)
+    let mut command = git(dir);
+    command
         .env("GIT_SEQUENCE_EDITOR", editor("sequence-editor.sh"))
-        .env("GIT_EDITOR", editor("message-editor.sh"))
-        .output()
-        .map(finished)
-        .map_err(|e| spawn_error(args, e))
+        .env("GIT_EDITOR", editor("message-editor.sh"));
+    complete(dir, args, &mut command, &[])
+}
+
+/// Adresse à montrer : un mot de passe écrit dedans n'y paraît pas.
+fn without_password(url: &str) -> String {
+    match (url.find("://"), url.rfind('@')) {
+        (Some(scheme), Some(at)) if at > scheme => {
+            format!("{}{}", &url[..scheme + 3], &url[at + 1..])
+        }
+        _ => url.to_owned(),
+    }
 }
 
 pub(crate) fn clone(
@@ -91,12 +112,16 @@ pub(crate) fn clone(
     std::fs::create_dir_all(parent).map_err(|e| failed(&["clone"], e.to_string()))?;
     let target = dir.to_string_lossy().into_owned();
     let args = ["clone", "--progress", "--", url, &target];
-    let mut child = git(parent)
+    let desk = Desk::open(parent, without_password(url));
+    let mut command = git(parent);
+    desk.dress(&mut command);
+    let mut child = command
         .args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| spawn_error(&args, e))?;
+    desk.started(&child);
     let mut stderr = child.stderr.take().expect("stderr capturé");
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     let reader = std::thread::spawn(move || {
@@ -130,7 +155,9 @@ pub(crate) fn clone(
                 progress(p);
             }
         }
-        if cancel.load(Ordering::Relaxed) {
+        if cancel.load(Ordering::Relaxed) || cancelled() {
+            // Avec le ssh qu'il a lancé, qui tiendrait sinon le tube ouvert.
+            kill_tree(child.id());
             let _ = child.kill();
             let _ = child.wait();
             let _ = reader.join();

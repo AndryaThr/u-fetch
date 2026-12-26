@@ -14,6 +14,17 @@ Open the **Git** tool:
 
 Branches, remotes, tags, stashes, interactive rebase and the graph of the history are in the same window. Before a dangerous operation, a preview says what will be lost; **Undo** goes back one operation.
 
+## Sign in to a repository
+
+Your keys, your SSH agent and your credential manager are used first, as in a terminal. If an answer is missing, u-fetch shows the question asked by Git, with the repository and the key it is about:
+
+- the passphrase of an SSH key, a user name, a password or an access token. u-fetch passes the answer to Git and does not keep it. If an SSH agent is running, a checkbox loads the key into it;
+- the fingerprint of an SSH server on the first connection. Compare it with the one your host publishes before you accept it.
+
+**Cancel** stops the operation. If the key of a known server has changed, u-fetch refuses the connection and says why.
+
+The automatic fetch never asks anything: the bottom bar shows **Sign-in required**, and one click asks the question.
+
 ## Conflicts
 
 Files are merged field by field, not line by line. If a colleague changes the address and you change a header, there is no conflict. When the same field was changed on both sides, you choose the version field by field.

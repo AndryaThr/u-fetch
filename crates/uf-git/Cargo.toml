@@ -24,6 +24,9 @@ specta = { workspace = true, optional = true }
 [target.'cfg(target_os = "wasi")'.dependencies]
 git2.workspace = true
 
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+getrandom = "0.2"
+
 # Règles de l'espace de travail, mais `unsafe` permis un par un : libgit2 a des
 # réglages globaux (voir `builtin/net.rs`).
 [lints.rust]

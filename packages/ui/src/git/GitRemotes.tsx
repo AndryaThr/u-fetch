@@ -61,7 +61,7 @@ export function GitRemotes({ collectionId, snapshot, busy, act }: GitPanelProps)
         </label>
         <Button
           disabled={busy}
-          onClick={() => act(() => transport.gitFetch(collectionId, null, prune))}
+          onClick={() => act(() => transport.gitFetch(collectionId, null, prune, false))}
         >
           {t("git-fetch-all")}
         </Button>
@@ -91,14 +91,14 @@ export function GitRemotes({ collectionId, snapshot, busy, act }: GitPanelProps)
               <Button
                 variant="ghost"
                 disabled={busy}
-                onClick={() => act(() => transport.gitFetch(collectionId, row.name, false))}
+                onClick={() => act(() => transport.gitFetch(collectionId, row.name, false, false))}
               >
                 {t("git-remote-fetch")}
               </Button>
               <Button
                 variant="ghost"
                 disabled={busy}
-                onClick={() => act(() => transport.gitFetch(collectionId, row.name, true))}
+                onClick={() => act(() => transport.gitFetch(collectionId, row.name, true, false))}
               >
                 {t("git-remote-fetch-prune")}
               </Button>

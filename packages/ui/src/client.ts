@@ -32,6 +32,7 @@ export function createTransport({ invoke, readBody, frame, missing, native }: Co
       await commands.themesWatch(listener);
     },
     onAgentEvent: commands.agentServerWatch,
+    onGitAsk: commands.gitAskWatch,
     assistantApply: async (collectionId, path, content) => {
       await commands.assistantApply(collectionId, path, content);
     },

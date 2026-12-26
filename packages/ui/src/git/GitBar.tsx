@@ -58,6 +58,7 @@ export function GitBar({
   const [fetched, setFetched] = useState<Date>();
   const [error, setError] = useState<CoreError>();
   const [busy, setBusy] = useState(false);
+  const [locked, setLocked] = useState(false);
   useSignal(settings.effective);
   const autoFetch = settings.get<boolean>("git.autoFetch") ?? false;
   const entries = useSignal(trees.get(id).entries);
@@ -95,16 +96,20 @@ export function GitBar({
   const remote = status?.remote ?? false;
   useEffect(() => {
     if (!autoFetch || !remote) return;
-    // Hors ligne, ce travail de fond ne dérange personne et réessaie plus tard.
+    // Hors ligne, ce travail de fond ne dérange personne et réessaie plus tard. Il ne
+    // pose aucune question : la barre dit qu'une connexion est requise.
     const quiet = () =>
       void transport
-        .gitFetch(id, null, false)
+        .gitFetch(id, null, false, true)
         .then(() => {
           setFetched(new Date());
+          setLocked(false);
           return read();
         })
         .then(setStatus)
-        .catch(() => {});
+        .catch(({ code }: CoreError) => {
+          if (code === "git-sign-in-needed" || code === "git-host-changed") setLocked(true);
+        });
     quiet();
     const timer = setInterval(quiet, FETCH_EVERY);
     return () => clearInterval(timer);
@@ -119,6 +124,7 @@ export function GitBar({
     try {
       await action();
       setFetched(new Date());
+      setLocked(false);
     } catch (reason) {
       setError(reason as CoreError);
     } finally {
@@ -176,6 +182,16 @@ export function GitBar({
               .filter(Boolean)
               .join(" · ")}
       </p>
+      {locked && (
+        <Button
+          variant="ghost"
+          className="h-6 px-2 text-warning"
+          disabled={busy}
+          onClick={() => void act(() => transport.gitFetch(id, null, false, false))}
+        >
+          {t("git-bar-sign-in")}
+        </Button>
+      )}
       {overview.behind > 0 && (
         <Button
           variant="ghost"
@@ -206,7 +222,7 @@ export function GitBar({
           disabled={busy}
           aria-label={t("git-fetch")}
           title={t("git-fetch")}
-          onClick={() => void act(() => transport.gitFetch(id, null, false))}
+          onClick={() => void act(() => transport.gitFetch(id, null, false, false))}
         >
           <Icon name="git.fetch" className={cn("size-3.5", busy && "animate-spin")} />
         </Button>

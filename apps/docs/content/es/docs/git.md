@@ -14,6 +14,17 @@ Abra la herramienta **Git**:
 
 Ramas, repositorios remotos, etiquetas, stashes, rebase interactivo y gráfico del historial están en la misma ventana. Antes de una operación peligrosa, una vista previa dice lo que se perderá; **Deshacer** vuelve una operación atrás.
 
+## Conectarse a un repositorio
+
+Primero se usan sus claves, su agente SSH y su gestor de credenciales, como en un terminal. Si falta una respuesta, u-fetch muestra la pregunta de Git, con el repositorio y la clave correspondientes:
+
+- la frase de contraseña de una clave SSH, un nombre de usuario, una contraseña o un token de acceso. u-fetch transmite la respuesta a Git y no la guarda. Si hay un agente SSH en marcha, una casilla permite cargar la clave en él;
+- la huella de un servidor SSH en la primera conexión. Compárela con la que publica su proveedor antes de aceptarla.
+
+**Cancelar** detiene la operación. Si la clave de un servidor conocido ha cambiado, u-fetch rechaza la conexión y explica por qué.
+
+El fetch automático nunca pregunta nada: la barra inferior muestra **Se requiere conexión**, y un clic hace la pregunta.
+
 ## Conflictos
 
 Los archivos se fusionan campo por campo, no línea por línea. Si un compañero cambia la dirección y usted una cabecera, no hay conflicto. Cuando el mismo campo ha cambiado en ambos lados, se elige la versión campo por campo.

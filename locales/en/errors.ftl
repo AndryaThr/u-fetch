@@ -578,3 +578,5 @@ error-page-too-large = Larger than { $max } MB.
 error-page-status = The server answered { $status }.
 error-page-wrong-type = The server answered with another content: { $type }.
 error-page-unreadable = This page cannot be read.
+error-git-sign-in-needed = The server did not let git in: no key or account was accepted. Try again to answer its questions. { $message }
+error-git-host-changed = The key of this server is no longer the one you accepted. Another server may be posing as it, so nothing was sent. Ask its administrator. If the change is expected, remove the old key with “ssh-keygen -R”, then try again. { $message }

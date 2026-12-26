@@ -8,6 +8,7 @@ import { GitBar } from "../git/GitBar";
 import { useSignal } from "../reactive";
 import { RequestView } from "../request/RequestView";
 import { AgentConfirm } from "../settings/AgentServer";
+import { GitQuestion } from "../git/GitQuestion";
 import { SettingsView } from "../settings/SettingsView";
 import { siteUrl } from "../site";
 import { zoneOf } from "../theme/fonts";
@@ -635,6 +636,7 @@ export function AppShell({
         />
       )}
       <AgentConfirm />
+      <GitQuestion />
       {paletteOpen && <CommandPalette entries={entries} onClose={() => setPaletteOpen(false)} />}
     </div>
   );

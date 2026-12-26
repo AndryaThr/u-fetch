@@ -286,6 +286,9 @@ fn merge_driver(args: &[OsString]) -> ExitCode {
 }
 
 pub fn main(words: Vec<OsString>) -> ExitCode {
+    if let Some(code) = uf_core::git::askpass::helper(&words) {
+        return code;
+    }
     if words.get(1).is_some_and(|word| word == "merge-driver") {
         return merge_driver(&words[2..]);
     }

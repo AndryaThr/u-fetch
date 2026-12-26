@@ -696,6 +696,13 @@ export type Finding = {
 	fingerprint: string,
 };
 
+/**  Message aux fenêtres. */
+export type GitAsk = 
+/**  git ou SSH attend une réponse. */
+{ type: "ask"; id: string; question: Question } | 
+/**  La question `id` a sa réponse, ou n'en attend plus. */
+{ type: "done"; id: string };
+
 export type GitOverview = {
 	branch?: string | null,
 	upstream?: string | null,
@@ -1433,6 +1440,32 @@ export type Provided = {
 	name: string,
 	description: string,
 };
+
+export type Question = {
+	kind: QuestionKind,
+	/**  Dossier du dépôt, ou adresse clonée. */
+	repository: string,
+	/**  Clé, compte ou serveur concerné. */
+	subject: string,
+	/**  Type et empreinte de la clé du serveur. */
+	fingerprint?: string | null,
+	/**  Texte de git ou de SSH. */
+	text: string,
+	/**  La réponse précédente a été refusée. */
+	again: boolean,
+	/**  Un agent SSH tourne : la clé peut y être chargée. */
+	agent: boolean,
+};
+
+export type QuestionKind = 
+/**  Serveur SSH jamais vu : son empreinte est à vérifier. */
+"hostKey" | 
+/**  Passphrase d'une clé. */
+"passphrase" | "username" | "password" | 
+/**  Autorisation à donner, sans texte. */
+"confirm" | 
+/**  Code à usage unique ou question d'un serveur : le texte dit tout. */
+"other";
 
 /**  Connexions d'une campagne temps réel. */
 export type RealtimeReport = {
@@ -2540,6 +2573,13 @@ export const createCommands = (invoke: Invoke) => ({
 	responseSave: (execId: number, name: string, format: BodyFormat | null) => invoke("response_save", { execId, name, format }) as Promise<boolean>,
 	/** Body mis en forme, en entier. */
 	responseFormatted: (execId: number, format: BodyFormat) => invoke("response_formatted", { execId, format }) as Promise<string>,
+	/** Abonne la fenêtre aux questions de git et de SSH. */
+	gitAskWatch: (onEvent: (message: GitAsk) => void) => invoke("git_ask_watch", { onEvent }) as Promise<void>,
+	/**
+	 * Réponse à la question `id` ; `null` annule l'opération. `keep` charge la clé dans
+	 * l'agent SSH.
+	 */
+	gitAskAnswer: (id: string, answer: string | null, keep: boolean) => invoke("git_ask_answer", { id, answer, keep }) as Promise<void>,
 	/**
 	 * Page reçue, complétée de ses images, styles et polices (plan 79). Sans `asked`,
 	 * seuls les sites choisis dans les paramètres sont chargés ; `null` pour les autres.
@@ -2612,7 +2652,8 @@ export const createCommands = (invoke: Invoke) => ({
 	gitBranchCreate: (collectionId: string, name: string) => invoke("git_branch_create", { collectionId, name }) as Promise<GitOverview>,
 	gitBranchDelete: (collectionId: string, name: string, force: boolean) => invoke("git_branch_delete", { collectionId, name, force }) as Promise<GitOverview>,
 	gitMerge: (collectionId: string, name: string, noFf: boolean) => invoke("git_merge", { collectionId, name, noFf }) as Promise<GitOverview>,
-	gitFetch: (collectionId: string, remote: string | null, prune: boolean) => invoke("git_fetch", { collectionId, remote, prune }) as Promise<GitOverview>,
+	/** `quiet` : fetch de fond, qui échoue plutôt que de poser une question. */
+	gitFetch: (collectionId: string, remote: string | null, prune: boolean, quiet: boolean) => invoke("git_fetch", { collectionId, remote, prune, quiet }) as Promise<GitOverview>,
 	/** Pull, par fusion ou par rebase selon `git.pullMode`. */
 	gitPull: (collectionId: string, remote: string | null) => invoke("git_pull", { collectionId, remote }) as Promise<GitOverview>,
 	gitPush: (collectionId: string, remote: string | null, setUpstream: boolean) => invoke("git_push", { collectionId, remote, setUpstream }) as Promise<GitOverview>,
