@@ -26,6 +26,8 @@ permissions:
 jobs:
   build:
     strategy:
+      # Un échec d'un côté laisse finir l'autre : toutes les erreurs en une exécution.
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}

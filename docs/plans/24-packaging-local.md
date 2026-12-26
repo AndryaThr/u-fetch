@@ -57,7 +57,7 @@ Données XDG : `~/.config/u-fetch/`, `~/.local/share/u-fetch/`, `~/.cache/u-fetc
   1. Build UI (`yarn workspace @u-fetch/desktop build`), puis `tauri build` (bundles NSIS/MSI ou deb/rpm/AppImage) avec `bundle.active = true` dans une config de release (`tauri.conf.json` + `tauri.release.conf.json` fusionnée par `--config`).
   2. Ressources (`bundle.resources`) et binaires externes (`bundle.externalBin` : `ufetch`, `ufetch-askpass`) pour obtenir la structure ci-dessus. Scripts NSIS (`installer.nsi` template Tauri personnalisé : PATH, protocole, menu dossier, conservation des données) et fragments WiX.
   3. Zip portable et `tar.gz` assemblés par le script ; `SHA256SUMS`.
-  4. Échec si l'installeur dépasse 45 Mo, ou 55 Mo pour le MSI, moins bien compressé (40 avant que `ufetch` embarque l'interface web, P7). Mesuré au plan 65 : setup 38,3 Mo, MSI 50,6 Mo.
+  4. Échec si l'installeur dépasse 45 Mo, ou 55 Mo pour le MSI, moins bien compressé (40 avant que `ufetch` embarque l'interface web, P7). Mesuré au plan 65 : setup 38,3 Mo, MSI 50,6 Mo. Linux a ses propres limites, d'après le premier build sur GitHub (26/12/2026) : 60 Mo pour deb et rpm (52,7 mesurés), 110 Mo pour l'AppImage, qui embarque WebKitGTK (97,6 mesurés).
 - `THIRD-PARTY.txt` généré (`cargo about` ou `cargo-deny list` + licences npm).
 - Le chemin de la couche « install » (plan 09) lit `<dossier de l'exe>\config\settings.default.yaml` sous Windows et `/etc/u-fetch/settings.yaml` sous Linux.
 

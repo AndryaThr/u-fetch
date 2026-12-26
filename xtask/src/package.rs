@@ -27,6 +27,10 @@ const PROFILE: &str = "release-cli";
 const MAX_INSTALLER: u64 = 45 * 1024 * 1024;
 /// Le MSI range les mêmes fichiers avec une compression plus faible (MSZIP).
 const MAX_MSI: u64 = 55 * 1024 * 1024;
+/// deb et rpm : les mêmes fichiers, compressés en gzip.
+const MAX_LINUX: u64 = 60 * 1024 * 1024;
+/// L'AppImage embarque aussi WebKitGTK et ses bibliothèques.
+const MAX_APPIMAGE: u64 = 110 * 1024 * 1024;
 /// Configuration Tauri de release, fusionnée à `tauri.conf.json`.
 const RELEASE_CONFIG: &str = "src-tauri/tauri.release.conf.json";
 
@@ -839,10 +843,11 @@ pub fn package(args: &[String]) -> crate::Result {
             format!("installeur introuvable dans target/{PROFILE}/bundle/{subdir}")
         })?;
         let size = fs::metadata(&source).map_err(|e| e.to_string())?.len();
-        let max = if subdir == "msi" {
-            MAX_MSI
-        } else {
-            MAX_INSTALLER
+        let max = match subdir {
+            "msi" => MAX_MSI,
+            "deb" | "rpm" => MAX_LINUX,
+            "appimage" => MAX_APPIMAGE,
+            _ => MAX_INSTALLER,
         };
         if size > max {
             return Err(format!("{name} : {size} octets, plus de {} Mo", max >> 20));
