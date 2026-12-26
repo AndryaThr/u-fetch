@@ -41,6 +41,7 @@ import type { AutomationRun, RunOptions } from "./runs";
 import { OutputsFields } from "./CollectFields";
 import { FlowGraph } from "./FlowGraph";
 import { StepEditor } from "./StepEditor";
+import { TemplateText } from "../variables/TemplateText";
 
 const STEP_MIME = "application/x-ufetch-step";
 /** Noms de sortie réservés par le cœur (`steps.<id>.status`…). */
@@ -822,7 +823,9 @@ function RequestPicker({
             >
               <Method method={entry.method ?? "POST"} />
               <span className="truncate">{entry.name}</span>
-              <span className="min-w-0 flex-1 truncate text-fg-muted">{entry.url}</span>
+              <span className="min-w-0 flex-1 truncate text-fg-muted">
+                <TemplateText text={entry.url ?? ""} />
+              </span>
             </button>
           </li>
         ))}

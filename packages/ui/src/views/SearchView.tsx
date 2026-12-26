@@ -8,6 +8,7 @@ import { Empty } from "../ui/empty";
 import { Input, Select } from "../ui/field";
 import { SearchReplace } from "./SearchReplace";
 import { ErrorText } from "../ui/notice";
+import { TemplateText } from "../variables/TemplateText";
 
 const MAX_HITS = 500;
 
@@ -129,7 +130,9 @@ export function SearchView({
                   className="flex w-full cursor-pointer flex-col rounded-md px-2 py-1.5 text-left hover:bg-bg-hover"
                   onClick={() => open(hit)}
                 >
-                  <span className="w-full truncate font-editor">{hit.preview}</span>
+                  <span className="w-full truncate font-editor">
+                    <TemplateText text={hit.preview} />
+                  </span>
                   <span className="w-full truncate text-fg-muted">
                     {t("search-location", {
                       collection: list.find((c) => c.id === hit.collectionId)?.name ?? "",

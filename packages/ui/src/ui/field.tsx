@@ -1,19 +1,17 @@
 import type { ComponentProps, ReactNode } from "react";
 import { TemplateInput } from "../variables/TemplateInput";
-import { useVariableScope } from "../variables/scope";
 import { cn } from "./cn";
 
 const field =
   "min-w-0 rounded-md border border-input bg-control px-2.5 placeholder:text-fg-muted hover:border-fg-muted";
 
 /**
- * Champ d'une ligne. Dans un élément de collection, un texte contrôlé montre ses
- * `{{variables}}` en pastilles et les complète.
+ * Champ d'une ligne. Un texte contrôlé montre ses `{{variables}}` en pastilles ; dans un
+ * élément de collection, il les complète aussi.
  */
 export function Input({ className, type = "text", ...props }: ComponentProps<"input">) {
-  const scoped = useVariableScope() !== undefined;
   const { value, readOnly } = props;
-  if (scoped && /^(text|password)$/.test(type) && typeof value === "string" && !readOnly)
+  if (/^(text|password)$/.test(type) && typeof value === "string" && !readOnly)
     return (
       <TemplateInput
         {...props}

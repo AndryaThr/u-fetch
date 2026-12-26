@@ -52,6 +52,14 @@ export interface KnownVariables {
   edit(name: string): (() => void) | undefined;
 }
 
+/** Hors d'un élément : le nom seul, sans valeur ni état. */
+export const NEUTRAL: KnownVariables = {
+  refs: new Map(),
+  names: [],
+  describe: (name) => ({ state: stateOf(name, undefined), text: "" }),
+  edit: () => undefined,
+};
+
 /** Variables des jetons de `text`, avec leur valeur, et celles qu'on peut proposer. */
 export function useVariables(
   collectionId: string,

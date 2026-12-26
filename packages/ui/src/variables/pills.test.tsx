@@ -1,8 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { AppContext, type AppServices } from "../context";
 import type { Transport } from "../transport";
+import { Input } from "../ui/field";
 import { file, health, openRequest, setup, stubLayout } from "../testApp";
-import { axeViolations, fakeVariables } from "../testing";
+import { axeViolations, entry, fakeTrees, fakeVariables } from "../testing";
 import { tokensOf } from "./lookup";
 
 stubLayout();
@@ -35,6 +37,9 @@ async function open(request: Record<string, unknown>) {
 const pills = (field: HTMLElement) => [
   ...field.parentElement!.querySelectorAll<HTMLElement>(".uf-pill"),
 ];
+
+/** Adresse d'une requête, sur la page de sa collection. */
+const ADDRESS = "w-full truncate text-fg-muted";
 
 describe("pastilles de variables", () => {
   it("montre les noms au repos, le texte exact au focus, et complète après {{", async () => {
@@ -109,5 +114,47 @@ describe("pastilles de variables", () => {
     expect(screen.queryByRole("columnheader", { name: "Description" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Descriptions" }));
     expect(screen.getByRole("columnheader", { name: "Description" })).toBeTruthy();
+  });
+
+  it("page d'une collection : pastilles dans les adresses et la description", async () => {
+    const spy = vi.fn(resolvePreview);
+    const { user } = setup({
+      ...fakeTrees({
+        C1: ["One", "Two", "Three"].map((name) =>
+          entry("request", name, null, { url: `{{baseUrl}}/${name}/{{absent}}` }),
+        ),
+      }).transport,
+      folderDocs: async () => "Adresse : {{baseUrl}}, code : `{{brut}}`.",
+      resolvePreview: spy,
+    });
+    await user.click((await screen.findAllByRole("button", { name: /Shop/ }))[0]!);
+    // Les accolades restent dans le texte, pour la copie et les lecteurs d'écran.
+    const address = await screen.findByText(
+      (_, node) => node?.className === ADDRESS && node.textContent === "{{baseUrl}}/One/{{absent}}",
+    );
+    await waitFor(() =>
+      expect(
+        [...address.querySelectorAll<HTMLElement>(".uf-pill")].map((pill) => pill.dataset.state),
+      ).toEqual(["defined", "undefined"]),
+    );
+    // Un seul appel pour toutes les requêtes d'un dossier.
+    expect(spy).toHaveBeenCalledTimes(1);
+    const code = await screen.findByText("{{brut}}");
+    expect(code.tagName).toBe("CODE");
+    expect(code.closest("p")!.querySelectorAll(".uf-pill")).toHaveLength(1);
+  });
+
+  it("hors d'un élément, un champ montre aussi ses pastilles, sans état", () => {
+    const services = { i18n: { t: (id: string) => id } } as unknown as AppServices;
+    render(
+      <AppContext.Provider value={services}>
+        <Input aria-label="champ" value="{{autre}}/v1" onChange={() => {}} />
+      </AppContext.Provider>,
+    );
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name: "champ" });
+    expect(field.value).toBe("{{autre}}/v1");
+    expect(pills(field).map((pill) => pill.textContent)).toEqual(["autre"]);
+    fireEvent.focus(field);
+    expect(pills(field)).toHaveLength(0);
   });
 });

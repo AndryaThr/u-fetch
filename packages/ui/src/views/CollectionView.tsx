@@ -14,6 +14,7 @@ import { Empty } from "../ui/empty";
 import { Method } from "../ui/method";
 import { ErrorText } from "../ui/notice";
 import { useTask } from "../ui/useTask";
+import { sharedPaths, TemplateText } from "../variables/TemplateText";
 
 /** Au-delà, la liste ne s'affiche qu'en partie : l'arbre et la recherche prennent le relais. */
 const MAX_SHOWN = 60;
@@ -38,6 +39,7 @@ export function CollectionView({
   const close = () => setDialog(undefined);
   const collection = useSignal(collections.list).find((c) => c.id === id);
   const requests = useSignal(trees.get(id).entries).filter((e) => isRequestKind(e.kind));
+  const sharedPath = sharedPaths(requests);
 
   if (!collection) {
     return (
@@ -139,7 +141,13 @@ export function CollectionView({
                   <Method method={entry.method ?? "POST"} />
                   <span className="truncate leading-none font-semibold">{entry.name}</span>
                 </span>
-                <span className="w-full truncate text-fg-muted">{entry.url}</span>
+                <span className="w-full truncate text-fg-muted">
+                  <TemplateText
+                    text={entry.url ?? ""}
+                    collectionId={id}
+                    path={sharedPath(entry.path)}
+                  />
+                </span>
               </button>
             </li>
           ))}

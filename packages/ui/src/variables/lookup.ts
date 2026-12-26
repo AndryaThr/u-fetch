@@ -39,7 +39,7 @@ export interface Lookup {
 }
 
 /** Au-delà, les éléments les moins récemment ouverts sont oubliés. */
-const MAX_ITEMS = 30;
+const MAX_ITEMS = 100;
 
 /**
  * Valeur et origine des variables, par élément de collection. Un tableau de deux cents

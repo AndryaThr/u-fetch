@@ -27,6 +27,7 @@ import {
 import { RichText } from "../richtext/RichText";
 import { useRevealField } from "./useRevealField";
 import { fullUrl, listedParams, paramsFromUrl, syncPathParams, urlWithParams } from "./url";
+import { TemplateText } from "../variables/TemplateText";
 
 type Edit = (change: (draft: AnyRequestDraft) => AnyRequestDraft) => void;
 type TabName = "params" | "auth" | "headers" | "body" | "scripts" | "settings" | "docs";
@@ -365,7 +366,13 @@ function ImplicitHeaders({
         {headers.map((header) => (
           <div key={header.name} className="contents">
             <dt className="truncate py-1">{header.name}</dt>
-            <dd className="truncate py-1">{header.value ?? t("request-header-computed")}</dd>
+            <dd className="truncate py-1">
+              {header.value ? (
+                <TemplateText text={header.value} />
+              ) : (
+                (header.value ?? t("request-header-computed"))
+              )}
+            </dd>
           </div>
         ))}
       </dl>

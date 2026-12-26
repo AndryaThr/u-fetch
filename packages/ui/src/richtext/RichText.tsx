@@ -26,6 +26,7 @@ export function RichView({ text, collectionId }: { text: string; collectionId: s
   return (
     <>
       <Markdown
+        variables
         text={text}
         onLink={setLeaving}
         item={(id) => {

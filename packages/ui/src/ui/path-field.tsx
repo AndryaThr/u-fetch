@@ -230,9 +230,13 @@ export function PathField({
             <button
               type="button"
               className="cursor-pointer text-accent underline"
+              // Le champ garde le focus : le quitter enregistre, et peut remplacer ce bouton
+              // avant la fin du clic.
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() =>
                 run(async () => {
                   await transport.folderCreate(path);
+                  onChange(path, true);
                   setRound((n) => n + 1);
                 })
               }

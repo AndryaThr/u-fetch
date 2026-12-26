@@ -13,6 +13,7 @@ import { tokensOf } from "../variables/lookup";
 import { useVariables } from "../variables/scope";
 import { Block } from "./Block";
 import { useAnswer, useRevision, useSettled } from "./hooks";
+import { TemplateText } from "../variables/TemplateText";
 
 /** Ce qui entoure un élément : description, adresse, héritage, variables, usages. */
 export function InfoSection({
@@ -183,7 +184,10 @@ function RequestInfo({
                   <li key={header.name}>
                     <p className="break-all select-text">
                       {header.name}
-                      <span className="text-fg-muted">{`: ${header.value}`}</span>
+                      <span className="text-fg-muted">
+                        {": "}
+                        <TemplateText text={header.value} />
+                      </span>
                     </p>
                     {originLabel(header.origin)}
                   </li>

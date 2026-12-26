@@ -12,7 +12,7 @@ import { Icon, type IconName } from "../icons";
 import { cn } from "../ui/cn";
 import { MENU } from "../ui/menu";
 import { tokensOf, type VariableState } from "./lookup";
-import { useVariables, useVariableScope, type KnownVariables } from "./scope";
+import { NEUTRAL, useVariables, useVariableScope, type KnownVariables } from "./scope";
 
 /** L'état se lit aussi sans la couleur. */
 export const STATE_ICONS: Record<VariableState, IconName> = {
@@ -46,29 +46,27 @@ type Props = Omit<ComponentProps<"input">, "value"> & {
 /**
  * Champ d'une ligne dont les `{{variables}}` sont des pastilles au repos ; au focus, le
  * texte exact revient, et `{{` propose les variables connues. La valeur ne change jamais.
- * Hors d'un élément de collection, un champ ordinaire.
+ * Hors d'un élément de collection, les pastilles n'ont que leur nom.
  */
 export function TemplateInput(props: Props) {
   const scope = useVariableScope();
-  if (!scope) {
-    const { inputClassName, className, ...rest } = props;
-    return (
-      <span className={cn("flex", className)}>
-        <input
-          type="text"
-          spellCheck={false}
-          autoComplete="off"
-          className={cn("h-full w-full min-w-0 bg-transparent", inputClassName)}
-          {...rest}
-        />
-      </span>
-    );
-  }
-  return <ScopedInput {...props} scope={scope} />;
+  return scope ? (
+    <ScopedInput {...props} scope={scope} />
+  ) : (
+    <PillInput {...props} variables={NEUTRAL} />
+  );
 }
 
 function ScopedInput({
   scope,
+  ...props
+}: Props & { scope: NonNullable<ReturnType<typeof useVariableScope>> }) {
+  const variables = useVariables(scope.collectionId, scope.path, props.value, scope.runtime);
+  return <PillInput {...props} variables={variables} />;
+}
+
+function PillInput({
+  variables,
   className,
   inputClassName,
   value,
@@ -78,14 +76,13 @@ function ScopedInput({
   onChange,
   type = "text",
   ...props
-}: Props & { scope: NonNullable<ReturnType<typeof useVariableScope>> }) {
+}: Props & { variables: KnownVariables }) {
   const { t } = useApp().i18n;
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const [typed, setTyped] = useState<ReturnType<typeof typedName>>();
   const [active, setActive] = useState(0);
   const listId = useId();
-  const variables = useVariables(scope.collectionId, scope.path, value, scope.runtime);
   const tokens = value.includes("{{") ? tokensOf(value) : [];
   // Une valeur masquée ne se montre que si elle n'est qu'un nom de variable.
   const masked =
@@ -135,7 +132,7 @@ function ScopedInput({
             type={masked ? "password" : "text"}
             spellCheck={false}
             autoComplete="off"
-            aria-autocomplete="list"
+            aria-autocomplete={variables === NEUTRAL ? undefined : "list"}
             aria-controls={open ? listId : undefined}
             aria-activedescendant={open ? `${listId}-${active}` : undefined}
             aria-description={
@@ -254,10 +251,13 @@ function spoken(name: string, { describe }: KnownVariables, t: (id: string) => s
 export function Pills({
   text,
   variables,
+  readOnly,
   onPress,
 }: {
   text: string;
   variables: KnownVariables;
+  /** Texte à lire : les accolades restent pour la copie et les lecteurs d'écran. */
+  readOnly?: boolean;
   /** Clic sur une pastille. */
   onPress?(): void;
 }) {
@@ -267,7 +267,7 @@ export function Pills({
       {tokens.map(({ name, start }, index) => (
         <span key={index} className="contents">
           <span>{text.slice(tokens[index - 1]?.end ?? 0, start)}</span>
-          <Pill name={name} variables={variables} onPress={onPress} />
+          <Pill name={name} variables={variables} readOnly={readOnly} onPress={onPress} />
         </span>
       ))}
       <span>{text.slice(tokens.at(-1)?.end ?? 0)}</span>
@@ -278,10 +278,12 @@ export function Pills({
 function Pill({
   name,
   variables,
+  readOnly,
   onPress,
 }: {
   name: string;
   variables: KnownVariables;
+  readOnly?: boolean;
   onPress?(): void;
 }) {
   const { t } = useApp().i18n;
@@ -297,7 +299,7 @@ function Pill({
   const pill = (
     <span
       data-state={state}
-      className="uf-pill pointer-events-auto"
+      className={cn("uf-pill pointer-events-auto", readOnly && "cursor-[inherit]")}
       onPointerEnter={() => later(true)}
       onPointerLeave={() => later(false)}
       onPointerDown={(e) => {
@@ -309,11 +311,19 @@ function Pill({
       }}
     >
       <Icon name={STATE_ICONS[state]} className="size-[0.95em]" />
-      {name}
+      {readOnly ? (
+        <span>
+          <span className="text-[0px]">{"{{"}</span>
+          {name}
+          <span className="text-[0px]">{"}}"}</span>
+        </span>
+      ) : (
+        name
+      )}
     </span>
   );
   // Sans survol, rien de plus que la pastille : un tableau peut en avoir des centaines.
-  if (!open) return pill;
+  if (!open || !text) return pill;
   return (
     <Popover.Root open onOpenChange={setOpen}>
       <Popover.Anchor asChild>{pill}</Popover.Anchor>
@@ -326,6 +336,8 @@ function Pill({
           onCloseAutoFocus={(e) => e.preventDefault()}
           onPointerEnter={() => clearTimeout(timer.current)}
           onPointerLeave={() => later(false)}
+          // La pastille peut être dans un bouton : la bulle ne le presse pas.
+          onClick={(e) => e.stopPropagation()}
           className="uf-var-tooltip z-50"
         >
           <p className="select-text">{text}</p>

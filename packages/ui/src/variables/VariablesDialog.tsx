@@ -20,6 +20,7 @@ import { CellCheck, CellInput, DataTable, RowsTable } from "../ui/table";
 import { Split } from "../ui/split";
 import { SecretInput } from "./SecretPromptDialog";
 import { ErrorText } from "../ui/notice";
+import { TemplateText } from "./TemplateText";
 
 interface VariableDraft {
   name?: string;
@@ -520,7 +521,9 @@ function CollectionVariables({
             className="h-row border-b border-border"
           >
             <td className="px-2">{variable.name}</td>
-            <td className="px-2">{variable.initial}</td>
+            <td className="px-2">
+              <TemplateText text={variable.initial ?? ""} />
+            </td>
             <td>
               <CurrentInput
                 main
