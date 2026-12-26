@@ -28,15 +28,17 @@ permissions:
 
 jobs:
   publish:
+    name: upload ${{ inputs.system }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: production
     permissions:
       contents: write
-    # Une seule écriture à la fois sur le serveur : l'autre système, puis le site, attendent.
+    # Une seule écriture à la fois sur le serveur, dans l'ordre d'arrivée, site compris.
     concurrency:
       group: vps
       cancel-in-progress: false
+      queue: max # sinon une troisième tâche annulerait celle qui attend
     env:
       VERSION: ${{ inputs.version }}
       CHANNEL: ${{ inputs.channel }}

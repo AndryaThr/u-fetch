@@ -76,14 +76,37 @@ jobs:
       channel: release
     secrets: inherit
 
-  # Après les paquets : la page de téléchargement cite la nouvelle version.
-  # Même s'ils échouent : elle garde alors les versions déjà publiées.
+  # En même temps que les paquets, sans dépendre d'eux : en ligne dès qu'il est construit.
   site:
-    needs: [version, packages]
-    if: ${{ !cancelled() && needs.version.result == 'success' && (inputs.site || inputs.server) }}
+    needs: version
+    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.site }}
     uses: ./.github/workflows/deploy-site.yml
     with:
       ref: ${{ needs.version.outputs.tag }}
-      site: ${{ inputs.site }}
-      server: ${{ inputs.server }}
+      site: true
+      server: false
+    secrets: inherit
+
+  # Après le site, que sa compilation retarderait, et même si celui-ci échoue.
+  server:
+    needs: [version, site]
+    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.server }}
+    uses: ./.github/workflows/deploy-site.yml
+    with:
+      ref: ${{ needs.version.outputs.tag }}
+      site: false
+      server: true
+    secrets: inherit
+
+  # Le site part avant les paquets : sa page de téléchargement est réécrite après eux, même
+  # si un système a échoué, pour citer la nouvelle version.
+  downloads:
+    needs: [version, packages, site]
+    if: ${{ !cancelled() && inputs.site && inputs.packages && needs.site.result == 'success' }}
+    uses: ./.github/workflows/deploy-site.yml
+    with:
+      ref: ${{ needs.version.outputs.tag }}
+      site: false
+      server: false
+      downloads: true
     secrets: inherit

@@ -17,6 +17,11 @@ on:
         description: Mettre à jour u-fetch-api
         required: true
         type: boolean
+      downloads:
+        description: Réécrire seulement la page de téléchargement du site déjà déployé, au même commit
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ jobs:
     concurrency:
       group: vps
       cancel-in-progress: false
+      queue: max # sinon une troisième tâche annulerait celle qui attend
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +65,16 @@ jobs:
             [ -s "$DIST/$file" ] || { echo "::error::$file manque"; exit 1; }
           done
 
+      # Mêmes styles et scripts que le site du même commit : seules ses pages sont remplacées.
+      - name: Page de téléchargement
+        if: inputs.downloads
+        run: |
+          ssh vps "cat '$DEPLOY_PATH/downloads/versions.json' 2>/dev/null || echo '{\"releases\":[]}'" > "$RUNNER_TEMP/versions.json"
+          VERSIONS="$RUNNER_TEMP/versions.json" yarn docs:build
+          (cd "$DIST" && rsync -ltR --omit-dir-times --delay-updates \
+            downloads/index.html */downloads/index.html "vps:$DEPLOY_PATH/")
+          curl --fail --silent --show-error --output /dev/null --retry 3 "$SITE/downloads/"
+
       - name: Construire le serveur
         if: inputs.server
         run: cargo build --locked --profile release-cli -p u-fetch-api --target x86_64-unknown-linux-musl
@@ -74,7 +90,7 @@ jobs:
               || { echo "::error::$folder absent ou non accessible en écriture : voir deploy/README.md"; exit 1; }
           done
 
-      # Avant le site, qui l'appelle ; revient seul à la version d'avant s'il ne répond pas.
+      # Revient seul à la version d'avant s'il ne répond pas.
       - name: Serveur
         if: inputs.server
         run: |
