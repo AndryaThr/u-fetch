@@ -884,6 +884,8 @@ pub struct HistoryFilter {
     pub collection: Option<String>,
     /// N'garder que les envois d'une exécution du runner (plan 30).
     pub run: Option<String>,
+    /// Envois d'un seul élément.
+    pub item: Option<String>,
 }
 
 /// Entrée complète avec les blobs stockés.
@@ -1297,6 +1299,9 @@ impl LocalDb {
         }
         if let Some(run) = &filter.run {
             add("h.run_id = ?", run.clone().into());
+        }
+        if let Some(item) = &filter.item {
+            add("h.item_id = ?", item.clone().into());
         }
         if let Some(text) = filter
             .text

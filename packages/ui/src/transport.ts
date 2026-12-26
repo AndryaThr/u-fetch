@@ -56,6 +56,10 @@ import type {
   ImportReport,
   ImportSummary,
   ItemComparison,
+  ItemContext,
+  NoteEdit,
+  NoteView,
+  Usage,
   ItemDiff,
   ItemRef,
   JsonValue,
@@ -375,6 +379,17 @@ export interface Transport {
   /** Contenu d'un fichier de requête (`.req.yaml`, `.soap.yaml`), en JSON. */
   requestRead(collectionId: string, path: string): Promise<JsonValue>;
   /** Description en markdown d'un dossier (`null` : la collection). */
+  /** Adresse résolue, héritage et remarques d'un brouillon de requête. */
+  itemContext(collectionId: string, path: string, request: JsonValue): Promise<ItemContext>;
+  /** Fichiers qui citent un élément. */
+  itemUsages(collectionId: string, path: string): Promise<Usage[]>;
+  notesList(collectionId: string): Promise<NoteView[]>;
+  /** Écrit une note, une réponse ou une modification ; rend l'identifiant. */
+  noteSave(collectionId: string, note: NoteEdit): Promise<string>;
+  /** Supprime une note et ses réponses. */
+  noteDelete(collectionId: string, id: string): Promise<null>;
+  /** Auteurs du dépôt, les plus actifs d'abord. */
+  gitPeople(collectionId: string): Promise<string[]>;
   folderDocs(collectionId: string, path: string | null): Promise<string>;
   folderDocsSave(collectionId: string, path: string | null, docs: string): Promise<null>;
   /** Enregistre le brouillon en forme canonique ; le cœur diffuse l'arbre. */

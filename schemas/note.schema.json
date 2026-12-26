@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Note",
+  "description": "Note d'équipe, ou réponse à une note. L'auteur et la date viennent de git.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "id": {
+      "type": "string"
+    },
+    "item": {
+      "description": "Identifiant de l'élément visé ; absent : toute la collection.",
+      "type": "string"
+    },
+    "field": {
+      "description": "Champ visé de l'élément : `url`, `body`, `headers[Accept]`…",
+      "type": "string"
+    },
+    "replyTo": {
+      "description": "Identifiant de la note à laquelle celle-ci répond.",
+      "type": "string"
+    },
+    "resolved": {
+      "type": "boolean",
+      "default": false
+    },
+    "text": {
+      "description": "Texte en markdown.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "resolved",
+    "text"
+  ]
+}

@@ -68,9 +68,11 @@ use uf_core::grpc::{GrpcMessage, GrpcRequest, GrpcService, Reflected};
 use uf_core::history::{HistoryDetail, HistoryPolicy, HistoryQuery};
 use uf_core::i18n::{Lang, Localizer};
 use uf_core::import::ImportSummary;
+use uf_core::inspect::{ItemContext, Usage};
 use uf_core::lint::Diagnostic;
 use uf_core::load::report::{LoadComparison, LoadReport};
 use uf_core::load::{self, LoadEvent, SavedLoad};
+use uf_core::notes::{NoteEdit, NoteView};
 use uf_core::oauth::{CallbackPage, Interaction, OAuthProgress, OAuthTokenInfo, Redirect, Session};
 use uf_core::paths::PathCheck;
 use uf_core::realtime::{ArchivedSession, Draft, Live, LiveUpdate, Realtime, SequenceRow};
@@ -746,6 +748,80 @@ async fn request_save(
 ) -> Result<(), CoreError> {
     tree_edit(app, collection_id, move |t| {
         t.save_item(&path, item_from_json(&path, &request.0)?)
+    })
+    .await
+}
+
+/// Ce qui entoure un brouillon : auth et en-têtes hérités, remarques avant l'envoi.
+#[command]
+async fn item_context(
+    app: App,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<ItemContext, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let item = item_from_json(&path, &request.0)?;
+        let variables = load_variables(&app, &tree, &collection_id, &path)?;
+        uf_core::inspect::context(
+            tree.storage(),
+            tree.root(),
+            &path,
+            &item,
+            &app.state::<Settings>().store,
+            &variables,
+            &uf_core::secret_scan::allowlist(tree.storage()),
+        )
+    })
+    .await
+}
+
+/// Automatisations, tests de charge et requêtes qui citent un élément.
+#[command]
+async fn item_usages(
+    app: App,
+    collection_id: String,
+    path: String,
+) -> Result<Vec<Usage>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::inspect::used_by(&tree, &path)
+    })
+    .await
+}
+
+/// Notes d'équipe de la collection, avec leur auteur et leur date d'après git.
+#[command]
+async fn notes_list(app: App, collection_id: String) -> Result<Vec<NoteView>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        uf_core::notes::list(&tree)
+    })
+    .await
+}
+
+/// Écrit une note, une réponse, ou modifie une note existante. Renvoie son identifiant.
+#[command]
+async fn note_save(app: App, collection_id: String, note: NoteEdit) -> Result<String, CoreError> {
+    tree_edit(app, collection_id, move |t| uf_core::notes::save(t, note)).await
+}
+
+/// Supprime une note et ses réponses.
+#[command]
+async fn note_delete(app: App, collection_id: String, id: String) -> Result<(), CoreError> {
+    tree_edit(app, collection_id, move |t| uf_core::notes::delete(t, &id)).await
+}
+
+/// Auteurs du dépôt, les plus actifs d'abord ; vide hors d'un dépôt.
+#[command]
+async fn git_people(app: App, collection_id: String) -> Result<Vec<String>, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        if uf_core::git::toplevel(tree.root()).is_none() {
+            return Ok(Vec::new());
+        }
+        uf_core::git::people(tree.root())
     })
     .await
 }
@@ -5049,6 +5125,12 @@ pub fn commands() -> Vec<Command> {
         request_read,
         request_save,
         request_implicit_headers,
+        item_context,
+        item_usages,
+        notes_list,
+        note_save,
+        note_delete,
+        git_people,
         folder_docs,
         folder_docs_save,
         request_verifies_tls,

@@ -1,4 +1,11 @@
-import { lazy, Suspense, useState, type MouseEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { Markdown } from "../llm/Markdown";
@@ -59,11 +66,11 @@ export function RichText({
   onChange(markdown: string): void;
 }) {
   const { t } = useApp().i18n;
-  const [mode, setMode] = useState<"read" | "rich" | "source">("read");
-  if (mode === "read") {
+  const [editing, setEditing] = useState(false);
+  if (!editing) {
     if (!value.trim())
       return (
-        <Button variant="ghost" className="self-start" onClick={() => setMode("rich")}>
+        <Button variant="ghost" className="self-start" onClick={() => setEditing(true)}>
           <Icon name="action.new" />
           {add}
         </Button>
@@ -72,7 +79,7 @@ export function RichText({
       // Un lien ou une sélection de texte n'ouvre pas l'éditeur.
       const target = e.target as Element;
       if (!e.currentTarget.contains(target) || target.closest("button")) return;
-      if (!window.getSelection()?.toString()) setMode("rich");
+      if (!window.getSelection()?.toString()) setEditing(true);
     };
     return (
       <div className={cn("group/text relative flex min-w-0 items-start gap-2", className)}>
@@ -85,7 +92,7 @@ export function RichText({
           size="icon"
           aria-label={t("richtext-edit", { name: label })}
           title={t("richtext-edit", { name: label })}
-          onClick={() => setMode("rich")}
+          onClick={() => setEditing(true)}
         >
           <Icon name="action.edit" />
         </Button>
@@ -93,32 +100,43 @@ export function RichText({
     );
   }
   return (
+    <MarkdownField
+      autoFocus
+      className={className}
+      value={value}
+      label={label}
+      collectionId={collectionId}
+      onChange={onChange}
+    >
+      <Button onClick={() => setEditing(false)}>{t("richtext-done")}</Button>
+    </MarkdownField>
+  );
+}
+
+/** Éditeur riche, qui montre aussi le markdown ; `children` : boutons à sa suite. */
+export function MarkdownField({
+  className,
+  children,
+  ...editor
+}: ComponentProps<typeof RichEditor> & { children?: ReactNode }) {
+  const { t } = useApp().i18n;
+  const [source, setSource] = useState(false);
+  return (
     <div className={cn("flex min-h-0 flex-col gap-1", className)}>
-      {mode === "rich" ? (
-        <Suspense fallback={<p role="status">{t("request-loading")}</p>}>
-          <RichEditor
-            autoFocus
-            className="max-h-[60vh] min-h-40"
-            value={value}
-            label={label}
-            collectionId={collectionId}
-            onChange={onChange}
-          />
-        </Suspense>
-      ) : (
+      {source ? (
         <div className="h-60 rounded-md border border-border">
-          <CodeEditor label={label} value={value} onChange={onChange} />
+          <CodeEditor label={editor.label} value={editor.value} onChange={editor.onChange} />
         </div>
+      ) : (
+        <Suspense fallback={<p role="status">{t("request-loading")}</p>}>
+          <RichEditor className="max-h-[60vh] min-h-40" {...editor} />
+        </Suspense>
       )}
-      <div className="flex justify-end gap-1">
-        <Button
-          variant="ghost"
-          aria-pressed={mode === "source"}
-          onClick={() => setMode(mode === "source" ? "rich" : "source")}
-        >
+      <div className="flex flex-wrap justify-end gap-1">
+        <Button variant="ghost" aria-pressed={source} onClick={() => setSource(!source)}>
           {t("richtext-source")}
         </Button>
-        <Button onClick={() => setMode("read")}>{t("richtext-done")}</Button>
+        {children}
       </div>
     </div>
   );

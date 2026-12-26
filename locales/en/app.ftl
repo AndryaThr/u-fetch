@@ -80,3 +80,4 @@ path-read-only = Nothing can be written in this folder.
 path-outside = Outside the collection: your team won't have this file.
 path-outside-secret = Outside the collection. A private key must stay there.
 path-adopt = Copy it into the collection
+action-panel-toggle = Show or hide the side panel

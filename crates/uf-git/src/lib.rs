@@ -5,6 +5,7 @@
 //! `builtin`, qui comprend les mêmes arguments avec libgit2. La fonctionnalité
 //! `builtin` le met aussi sur un poste : les tests de la crate le vérifient ainsi.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
@@ -316,6 +317,72 @@ pub fn log_page(dir: &Path, skip: u32, limit: u32) -> Result<Vec<CommitRow>, Cor
         Err(error) => return Err(error),
     };
     Ok(commit_rows(&text))
+}
+
+/// Auteur et date du commit qui a ajouté chaque fichier de `prefix` (chemins relatifs à
+/// `dir`). Dépôt sans commit : vide.
+pub fn added(dir: &Path, prefix: &str) -> Result<HashMap<String, (String, i64)>, CoreError> {
+    if resolve(dir, "HEAD").is_err() {
+        return Ok(HashMap::new());
+    }
+    let args = [
+        "-c",
+        "core.quotepath=off",
+        "log",
+        "--diff-filter=A",
+        "--format=\u{1e}%an\u{1f}%at",
+        "--name-only",
+        "--relative",
+        "--",
+        prefix,
+    ];
+    let mut out = HashMap::new();
+    for record in run(dir, &args)?.split('\u{1e}') {
+        let mut lines = record.lines();
+        let Some((author, date)) = lines.next().and_then(|line| line.split_once('\u{1f}')) else {
+            continue;
+        };
+        for path in lines.filter(|line| !line.is_empty()) {
+            out.entry(path.to_owned())
+                .or_insert_with(|| (author.to_owned(), date.parse().unwrap_or_default()));
+        }
+    }
+    Ok(out)
+}
+
+/// Fichiers suivis de `prefix` modifiés depuis HEAD, indexés ou non.
+pub fn changed(dir: &Path, prefix: &str) -> Result<Vec<String>, CoreError> {
+    if resolve(dir, "HEAD").is_err() {
+        return Ok(Vec::new());
+    }
+    let args = [
+        "-c",
+        "core.quotepath=off",
+        "diff",
+        "--name-only",
+        "--relative",
+        "HEAD",
+        "--",
+        prefix,
+    ];
+    Ok(run(dir, &args)?.lines().map(str::to_owned).collect())
+}
+
+/// Commits lus pour connaître les auteurs du dépôt.
+const PEOPLE_COMMITS: &str = "5000";
+
+/// Auteurs du dépôt, les plus actifs d'abord.
+pub fn people(dir: &Path) -> Result<Vec<String>, CoreError> {
+    if resolve(dir, "HEAD").is_err() {
+        return Ok(Vec::new());
+    }
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for name in run(dir, &["log", "-n", PEOPLE_COMMITS, "--format=%an"])?.lines() {
+        *counts.entry(name.to_owned()).or_default() += 1;
+    }
+    let mut people: Vec<(String, usize)> = counts.into_iter().collect();
+    people.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    Ok(people.into_iter().map(|(name, _)| name).collect())
 }
 
 /// Champs d'une ligne d'historique. Séparateurs littéraux : `%x1f` n'est pas

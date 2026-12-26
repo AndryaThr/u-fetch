@@ -569,3 +569,4 @@ error-settings-header-invalid = « { $value } » n’est pas un nom d’en-tête
 error-settings-file-missing = Choisissez un fichier.
 error-settings-list-invalid = Liste JSON invalide.
 error-response-too-large-to-copy = Cette réponse est trop grosse pour le presse-papiers (32 Mo au plus). Enregistrez-la plutôt.
+error-note-empty = Une note doit contenir du texte.

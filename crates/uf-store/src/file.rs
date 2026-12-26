@@ -9,6 +9,7 @@ use uf_model::collection::{
 use uf_model::load::LoadTest;
 use uf_model::mock::MockRule;
 use uf_model::node::Node;
+use uf_model::note::Note;
 use uf_model::protocol::{
     GrpcRequest, LlmRequest, McpRequest, MqttRequest, SioRequest, SseRequest, WsRequest,
 };
@@ -38,6 +39,7 @@ pub enum Kind {
     Automation,
     Mock,
     Load,
+    Note,
 }
 
 /// Extension de chaque type de requête.
@@ -106,6 +108,8 @@ impl Kind {
             Some(Kind::Mock)
         } else if name.ends_with(".load.yaml") && dir == "loads" {
             Some(Kind::Load)
+        } else if name.ends_with(".note.yaml") && dir == "notes" {
+            Some(Kind::Note)
         } else if dir.ends_with(".examples") && name.ends_with(".yaml") {
             Some(Kind::Example)
         } else if dir.starts_with("collection")
@@ -140,6 +144,7 @@ pub enum Item {
     Automation(Automation),
     Mock(MockRule),
     Load(LoadTest),
+    Note(Note),
 }
 
 /// Champs communs à tous les fichiers de requête.
@@ -180,6 +185,7 @@ impl Item {
             Kind::Automation => Item::Automation(Automation::from_node(node, "")?),
             Kind::Mock => Item::Mock(MockRule::from_node(node, "")?),
             Kind::Load => Item::Load(LoadTest::from_node(node, "")?),
+            Kind::Note => Item::Note(Note::from_node(node, "")?),
         })
     }
 
@@ -278,6 +284,7 @@ impl Item {
             Item::Automation(i) => i.to_node(),
             Item::Mock(i) => i.to_node(),
             Item::Load(i) => i.to_node(),
+            Item::Note(i) => i.to_node(),
         }
     }
 }
@@ -380,6 +387,7 @@ mod tests {
         assert_eq!(Kind::of("collection/users.mock.yaml"), None);
         assert_eq!(Kind::of("loads/peak.load.yaml"), Some(Kind::Load));
         assert_eq!(Kind::of("peak.load.yaml"), None);
+        assert_eq!(Kind::of("notes/01A.note.yaml"), Some(Kind::Note));
         assert_eq!(Kind::of("specs/openapi.yaml"), None);
     }
 

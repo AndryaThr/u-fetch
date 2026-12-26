@@ -14,7 +14,7 @@ import type { Fonts } from "./theme/fonts";
 import type { Themes } from "./theme/themes";
 import type { Trees } from "./tree/store";
 import type { Transport } from "./transport";
-import type { Panes } from "./uiState";
+import type { Kept, Panes } from "./uiState";
 import type { Lookups } from "./variables/lookup";
 
 /** Services partagés par tous les écrans, fournis par `App`. */
@@ -49,6 +49,8 @@ export interface AppServices {
   features: Features;
   /** Tailles des zones redimensionnables. */
   panes: Panes;
+  /** Ce que le panneau latéral retient (brouillons de notes, réponses épinglées). */
+  kept: Kept;
   /** Familles installées (vide tant que le cœur n'a pas répondu). */
   systemFonts: Accessor<readonly string[]>;
 }

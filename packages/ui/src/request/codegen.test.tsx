@@ -14,7 +14,7 @@ it("la liste des générateurs vient du registre et les options sont transmises"
   const context = setup({ codegenGenerators, codegen });
   await openRequest(context);
   await context.user.click(screen.getByRole("button", { name: "Code as…" }));
-  const dialog = await screen.findByRole("dialog");
+  const dialog = await screen.findByRole("complementary", { name: "Side panel" });
   const generator = await within(dialog).findByRole("combobox", { name: "Language" });
   await waitFor(() => expect(within(generator).getAllByRole("option")).toHaveLength(3));
   expect(within(generator).getByRole("option", { name: "Mon générateur" })).toBeTruthy();

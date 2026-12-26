@@ -12,6 +12,7 @@ use uf_model::collection::{
 };
 use uf_model::load::LoadTest;
 use uf_model::mock::MockRule;
+use uf_model::note::Note;
 use uf_model::protocol::{
     GrpcRequest, LlmRequest, McpRequest, MqttRequest, SioRequest, SseRequest, WsRequest,
 };
@@ -79,6 +80,7 @@ fn json_schemas_are_up_to_date() {
         ("automation", render::<Automation>()),
         ("load", render::<LoadTest>()),
         ("mock", render::<MockRule>()),
+        ("note", render::<Note>()),
         ("environment", render::<Environment>()),
         ("example", render::<Example>()),
         ("settings", render::<AppSettings>()),

@@ -20,8 +20,10 @@ import type { Transport } from "./transport";
 import { createTrees } from "./tree/store";
 import { createLookups } from "./variables/lookup";
 import {
+  createKept,
   createPanes,
   DEFAULT_UI_STATE,
+  PANEL_KEY,
   PANES_KEY,
   parseUiState,
   UI_STATE_KEY,
@@ -80,6 +82,7 @@ function createRuntime(transport: Transport): Runtime {
     navigation: createNavigation(),
     features: createFeatures(transport.missing),
     panes: createPanes((text) => void transport.uiStateSet(PANES_KEY, text).catch(ignore)),
+    kept: createKept((text) => void transport.uiStateSet(PANEL_KEY, text).catch(ignore)),
     systemFonts,
     setSystemFonts,
     setSystemLanguage,
@@ -116,9 +119,11 @@ export function App({ transport }: { transport: Transport }) {
   useEffect(() => {
     const read = collection ? Promise.resolve(null) : transport.uiStateGet(UI_STATE_KEY);
     const panes = transport.uiStateGet(PANES_KEY).catch(() => null);
-    void Promise.all([read.catch(() => null), panes, runtime.settings.loaded]).then(
-      ([text, sizes]) => {
+    const kept = transport.uiStateGet(PANEL_KEY).catch(() => null);
+    void Promise.all([read.catch(() => null), panes, kept, runtime.settings.loaded]).then(
+      ([text, sizes, values]) => {
         runtime.panes.load(sizes);
+        runtime.kept.load(values);
         const state = parseUiState(text);
         const empty = runtime.settings.get<string>("general.startup") === "empty";
         setInitial(empty ? { ...state, tabs: DEFAULT_UI_STATE.tabs } : state);

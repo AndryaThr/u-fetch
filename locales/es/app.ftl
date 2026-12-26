@@ -80,3 +80,4 @@ path-read-only = No se puede escribir nada en esta carpeta.
 path-outside = Fuera de la colección: su equipo no tendrá este archivo.
 path-outside-secret = Fuera de la colección. Una clave privada debe quedarse ahí.
 path-adopt = Copiarlo en la colección
+action-panel-toggle = Mostrar u ocultar el panel lateral

@@ -343,7 +343,7 @@ export function fakeTrees(initial: Record<string, IndexEntry[]> = {}, hits: Sear
     return out;
   };
   const emit = (id: string) => {
-    const snapshot = { entries: ordered(list(id)), issues: [] };
+    const snapshot = { entries: ordered(list(id)), issues: [], notes: [] };
     for (const l of listeners.get(id) ?? []) l(structuredClone(snapshot));
   };
   const descendants = (entries: IndexEntry[], path: string): Set<string> => {
@@ -357,7 +357,7 @@ export function fakeTrees(initial: Record<string, IndexEntry[]> = {}, hits: Sear
     transport: {
       collectionOpen: async (id: string, onTree: (s: TreeSnapshot) => void) => {
         listeners.set(id, [...(listeners.get(id) ?? []), onTree]);
-        onTree({ entries: ordered(list(id)), issues: [] });
+        onTree({ entries: ordered(list(id)), issues: [], notes: [] });
         return null;
       },
       itemCreate: async (id: string, kind: EntryKind, parent: string | null, name: string) => {
@@ -869,6 +869,17 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
         "graphql-urql",
         "graphql-gql",
       ].map((code) => ({ code, label: null })),
+    itemContext: async () => ({
+      address: "",
+      auth: { kind: "none", origin: null },
+      headers: [],
+      remarks: [],
+    }),
+    itemUsages: async () => [],
+    notesList: async () => [],
+    noteSave: async () => "N1",
+    noteDelete: async () => null,
+    gitPeople: async () => [],
     folderDocs: async () => "",
     folderDocsSave: async () => null,
     responseLines: async () => ({ view: "raw", lines: 0, bytes: 0 }),

@@ -134,7 +134,7 @@ function Tree({
   openedId?: string;
   onOpenItem(entry: IndexEntry): void;
 }) {
-  const { i18n, transport, trees, settings, features } = useApp();
+  const { i18n, transport, trees, settings, features, navigation } = useApp();
   const { t } = i18n;
   const tree = trees.get(collection.id);
   const entries = useSignal(tree.entries);
@@ -507,6 +507,10 @@ function Tree({
                       >
                         <Icon name="action.edit" />
                         {t("tree-rename")}
+                      </MenuItem>
+                      <MenuItem onSelect={() => navigation.inspect(collection.id, entry.id)}>
+                        <Icon name="app.panel" />
+                        {t("panel-inspect")}
                       </MenuItem>
                       <MenuItem
                         onSelect={() =>

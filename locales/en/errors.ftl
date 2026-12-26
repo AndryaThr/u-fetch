@@ -569,3 +569,4 @@ error-settings-header-invalid = “{ $value }” is not a header name: letters, 
 error-settings-file-missing = Choose a file.
 error-settings-list-invalid = Invalid JSON list.
 error-response-too-large-to-copy = This response is too large for the clipboard (32 MB at most). Save it instead.
+error-note-empty = A note needs some text.

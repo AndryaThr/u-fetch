@@ -103,7 +103,7 @@ describe("sans souris", () => {
     const context = setup({ requestSend });
     const { user } = context;
     await openHealth(context);
-    await tabTo(context, screen.getByRole("button", { name: "Code as…" }));
+    await tabTo(context, screen.getAllByRole("button", { name: "Diagnostics" }).at(-1)!);
     await user.keyboard("{Enter}");
     await screen.findByRole("dialog");
     const count = document.querySelectorAll('[role="tab"][id^="uf-tab-"]').length;

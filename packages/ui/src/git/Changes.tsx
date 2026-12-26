@@ -14,6 +14,13 @@ export function placeName(
   return rest ? `${named} · ${rest}` : named;
 }
 
+/** Champ sans son détail : `headers[X-Trace].value` → « En-tête « X-Trace » ». */
+export function fieldLabel(i18n: I18n, path: string): string {
+  const [, field = path, name] = /^(\w+)(?:\[([^\]]*)\])?/.exec(path) ?? [];
+  // Un rang n'est pas un nom.
+  return placeName(i18n, { field, name: /^\d*$/.test(name ?? "") ? null : name, rest: "" });
+}
+
 export function Patch({ text }: { text: string }) {
   return (
     <pre data-zone="output" tabIndex={0} className="overflow-x-auto p-2 font-output">

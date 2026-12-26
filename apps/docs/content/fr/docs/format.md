@@ -32,6 +32,7 @@ mon-api/                         une collection
 ├── automations/*.auto.yaml
 ├── mocks/*.mock.yaml
 ├── loads/*.load.yaml
+├── notes/*.note.yaml            notes de l’équipe
 ├── scripts/lib/*.js             scripts partagés
 ├── specs/                       OpenAPI, WSDL, schémas GraphQL
 ├── exports/                     résultats des automatisations, non committés
@@ -79,6 +80,15 @@ Un chemin écrit dans un fichier, comme `src: ./collection/users/avatar.png`, pa
 Une variable avec `secret: true` n’a pas de `value` dans le fichier. Un programme qui en trouve une ne doit pas la réécrire.
 
 `environments/<nom>.secrets.age` est une table YAML de noms et de valeurs, chiffrée avec [age](https://age-encryption.org) pour les `recipients` de `ufetch.yaml`.
+
+## Notes d’équipe
+
+Une note est un fichier, `notes/<ulid>.note.yaml` : deux personnes qui écrivent en même temps n’ont pas de conflit. Une réponse est une note avec `replyTo`.
+
+- `item` est l’`id` de l’élément visé ; sans lui, la note parle de toute la collection.
+- `field` précise un champ, comme `url`, `body` ou `headers[Accept]`.
+- `text` est du markdown. Un lien vers `#item:<id>` cite un élément et suit ses renommages.
+- L’auteur et la date ne sont pas dans le fichier : ils viennent de Git.
 
 ## Schémas
 

@@ -32,6 +32,7 @@ mi-api/                          una colección
 ├── automations/*.auto.yaml
 ├── mocks/*.mock.yaml
 ├── loads/*.load.yaml
+├── notes/*.note.yaml            notas del equipo
 ├── scripts/lib/*.js             scripts compartidos
 ├── specs/                       OpenAPI, WSDL, esquemas GraphQL
 ├── exports/                     resultados de las automatizaciones, fuera de Git
@@ -79,6 +80,15 @@ Una ruta escrita en un archivo, como `src: ./collection/users/avatar.png`, parte
 Una variable con `secret: true` no tiene `value` en el archivo. Un programa que encuentre uno no debe volver a escribirlo.
 
 `environments/<nombre>.secrets.age` es una tabla YAML de nombres y valores, cifrada con [age](https://age-encryption.org) para los `recipients` de `ufetch.yaml`.
+
+## Notas del equipo
+
+Una nota es un archivo, `notes/<ulid>.note.yaml`: dos personas que escriben a la vez no tienen conflictos. Una respuesta es una nota con `replyTo`.
+
+- `item` es el `id` del elemento al que se refiere; sin él, la nota habla de toda la colección.
+- `field` indica un campo, como `url`, `body` o `headers[Accept]`.
+- `text` es Markdown. Un enlace a `#item:<id>` cita un elemento y sigue sus cambios de nombre.
+- El autor y la fecha no están en el archivo: vienen de Git.
 
 ## Esquemas
 

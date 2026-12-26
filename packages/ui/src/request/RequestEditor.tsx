@@ -1,4 +1,4 @@
-import { useEffect, useState, type ClipboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import type { CoreError, ImplicitHeader } from "../bindings";
 import { useApp } from "../context";
 import { Icon } from "../icons";
@@ -25,6 +25,7 @@ import {
 import { ScriptsTab } from "./ScriptsTab";
 import { RichText } from "../richtext/RichText";
 import { SettingsTab } from "./SettingsTab";
+import { useRevealField } from "./useRevealField";
 import { fullUrl, listedParams, paramsFromUrl, syncPathParams, urlWithParams } from "./url";
 
 type Edit = (change: (draft: AnyRequestDraft) => AnyRequestDraft) => void;
@@ -141,6 +142,7 @@ export function RequestBar({
       )}
       <span className="h-5 w-px bg-border" />
       <TemplateInput
+        data-address
         className="h-full min-w-0 flex-1 rounded-r-md font-editor"
         inputClassName="px-3 outline-none placeholder:text-fg-muted"
         aria-label={t("request-url")}
@@ -200,15 +202,20 @@ export function RequestTabs({
   const editHttp = (change: (d: RequestDraft) => RequestDraft) =>
     edit((d) => (isRequest(d) ? change(d) : d));
 
+  const names = tabsOf(draft);
+  const [tab, setTab] = useState<string>(extra[0]?.name ?? names[0]!);
+  const root = useRef<HTMLDivElement>(null);
+  useRevealField(draft.id, names, setTab, root);
+
   return (
-    <Tabs defaultValue={(extra[0] ?? { name: tabsOf(draft)[0]! }).name}>
+    <Tabs ref={root} value={tab} onValueChange={setTab}>
       <TabsList aria-label={t("request-tabs")} className="border-b border-border px-1">
         {extra.map(({ name, label }) => (
           <TabsTrigger key={name} value={name}>
             {label}
           </TabsTrigger>
         ))}
-        {tabsOf(draft).map((name) => (
+        {names.map((name) => (
           <TabsTrigger key={name} value={name}>
             {name === "body" && isGraphql(draft)
               ? t("graphql-tab-query")

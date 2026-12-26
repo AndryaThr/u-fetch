@@ -73,6 +73,14 @@ fn scan_exits_one_and_hides_the_value_then_accepts_the_allowlist() {
     assert_eq!(findings[0]["fingerprint"].as_str().unwrap().len(), 64);
     assert_eq!(report["files"], 2);
 
+    // Une note d'équipe est lue par tous : elle est cherchée comme le reste.
+    cli.write(
+        "notes/01JFQ40N0TE000000000000001.note.yaml",
+        &format!("format: 1\nid: 01JFQ40N0TE000000000000001\ntext: \"essaie avec {TOKEN}\"\n"),
+    );
+    let noted = cli.run(&["scan", "notes"]).expect(1);
+    assert!(noted.out.contains(".note.yaml:3:"), "{noted:#?}");
+
     // La même copie sans secret passe, et un fichier propre seul passe aussi.
     cli.run(&["scan", "collection/clean.req.yaml"]).expect(0);
 

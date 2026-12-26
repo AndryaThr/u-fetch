@@ -22,7 +22,7 @@ export function ItemHistoryDialog({
   entry: IndexEntry;
   onClose(): void;
 }) {
-  const { i18n, transport, language } = useApp();
+  const { i18n, transport, language, drafts } = useApp();
   const { t } = i18n;
   const { busy, error, setError, run } = useTask();
   const [versions, setVersions] = useState<readonly FileVersion[]>();
@@ -140,6 +140,7 @@ export function ItemHistoryDialog({
           onConfirm={() =>
             void run(async () => {
               await transport.itemRestore(collectionId, entry.path, from);
+              drafts.reload(collectionId, entry.id);
               setRestored((count) => count + 1);
             })
           }

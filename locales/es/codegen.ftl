@@ -10,7 +10,6 @@ codegen-indent-8 = 8 espacios
 codegen-variables = Variables
 codegen-variables-resolved = Resueltas
 codegen-variables-placeholders = Dejar variables
-codegen-list-failed = No se pudo cargar la lista de generadores.
 codegen-curl = cURL
 codegen-fetch = JavaScript fetch
 codegen-python-requests = Python requests

@@ -103,6 +103,30 @@ test("chaque élément de la collection", async () => {
   assert.deepEqual(found, []);
 });
 
+test("chaque section du panneau latéral", async () => {
+  const { page } = w;
+  await page.locator("[role=treeitem]").filter({ hasText: "Get user" }).click();
+  await page.keyboard.press("Control+Alt+B");
+  const panel = page.getByRole("complementary", { name: "Side panel" });
+  const found = [];
+  const sections = panel.getByRole("tab");
+  await sections.nth(3).waitFor();
+  for (let i = 0; i < (await sections.count()); i += 1) {
+    await sections.nth(i).click();
+    await page.waitForTimeout(400);
+    found.push(...(await audit(page, `panneau > ${await sections.nth(i).textContent()}`)));
+  }
+  await panel.getByRole("tab", { name: /^Notes/ }).click();
+  await panel.getByRole("button", { name: "New note" }).click();
+  await panel.getByRole("textbox", { name: "New note" }).waitFor();
+  found.push(...(await audit(page, "panneau > nouvelle note")));
+  await page.setViewportSize({ width: 800, height: 700 });
+  found.push(...(await audit(page, "panneau par-dessus")));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.keyboard.press("Control+Alt+B");
+  assert.deepEqual(found, []);
+});
+
 test("chaque outil, ouvert au clavier par la palette", async () => {
   const { page } = w;
   const found = [];

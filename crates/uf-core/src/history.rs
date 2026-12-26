@@ -151,6 +151,8 @@ pub struct HistoryQuery {
     pub collection: Option<String>,
     /// N'garder que les envois d'une exécution du runner (plan 30).
     pub run: Option<String>,
+    /// Envois d'un seul élément (panneau latéral).
+    pub item: Option<String>,
     pub offset: u32,
     pub limit: u32,
 }
@@ -166,6 +168,7 @@ impl HistoryQuery {
             to: self.to.map(|value| value as i64),
             collection: self.collection.clone(),
             run: self.run.clone(),
+            item: self.item.clone(),
         }
     }
 }

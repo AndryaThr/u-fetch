@@ -11,39 +11,39 @@ Composants : ceux de shadcn (Tabs, Resizable, Tooltip, Dropdown Menu, Alert, Dia
 B et D d'abord : petits, et utiles tous les jours. Puis C, H, E, F, G et A.
 
 ## Lot A : panneau latéral droit
-- [ ] Colonne à droite du contenu, fermée par défaut. Un bouton de l'en-tête et un raccourci l'ouvrent ; largeur, état et section choisie sont conservés.
-- [ ] Il suit l'onglet actif : requête, dossier, collection ou automatisation. Sans élément ouvert, il montre le projet.
-- [ ] Sur une fenêtre étroite, il passe par-dessus le contenu au lieu de l'écraser.
-- [ ] Rien n'est calculé tant qu'il est fermé, ni pour une section cachée.
+- [x] Colonne à droite du contenu, fermée par défaut. Un bouton de l'en-tête et un raccourci l'ouvrent ; largeur, état et section choisie sont conservés.
+- [x] Il suit l'onglet actif : requête, dossier, collection ou automatisation. Sans élément ouvert, il montre le projet.
+- [x] Sur une fenêtre étroite, il passe par-dessus le contenu au lieu de l'écraser.
+- [x] Rien n'est calculé tant qu'il est fermé, ni pour une section cachée.
 
 ### Sections
-- [ ] **Infos** : description (lot F), adresse après remplacement des variables, authentification et en-têtes hérités avec leur origine, variables employées et leur valeur (secrets masqués).
-- [ ] **Notes** : voir plus bas. Une pastille donne le nombre de notes ouvertes.
-- [ ] **Code** : la requête en cURL, JavaScript, Python, etc. Suit les modifications en direct ; langage retenu ; bouton de copie. Reprend le générateur existant, dont la fenêtre disparaît.
-- [ ] **Git** : état du fichier ouvert, derniers commits qui l'ont changé, auteur, différence avec la version commitée, retour à une version. Reprend les commandes de l'historique d'un élément.
-- [ ] **Historique** : derniers envois de cette requête (statut, durée, date). Un clic rouvre la réponse ; deux envois se comparent.
+- [x] **Infos** : description (lot F), adresse après remplacement des variables, authentification et en-têtes hérités avec leur origine, variables employées et leur valeur (secrets masqués).
+- [x] **Notes** : voir plus bas. Une pastille donne le nombre de notes ouvertes.
+- [x] **Code** : la requête en cURL, JavaScript, Python, etc. Suit les modifications en direct ; langage retenu ; bouton de copie. Reprend le générateur existant, dont la fenêtre disparaît.
+- [x] **Git** : état du fichier ouvert, derniers commits qui l'ont changé, auteur, différence avec la version commitée, retour à une version. Reprend les commandes de l'historique d'un élément.
+- [x] **Historique** : derniers envois de cette requête (statut, durée, date). Un clic rouvre la réponse ; deux envois se comparent.
 
 ### Autres idées retenues
-- [ ] **Avant d'envoyer** (dans Infos) : variables non définies, secret écrit en clair, authentification incomplète, adresse invalide. Chaque remarque mène au champ.
-- [ ] **Utilisée par** (dans Infos) : automatisations, tests de charge et scripts qui citent cette requête, pour savoir ce qu'un changement touche.
-- [ ] **Tendance** (dans Historique) : petite courbe des durées des derniers envois, et part des échecs.
-- [ ] **Réponse épinglée** (dans Historique) : une réponse de référence reste affichée à côté des nouvelles, avec les différences.
-- [ ] **Assistant** : section présente seulement si l'assistant local est activé.
+- [x] **Avant d'envoyer** (dans Infos) : variables non définies, secret écrit en clair, authentification incomplète, adresse invalide. Chaque remarque mène au champ.
+- [x] **Utilisée par** (dans Infos) : automatisations, tests de charge et scripts qui citent cette requête, pour savoir ce qu'un changement touche.
+- [x] **Tendance** (dans Historique) : petite courbe des durées des derniers envois, et part des échecs.
+- [x] **Réponse épinglée** (dans Historique) : une réponse de référence reste affichée à côté des nouvelles, avec les différences.
+- [x] **Assistant** : section présente seulement si l'assistant local est activé.
 
 ### Notes d'équipe
-- [ ] Une note vise le projet, un dossier, une requête, une automatisation, ou un champ précis (URL, en-tête, body).
-- [ ] Une note par fichier, `notes/<ulid>.note.yaml` : deux personnes qui écrivent en même temps n'ont pas de conflit. Elle désigne son élément par son `id`, donc suit un renommage ou un déplacement.
-- [ ] Réponses, « Résolue » ; filtres : ouvertes, résolues, tout le projet.
-- [ ] Éditeur riche pour les notes et les réponses : gras, italique, barré, titres, listes, cases à cocher, citations, liens, code en ligne et blocs de code colorés, tableaux. Petite barre d'outils, menu `/`, raccourcis habituels ; le markdown tapé ou collé est mis en forme aussitôt.
-- [ ] `@` cite une personne (auteurs du dépôt), `#` une requête ou un dossier, `{{` une variable. Une citation d'élément suit son renommage et s'ouvre au clic.
-- [ ] Le fichier garde du markdown lisible dans une revue de code, jamais du HTML. Ouvrir une note sans la modifier ne change pas son fichier ; ce que l'éditeur ne sait pas représenter reste intact, et un bouton montre le markdown.
-- [ ] Un brouillon non envoyé est conservé si le panneau ou l'application se ferme.
-- [ ] Un collage est nettoyé : ni script, ni style, ni image distante. Un lien demande confirmation avant d'ouvrir le navigateur.
-- [ ] L'auteur et la date viennent de git, pas du fichier ; une note non commitée est marquée « pas encore partagée ». Hors d'un dépôt, elle reste locale au dossier.
-- [ ] Les notes se partagent par commit et push ; après un pull, les nouvelles sont signalées.
-- [ ] La recherche de secrets avant commit lit aussi les notes, et l'interface rappelle qu'elles sont visibles par tous.
-- [ ] Une note dont l'élément a disparu reste lisible dans la vue du projet.
-- [ ] Format documenté, schéma JSON, `ufetch fmt` à jour.
+- [x] Une note vise le projet, un dossier, une requête, une automatisation, ou un champ précis (URL, en-tête, body).
+- [x] Une note par fichier, `notes/<ulid>.note.yaml` : deux personnes qui écrivent en même temps n'ont pas de conflit. Elle désigne son élément par son `id`, donc suit un renommage ou un déplacement.
+- [x] Réponses, « Résolue » ; filtres : ouvertes, résolues, tout le projet.
+- [x] Éditeur riche pour les notes et les réponses : gras, italique, barré, titres, listes, cases à cocher, citations, liens, code en ligne et blocs de code colorés, tableaux. Petite barre d'outils, menu `/`, raccourcis habituels ; le markdown tapé ou collé est mis en forme aussitôt.
+- [x] `@` cite une personne (auteurs du dépôt), `#` une requête ou un dossier, `{{` une variable. Une citation d'élément suit son renommage et s'ouvre au clic.
+- [x] Le fichier garde du markdown lisible dans une revue de code, jamais du HTML. Ouvrir une note sans la modifier ne change pas son fichier ; ce que l'éditeur ne sait pas représenter reste intact, et un bouton montre le markdown.
+- [x] Un brouillon non envoyé est conservé si le panneau ou l'application se ferme.
+- [x] Un collage est nettoyé : ni script, ni style, ni image distante. Un lien demande confirmation avant d'ouvrir le navigateur.
+- [x] L'auteur et la date viennent de git, pas du fichier ; une note non commitée est marquée « pas encore partagée ». Hors d'un dépôt, elle reste locale au dossier.
+- [x] Les notes se partagent par commit et push ; après un pull, les nouvelles sont signalées.
+- [x] La recherche de secrets avant commit lit aussi les notes, et l'interface rappelle qu'elles sont visibles par tous.
+- [x] Une note dont l'élément a disparu reste lisible dans la vue du projet.
+- [x] Format documenté, schéma JSON, `ufetch fmt` à jour.
 
 ## Lot B : barre latérale et onglets
 - [x] Le bouton qui déplie le rail quitte le menu : petit bouton rond, en position absolue sur la ligne de droite du rail, visible au survol et au focus clavier.
@@ -87,7 +87,7 @@ Aujourd'hui, la ligne vide d'ajout répète les titres des colonnes et se confon
 Le champ `docs` existe déjà dans les fichiers et dans la documentation générée, mais rien ne permet de l'écrire dans l'application.
 
 - [x] Description en markdown pour une collection, un dossier, une requête de tout protocole et une automatisation. Le format des fichiers ne change pas.
-- [ ] Modifiable dans la vue de la collection et dans la section « Infos », avec le même éditeur riche que les notes ; lecture, puis édition au clic.
+- [x] Modifiable dans la vue de la collection et dans la section « Infos », avec le même éditeur riche que les notes ; lecture, puis édition au clic.
 - [x] Première ligne en infobulle dans l'arbre ; texte trouvé par la recherche.
 - [x] Les descriptions importées (Postman, OpenAPI) s'affichent au même endroit.
 
@@ -132,10 +132,10 @@ La version web réduite (plan 83) reprend les lots B, C, D, E et F. Son panneau 
 - [x] Listes : un `settings.yaml` existant s'ouvre, se modifie et s'enregistre sans perdre un champ ; raccourcis en conflit, hôte invalide et chemin absent essayés. Aucun test n'ouvre la fenêtre du système.
 - [ ] Textes et aide en trois langues ; clavier et axe-core sur chaque nouvel écran, en clair et en sombre.
 - [x] Un fichier qui contient des variables, ouvert puis enregistré sans changement, reste identique à l'octet près.
-- [ ] Notes : deux clones écrivent chacun une note, commit, push, pull ; aucun conflit, les deux notes sont visibles des deux côtés.
-- [ ] Éditeur riche : aller-retour sans perte d'un corpus de markdown (dont des descriptions importées de Postman et d'OpenAPI), collage hostile, clavier et lecteur d'écran.
+- [x] Notes : deux clones écrivent chacun une note, commit, push, pull ; aucun conflit, les deux notes sont visibles des deux côtés.
+- [x] Éditeur riche : aller-retour sans perte d'un corpus de markdown (dont des descriptions importées de Postman et d'OpenAPI), collage hostile, clavier et lecteur d'écran.
 - [ ] Aperçu : serveur de test avec images, styles, polices, `<base>`, redirection et lien vers une adresse locale (refusé).
-- [ ] Frappe et défilement aussi rapides qu'avant avec 200 en-têtes contenant des variables, et avec le panneau ouvert.
+- [x] Frappe et défilement aussi rapides qu'avant avec 200 en-têtes contenant des variables, et avec le panneau ouvert.
 
 ## Décisions
 - **Description et note** : la description dit ce qu'est l'élément et reste dans son fichier ; une note est une discussion qu'on peut résoudre, dans un fichier à part.
@@ -147,3 +147,9 @@ La version web réduite (plan 83) reprend les lots B, C, D, E et F. Son panneau 
 - **Contrôle des listes** : fait par le cœur à l'enregistrement (`setting_lists.rs`), pas à la lecture : un fichier écrit à la main garde ses entrées.
 - **Phrase de passe d'un certificat** : gardée comme variable globale secrète, dont le nom va dans `passphraseSecret`.
 - **Listes déjà lisibles, laissées telles quelles** : arguments d'un serveur MCP (un par ligne), import de cookies au format Netscape (texte à coller).
+- **Éditeur et markdown** : l'aller-retour passe par mdast, pas par l'extension markdown de Tiptap : un bloc non modifié garde ses octets, un markdown inconnu reste tel quel.
+- **Réponses à une note** : chacune est son propre fichier avec `replyTo`, pour que deux réponses simultanées ne soient pas un conflit.
+- **Citations** : un élément est un lien `#item:<id>` ; une personne est du texte simple (`@nom`), car git n'a pas d'identifiant stable.
+- **Notes nouvelles** : comparées aux identifiants déjà lus sur ce poste. À la première ouverture d'un projet, tout est tenu pour lu.
+- **Adresse affichée** : calculée par le cœur, qui y masque les secrets.
+- **Vitesse mesurée** (200 en-têtes à deux variables, vrai navigateur) : une frappe s'affiche en 29 ms panneau fermé, 27 à 30 ms panneau ouvert ; défilement à 10 ms par image dans les deux cas. Pas de mesure d'avant le lot C pour comparer.

@@ -1,0 +1,26 @@
+# Notes d'équipe (plan 79)
+notes-new = Nueva nota
+notes-open = Abiertas ({ $count })
+notes-resolved = Resueltas ({ $count })
+notes-project = Todo el proyecto
+notes-none-open = No hay notas abiertas.
+notes-none-resolved = No hay notas resueltas.
+notes-reply = Responder
+notes-resolve = Marcar como resuelta
+notes-reopen = Reabrir
+notes-actions = Acciones de la nota
+notes-edit = Editar la nota
+notes-delete = Eliminar
+notes-delete-confirm = ¿Eliminar esta nota y sus respuestas?
+notes-delete-reply-confirm = ¿Eliminar esta respuesta?
+notes-send = Añadir
+notes-save = Guardar
+notes-me = Usted
+notes-fresh = Nueva
+notes-arrived = Han llegado notas nuevas
+notes-state-pending = Aún sin compartir
+notes-state-local = Solo en este equipo
+notes-item-gone = El elemento al que se refiere esta nota ya no existe.
+notes-field = Acerca de
+notes-field-none = Toda la solicitud
+notes-visible = Se comparte con el próximo commit y push: todos los que tienen el proyecto pueden leerla. Nunca escriba un secreto aquí.

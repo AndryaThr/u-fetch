@@ -1,7 +1,7 @@
 //! Collection ouverte (plan 12) : index en mémoire, cache dans
 //! `.ufetch/local.db`, réconciliation avec le disque et opérations sur l'arbre.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -18,6 +18,7 @@ use uf_store::storage::{FsStorage, Metadata, SKIPPED_DIRS, Storage};
 use uf_store::collection::{read_file, save};
 
 use crate::collections::new_id;
+use crate::notes::NoteHead;
 use crate::request::{self, EffectiveRequest};
 use crate::settings::SettingsStore;
 use crate::watch::{self, Watcher};
@@ -39,12 +40,16 @@ pub struct FileIssue {
 pub struct TreeSnapshot {
     pub entries: Vec<IndexEntry>,
     pub issues: Vec<FileIssue>,
+    /// Notes d'équipe, par identifiant (plan 79).
+    pub notes: Vec<NoteHead>,
 }
 
 #[derive(Debug, Default)]
 struct State {
     index: Index,
     issues: Vec<FileIssue>,
+    /// Par chemin ; absentes du cache, donc relues à chaque ouverture.
+    notes: BTreeMap<String, NoteHead>,
     /// Empreinte de chaque fichier lu sans erreur.
     known: HashMap<String, Metadata>,
     cache: Option<LocalDb>,
@@ -56,6 +61,12 @@ pub struct Tree {
     root: PathBuf,
     storage: FsStorage,
     state: Mutex<State>,
+}
+
+/// Ce que l'arbre retient d'un fichier lu.
+struct Read {
+    entry: Option<IndexEntry>,
+    note: Option<NoteHead>,
 }
 
 /// Fichiers lus par l'index : les types de fichiers connus.
@@ -122,6 +133,7 @@ impl Tree {
         TreeSnapshot {
             entries: state.index.ordered(),
             issues: state.issues.clone(),
+            notes: state.notes.values().cloned().collect(),
         }
     }
 
@@ -172,7 +184,7 @@ impl Tree {
             return Ok(false);
         }
 
-        let results: Vec<(String, Metadata, Result<Option<IndexEntry>, CoreError>)> = to_read
+        let results: Vec<(String, Metadata, Result<Read, CoreError>)> = to_read
             .into_par_iter()
             .map(|(path, meta)| {
                 let result = Kind::of(&path)
@@ -188,7 +200,10 @@ impl Tree {
                         })?;
                         file::read(kind, &text)
                     })
-                    .map(|f| entry_of(&path, &f));
+                    .map(|f| Read {
+                        entry: entry_of(&path, &f),
+                        note: NoteHead::of(&f.item),
+                    });
                 (path, meta, result)
             })
             .collect();
@@ -209,10 +224,17 @@ impl Tree {
             .collect();
         for path in &removed {
             state.known.remove(path);
+            state.notes.remove(path);
         }
         for (path, meta, result) in results {
             match result {
-                Ok(entry) => {
+                Ok(Read {
+                    note: Some(note), ..
+                }) => {
+                    state.known.insert(path.clone(), meta);
+                    state.notes.insert(path, note);
+                }
+                Ok(Read { entry, .. }) => {
                     cache_put.push(CachedFile {
                         path: path.clone(),
                         mtime: meta.mtime,
@@ -227,6 +249,7 @@ impl Tree {
                 }
                 Err(error) => {
                     state.known.remove(&path);
+                    state.notes.remove(&path);
                     cache_drop.push(path.clone());
                     changes.push(Change::Remove(path.clone()));
                     issues.push(FileIssue { path, error });

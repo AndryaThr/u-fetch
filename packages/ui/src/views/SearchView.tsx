@@ -26,7 +26,7 @@ export function SearchView({
   collectionId?: string;
   onOpenRequest(collectionId: string, entry: IndexEntry): void;
 }) {
-  const { i18n, transport, collections, trees } = useApp();
+  const { i18n, transport, collections, trees, navigation } = useApp();
   const { t } = i18n;
   const list = useSignal(collections.list);
   const [scope, setScope] = useState(collectionId ?? "");
@@ -61,7 +61,8 @@ export function SearchView({
       .get(hit.collectionId)
       .entries()
       .find((e) => e.path === hit.path);
-    if (entry) onOpenRequest(hit.collectionId, entry);
+    if (entry?.kind === "folder") navigation.inspect(hit.collectionId, entry.id);
+    else if (entry) onOpenRequest(hit.collectionId, entry);
     // Collection pas encore ouverte : l'arbre arrive, l'identifiant suffit à l'éditeur.
     else if (hit.itemId) {
       const name = hit.path.split("/").at(-1) ?? hit.path;

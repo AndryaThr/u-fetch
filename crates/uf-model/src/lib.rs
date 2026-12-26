@@ -12,6 +12,7 @@ pub mod id;
 pub mod load;
 pub mod mock;
 pub mod node;
+pub mod note;
 pub mod order;
 pub mod platform;
 pub mod protocol;

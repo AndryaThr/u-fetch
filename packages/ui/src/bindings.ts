@@ -838,6 +838,8 @@ export type HistoryQuery = {
 	collection?: string | null,
 	/**  N'garder que les envois d'une exécution du runner (plan 30). */
 	run?: string | null,
+	/**  Envois d'un seul élément (panneau latéral). */
+	item?: string | null,
 	offset?: number,
 	limit?: number,
 };
@@ -936,6 +938,19 @@ export type IndexEntry = {
 	docs: string | null,
 };
 
+export type InheritedAuth = {
+	/**  Code du type (`bearer`, `oauth2`…). */
+	kind: string,
+	/**  `None` : définie par l'élément lui-même. */
+	origin?: Origin | null,
+};
+
+export type InheritedHeader = {
+	name: string,
+	value: string,
+	origin: Origin,
+};
+
 export type InspectEntry = {
 	/**  Millisecondes depuis le début de l'envoi. */
 	at: number | null,
@@ -974,6 +989,17 @@ export type ItemComparison = {
 	after?: string | null,
 	/**  `None` : absent ou illisible d'un côté. */
 	changes?: Change[] | null,
+};
+
+/**  Informations de la section « Infos » pour une requête. */
+export type ItemContext = {
+	/**  Adresse avec ses paramètres et ses variables remplacées, secrets masqués. */
+	address: string,
+	auth: InheritedAuth,
+	/**  En-têtes ajoutés par les réglages et les dossiers, sans ceux que la requête redéfinit. */
+	headers: InheritedHeader[],
+	/**  À corriger avant d'envoyer ; textes `lint-<code>`. */
+	remarks: Diagnostic[],
 };
 
 /**  Fichier modifié, avec ses changements par champ. */
@@ -1229,6 +1255,47 @@ export type MockStatus = {
 	info: MockInfo,
 };
 
+/**  Note écrite par l'interface. Sans `id`, c'est une nouvelle note. */
+export type NoteEdit = {
+	id?: string | null,
+	item?: string | null,
+	field?: string | null,
+	replyTo?: string | null,
+	resolved?: boolean,
+	text?: string,
+};
+
+/**  Ce que l'arbre dit d'une note, sans git : compteurs et nouveautés. */
+export type NoteHead = {
+	id: string,
+	item?: string | null,
+	replyTo?: string | null,
+	resolved: boolean,
+};
+
+/**  Où en est une note. */
+export type NoteState = 
+/**  Dans un commit, sans modification depuis. */
+"shared" | 
+/**  Pas encore commitée, ou modifiée depuis. */
+"pending" | 
+/**  La collection n'est pas dans un dépôt git. */
+"local";
+
+/**  Note affichée. */
+export type NoteView = {
+	id: string,
+	item?: string | null,
+	field?: string | null,
+	replyTo?: string | null,
+	resolved: boolean,
+	text: string,
+	/**  Auteur et date (secondes Unix) du commit qui a ajouté la note. */
+	author?: string | null,
+	date?: number | null,
+	state: NoteState,
+};
+
 /**  Étape d'une obtention interactive, pour l'UI. */
 export type OAuthProgress = 
 /**  Le navigateur est ouvert ; on attend son retour. */
@@ -1249,6 +1316,14 @@ export type OAuthTokenInfo = {
 	renewable: boolean,
 	/**  Contenu du jeton d'accès s'il s'agit d'un JWT (JSON mis en forme). */
 	claims?: string | null,
+};
+
+/**  Dossier (ou réglages) d'où vient une valeur héritée. */
+export type Origin = {
+	/**  `None` : réglages (`requestDefaults.defaultHeaders`). */
+	path?: string | null,
+	/**  Nom du dossier ; `None` pour la racine de la collection et les réglages. */
+	name?: string | null,
 };
 
 export type Outcome = "passed" | "failed" | 
@@ -1987,6 +2062,17 @@ export type TodoItem = {
 export type TreeSnapshot = {
 	entries: IndexEntry[],
 	issues: FileIssue[],
+	/**  Notes d'équipe, par identifiant (plan 79). */
+	notes: NoteHead[],
+};
+
+/**  Fichier qui cite un élément. */
+export type Usage = {
+	/**  Absents pour un fichier hors de l'arbre (test de charge, dossier racine). */
+	id?: string | null,
+	kind?: EntryKind | null,
+	name?: string | null,
+	path: string,
 };
 
 /**  Vue éditable d'une variable pour l'UI (la valeur secrète n'est jamais renvoyée). */
@@ -2304,6 +2390,18 @@ export const createCommands = (invoke: Invoke) => ({
 	requestSave: (collectionId: string, path: string, request: JsonValue) => invoke("request_save", { collectionId, path, request }) as Promise<null>,
 	/** Headers que l'envoi ajoutera à ce brouillon (affichés grisés). */
 	requestImplicitHeaders: (collectionId: string, path: string, request: JsonValue) => invoke("request_implicit_headers", { collectionId, path, request }) as Promise<ImplicitHeader[]>,
+	/** Ce qui entoure un brouillon : auth et en-têtes hérités, remarques avant l'envoi. */
+	itemContext: (collectionId: string, path: string, request: JsonValue) => invoke("item_context", { collectionId, path, request }) as Promise<ItemContext>,
+	/** Automatisations, tests de charge et requêtes qui citent un élément. */
+	itemUsages: (collectionId: string, path: string) => invoke("item_usages", { collectionId, path }) as Promise<Usage[]>,
+	/** Notes d'équipe de la collection, avec leur auteur et leur date d'après git. */
+	notesList: (collectionId: string) => invoke("notes_list", { collectionId }) as Promise<NoteView[]>,
+	/** Écrit une note, une réponse, ou modifie une note existante. Renvoie son identifiant. */
+	noteSave: (collectionId: string, note: NoteEdit) => invoke("note_save", { collectionId, note }) as Promise<string>,
+	/** Supprime une note et ses réponses. */
+	noteDelete: (collectionId: string, id: string) => invoke("note_delete", { collectionId, id }) as Promise<null>,
+	/** Auteurs du dépôt, les plus actifs d'abord ; vide hors d'un dépôt. */
+	gitPeople: (collectionId: string) => invoke("git_people", { collectionId }) as Promise<string[]>,
 	/** Description en markdown d'un dossier (`null` : la collection). */
 	folderDocs: (collectionId: string, path: string | null) => invoke("folder_docs", { collectionId, path }) as Promise<string>,
 	/** Enregistre la description d'un dossier (`null` : la collection). */

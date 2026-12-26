@@ -1,5 +1,5 @@
 import { createSignal, type Accessor } from "../reactive";
-import type { CoreError, FileIssue, IndexEntry } from "../bindings";
+import type { CoreError, FileIssue, IndexEntry, NoteHead } from "../bindings";
 import type { Transport } from "../transport";
 
 /** Arbre d'une collection ouverte, tenu à jour par le cœur (cache, disque, watcher). */
@@ -7,6 +7,8 @@ export interface TreeStore {
   /** Nœuds en ordre d'arbre (parents avant leurs enfants). */
   entries: Accessor<readonly IndexEntry[]>;
   issues: Accessor<readonly FileIssue[]>;
+  /** Notes d'équipe : de quoi les compter sans les lire. */
+  notes: Accessor<readonly NoteHead[]>;
   loaded: Accessor<boolean>;
   error: Accessor<CoreError | undefined>;
 }
@@ -28,14 +30,16 @@ export function createTrees(transport: Transport): Trees {
       if (existing) return existing;
       const [entries, setEntries] = createSignal<readonly IndexEntry[]>([]);
       const [issues, setIssues] = createSignal<readonly FileIssue[]>([]);
+      const [notes, setNotes] = createSignal<readonly NoteHead[]>([]);
       const [loaded, setLoaded] = createSignal(false);
       const [error, setError] = createSignal<CoreError>();
-      const store = { entries, issues, loaded, error };
+      const store = { entries, issues, notes, loaded, error };
       open.set(id, store);
       transport
         .collectionOpen(id, (snapshot) => {
           setEntries(snapshot.entries);
           setIssues(snapshot.issues);
+          setNotes(snapshot.notes);
           setLoaded(true);
         })
         .catch((e: CoreError) => {

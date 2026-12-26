@@ -211,7 +211,8 @@ pub fn entry_of(path: &str, file: &ItemFile) -> Option<IndexEntry> {
         | Item::Environment(_)
         | Item::Snapshot(_)
         | Item::Mock(_)
-        | Item::Load(_) => None,
+        | Item::Load(_)
+        | Item::Note(_) => None,
     }
 }
 
@@ -741,6 +742,7 @@ fn reidentify(item: &mut Item, id: String) {
         Item::Automation(i) => i.id = id,
         Item::Mock(i) => i.id = id,
         Item::Load(i) => i.id = id,
+        Item::Note(i) => i.id = id,
         request => {
             if let Some(head) = request.head_mut() {
                 *head.id = id;

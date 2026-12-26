@@ -7,6 +7,8 @@ use std::path::Path;
 use serde::Serialize;
 use uf_db::GlobalVariable;
 use uf_model::collection::{Folder, Variable};
+use uf_model::node::Node;
+use uf_model::record::ToNode;
 use uf_model::settings::RequestDefaults;
 use uf_model::{CoreError, ErrorArg};
 use uf_store::file::Item;
@@ -41,6 +43,22 @@ pub struct Diagnostic {
     pub args: BTreeMap<String, String>,
 }
 
+impl Diagnostic {
+    /// Remarque sur un champ entier, sans position dans son texte.
+    pub(crate) fn whole(id: &str, path: &str, code: &str, args: Vec<(&str, String)>) -> Self {
+        Self {
+            item_id: id.to_owned(),
+            path: path.to_owned(),
+            span: TextSpan { start: 0, end: 0 },
+            code: code.to_owned(),
+            args: args
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value))
+                .collect(),
+        }
+    }
+}
+
 struct Emitter {
     out: Vec<Diagnostic>,
     seen: HashSet<String>,
@@ -69,14 +87,8 @@ impl Emitter {
             return;
         }
         self.out.push(Diagnostic {
-            item_id: item_id.to_owned(),
-            path: path.to_owned(),
             span: TextSpan { start, end },
-            code: code.to_owned(),
-            args: args
-                .into_iter()
-                .map(|(key, value)| (key.to_owned(), value))
-                .collect(),
+            ..Diagnostic::whole(item_id, path, code, args)
         });
     }
 }
@@ -275,6 +287,44 @@ fn check_templates(
             }
         }
     }
+}
+
+/// Textes de l'auth qui passent par les variables.
+fn auth_templates(node: &Node, out: &mut Vec<(String, String)>) {
+    match node {
+        Node::Scalar(scalar) if scalar.text.contains("{{") => {
+            out.push(("auth".to_owned(), scalar.text.clone()));
+        }
+        Node::Scalar(_) => {}
+        Node::Seq(items) => items.iter().for_each(|item| auth_templates(item, out)),
+        Node::Map(map) => map.0.iter().for_each(|(_, item)| auth_templates(item, out)),
+    }
+}
+
+/// Diagnostics d'un seul brouillon, avec ce dont il hérite : variables, et secrets de
+/// la collection recopiés en clair.
+pub(crate) fn draft(
+    effective: &EffectiveRequest,
+    item: &Item,
+    path: &str,
+    loaded: &LoadedVariables,
+) -> Result<Vec<Diagnostic>, CoreError> {
+    let id = item_id(item);
+    let mut emitter = Emitter::new();
+    let mut templates = effective_templates(effective);
+    if let Some(auth) = &effective.auth {
+        auth_templates(&auth.to_node(), &mut templates);
+    }
+    check_templates(&mut emitter, loaded, &id, path, &templates);
+    for (field, text) in &templates {
+        for (value, name) in variables::secret_entries(loaded) {
+            if let Some(start) = text.find(value.as_str()) {
+                let args = vec![("name", name), ("field", field.clone())];
+                emitter.push(&id, path, "secret-clear", start, start + value.len(), args);
+            }
+        }
+    }
+    Ok(emitter.out)
 }
 
 /// Tous les diagnostics d'une collection (les environnements et dossiers sont

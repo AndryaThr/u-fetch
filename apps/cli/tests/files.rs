@@ -25,6 +25,18 @@ fn fmt_checks_then_rewrites() {
             .starts_with("format: 1\nid: R1\n")
     );
     cli.run(&["fmt", "shop", "--check"]).expect(0);
+    // Une note est remise en ordre comme les autres fichiers.
+    let note = "shop/notes/01JFQ40N0TE000000000000001.note.yaml";
+    cli.write(
+        note,
+        "text: Bonjour\nid: 01JFQ40N0TE000000000000001\nformat: 1\n",
+    );
+    cli.run(&["fmt", "shop"]).expect(0);
+    assert!(
+        cli.read(note)
+            .starts_with("format: 1\nid: 01JFQ40N0TE000000000000001\n")
+    );
+
     cli.write("shop/collection/broken.req.yaml", "format: 1\nid: [\n");
     let broken = cli.run(&["fmt", "shop"]).expect(1);
     assert!(broken.err.contains("broken.req.yaml"), "{broken:#?}");

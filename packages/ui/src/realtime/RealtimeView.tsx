@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import type { CoreError } from "../bindings";
 import { useApp } from "../context";
 import { EnvironmentSelect, ProtectedConfirm } from "../environments/EnvironmentSelect";
@@ -10,7 +10,7 @@ import { PublishComposer, Subscriptions } from "../mqtt/MqttPanel";
 import { useSignal } from "../reactive";
 import { AuthTab } from "../request/AuthTab";
 import { BodyTab } from "../request/BodyTab";
-import { CodegenDialog } from "../request/CodegenDialog";
+import { useRevealField } from "../request/useRevealField";
 import { KeyValueTable } from "../request/KeyValueTable";
 import { COMMON_HEADERS, COMMON_METHODS, withDocs, type AnyRequestDraft } from "../request/model";
 import { formatMs } from "../request/response";
@@ -124,7 +124,7 @@ export default function RealtimeView({
   onSplitToggle(): void;
   onSplitResize(size: number): void;
 }) {
-  const { i18n, transport, settings, environments: all, collections } = useApp();
+  const { i18n, transport, settings, environments: all, collections, navigation } = useApp();
   const { t } = i18n;
   const draft = anyDraft as unknown as RealtimeDraft;
   const edit = (change: (d: RealtimeDraft) => RealtimeDraft) =>
@@ -134,7 +134,6 @@ export default function RealtimeView({
   const state = useSignal(live.state);
   const environment = useSignal(all.get(collectionId).state)?.environments.find((e) => e.active);
   const [confirming, setConfirming] = useState(false);
-  const [showsCode, setShowsCode] = useState(false);
   const [error, setError] = useState<CoreError>();
 
   const stdio = protocol === "mcp" && draft.transport !== "http";
@@ -146,6 +145,11 @@ export default function RealtimeView({
       (protocol !== "mcp" || !(stdio ? ["headers", "auth"] : ["process"]).includes(name)) &&
       (name !== "subscriptions" || protocol === "mqtt" || !!stomp),
   );
+  const [chosenTab, setTab] = useState<string>();
+  // Un onglet peut disparaître avec un réglage (transport MCP, STOMP).
+  const tab = tabs.find((name) => name === chosenTab) ?? tabs[0]!;
+  const root = useRef<HTMLDivElement>(null);
+  useRevealField(draft.id, tabs, setTab, root);
   // Un abonnement dont l'accusé est à donner à la main.
   const manual = stomp?.subscriptions?.some(
     (s) => s.ack && s.ack !== "auto" && s.autoAck === false,
@@ -214,7 +218,7 @@ export default function RealtimeView({
               size="icon"
               aria-label={t("codegen-title")}
               title={t("codegen-title")}
-              onClick={() => setShowsCode(true)}
+              onClick={() => navigation.showSection("code")}
             >
               <Icon name="action.code" />
             </Button>
@@ -264,6 +268,7 @@ export default function RealtimeView({
               <Icon name={`protocol.${protocol}`} className="mx-3 text-fg-muted" />
             )}
             <input
+              data-address
               className="h-full min-w-0 flex-1 rounded-r-md bg-transparent px-3 font-editor outline-none"
               aria-label={t(stdio ? "mcp-command" : "request-url")}
               spellCheck={false}
@@ -315,7 +320,7 @@ export default function RealtimeView({
       >
         <Panel id="request" minSize={140} className="flex">
           <Pane className="flex-1">
-            <Tabs defaultValue={tabs[0]}>
+            <Tabs ref={root} value={tab} onValueChange={setTab}>
               <TabsList aria-label={t("request-tabs")} className="border-b border-border px-1">
                 {tabs.map((name) => (
                   <TabsTrigger key={name} value={name}>
@@ -517,14 +522,6 @@ export default function RealtimeView({
           </Pane>
         </Panel>
       </PanelGroup>
-      {showsCode && (
-        <CodegenDialog
-          collectionId={collectionId}
-          path={path}
-          draft={anyDraft}
-          onClose={() => setShowsCode(false)}
-        />
-      )}
       {confirming && environment && (
         <ProtectedConfirm
           environment={environment.name}

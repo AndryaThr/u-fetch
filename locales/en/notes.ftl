@@ -1,0 +1,26 @@
+# Notes d'équipe (plan 79)
+notes-new = New note
+notes-open = Open ({ $count })
+notes-resolved = Resolved ({ $count })
+notes-project = Whole project
+notes-none-open = No open note.
+notes-none-resolved = No resolved note.
+notes-reply = Reply
+notes-resolve = Mark as resolved
+notes-reopen = Reopen
+notes-actions = Note actions
+notes-edit = Edit the note
+notes-delete = Delete
+notes-delete-confirm = Delete this note and its replies?
+notes-delete-reply-confirm = Delete this reply?
+notes-send = Add
+notes-save = Save
+notes-me = You
+notes-fresh = New
+notes-arrived = New notes arrived
+notes-state-pending = Not shared yet
+notes-state-local = On this computer only
+notes-item-gone = The item this note refers to no longer exists.
+notes-field = About
+notes-field-none = The whole request
+notes-visible = Shared with the next commit and push: everyone with the project can read it. Never write a secret here.

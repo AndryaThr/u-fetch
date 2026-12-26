@@ -264,6 +264,7 @@ fn kind_code(kind: Kind) -> &'static str {
         Kind::Snapshot => "snapshot",
         Kind::Mock => "mock",
         Kind::Load => "load",
+        Kind::Note => "note",
         Kind::Folder => "folder",
         Kind::Manifest => "manifest",
     }

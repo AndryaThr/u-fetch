@@ -15,7 +15,6 @@ import type { RequestSplit } from "../uiState";
 import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
 import { SecretPromptDialog } from "../variables/SecretPromptDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
-import { CodegenDialog } from "./CodegenDialog";
 import { MatrixDialog } from "./MatrixDialog";
 import { isLlm, isSubscription, type AnyRequestDraft } from "./model";
 import { ResponseDiffDialog } from "./ResponseDiffDialog";
@@ -29,7 +28,7 @@ const RealtimeView = lazy(() => import("../realtime/RealtimeView"));
 /** Fichiers dont la requête s'ouvre comme une session (plan 41). */
 const SESSION = /\.(ws|sse|sio|grpc|mqtt|mcp)\.yaml$/;
 
-type OpenDialog = "variables" | "diagnostics" | "codegen";
+type OpenDialog = "variables" | "diagnostics";
 const ignore = () => {};
 
 /** Requête, puis réponse, avec une poignée entre les deux. */
@@ -46,7 +45,15 @@ export function RequestView({
   onSplitToggle(): void;
   onSplitResize(size: number): void;
 }) {
-  const { i18n, transport, settings, runs, features, environments: allEnvironments } = useApp();
+  const {
+    i18n,
+    transport,
+    settings,
+    runs,
+    features,
+    environments: allEnvironments,
+    navigation,
+  } = useApp();
   const { t } = i18n;
   const { path, draft, edit, save, saveState, saveError, loadError, missing } = useDraft(
     collectionId,
@@ -150,7 +157,7 @@ export function RequestView({
           {(
             [
               ["variables", "env.manage", "variables-manage"],
-              ["codegen", "action.code", "codegen-title"],
+              ["code", "action.code", "codegen-title"],
               ["diagnostics", "action.check", "diagnostics-title"],
             ] as const
           ).map(([name, icon, label]) => (
@@ -160,7 +167,7 @@ export function RequestView({
               size="icon"
               aria-label={t(label)}
               title={t(label)}
-              onClick={() => setDialog(name)}
+              onClick={() => (name === "code" ? navigation.showSection("code") : setDialog(name))}
             >
               <Icon name={icon} />
             </Button>
@@ -306,14 +313,6 @@ export function RequestView({
       )}
       {dialog === "diagnostics" && (
         <DiagnosticsDialog collectionId={collectionId} onClose={() => setDialog(undefined)} />
-      )}
-      {dialog === "codegen" && (
-        <CodegenDialog
-          collectionId={collectionId}
-          path={path}
-          draft={draft}
-          onClose={() => setDialog(undefined)}
-        />
       )}
       {missingSecret && (
         <SecretPromptDialog

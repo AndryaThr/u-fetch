@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { AutomationView } from "../automation/AutomationView";
 import type { AppInfo, CollectionInfo, CoreError, IndexEntry } from "../bindings";
 import { collectionRef } from "../collections/store";
@@ -15,6 +15,8 @@ import { TreePane } from "../tree/TreePane";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Pane } from "../ui/pane";
+import { seenKey, unseen } from "../panel/notes";
+import { SidePanel } from "../panel/SidePanel";
 import { Empty } from "../ui/empty";
 import { ErrorText } from "../ui/notice";
 import { Method } from "../ui/method";
@@ -37,6 +39,7 @@ const ACTION_ICONS: Partial<Record<Action, IconName>> = {
   "tab.reopen": "action.reopen",
   "tab.pin": "action.pin",
   "sidebar.toggle": "app.sidebar",
+  "panel.toggle": "app.panel",
   "density.toggle": "app.density",
   "settings.open": "app.settings",
   "search.open": "action.search",
@@ -54,6 +57,14 @@ const TAB_ICONS: Record<Tab["kind"], IconName> = {
 
 const COLLECTION_TAB = "collection:";
 const ignore = () => {};
+
+/** Sous cette largeur, le panneau latéral passe par-dessus le contenu. */
+const NARROW = 1000;
+const onResizeWindow = (listener: () => void) => {
+  window.addEventListener("resize", listener);
+  return () => window.removeEventListener("resize", listener);
+};
+const useNarrow = () => useSyncExternalStore(onResizeWindow, () => window.innerWidth < NARROW);
 
 /** Clé d'onglet `<type>:<collection>:<id>` (requête, automatisation) → identifiants. */
 function itemTarget(key: string) {
@@ -112,6 +123,8 @@ export function AppShell({
   useSignal(settings.effective);
   const [sidebar, setSidebar] = useState(initial.sidebar);
   const [split, setSplit] = useState(initial.requestSplit);
+  const [panel, setPanel] = useState(initial.panel);
+  const narrow = useNarrow();
   const [rail, setRail] = useState(initial.rail);
   const [tool, setTool] = useState<Tool>();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -136,9 +149,10 @@ export function AppShell({
       rail,
       sidebar,
       requestSplit: split,
+      panel,
     };
     transport.uiStateSet(UI_STATE_KEY, JSON.stringify(state)).catch(ignore);
-  }, [persist, transport, list, activeKey, rail, sidebar, split]);
+  }, [persist, transport, list, activeKey, rail, sidebar, split, panel]);
 
   // Un onglet fermé libère sa réponse.
   useEffect(() => {
@@ -152,7 +166,7 @@ export function AppShell({
   useEffect(() => {
     if (document.activeElement && document.activeElement !== document.body) return;
     document.getElementById(tabId(activeKey ?? ""))?.focus();
-  }, [activeKey, sidebar.visible]);
+  }, [activeKey, sidebar.visible, panel.visible]);
 
   const active = list.find((tab) => tab.key === activeKey);
   // L'arbre reste sur la dernière collection vue quand l'onglet actif n'en a pas.
@@ -174,16 +188,40 @@ export function AppShell({
     tabs.open({ key: `${kind}:${collectionId}:${entry.id}`, kind, title: entry.name });
   };
 
+  // Élément montré à la main dans le panneau, jusqu'au changement d'onglet.
+  const [inspected, setInspected] = useState<{ key?: string; itemId?: string }>();
+  const shownItem =
+    inspected && inspected.key === activeKey
+      ? inspected.itemId
+      : isItem(active)
+        ? itemTarget(active.key).itemId
+        : undefined;
+  const inspectById = useEffectEvent((collectionId: string, itemId?: string) => {
+    if (collectionId !== current?.id) {
+      const c = known.find((one) => one.id === collectionId);
+      if (!c) return;
+      showCollection(c);
+    }
+    setInspected({ key: tabs.active(), itemId });
+    setPanel((p) => ({ ...p, visible: true }));
+  });
+
   // Citation cliquée dans une description ou une note.
   const openById = useEffectEvent((collectionId: string, itemId: string) => {
     const entry = trees
       .get(collectionId)
       .entries()
       .find((e) => e.id === itemId);
-    if (entry) openItem(collectionId, entry);
+    if (entry?.kind === "folder") inspectById(collectionId, itemId);
+    else if (entry) openItem(collectionId, entry);
   });
   useEffect(
-    () => navigation.handle({ openItem: (...target) => openById(...target), inspect: ignore }),
+    () =>
+      navigation.handle({
+        openItem: (...target) => openById(...target),
+        inspect: (...target) => inspectById(...target),
+        showSection: (section) => setPanel((p) => ({ ...p, visible: true, section })),
+      }),
     [navigation],
   );
 
@@ -225,6 +263,7 @@ export function AppShell({
     "tab.next": () => tabs.cycle(1),
     "tab.previous": () => tabs.cycle(-1),
     "sidebar.toggle": () => setSidebar((s) => ({ ...s, visible: !s.visible })),
+    "panel.toggle": () => setPanel((p) => ({ ...p, visible: !p.visible })),
     "density.toggle": () =>
       toggleSetting(
         "general.density",
@@ -305,6 +344,17 @@ export function AppShell({
     };
   }, []);
 
+  const sidePanel = panel.visible && (
+    <SidePanel
+      collection={current}
+      itemId={shownItem}
+      section={panel.section}
+      busy={tool !== undefined}
+      onSection={(section) => setPanel((p) => ({ ...p, section }))}
+      onProject={() => setInspected({ key: activeKey, itemId: undefined })}
+      onClose={handlers["panel.toggle"]}
+    />
+  );
   const dark = document.documentElement.dataset.mode === "dark";
 
   return (
@@ -344,6 +394,13 @@ export function AppShell({
           >
             <Icon name="app.density" />
           </Button>
+          <PanelButton
+            collectionId={current && !current.missing ? current.id : undefined}
+            hint={hint("panel.toggle")}
+            label={label("panel.toggle")}
+            open={panel.visible}
+            onClick={handlers["panel.toggle"]}
+          />
         </div>
       </header>
 
@@ -352,7 +409,7 @@ export function AppShell({
         className="border-b border-border bg-bg px-3 py-1.5"
       />
 
-      <div className="uf-row flex min-h-0 flex-1">
+      <div className="uf-row relative flex min-h-0 flex-1">
         <nav
           aria-label={t("sidebar-label")}
           className={cn(
@@ -522,7 +579,42 @@ export function AppShell({
               )}
             </main>
           </Panel>
+          {sidePanel && !narrow && (
+            <>
+              <PanelHandle
+                orientation="horizontal"
+                aria-label={t("panel-resize")}
+                className="uf-seam"
+              />
+              <Panel
+                id="side"
+                className="flex"
+                defaultSize={panel.width}
+                minSize={260}
+                maxSize={720}
+                groupResizeBehavior="preserve-pixel-size"
+                onResize={({ inPixels }) => {
+                  const width = Math.round(inPixels);
+                  if (!width) return;
+                  setPanel((p) => (p.width === width ? p : { ...p, width }));
+                }}
+              >
+                {sidePanel}
+              </Panel>
+            </>
+          )}
         </PanelGroup>
+        {sidePanel && narrow && (
+          <div
+            className="uf-anim-appear absolute inset-y-0 right-0 z-20 flex max-w-[calc(100%-3rem)] border-l border-border shadow-raised"
+            style={{ width: panel.width }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !e.defaultPrevented) handlers["panel.toggle"]();
+            }}
+          >
+            {sidePanel}
+          </div>
+        )}
       </div>
       {current && !current.missing && features.has("git") && (
         <GitBar
@@ -578,6 +670,52 @@ function RailButton({
       <Icon name={icon} />
       {text && <span className="uf-anim-appear truncate">{label}</span>}
     </Button>
+  );
+}
+
+/** Bouton du panneau latéral ; un point signale des notes arrivées avec un pull. */
+function PanelButton({
+  collectionId,
+  label,
+  hint,
+  open,
+  onClick,
+}: {
+  collectionId?: string;
+  label: string;
+  hint: string;
+  open: boolean;
+  onClick(): void;
+}) {
+  const { i18n } = useApp();
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="relative"
+      aria-label={label}
+      aria-pressed={open}
+      title={hint}
+      onClick={onClick}
+    >
+      <Icon name="app.panel" />
+      {collectionId && <NewNotes collectionId={collectionId} label={i18n.t("notes-arrived")} />}
+    </Button>
+  );
+}
+
+function NewNotes({ collectionId, label }: { collectionId: string; label: string }) {
+  const { trees, kept } = useApp();
+  const notes = useSignal(trees.get(collectionId).notes);
+  const seen = useSignal(kept.values)[seenKey(collectionId)] as readonly string[] | undefined;
+  if (unseen(notes, seen).length === 0) return null;
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="absolute top-1 right-1 size-2 rounded-full bg-primary"
+    />
   );
 }
 

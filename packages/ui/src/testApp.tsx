@@ -41,6 +41,7 @@ export function stubLayout() {
         : rect.call(this);
     };
     Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect ??= () => new DOMRect();
     Object.defineProperty(Element.prototype, "clientHeight", {
       configurable: true,
       get() {
