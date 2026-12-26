@@ -165,7 +165,8 @@ export function PathField({
           : outside
             ? t(secret || found.secret ? "path-outside-secret" : "path-outside")
             : undefined);
-  const canBrowse = transport.native || (!folder && collectionId !== undefined && !secret);
+  // Un dossier se choisit partout : l'hôte a sa fenêtre, ou l'application demande.
+  const canBrowse = folder || transport.native || (collectionId !== undefined && !secret);
 
   return (
     <span className={cn("flex min-w-0 flex-col gap-1", className)}>

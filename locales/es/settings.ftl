@@ -444,3 +444,5 @@ setting-response-wordWrap = Ajustar las líneas largas
 setting-response-wordWrap-help = Solo en las respuestas; el editor tiene su propio ajuste.
 setting-response-lineNumbers = Números de línea
 setting-response-lineNumbers-help = Mostrarlos junto a las respuestas.
+setting-response-previewSites = Sitios siempre cargados en la vista previa
+setting-response-previewSites-help = La vista previa de sus páginas carga imágenes, estilos y fuentes sin preguntar, sin cookies ni autenticación. *.ejemplo.com vale para sus subdominios.

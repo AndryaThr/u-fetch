@@ -62,6 +62,21 @@ export const api = () =>
       response.end(JSON.stringify({ items: all.slice((page - 1) * size, page * size), total: 25 }));
       return;
     }
+    if (pathname === "/open/page") {
+      // Une image autorisée, après redirection, et une que le serveur refuse à la page.
+      response.setHeader("Content-Type", "text/html");
+      response.end('<h1>Shop</h1><img alt="a" src="moved"><img alt="b" src="/closed.svg">');
+      return;
+    }
+    if (pathname === "/open/moved") {
+      response.writeHead(302, { Location: "/open/dot.svg" }).end();
+      return;
+    }
+    if (pathname.endsWith(".svg")) {
+      response.setHeader("Content-Type", "image/svg+xml");
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"/>');
+      return;
+    }
     if (pathname === "/open/authorize") {
       // Un fournisseur OAuth qui accepte aussitôt.
       const back = new URL(searchParams.get("redirect_uri"));

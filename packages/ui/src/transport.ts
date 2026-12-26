@@ -125,6 +125,7 @@ import type {
   PluginChoice,
   PluginInfo,
   PluginOffer,
+  PagePreview,
   PathCheck,
   BodyFormat,
 } from "./bindings";
@@ -478,6 +479,19 @@ export interface Transport {
   responseLines(execId: number, format: BodyFormat | null): Promise<LinesInfo>;
   /** Body mis en forme, en entier. */
   responseFormatted(execId: number, format: BodyFormat): Promise<string>;
+  /**
+   * Page reçue, complétée de ses images, styles et polices (plan 79). Sans `asked`,
+   * `null` si ce site n'est pas de ceux à toujours charger.
+   */
+  responsePage(
+    collectionId: string,
+    path: string,
+    request: JsonValue,
+    execId: number,
+    url: string,
+    contentType: string,
+    asked: boolean,
+  ): Promise<PagePreview | null>;
   /** Enregistre le body dans un fichier choisi par l'utilisateur ; faux si annulé. */
   responseSave(execId: number, name: string, format: BodyFormat | null): Promise<boolean>;
   /** SDL du schéma d'une requête GraphQL : fichier `schema:` ou introspection (plan 20). */

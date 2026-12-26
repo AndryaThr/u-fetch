@@ -238,6 +238,9 @@ record! {
         /// Au-delà, le visualiseur virtuel est utilisé (Mo).
         opt virtual_threshold_mb: Option<u32> = "virtualThresholdMb",
         opt html_preview_scripts: Option<bool> = "htmlPreviewScripts",
+        /// Sites dont l'aperçu charge toujours images, styles et polices.
+        #[schemars(default)]
+        list preview_sites: Vec<String> = "previewSites",
     }
 }
 
@@ -473,6 +476,7 @@ pub fn builtin(version: &str) -> AppSettings {
             line_numbers: Some(true),
             virtual_threshold_mb: Some(5),
             html_preview_scripts: Some(false),
+            preview_sites: Vec::new(),
             extra: Default::default(),
         }),
         history: Some(HistorySettings {

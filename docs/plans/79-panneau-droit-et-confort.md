@@ -1,6 +1,6 @@
 # 79 : Panneau latéral droit, notes d'équipe et confort d'édition
 
-**Phase** P9 · **Statut** à faire · **Dépend de** 17, 18, 21, 37, 77, 83, 84
+**Phase** P9 · **Statut** fait · **Dépend de** 17, 18, 21, 37, 77, 83, 84
 
 ## But
 Garder à portée de main ce qui entoure l'élément ouvert : notes, code, git, historique. Rendre plus lisibles les variables, les tableaux, les erreurs et les réponses.
@@ -94,12 +94,12 @@ Le champ `docs` existe déjà dans les fichiers et dans la documentation génér
 ## Lot G : aperçu des pages web
 Aujourd'hui, l'aperçu de `www.facebook.com` n'a ni image ni style. Deux causes : la page est affichée sans son adresse d'origine, donc ses liens relatifs ne mènent nulle part ; et la politique de sécurité de l'application interdit à une réponse de joindre un autre serveur.
 
-- [ ] Par défaut, rien n'est chargé, et l'aperçu le dit : « Images et styles non chargés », avec un bouton « Charger ». Un réglage permet de toujours charger pour un site choisi.
-- [ ] Les ressources (images, styles, polices) sont demandées par le cœur, avec les réglages réseau de la requête (proxy, certificats), l'adresse finale de la page et sa balise `<base>`. L'aperçu lui-même n'a toujours aucun accès au réseau.
-- [ ] Ni cookies, ni authentification ne partent avec ces demandes. Une page publique ne peut pas faire joindre une adresse locale ou privée. Nombre, taille et durée sont limités.
-- [ ] Les scripts restent coupés, sauf réglage existant. Une page construite par ses scripts, comme Facebook, peut donc rester incomplète : l'aperçu l'explique et propose « Ouvrir dans le navigateur ».
-- [ ] Les demandes figurent dans l'inspection réseau, avec celles qui ont échoué.
-- [ ] Web : même chose dans la limite de CORS ; ce qui est refusé est compté et expliqué.
+- [x] Par défaut, rien n'est chargé, et l'aperçu le dit : « Images et styles non chargés », avec un bouton « Charger ». Un réglage permet de toujours charger pour un site choisi.
+- [x] Les ressources (images, styles, polices) sont demandées par le cœur, avec les réglages réseau de la requête (proxy, certificats), l'adresse finale de la page et sa balise `<base>`. L'aperçu lui-même n'a toujours aucun accès au réseau.
+- [x] Ni cookies, ni authentification ne partent avec ces demandes. Une page publique ne peut pas faire joindre une adresse locale ou privée. Nombre, taille et durée sont limités.
+- [x] Les scripts restent coupés, sauf réglage existant. Une page construite par ses scripts, comme Facebook, peut donc rester incomplète : l'aperçu l'explique et propose « Ouvrir dans le navigateur ».
+- [x] Les demandes figurent dans l'inspection réseau, avec celles qui ont échoué.
+- [x] Web : même chose dans la limite de CORS ; ce qui est refusé est compté et expliqué.
 
 ## Lot H : paramètres et choix de fichiers
 
@@ -130,11 +130,11 @@ La version web réduite (plan 83) reprend les lots B, C, D, E et F. Son panneau 
 
 ## Vérifications
 - [x] Listes : un `settings.yaml` existant s'ouvre, se modifie et s'enregistre sans perdre un champ ; raccourcis en conflit, hôte invalide et chemin absent essayés. Aucun test n'ouvre la fenêtre du système.
-- [ ] Textes et aide en trois langues ; clavier et axe-core sur chaque nouvel écran, en clair et en sombre.
+- [x] Textes et aide en trois langues ; clavier et axe-core sur chaque nouvel écran, en clair et en sombre.
 - [x] Un fichier qui contient des variables, ouvert puis enregistré sans changement, reste identique à l'octet près.
 - [x] Notes : deux clones écrivent chacun une note, commit, push, pull ; aucun conflit, les deux notes sont visibles des deux côtés.
 - [x] Éditeur riche : aller-retour sans perte d'un corpus de markdown (dont des descriptions importées de Postman et d'OpenAPI), collage hostile, clavier et lecteur d'écran.
-- [ ] Aperçu : serveur de test avec images, styles, polices, `<base>`, redirection et lien vers une adresse locale (refusé).
+- [x] Aperçu : serveur de test avec images, styles, polices, `<base>`, redirection et lien vers une adresse locale (refusé).
 - [x] Frappe et défilement aussi rapides qu'avant avec 200 en-têtes contenant des variables, et avec le panneau ouvert.
 
 ## Décisions
@@ -153,3 +153,7 @@ La version web réduite (plan 83) reprend les lots B, C, D, E et F. Son panneau 
 - **Notes nouvelles** : comparées aux identifiants déjà lus sur ce poste. À la première ouverture d'un projet, tout est tenu pour lu.
 - **Adresse affichée** : calculée par le cœur, qui y masque les secrets.
 - **Vitesse mesurée** (200 en-têtes à deux variables, vrai navigateur) : une frappe s'affiche en 29 ms panneau fermé, 27 à 30 ms panneau ouvert ; défilement à 10 ms par image dans les deux cas. Pas de mesure d'avant le lot C pour comparer.
+- **Aperçu, qui demande quoi** : le cœur demande les ressources et les écrit en `data:` dans la page. Une page n'atteint rien de plus proche de l'utilisateur qu'elle : publique, elle n'atteint ni le réseau local ni cette machine ; servie par `localhost`, elle atteint tout. L'adresse vérifiée est celle qui est jointe, et chaque redirection est revérifiée.
+- **Limites de l'aperçu** : 200 ressources, 5 Mo chacune, 25 Mo en tout, 40 Mo pour la page rendue, 5 redirections, 20 secondes.
+- **Toujours charger** : `response.previewSites`, une liste d'hôtes ; `*.domaine` vaut pour les sous-domaines.
+- **Aperçu dans le navigateur** : il suit lui-même les redirections et applique ses propres règles aux adresses locales. Un refus CORS et un serveur injoignable y sont indiscernables : l'application compte les deux et explique la limite.

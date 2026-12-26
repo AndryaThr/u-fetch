@@ -390,6 +390,7 @@ const EDITORS: Record<string, (props: { path: string; label: string }) => ReactN
   shortcuts: () => <ShortcutsSetting />,
   "captureProxy.ignoreHosts": HostList,
   "proxy.exclude": HostList,
+  "response.previewSites": HostList,
   "requestDefaults.defaultHeaders": Headers,
   "requestDefaults.dnsOverrides": DnsList,
   caCertificates: AuthorityList,

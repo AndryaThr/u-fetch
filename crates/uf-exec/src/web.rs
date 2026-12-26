@@ -105,6 +105,11 @@ struct End {
     timings: Timings,
 }
 
+/// Le navigateur choisit son proxy et n'en dit rien.
+pub fn has_proxy(_request: &ResolvedRequest) -> bool {
+    true
+}
+
 pub(crate) struct Backend {
     store: BodyStore,
     inspections: Inspections,

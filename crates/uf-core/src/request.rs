@@ -1530,7 +1530,7 @@ fn build(request: &EffectiveRequest, root: &Path) -> Result<ResolvedRequest, Cor
 }
 
 /// `*.domaine` accepte les sous-domaines ; un hôte sans joker doit correspondre.
-fn host_matches(pattern: &str, host: &str) -> bool {
+pub(crate) fn host_matches(pattern: &str, host: &str) -> bool {
     let pattern = pattern.trim().to_ascii_lowercase();
     let host = host.to_ascii_lowercase();
     if pattern == host {

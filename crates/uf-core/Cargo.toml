@@ -51,6 +51,8 @@ serde_json.workspace = true
 specta = { workspace = true, optional = true }
 specta-typescript = { workspace = true, optional = true }
 unic-langid.workspace = true
+lol_html = "3.0.3"
+encoding_rs = "0.8.44"
 
 # Trousseau, polices et langue du système : l'hôte les remplace dans un navigateur.
 [target.'cfg(not(target_os = "wasi"))'.dependencies]

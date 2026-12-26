@@ -894,6 +894,7 @@ export function fakeTransport(overrides: Partial<Transport> = {}): Transport {
     },
     responseGraphql: async () => null,
     responseXml: async () => null,
+    responsePage: async () => null,
     responseInspection: async () => null,
     soapDescribe: async () => ({ doc: null, services: [], missing: [] }),
     soapGenerate: async () => "<Envelope/>",

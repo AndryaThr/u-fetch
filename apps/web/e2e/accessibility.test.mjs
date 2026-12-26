@@ -1,7 +1,8 @@
 // Audit du plan 65 : chaque écran rendu par un vrai navigateur, en clair et en
 // sombre, passe `axe-core` (contrastes compris, que jsdom ne calcule pas).
 import assert from "node:assert/strict";
-import { cpSync, readFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -24,16 +25,57 @@ const TOOLS = [
   "Assistant",
 ];
 
+/** Page d'essai : adresses relatives à `<base>`, redirection, style importé, police. */
+const DOT = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+const SITE = {
+  "/": [
+    "text/html",
+    `<!doctype html><html lang="en"><head><title>x</title><base href="/files/">
+     <link rel="stylesheet" href="main.css"><script>document.title = "y"</script></head>
+     <body><h1>Shop</h1><img alt="a" src="dot.png"><img alt="b" src="moved.png">
+     <img alt="c" src="absent.png"></body></html>`,
+  ],
+  "/files/main.css": ["text/css", '@import "more.css"; h1 { color: rgb(1, 2, 3) }'],
+  "/files/more.css": [
+    "text/css",
+    '@font-face { font-family: Shop; src: url("shop.woff2") } h1 { font-family: Shop }',
+  ],
+  "/files/shop.woff2": ["font/woff2", Buffer.from("police")],
+  "/files/dot.png": ["image/png", DOT],
+};
+const seen = [];
+const site = createServer(({ url, headers }, response) => {
+  seen.push({ url, headers });
+  if (url === "/files/moved.png") {
+    return response.writeHead(302, { location: "dot.png" }).end();
+  }
+  const [type, body] = SITE[url] ?? ["text/plain", "absent"];
+  response
+    .writeHead(SITE[url] ? 200 : 404, { "content-type": type, "set-cookie": "a=1; Path=/" })
+    .end(body);
+});
+
 let w;
 
 before(async () => {
   w = await world();
+  await new Promise((done) => site.listen(0, "127.0.0.1", done));
   // Un fichier de chaque type : tous les éditeurs s'ouvrent.
   cpSync(join(root, "crates/uf-store/tests/canonical"), join(w.dir, "shop"), { recursive: true });
+  writeFileSync(
+    join(w.dir, "shop/collection/page.req.yaml"),
+    `format: 1\nid: 01JFQ40A1B2C3D4E5F6G7H8J00\nname: Web page\nmethod: GET\nurl: "http://127.0.0.1:${site.address().port}/"\nauth:\n  type: bearer\n  token: private\n`,
+  );
   await w.page.goto(w.agent.link);
 });
 
-after(() => w?.close());
+after(async () => {
+  await w?.close();
+  site.close();
+});
 
 /** Violations de l'écran affiché, dans les deux thèmes. */
 async function audit(page, screen) {
@@ -124,6 +166,44 @@ test("chaque section du panneau latéral", async () => {
   found.push(...(await audit(page, "panneau par-dessus")));
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.keyboard.press("Control+Alt+B");
+  assert.deepEqual(found, []);
+});
+
+test("aperçu d'une page : rien sans demande, puis images, styles et polices", async () => {
+  const { page, hosts } = w;
+  await page.locator("[role=treeitem]").filter({ hasText: "Web page" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByRole("tab", { name: "Preview" }).click();
+  await page.getByText("Images and styles not loaded.").waitFor();
+  const found = await audit(page, "aperçu");
+  assert.deepEqual(
+    seen.map(({ url }) => url),
+    ["/"],
+  );
+  assert.equal(seen[0].headers.authorization, "Bearer private");
+
+  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await page.getByText(/1 not loaded: see the Inspection tab/).waitFor();
+  found.push(...(await audit(page, "aperçu chargé")));
+  const paths = seen.slice(1).map(({ url }) => url);
+  for (const path of ["main.css", "more.css", "shop.woff2", "dot.png", "moved.png", "absent.png"]) {
+    assert.ok(paths.includes(`/files/${path}`), `${path} : ${paths}`);
+  }
+  for (const { headers } of seen.slice(1)) {
+    assert.equal(headers.authorization, undefined);
+    assert.equal(headers.cookie, undefined);
+  }
+  const frame = page.frameLocator('iframe[title="Preview"]');
+  const heading = frame.getByRole("heading", { name: "Shop" });
+  assert.equal(await heading.evaluate((node) => getComputedStyle(node).color), "rgb(1, 2, 3)");
+  const width = (alt) => frame.getByAltText(alt).evaluate((image) => image.naturalWidth);
+  assert.deepEqual([await width("a"), await width("b"), await width("c")], [1, 1, 0]);
+  // C'est le cœur qui a tout demandé, jamais le navigateur.
+  assert.ok(!hosts.has(`127.0.0.1:${site.address().port}`), [...hosts].join());
+
+  await page.getByRole("tab", { name: "Inspection" }).click();
+  await page.getByRole("region", { name: "Requests of the preview" }).waitFor();
+  found.push(...(await audit(page, "demandes de l'aperçu")));
   assert.deepEqual(found, []);
 });
 

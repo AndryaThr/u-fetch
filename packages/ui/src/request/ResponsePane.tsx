@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import type {
   BodyFormat,
   CoreError,
@@ -6,6 +6,7 @@ import type {
   JsonValue,
   LinesInfo,
   LlmReply,
+  PagePreview,
   ResponseMeta,
   ScriptReport,
   Visualizer,
@@ -31,7 +32,7 @@ import {
 } from "./response";
 import { PathTools, SnapshotDialog } from "./responseTools";
 import { ScriptConsole } from "./ScriptConsole";
-import { ScriptFrame } from "./ScriptFrame";
+import { PageView } from "./PageView";
 import { VirtualViewer } from "./VirtualViewer";
 import { VisualizerView } from "./VisualizerView";
 import { FaultView, XmlTree } from "./XmlResponse";
@@ -48,9 +49,6 @@ import {
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
 const LlmReplyView = lazy(() => import("../llm/LlmReplyView"));
 const InspectionView = lazy(() => import("./InspectionView"));
-
-/** L'aperçu à scripts ne joint aucun hôte : une réponse ne sort pas de l'application. */
-const PREVIEW_HEAD = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">`;
 
 /** Octets lus d'un body affiché en entier ; au-delà du seuil, visualiseur virtuel. */
 const MAX_PREVIEW = 1_000_000;
@@ -87,6 +85,8 @@ interface ResponseActions {
   /** Ajoute la réponse d'un modèle à la conversation. */
   onContinue?(reply: LlmReply): void;
   onSnapshot(execId: number, meta: ResponseMeta, name: string, ignore: string[]): Promise<string>;
+  /** Charge les images, styles et polices d'une page ; `null` si rien ne l'a demandé. */
+  onPage(execId: number, url: string, type: string, asked: boolean): Promise<PagePreview | null>;
 }
 
 /** Dernière réponse : état de l'envoi, puis corps, en-têtes, cookies, temps et tests. */
@@ -99,6 +99,7 @@ export function ResponsePane({
   hasSchema,
   onContinue,
   onSnapshot,
+  onPage,
 }: ResponseActions & {
   state: ResponseViewState;
   execId?: number;
@@ -161,6 +162,7 @@ export function ResponsePane({
           hasSchema={hasSchema}
           onContinue={onContinue}
           onSnapshot={onSnapshot}
+          onPage={onPage}
         />
       )}
     </Pane>
@@ -208,6 +210,7 @@ function Done({
   hasSchema,
   onContinue,
   onSnapshot,
+  onPage,
 }: ResponseActions & {
   meta: ResponseMeta;
   events?: readonly RealtimeEvent[];
@@ -241,6 +244,7 @@ function Done({
     };
   }, [transport, readable]);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
+  const [page, setPage] = useState<PagePreview>();
   const tests = reports.flatMap((report) => report.tests);
   const errors = reports.flatMap((report) => report.errors);
   const visualizer = reports.reduceRight<Visualizer | undefined>(
@@ -467,7 +471,23 @@ function Done({
       )}
       {MODES.map((mode) => (
         <TabsContent key={mode} value={mode}>
-          <Body meta={meta} execId={execId} mode={mode} display={display} />
+          <Body
+            meta={meta}
+            execId={execId}
+            mode={mode}
+            display={display}
+            preview={(html) => (
+              <PageView
+                html={html}
+                url={extension === "html" ? meta.url : undefined}
+                page={page}
+                load={async (asked) => {
+                  const found = await onPage(execId!, meta.url, type, asked);
+                  if (found) setPage(found);
+                }}
+              />
+            )}
+          />
         </TabsContent>
       ))}
       {xml && (
@@ -515,7 +535,7 @@ function Done({
       {execId !== undefined && (
         <TabsContent value="inspection" className="p-3">
           <Suspense fallback={null}>
-            <InspectionView execId={execId} />
+            <InspectionView execId={execId} page={page} />
           </Suspense>
         </TabsContent>
       )}
@@ -629,6 +649,8 @@ interface BodyProps {
   meta: ResponseMeta;
   mode: Mode;
   display: ResponseDisplay;
+  /** Contenu de l'aperçu, d'après le texte reçu. */
+  preview(text: string): ReactNode;
 }
 
 function Body({ execId, ...props }: BodyProps & { execId?: number }) {
@@ -690,8 +712,8 @@ function LargeBody({
   );
 }
 
-function SmallBody({ meta, execId, mode, display }: BodyProps & { execId: number }) {
-  const { i18n, language, settings, transport } = useApp();
+function SmallBody({ meta, execId, mode, display, preview }: BodyProps & { execId: number }) {
+  const { i18n, language, transport } = useApp();
   const { t } = i18n;
   const size = meta.size ?? 0;
   const [bytes, setBytes] = useState<Uint8Array>();
@@ -755,20 +777,8 @@ function SmallBody({ meta, execId, mode, display }: BodyProps & { execId: number
         </p>
       )}
       <div className="min-h-0 flex-1">
-        {mode === "preview" && settings.get<boolean>("response.htmlPreviewScripts") ? (
-          <ScriptFrame
-            html={PREVIEW_HEAD + text}
-            title={t("viewer-tab-preview")}
-            className="h-full w-full bg-white"
-          />
-        ) : mode === "preview" ? (
-          // `sandbox` vide : ni script, ni formulaire, ni accès à l'application.
-          <iframe
-            sandbox=""
-            title={t("viewer-tab-preview")}
-            srcDoc={text}
-            className="h-full w-full bg-white"
-          />
+        {mode === "preview" ? (
+          preview(text)
         ) : (
           <CodeEditor
             readOnly

@@ -235,7 +235,7 @@ Linux : moteur et CLI vérifiés sous Ubuntu 24.04 (WSL) le 24/12/2026 ; l'appli
 
 ### P9 : ouverture au public
 - [ ] [78 Version web ouverte à tous, retouches de l'interface](78-site-web-public-et-interface.md) (vérifications finales à faire)
-- [ ] [79 Panneau latéral droit, notes d'équipe et confort d'édition](79-panneau-droit-et-confort.md)
+- [x] [79 Panneau latéral droit, notes d'équipe et confort d'édition](79-panneau-droit-et-confort.md)
 - [ ] [80 Feedback, serveur du site et administration](80-feedback-et-administration.md)
 - [ ] [81 Refonte totale du site](81-site-refonte.md)
 - [ ] [82 Téléchargements et gros fichiers](82-telechargements-et-gros-fichiers.md)

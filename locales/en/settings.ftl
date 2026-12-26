@@ -444,3 +444,5 @@ setting-response-wordWrap = Wrap long lines
 setting-response-wordWrap-help = In responses only; the editor has its own setting.
 setting-response-lineNumbers = Line numbers
 setting-response-lineNumbers-help = Show them beside responses.
+setting-response-previewSites = Sites always loaded in the preview
+setting-response-previewSites-help = The preview of their pages loads images, styles and fonts without asking, with neither cookies nor authentication. *.example.com also covers its subdomains.

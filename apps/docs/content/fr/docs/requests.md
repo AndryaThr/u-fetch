@@ -24,7 +24,9 @@ Ce qu’une requête ne dit pas vient de son dossier, puis de la collection, pui
 - **Temps** : résolution du nom, connexion, TLS, attente et téléchargement.
 - **Tests** : le résultat de vos assertions et de vos scripts.
 
-L’aperçu HTML n’exécute jamais les scripts de la page, sauf si vous l’autorisez dans les paramètres.
+L’aperçu HTML n’exécute jamais les scripts de la page, sauf si vous l’autorisez dans les paramètres. Une page construite par ses scripts peut donc y rester incomplète : **Ouvrir dans le navigateur** la montre en entier.
+
+Les images, les styles et les polices de la page ne se chargent que si vous le demandez, avec **Charger** ou, pour un site choisi, **Toujours**. u-fetch les demande avec le proxy et les certificats de la requête, sans cookies ni authentification. Une page publique ne peut pas faire joindre une adresse de votre ordinateur ou de votre réseau. L’onglet **Inspection** liste ces demandes, échecs compris.
 
 ## Garder et comparer
 

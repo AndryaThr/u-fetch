@@ -133,6 +133,17 @@ test("une API qui n'autorise pas la page : l'agent est proposé", async () => {
   );
 });
 
+test("aperçu d'une page : ce que CORS refuse est compté et expliqué", async () => {
+  const { page } = w;
+  await send("/open/page");
+  await page.getByRole("tab", { name: "Preview" }).click();
+  await page.getByRole("button", { name: "Load", exact: true }).click();
+  await page.getByText(/1 resource loaded\. 1 not loaded/).waitFor();
+  await page.getByText(/Some servers do not let this page read their files/).waitFor();
+  const image = page.frameLocator('iframe[title="Preview"]').getByAltText("a");
+  assert.equal(await image.evaluate((node) => node.naturalWidth), 7);
+});
+
 test("tout reste après la fermeture, même sans réseau", async () => {
   const { page } = w;
   await page.evaluate(() => navigator.serviceWorker.ready);

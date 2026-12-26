@@ -105,7 +105,7 @@ pub fn check(text: &str, base: Option<&Path>, folder: bool) -> PathCheck {
 
 /// Un essai réel : les droits affichés par le système ne disent pas tout.
 fn writable(dir: &Path) -> bool {
-    let probe = dir.join(format!(".u-fetch-{}", std::process::id()));
+    let probe = dir.join(format!(".u-fetch-{}", uf_model::platform::process_id()));
     let made = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

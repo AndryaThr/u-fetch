@@ -27,6 +27,7 @@ pub mod notes;
 pub mod oauth;
 pub mod oauth_tokens;
 pub mod output;
+pub mod page;
 pub mod paths;
 pub mod plugins;
 pub mod realtime;

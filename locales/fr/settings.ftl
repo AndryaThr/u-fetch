@@ -444,3 +444,5 @@ setting-response-wordWrap = Replier les longues lignes
 setting-response-wordWrap-help = Dans les réponses seulement ; l’éditeur a son propre réglage.
 setting-response-lineNumbers = Numéros de ligne
 setting-response-lineNumbers-help = Les montrer à côté des réponses.
+setting-response-previewSites = Sites toujours chargés dans l’aperçu
+setting-response-previewSites-help = L’aperçu de leurs pages charge images, styles et polices sans demander, sans cookies ni authentification. *.exemple.com vaut pour ses sous-domaines.

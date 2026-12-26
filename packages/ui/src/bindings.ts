@@ -1341,6 +1341,24 @@ export type OutputResult = {
 	error?: CoreError | null,
 };
 
+export type PagePreview = {
+	/**  Page autonome : ses ressources y sont écrites en `data:`. */
+	html: string,
+	resources: PageResource[],
+	/**  Ressources laissées de côté, une limite étant atteinte. */
+	skipped: number,
+};
+
+/**  Une demande de l'aperçu, réussie ou non. */
+export type PageResource = {
+	url: string,
+	kind: ResourceKind,
+	status?: number | null,
+	size: number | null,
+	durationMs: number | null,
+	error?: CoreError | null,
+};
+
 /**  Fichier ou dossier écrit par l'utilisateur (plan 79, lot H). */
 export type PathCheck = {
 	/**  Chemin complet, `~` développé. */
@@ -1544,6 +1562,8 @@ export type ResolvedVarView = {
 	scopeName?: string | null,
 	secret: boolean,
 };
+
+export type ResourceKind = "style" | "image" | "font";
 
 /**  Réponse terminée ; le body se lit dans le [`BodyStore`] avec l'`ExecId`. */
 export type ResponseMeta = {
@@ -2520,6 +2540,11 @@ export const createCommands = (invoke: Invoke) => ({
 	responseSave: (execId: number, name: string, format: BodyFormat | null) => invoke("response_save", { execId, name, format }) as Promise<boolean>,
 	/** Body mis en forme, en entier. */
 	responseFormatted: (execId: number, format: BodyFormat) => invoke("response_formatted", { execId, format }) as Promise<string>,
+	/**
+	 * Page reçue, complétée de ses images, styles et polices (plan 79). Sans `asked`,
+	 * seuls les sites choisis dans les paramètres sont chargés ; `null` pour les autres.
+	 */
+	responsePage: (collectionId: string, path: string, request: JsonValue, execId: number, url: string, contentType: string, asked: boolean) => invoke("response_page", { collectionId, path, request, execId, url, contentType, asked }) as Promise<PagePreview | null>,
 	/** Recherche dans l'historique de la collection (FTS5 + filtres). */
 	historyQuery: (collectionId: string, query: HistoryQuery) => invoke("history_query", { collectionId, query }) as Promise<HistoryRow[]>,
 	/** Détail décodé d'une entrée d'historique. */

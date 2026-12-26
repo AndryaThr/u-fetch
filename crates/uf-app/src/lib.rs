@@ -74,6 +74,7 @@ use uf_core::load::report::{LoadComparison, LoadReport};
 use uf_core::load::{self, LoadEvent, SavedLoad};
 use uf_core::notes::{NoteEdit, NoteView};
 use uf_core::oauth::{CallbackPage, Interaction, OAuthProgress, OAuthTokenInfo, Redirect, Session};
+use uf_core::page::{self as web_page, PagePreview};
 use uf_core::paths::PathCheck;
 use uf_core::realtime::{ArchivedSession, Draft, Live, LiveUpdate, Realtime, SequenceRow};
 use uf_core::request::{
@@ -2137,6 +2138,60 @@ async fn response_xml(app: App, exec_id: ExecId) -> Result<Option<XmlResponse>, 
     blocking(move || {
         let bytes = response_bytes(app.state::<Http>(), exec_id)?;
         Ok(uf_core::soap::response_xml(&bytes))
+    })
+    .await
+}
+
+/// Page reçue, complétée de ses images, styles et polices (plan 79). Sans `asked`,
+/// seuls les sites choisis dans les paramètres sont chargés ; `null` pour les autres.
+#[command]
+#[allow(clippy::too_many_arguments)]
+async fn response_page(
+    app: App,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+    exec_id: ExecId,
+    url: String,
+    content_type: String,
+    asked: bool,
+) -> Result<Option<PagePreview>, CoreError> {
+    blocking(move || {
+        let url = web_page::address(&url)?;
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let settings = &app.state::<Settings>().store;
+        let sites = settings
+            .resolve()
+            .settings
+            .response
+            .map(|response| response.preview_sites)
+            .unwrap_or_default();
+        if !asked && !web_page::always(&sites, &url) {
+            return Ok(None);
+        }
+        let body =
+            match app
+                .state::<Http>()
+                .engine
+                .store()
+                .read(exec_id, 0, web_page::MAX_SIZE as u64)
+            {
+                Some(Ok(bytes)) => bytes,
+                _ => return Err(CoreError::new("response-expired")),
+            };
+        let item = item_from_json(&path, &request.0)?;
+        let effective = tree.effective(&path, &item, settings)?;
+        let loaded = load_variables(&app, &tree, &collection_id, &path)?;
+        let effective = uf_core::request::render_variables(&effective, &loaded)?;
+        let html = web_page::decode(&content_type, &body);
+        web_page::load(
+            &web_page::Page {
+                html: &html,
+                url: &url,
+            },
+            &web_page::requests(&effective, tree.root()),
+        )
+        .map(Some)
     })
     .await
 }
@@ -5178,6 +5233,7 @@ pub fn commands() -> Vec<Command> {
         graphql_save_schema,
         response_save,
         response_formatted,
+        response_page,
         history_query,
         history_get,
         history_clear,

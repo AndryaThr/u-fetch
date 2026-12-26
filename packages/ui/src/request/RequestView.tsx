@@ -301,6 +301,17 @@ export function RequestView({
                     })
             }
             hasSchema={!isLlm(draft) && draft.expect?.schema !== undefined}
+            onPage={(id, url, type, asked) =>
+              transport.responsePage(
+                collectionId,
+                path,
+                draft as unknown as JsonValue,
+                id,
+                url,
+                type,
+                asked,
+              )
+            }
             onSnapshot={(id, meta, name, ignore) =>
               transport.snapshotSave(collectionId, path, name, id, meta as JsonValue, ignore)
             }

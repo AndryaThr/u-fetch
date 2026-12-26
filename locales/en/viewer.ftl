@@ -77,3 +77,20 @@ viewer-copy-formatted = Copy formatted
 viewer-copied = Copied
 viewer-save-raw = Save as received…
 viewer-save-formatted = Save formatted…
+preview-not-loaded = Images and styles not loaded.
+preview-load = Load
+preview-always = Always for { $host }
+preview-loading = Loading images and styles…
+preview-loaded = { $count ->
+    [one] { $count } resource loaded.
+   *[other] { $count } resources loaded.
+}
+preview-failed = { $count } not loaded: see the Inspection tab.
+preview-skipped = { $count } left out, a limit having been reached.
+preview-cors = Some servers do not let this page read their files (CORS). The local agent (“ufetch serve”) and the desktop app do not have this limit.
+preview-scripts = The scripts of this page are not run here: it may be incomplete.
+preview-open = Open in the browser
+inspection-page = Requests of the preview
+inspection-page-style = Style sheet
+inspection-page-image = Image
+inspection-page-font = Font

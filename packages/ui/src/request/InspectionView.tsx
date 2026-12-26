@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { InspectEntry, Inspection } from "../bindings";
+import type { InspectEntry, Inspection, PagePreview } from "../bindings";
 import { useApp } from "../context";
 import { cn } from "../ui/cn";
 import { Select } from "../ui/field";
@@ -34,7 +34,45 @@ function Facts({ rows }: { rows: (readonly [string, string | null | undefined])[
 }
 
 /** Ce qui s'est passé sur le réseau : connexion, TLS, octets et trames (plan 49). */
-export default function InspectionView({ execId }: { execId: number }) {
+export default function InspectionView({ execId, page }: { execId: number; page?: PagePreview }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <Exchange execId={execId} />
+      {page && page.resources.length > 0 && <PageRequests page={page} />}
+    </div>
+  );
+}
+
+/** Demandes de l'aperçu, réussies ou non (plan 79). */
+function PageRequests({ page }: { page: PagePreview }) {
+  const { i18n, language } = useApp();
+  const { t } = i18n;
+  return (
+    <section aria-label={t("inspection-page")} className="flex flex-col gap-2">
+      <h2 className="font-semibold">{t("inspection-page")}</h2>
+      <ul className="flex flex-col gap-1.5">
+        {page.resources.map(({ url, kind, status, size, durationMs, error }, index) => (
+          <li key={index} className="flex flex-col">
+            <span className="break-all select-text">{url}</span>
+            <span className="text-fg-muted">
+              {[
+                t(`inspection-page-${kind}`),
+                status,
+                !error && formatSize(size ?? 0, language),
+                formatMs(durationMs ?? 0, language),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            {error && <span className="text-danger">{i18n.error(error)}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Exchange({ execId }: { execId: number }) {
   const { i18n, transport, language } = useApp();
   const { t } = i18n;
   const [found, setFound] = useState<Inspection | null>();
@@ -65,7 +103,7 @@ export default function InspectionView({ execId }: { execId: number }) {
   return (
     <div className="flex flex-col gap-4">
       <section aria-label={t("inspection-connection")} className="flex flex-col gap-1">
-        <h3 className="font-semibold">{t("inspection-connection")}</h3>
+        <h2 className="font-semibold">{t("inspection-connection")}</h2>
         <Facts
           rows={[
             [t("inspection-remote"), address(connection.remoteIp, connection.remotePort)],
@@ -79,7 +117,7 @@ export default function InspectionView({ execId }: { execId: number }) {
       </section>
       {tls && (
         <section aria-label={t("inspection-tls")} className="flex flex-col gap-1">
-          <h3 className="font-semibold">{t("inspection-tls")}</h3>
+          <h2 className="font-semibold">{t("inspection-tls")}</h2>
           <Facts
             rows={[
               [t("inspection-tls-version"), tls.version],
@@ -112,7 +150,7 @@ export default function InspectionView({ execId }: { execId: number }) {
       )}
       <section aria-label={t("inspection-exchange")} className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-semibold">{t("inspection-exchange")}</h3>
+          <h2 className="font-semibold">{t("inspection-exchange")}</h2>
           <Select
             aria-label={t("inspection-view")}
             value={view}
@@ -143,12 +181,12 @@ export default function InspectionView({ execId }: { execId: number }) {
                   {formatMs(entry.at ?? 0, language)}
                 </span>
                 <span
-                  role="img"
-                  aria-label={
-                    entry.sent === null
-                      ? undefined
-                      : t(entry.sent ? "inspection-sent" : "inspection-received")
-                  }
+                  {...(entry.sent === null
+                    ? { "aria-hidden": true }
+                    : {
+                        role: "img",
+                        "aria-label": t(entry.sent ? "inspection-sent" : "inspection-received"),
+                      })}
                 >
                   {entry.sent === null ? "•" : entry.sent ? "↑" : "↓"}
                 </span>

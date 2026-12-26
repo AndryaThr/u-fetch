@@ -125,7 +125,9 @@ pub fn check(path: &str, value: &Node) -> Result<(), CoreError> {
         };
         // Une entrée d'une autre forme est refusée ensuite, par le type du paramètre.
         match path {
-            "proxy.exclude" => host(text, false).map_err(|e| at(index, "value", e))?,
+            "proxy.exclude" | "response.previewSites" => {
+                host(text, false).map_err(|e| at(index, "value", e))?
+            }
             "captureProxy.ignoreHosts" => host(text, true).map_err(|e| at(index, "value", e))?,
             "requestDefaults.defaultHeaders" => {
                 if let Ok(row) = KeyValue::from_node(item.clone(), "") {

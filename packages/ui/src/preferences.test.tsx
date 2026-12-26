@@ -30,6 +30,7 @@ async function answer(
                 ...event,
                 meta: {
                   ...event.meta,
+                  url: "https://shop.test/",
                   size: bytes.length,
                   headers: [{ name: "Content-Type", value: type }],
                 },
@@ -160,9 +161,59 @@ describe("paramètres suivis par l'interface", () => {
     await user.click(screen.getByRole("tab", { name: "Preview" }));
     const frame = async () => (await screen.findByTitle("Preview")) as HTMLIFrameElement;
     expect((await frame()).getAttribute("sandbox")).toBe("");
-    expect((await frame()).srcdoc).toBe(html);
+    expect((await frame()).srcdoc).toContain(html);
     act(() => settings.replace({ response: { htmlPreviewScripts: true } }));
     await waitFor(async () => expect((await frame()).hasAttribute("srcdoc")).toBe(false));
+  });
+
+  it("les images et les styles d'une page se chargent sur demande", async () => {
+    const html = '<link rel="stylesheet" href="a.css"><script>1</script>';
+    const asked: boolean[] = [];
+    const failure = { code: "page-address-local", args: { url: "http://10.0.0.1/x.png" } };
+    const resource = { status: 200, size: 12, durationMs: 3, error: null };
+    const { user, settings } = await answer({}, "text/html", html, {
+      responsePage: async (_collection, _path, _request, _exec, url, type, wanted) => {
+        asked.push(wanted);
+        expect([new URL(url).protocol, type]).toEqual(["https:", "text/html"]);
+        return wanted
+          ? {
+              html: "<style>COMPLET</style>",
+              skipped: 2,
+              resources: [
+                { ...resource, url: "https://e.test/a.css", kind: "style" },
+                {
+                  ...resource,
+                  url: "http://10.0.0.1/x.png",
+                  kind: "image",
+                  status: null,
+                  error: failure,
+                },
+              ],
+            }
+          : null;
+      },
+    });
+    await user.click(screen.getByRole("tab", { name: "Preview" }));
+    const always = await screen.findByRole("button", { name: /^Always for / });
+    expect(screen.getByText("Images and styles not loaded.")).toBeTruthy();
+    // L'aperçu ne joint jamais rien lui-même.
+    const frame = () => screen.getByTitle("Preview") as HTMLIFrameElement;
+    expect(frame().srcdoc).toMatch(/default-src 'none'.*a\.css/);
+    expect(screen.getByText(/scripts of this page are not run/)).toBeTruthy();
+    expect(asked).toEqual([false]);
+
+    await user.click(always);
+    await waitFor(() => expect(frame().srcdoc).toContain("COMPLET"));
+    expect(asked).toEqual([false, true]);
+    expect(settings.user()).toEqual({ response: { previewSites: ["shop.test"] } });
+    expect(
+      screen.getByText(/1 resource loaded\. 1 not loaded: see the Inspection tab\. 2 left out/),
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: "Inspection" }));
+    const list = await screen.findByRole("region", { name: "Requests of the preview" });
+    expect(list.textContent).toContain("https://e.test/a.css");
+    expect(list.textContent).toContain("a public page may not reach http://10.0.0.1/x.png");
   });
 
   it("démarre à vide si on le demande", async () => {

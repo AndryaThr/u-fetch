@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 #[exclude = "*.wasm"]
 struct Web;
 
-const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; \
+const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; \
      script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; \
      object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 

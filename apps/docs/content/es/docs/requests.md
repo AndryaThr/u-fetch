@@ -24,7 +24,9 @@ Lo que una solicitud no indica viene de su carpeta, luego de la colección y lue
 - **Tiempos**: resolución del nombre, conexión, TLS, espera y descarga.
 - **Pruebas**: el resultado de sus aserciones y scripts.
 
-La vista previa HTML nunca ejecuta los scripts de la página, salvo si lo autoriza en los ajustes.
+La vista previa HTML nunca ejecuta los scripts de la página, salvo si lo autoriza en los ajustes. Una página construida por sus scripts puede quedar incompleta: **Abrir en el navegador** la muestra entera.
+
+Las imágenes, los estilos y las fuentes de la página solo se cargan si lo pide, con **Cargar** o, para un sitio elegido, **Siempre**. u-fetch los solicita con el proxy y los certificados de la solicitud, sin cookies ni autenticación. Una página pública no puede hacer que se contacte una dirección de su equipo o de su red. La pestaña **Inspección** enumera estas solicitudes, también las que han fallado.
 
 ## Guardar y comparar
 

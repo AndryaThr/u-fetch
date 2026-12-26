@@ -24,7 +24,9 @@ What a request does not say comes from its folder, then from the collection, the
 - **Timings**: name resolution, connection, TLS, waiting and download.
 - **Tests**: the result of your assertions and scripts.
 
-An HTML preview never runs the scripts of the page unless you allow it in the settings.
+An HTML preview never runs the scripts of the page unless you allow it in the settings. A page built by its scripts may therefore stay incomplete there: **Open in the browser** shows all of it.
+
+The images, styles and fonts of the page are loaded only when you ask, with **Load** or, for a chosen site, **Always**. u-fetch requests them with the proxy and the certificates of the request, with neither cookies nor authentication. A public page cannot make u-fetch reach an address of your computer or of your network. The **Inspection** tab lists these requests, including those that failed.
 
 ## Keep and compare
 

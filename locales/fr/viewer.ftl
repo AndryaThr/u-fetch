@@ -77,3 +77,20 @@ viewer-copy-formatted = Copier mis en forme
 viewer-copied = Copié
 viewer-save-raw = Enregistrer tel que reçu…
 viewer-save-formatted = Enregistrer mis en forme…
+preview-not-loaded = Images et styles non chargés.
+preview-load = Charger
+preview-always = Toujours pour { $host }
+preview-loading = Chargement des images et des styles…
+preview-loaded = { $count ->
+    [one] { $count } ressource chargée.
+   *[other] { $count } ressources chargées.
+}
+preview-failed = { $count } non chargées : voir l’onglet Inspection.
+preview-skipped = { $count } laissées de côté, une limite étant atteinte.
+preview-cors = Certains serveurs n’autorisent pas cette page à lire leurs fichiers (CORS). L’agent local (« ufetch serve ») et l’application de bureau n’ont pas cette limite.
+preview-scripts = Les scripts de cette page ne sont pas exécutés ici : elle peut être incomplète.
+preview-open = Ouvrir dans le navigateur
+inspection-page = Demandes de l’aperçu
+inspection-page-style = Feuille de style
+inspection-page-image = Image
+inspection-page-font = Police

@@ -626,6 +626,26 @@ fn system_proxy(request: &ResolvedRequest) -> Option<SystemProxy> {
         .flatten()
 }
 
+/// Un proxy peut servir pour cet envoi : c'est alors lui qui connaît les adresses.
+pub fn has_proxy(request: &ResolvedRequest) -> bool {
+    let mode = match &request.proxy {
+        Some(proxy) => proxy.mode.as_str(),
+        None => request.settings.proxy.as_deref().unwrap_or("system"),
+    };
+    match mode {
+        "none" => false,
+        "system" => {
+            system_proxy(request).is_some()
+                || std::env::vars_os().any(|(name, value)| {
+                    let name = name.to_string_lossy().to_ascii_lowercase();
+                    !value.is_empty()
+                        && ["http_proxy", "https_proxy", "all_proxy"].contains(&name.as_str())
+                })
+        }
+        _ => true,
+    }
+}
+
 /// Ce que le thread du moteur partage avec l'API et avec HTTP/3.
 struct Shared {
     store: BodyStore,

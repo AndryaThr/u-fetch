@@ -43,3 +43,7 @@ pub use http::{
     PartValue, RequestBody, ResolvedRequest, ResponseMeta, Timings, is_event_stream,
 };
 pub use inspect::Inspection;
+#[cfg(not(target_os = "wasi"))]
+pub use native::has_proxy;
+#[cfg(target_os = "wasi")]
+pub use web::has_proxy;
