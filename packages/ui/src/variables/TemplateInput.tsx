@@ -299,7 +299,7 @@ function Pill({
   const pill = (
     <span
       data-state={state}
-      className={cn("uf-pill pointer-events-auto", readOnly && "cursor-[inherit]")}
+      className={cn("uf-pill pointer-events-auto", readOnly && "cursor-[inherit] align-middle")}
       onPointerEnter={() => later(true)}
       onPointerLeave={() => later(false)}
       onPointerDown={(e) => {
