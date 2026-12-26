@@ -17,7 +17,7 @@ describe("listes des paramètres", () => {
   it("ajoute un hôte, montre l'erreur du cœur sous sa ligne, puis annule un retrait", async () => {
     const { user, settings, container } = await openSettings("Network and TLS");
     const area = within(screen.getByRole("region", { name: "Network and TLS" }));
-    const add = area.getAllByRole("button", { name: "Add a host" })[0]!;
+    const add = (await area.findAllByRole("button", { name: "Add a host" }))[0]!;
     await user.click(add);
     await user.keyboard("https://x");
     await user.tab();

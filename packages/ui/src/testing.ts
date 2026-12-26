@@ -454,6 +454,7 @@ export function fakeRequests(initial: Record<string, JsonValue> = {}) {
           { name: "Content-Type", value: null },
         ] satisfies ImplicitHeader[];
       },
+      requestDesktopOnly: async () => ({ scripts: false, auth: null }),
       requestVerifiesTls: async (_collectionId: string, _path: string, request: JsonValue) => {
         const { settings } = request as { settings?: { verifyTls?: boolean } };
         return settings?.verifyTls !== false;

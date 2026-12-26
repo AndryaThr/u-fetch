@@ -134,20 +134,12 @@ fn parse(text: &str, repository: &str) -> Question {
     }
 }
 
-#[cfg(not(any(target_os = "wasi", feature = "builtin")))]
+#[cfg(not(target_os = "wasi"))]
 pub(crate) use local::{Desk, kill_tree};
-#[cfg(not(any(target_os = "wasi", feature = "builtin")))]
+#[cfg(not(target_os = "wasi"))]
 pub use local::{helper, set_helper};
 
-/// Le moteur intégré ne lance aucun programme : il ne pose pas de question.
-#[cfg(all(not(target_os = "wasi"), feature = "builtin"))]
-pub fn set_helper(_: std::path::PathBuf) {}
-#[cfg(all(not(target_os = "wasi"), feature = "builtin"))]
-pub fn helper(_: &[std::ffi::OsString]) -> Option<std::process::ExitCode> {
-    None
-}
-
-#[cfg(not(any(target_os = "wasi", feature = "builtin")))]
+#[cfg(not(target_os = "wasi"))]
 mod local {
     use std::ffi::OsString;
     use std::io::{Read, Write};

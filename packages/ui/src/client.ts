@@ -7,7 +7,7 @@ export interface Core {
   invoke: Invoke;
   readBody: Transport["readBody"];
   frame: Transport["frame"];
-  missing?: Transport["missing"];
+  essential?: Transport["essential"];
   native?: Transport["native"];
   freeSpace?: Transport["freeSpace"];
 }
@@ -22,7 +22,7 @@ export function createTransport({
   invoke,
   readBody,
   frame,
-  missing,
+  essential,
   native,
   freeSpace,
 }: Core): Transport {
@@ -31,7 +31,7 @@ export function createTransport({
     ...commands,
     readBody,
     frame,
-    missing,
+    essential,
     native,
     freeSpace,
     onSettingsChanged: async (listener) => {

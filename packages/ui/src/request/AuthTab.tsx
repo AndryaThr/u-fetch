@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { EffectiveAuth } from "../bindings";
+import { PluginAuth } from "../advanced";
 import { useApp, useSecretType } from "../context";
+import { useEssential } from "../essential";
 import { Field, Input, Select, Textarea } from "../ui/field";
 import { TokenSection } from "../tokens/TokenSection";
-import { PluginAuth } from "../plugins/PluginAuth";
 import type { AnyRequestDraft } from "./model";
 
 export interface AuthDraft {
@@ -29,6 +30,8 @@ const AUTH_TYPES = [
   "jwt",
   "plugin",
 ] as const;
+/** Types de la version web réduite ; mêmes que `uf_core::essential`. */
+const ESSENTIAL: readonly string[] = ["none", "inherit", "apikey", "bearer", "basic", "oauth2"];
 const isKnown = (type: string) => (AUTH_TYPES as readonly string[]).includes(type);
 const str = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
 
@@ -248,6 +251,10 @@ export function AuthTab({
   const auth: AuthDraft = draft.auth ?? { type: "inherit" };
   const { type } = auth;
   const known = isKnown(type);
+  const essential = useEssential();
+  const types = AUTH_TYPES.filter((name) => !essential || ESSENTIAL.includes(name));
+  // Réglée sur le bureau : montrée, pas modifiable ici.
+  const foreign = known && essential && !ESSENTIAL.includes(type);
 
   return (
     <div className="flex max-w-2xl flex-col gap-3 p-3">
@@ -259,7 +266,8 @@ export function AuthTab({
           }}
         >
           {!known && <option value={type}>{type}</option>}
-          {AUTH_TYPES.map((name) => (
+          {foreign && <option value={type}>{t(`auth-type-${type}`)}</option>}
+          {types.map((name) => (
             <option key={name} value={name}>
               {t(`auth-type-${name}`)}
             </option>
@@ -267,15 +275,15 @@ export function AuthTab({
         </Select>
       </Field>
       {!known && <p className="text-fg-muted">{t("auth-unknown-hint", { type })}</p>}
-      {(type === "inherit" || type === "none" || type === "negotiate") && (
+      {(type === "inherit" || type === "none" || type === "negotiate") && !foreign && (
         <p className="text-fg-muted">{t(`auth-${type}-hint`)}</p>
       )}
-      {FIELDS[type]
+      {(foreign ? undefined : FIELDS[type])
         ?.filter((spec) => spec.when?.(auth) ?? true)
         .map((spec) => (
           <AuthField key={spec.name} spec={spec} auth={auth} onChange={onChange} />
         ))}
-      {type === "plugin" && (
+      {type === "plugin" && !foreign && (
         <PluginAuth collectionId={collectionId} auth={auth} onChange={onChange} />
       )}
       <Effective collectionId={collectionId} path={path} draft={draft} />

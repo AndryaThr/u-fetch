@@ -47,10 +47,13 @@ export function createAgents(transport: Transport, settings: Settings): Agents {
     clearTimeout(timer);
     timer = setTimeout(() => void sync(), PAUSE_MS);
   });
-  void transport.onAgentEvent((event) => {
-    if (event.type === "ask") setAsks((all) => [...all, event]);
-    else setAsks((all) => all.filter((ask) => ask.id !== event.id));
-  });
+  // Pas de serveur MCP dans la version web réduite.
+  if (!transport.essential) {
+    void transport.onAgentEvent((event) => {
+      if (event.type === "ask") setAsks((all) => [...all, event]);
+      else setAsks((all) => all.filter((ask) => ask.id !== event.id));
+    });
+  }
 
   return {
     server,

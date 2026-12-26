@@ -12,6 +12,7 @@ import type {
   Visualizer,
   XmlResponse,
 } from "../bindings";
+import { InspectionView, LlmReplyView, ScriptConsole, VisualizerView } from "../advanced";
 import { useApp } from "../context";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
@@ -33,7 +34,6 @@ import {
   type ResponseViewState,
 } from "./response";
 import { PathTools, SnapshotDialog } from "./responseTools";
-import { ScriptConsole } from "./ScriptConsole";
 import { ImageView, MAX_FILE_PREVIEW } from "./FilePreview";
 import { PageView } from "./PageView";
 import {
@@ -45,7 +45,6 @@ import {
 } from "./Receiving";
 import type { RunState } from "./runs";
 import { VirtualViewer } from "./VirtualViewer";
-import { VisualizerView } from "./VisualizerView";
 import { FaultView, XmlTree } from "./XmlResponse";
 import { Menu, MenuItem, MenuSeparator } from "../ui/menu";
 import { ErrorDetails, ErrorText } from "../ui/notice";
@@ -58,8 +57,6 @@ import {
 } from "./ResponseFormat";
 
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
-const LlmReplyView = lazy(() => import("../llm/LlmReplyView"));
-const InspectionView = lazy(() => import("./InspectionView"));
 const PdfView = lazy(() => import("./PdfView"));
 
 /** Octets lus d'un body affiché en entier ; au-delà du seuil, visualiseur virtuel. */
@@ -96,7 +93,8 @@ interface ResponseActions {
   hasSchema?: boolean;
   /** Ajoute la réponse d'un modèle à la conversation. */
   onContinue?(reply: LlmReply): void;
-  onSnapshot(execId: number, meta: ResponseMeta, name: string, ignore: string[]): Promise<string>;
+  /** Enregistre un snapshot ; absent dans la version web réduite. */
+  onSnapshot?(execId: number, meta: ResponseMeta, name: string, ignore: string[]): Promise<string>;
   /** Charge les images, styles et polices d'une page ; `null` si rien ne l'a demandé. */
   onPage(execId: number, url: string, type: string, asked: boolean): Promise<PagePreview | null>;
   reception: ReceptionActions;
@@ -147,11 +145,9 @@ export function ResponsePane({
             {state.text === undefined ? (
               <EventsView events={state.events} />
             ) : (
-              <Suspense fallback={null}>
-                <div className="h-full overflow-auto">
-                  <LlmReplyView text={state.text} />
-                </div>
-              </Suspense>
+              <div className="h-full overflow-auto">
+                <LlmReplyView text={state.text} />
+              </div>
             )}
           </div>
         </>
@@ -347,7 +343,7 @@ function Done({
             <TabsTrigger value="cookies">{t("viewer-tab-cookies")}</TabsTrigger>
           )}
           <TabsTrigger value="timings">{t("viewer-tab-timings")}</TabsTrigger>
-          {execId !== undefined && (
+          {execId !== undefined && !transport.essential && (
             <TabsTrigger value="inspection">{t("viewer-tab-inspection")}</TabsTrigger>
           )}
           {(tests.length > 0 || errors.length > 0) && (
@@ -398,15 +394,17 @@ function Done({
             >
               <Icon name="action.filter" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("snapshot-open")}
-              title={t("snapshot-open")}
-              onClick={() => setSnapshotOpen(true)}
-            >
-              <Icon name="action.snapshot" />
-            </Button>
+            {onSnapshot && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("snapshot-open")}
+                title={t("snapshot-open")}
+                onClick={() => setSnapshotOpen(true)}
+              >
+                <Icon name="action.snapshot" />
+              </Button>
+            )}
           </>
         )}
         <FormatMenu
@@ -464,7 +462,7 @@ function Done({
           hasSchema={hasSchema}
         />
       )}
-      {snapshotOpen && execId !== undefined && (
+      {snapshotOpen && onSnapshot && execId !== undefined && (
         <SnapshotDialog
           onSave={(name, ignore) => onSnapshot(execId, meta, name, ignore)}
           onClose={() => setSnapshotOpen(false)}
@@ -472,9 +470,7 @@ function Done({
       )}
       {meta.llm && (
         <TabsContent value="reply">
-          <Suspense fallback={null}>
-            <LlmReplyView text={meta.llm.text} reply={meta.llm} onContinue={onContinue} />
-          </Suspense>
+          <LlmReplyView text={meta.llm.text} reply={meta.llm} onContinue={onContinue} />
         </TabsContent>
       )}
       {events && (
@@ -547,11 +543,9 @@ function Done({
       <TabsContent value="timings" className="p-3">
         <Timings meta={meta} />
       </TabsContent>
-      {execId !== undefined && (
+      {execId !== undefined && !transport.essential && (
         <TabsContent value="inspection" className="p-3">
-          <Suspense fallback={null}>
-            <InspectionView execId={execId} page={page} />
-          </Suspense>
+          <InspectionView execId={execId} page={page} />
         </TabsContent>
       )}
       <TabsContent value="tests" className="flex flex-col gap-1.5 p-3">

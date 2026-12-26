@@ -175,7 +175,7 @@ describe("authentification, réglages et variables", () => {
     const context = setup();
     const { user, requests } = context;
     const panel = await openTab(context, "Settings");
-    const [follow] = within(panel).getAllByRole("combobox");
+    const [follow] = await within(panel).findAllByRole("combobox");
     await user.selectOptions(follow!, "false");
     await waitFor(() =>
       expect(requests.files.get(health.path)).toMatchObject({

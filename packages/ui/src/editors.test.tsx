@@ -68,7 +68,7 @@ describe("aides à la saisie", () => {
     await openRequest(context);
     await user.click(screen.getByRole("tab", { name: "Scripts" }));
     const panel = screen.getByRole("tabpanel", { name: "Scripts" });
-    const view = viewOf(within(panel).getByRole("textbox", { name: "Pre-request" }));
+    const view = viewOf(await within(panel).findByRole("textbox", { name: "Pre-request" }));
     type(view, "pm.env");
     expect(await suggestions(view)).toContain("pm.environment.get");
     await waitFor(() => expect(scriptLint).toHaveBeenCalledWith("pm.env", "pm"));

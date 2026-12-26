@@ -40,7 +40,7 @@ ada 3f9c1d0b7a5e4c2f8d6b1a0e9c7f5d3b
 
 Each member opens `https://relay.example.com/#relay=<their token>` once; the browser remembers it.
 
-- The relay only forwards HTTP requests, git over HTTPS included. It runs no command, reads no file and holds no secret of the team. WebSocket, gRPC and MQTT do not go through it.
+- The relay only forwards HTTP requests. It runs no command, reads no file and holds no secret of the team. WebSocket, gRPC and MQTT do not go through it.
 - It only reaches the hosts of `--allowed-hosts`, redirects included. A host without a port allows 80 and 443.
 - It writes one line per request: the date, the member, the method, the address without its query, and the result.
 - It speaks plain HTTP. Put an HTTPS proxy in front of it: browsers refuse the web version without HTTPS, and the tokens must not travel in clear.

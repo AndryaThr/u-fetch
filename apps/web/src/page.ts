@@ -7,7 +7,6 @@ type Question =
   | { kind: "file"; extensions: string[] }
   | { kind: "folder"; refused: string | null }
   | { kind: "passphrase"; create: boolean; refused: boolean }
-  | { kind: "git"; host: string; refused: boolean }
   | { kind: "signIn"; url: string };
 
 /** Messages du cœur (`uf_app::page`), par l'agent ou par le module WASM. */
@@ -27,7 +26,7 @@ export interface Link {
   upload(file: File): Promise<string | null>;
   download(id: string): Promise<Blob>;
   pickFolder(refused: string | null): Promise<string | null>;
-  missing?: Transport["missing"];
+  essential?: Transport["essential"];
   freeSpace?: Transport["freeSpace"];
 }
 
@@ -61,7 +60,6 @@ export function connectPage(link: Link) {
     try {
       if (question.kind === "file") value = await pickFile(question.extensions);
       else if (question.kind === "folder") value = await link.pickFolder(question.refused);
-      else if (question.kind === "git") value = await askGit(question.host, question.refused);
       else if (question.kind === "signIn") value = await signIn(question.url);
       else value = await askPassphrase(question.create, question.refused);
     } finally {
@@ -86,7 +84,7 @@ export function connectPage(link: Link) {
       }),
     readBody: link.readBody,
     frame: "frame.html",
-    missing: link.missing,
+    essential: link.essential,
     freeSpace: link.freeSpace,
   });
 
@@ -158,22 +156,6 @@ async function askPassphrase(create: boolean, refused: boolean): Promise<string 
     if (first === second) return first;
     error = "web-vault-differ";
   }
-}
-
-/** Compte d'un dépôt git distant : nom et jeton. */
-async function askGit(host: string, refused: boolean): Promise<[string, string] | null> {
-  const question = {
-    title: "web-git-title",
-    text: "web-git-text",
-    args: { host },
-    action: "web-git-connect",
-    error: refused ? "web-git-refused" : undefined,
-    cancel: true,
-  };
-  const user = await ask({ ...question, label: "web-git-user" });
-  if (user === null) return null;
-  const token = await ask({ ...question, label: "web-git-token", error: undefined, secret: true });
-  return token === null ? null : [user.trim(), token.trim()];
 }
 
 /** Ouvre la page de connexion d'un fournisseur OAuth et attend son retour. */

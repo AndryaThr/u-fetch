@@ -147,7 +147,7 @@ describe("panneau latéral", () => {
     const context = withNotes([]);
     await openRequest(context);
     const panel = await openPanel(context, /^Notes/);
-    await context.user.click(panel.getByRole("button", { name: "New note" }));
+    await context.user.click(await panel.findByRole("button", { name: "New note" }));
     await context.user.click(await panel.findByRole("button", { name: "Markdown" }));
     const editor = panel.getByRole("textbox", { name: "New note" });
     await context.user.click(editor);

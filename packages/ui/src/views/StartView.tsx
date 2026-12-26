@@ -4,6 +4,7 @@ import { CloneDialog, CreateDialog } from "../collections/dialogs";
 import { ImportDialog } from "../collections/ImportDialog";
 import { collectionRef, sameItem } from "../collections/store";
 import { useApp } from "../context";
+import { useEssential } from "../essential";
 import { Icon } from "../icons";
 import { useSignal } from "../reactive";
 import { ACTIONS, type Action } from "../shell/keymap";
@@ -23,7 +24,8 @@ export function StartView({
   keymap: Record<Action, string | undefined>;
   onOpen(collection: CollectionInfo): void;
 }) {
-  const { i18n, transport, collections, features } = useApp();
+  const { i18n, transport, collections } = useApp();
+  const essential = useEssential();
   const { t } = i18n;
   const list = useSignal(collections.list);
   const favorites = useSignal(collections.favorites);
@@ -155,10 +157,12 @@ export function StartView({
             <Icon name="action.import" />
             {t("import-open")}
           </Button>
-          <Button onClick={() => features.guard("git", () => setDialog("clone"))}>
-            <Icon name="git.branch" />
-            {t("collections-clone")}
-          </Button>
+          {!essential && (
+            <Button onClick={() => setDialog("clone")}>
+              <Icon name="git.branch" />
+              {t("collections-clone")}
+            </Button>
+          )}
           <Button onClick={addFolder}>
             <Icon name="collection.open" />
             {t("collections-add")}

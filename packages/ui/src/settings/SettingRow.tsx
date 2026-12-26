@@ -1,0 +1,342 @@
+import { useEffect, useState } from "react";
+import { ListSetting } from "../advanced";
+import { useApp } from "../context";
+import { LANGUAGES } from "../i18n";
+import { Icon } from "../icons";
+import { useSignal } from "../reactive";
+import { DEFAULT_SCHEME, findScheme, MAX_SHAPE, shapeOf } from "../theme/apply";
+import { EMBEDDED_FONTS } from "../theme/fonts";
+import { SchemePicker } from "../theme/SchemePicker";
+import { schemeGroups } from "../theme/themes";
+import { Button } from "../ui/button";
+import { Choices } from "../ui/choice";
+import { cn } from "../ui/cn";
+import { ColorPicker } from "../ui/color";
+import { Input, Select } from "../ui/field";
+import { PathField } from "../ui/path-field";
+import { Switch } from "../ui/switch";
+import { labelId, type Field } from "./settings";
+
+/** Réglages dont la valeur tient toute la largeur, sous leur libellé. */
+const WIDE = new Set(["general.colorScheme", "general.style", "general.collections.defaultFolder"]);
+/** Au-delà, une liste déroulante. */
+const FEW = 5;
+
+const isChoice = ({ path, kind, options = [] }: Field) =>
+  path === "general.colorScheme" ||
+  (kind === "enum" && options.length <= FEW && path !== "general.language");
+
+/** Un paramètre : libellé, aide, provenance et champ. */
+export function SettingRow({
+  field,
+  onEditSchemes,
+}: {
+  field: Field;
+  /** Ouvre l'éditeur de schémas ; absent : pas de bouton. */
+  onEditSchemes?(): void;
+}) {
+  const { i18n, settings } = useApp();
+  const { t } = i18n;
+  const id = `uf-${labelId(field.path)}`;
+  const label = labelId(field.path);
+  const origin = settings.origin(field.path);
+  const wide = WIDE.has(field.path) || field.kind === "list";
+  // Une liste n'est pas un champ : son libellé la nomme sans la viser.
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+      <div className="min-w-56 flex-1">
+        {isChoice(field) || field.kind === "list" ? (
+          <span>{t(label)}</span>
+        ) : (
+          <label htmlFor={id}>{t(label)}</label>
+        )}
+        <p id={`${id}-help`} className="text-fg-muted">
+          {t(`${label}-help`)}
+          {origin && ` ${t("settings-origin", { layer: t(`layer-${origin}`) })}`}
+        </p>
+      </div>
+      {origin === "user" && (
+        <Button variant="ghost" onClick={() => void settings.reset(field.path).catch(() => {})}>
+          {t("settings-reset")}
+        </Button>
+      )}
+      {onEditSchemes && field.path === "general.colorScheme" && (
+        <Button onClick={onEditSchemes}>
+          <Icon name="action.edit" />
+          {t("theme-editor-open")}
+        </Button>
+      )}
+      <div className={wide ? "w-full" : "max-w-full"}>
+        <Widget field={field} id={id} />
+      </div>
+    </div>
+  );
+}
+
+function Widget({ field, id }: { field: Field; id: string }) {
+  const { i18n, settings, systemFonts, themes } = useApp();
+  const { t } = i18n;
+  const installed = useSignal(systemFonts);
+  const themeList = useSignal(themes.list);
+  const custom = useSignal(themes.custom);
+  const { path, kind } = field;
+  const value = settings.get<unknown>(path);
+  const save = (next: unknown) => void settings.set(path, next).catch(() => {});
+  const describedBy = `${id}-help`;
+  const label = t(labelId(path));
+  const common = { id, "aria-describedby": describedBy, className: "w-56" };
+
+  const optionLabel = (option: string) => {
+    if (path === "general.language" && (LANGUAGES as readonly string[]).includes(option)) {
+      return t(`language-${option}`);
+    }
+    const key = `${labelId(path)}-option-${option}`;
+    const text = t(key);
+    return text === key ? option : text;
+  };
+  const select = (options: [value: string, label: string][]) => {
+    const current = String(value ?? "");
+    const known = options.some(([option]) => option === current);
+    return (
+      <Select {...common} value={current} onChange={(e) => save(e.target.value)}>
+        {!known && <option value={current}>{current}</option>}
+        {options.map(([option, text]) => (
+          <option key={option} value={option}>
+            {text}
+          </option>
+        ))}
+      </Select>
+    );
+  };
+
+  if (path === "general.colorScheme") {
+    const current = String(value ?? DEFAULT_SCHEME);
+    const known = schemeGroups(themeList).some((group) => group.id === current);
+    return (
+      <SchemePicker
+        label={label}
+        describedBy={describedBy}
+        value={known ? current : DEFAULT_SCHEME}
+        onChange={save}
+      />
+    );
+  }
+  if (path === "general.accentColor") {
+    return (
+      <ColorPicker
+        id={id}
+        label={t("setting-general-accentColor-pick")}
+        describedBy={describedBy}
+        value={String(value ?? "")}
+        fallback={
+          findScheme(
+            settings.get<string>("general.colorScheme") ?? DEFAULT_SCHEME,
+            document.documentElement.dataset.mode === "dark" ? "dark" : "light",
+            custom,
+          ).scheme.accent
+        }
+        onChange={save}
+      />
+    );
+  }
+  if (path.startsWith("fonts.") && path.endsWith(".family")) {
+    const embedded: string[] = [...EMBEDDED_FONTS.sans, ...EMBEDDED_FONTS.mono];
+    return select([...new Set([...embedded, ...installed])].map((name) => [name, name]));
+  }
+  if (path === "general.radius" || path === "general.gap") {
+    const automatic = shapeOf(settings.get<string>("general.style"))[
+      path === "general.radius" ? "radius" : "gap"
+    ];
+    return (
+      <PixelSlider
+        id={id}
+        describedBy={describedBy}
+        value={value as number | undefined}
+        automatic={automatic}
+        onChange={save}
+      />
+    );
+  }
+  const options = field.options ?? [];
+  if (kind === "enum" && !isChoice(field))
+    return select(options.map((option) => [option, optionLabel(option)]));
+  if (kind === "enum") {
+    return (
+      <Choices
+        label={label}
+        describedBy={describedBy}
+        name={id}
+        value={String(value ?? "")}
+        className={path === "general.style" ? "gap-2.5" : undefined}
+        itemClassName={
+          path === "general.style" ? "flex-col items-stretch gap-1.5 p-1.5" : undefined
+        }
+        options={options.map((option) => ({
+          value: option,
+          label: optionLabel(option),
+          content: path === "general.style" && <StyleSketch style={option} />,
+        }))}
+        onChange={save}
+      />
+    );
+  }
+  if (kind === "boolean") {
+    return (
+      <Switch
+        id={id}
+        aria-describedby={describedBy}
+        checked={value === true}
+        onCheckedChange={save}
+      />
+    );
+  }
+  if (kind === "list") return <ListSetting path={path} id={id} describedBy={describedBy} />;
+  if (path === "general.collections.defaultFolder")
+    return (
+      <FolderSetting
+        key={String(value ?? "")}
+        id={id}
+        describedBy={describedBy}
+        value={String(value ?? "")}
+        onSave={save}
+      />
+    );
+  const text = value === undefined || value === null ? "" : String(value);
+  return (
+    <Input
+      {...common}
+      key={text}
+      type={kind === "string" ? "text" : "number"}
+      step={kind === "number" ? "any" : undefined}
+      defaultValue={text}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onBlur={(e) => {
+        const next = e.target.value;
+        if (next === text) return;
+        if (kind === "string") save(next);
+        else if (next.trim() !== "" && Number.isFinite(Number(next))) save(Number(next));
+        else e.target.value = text;
+      }}
+    />
+  );
+}
+
+/** Dossier écrit en entier ; `~` n'est qu'une façon de l'écrire dans le fichier. */
+function FolderSetting({
+  id,
+  describedBy,
+  value,
+  onSave,
+}: {
+  id: string;
+  describedBy: string;
+  value: string;
+  onSave(value: string): void;
+}) {
+  const { transport } = useApp();
+  const [text, setText] = useState(value);
+  const [initial, setInitial] = useState(value);
+  useEffect(() => {
+    if (!value.startsWith("~")) return;
+    let live = true;
+    transport.pathCheck(value, null, true).then(
+      ({ resolved }) => {
+        if (!live) return;
+        setInitial(resolved);
+        setText((now) => (now === value ? resolved : now));
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [transport, value]);
+  const commit = (next: string) => {
+    if (next.trim() && next !== initial) onSave(next.trim());
+  };
+  return (
+    <PathField
+      kind="folder"
+      id={id}
+      aria-describedby={describedBy}
+      className="w-xl max-w-full"
+      value={text}
+      onChange={(next, picked) => {
+        setText(next);
+        if (picked) commit(next);
+      }}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onBlur={() => commit(text)}
+    />
+  );
+}
+
+/** Curseur de 0 à 16 px ; sans valeur, il montre celle du style choisi. */
+function PixelSlider({
+  id,
+  describedBy,
+  value,
+  automatic,
+  onChange,
+}: {
+  id: string;
+  describedBy: string;
+  value?: number;
+  automatic: number;
+  onChange(value: number): void;
+}) {
+  const { t } = useApp().i18n;
+  // Pendant le glissement ; l'effet se voit aussitôt, `value` suit l'écriture.
+  const [dragged, setDragged] = useState<number>();
+  const shown = dragged ?? value ?? automatic;
+  const text = t(
+    dragged === undefined && value === undefined ? "settings-automatic" : "settings-pixels",
+    {
+      value: shown,
+    },
+  );
+  return (
+    <span className="flex items-center gap-3">
+      <input
+        type="range"
+        id={id}
+        aria-describedby={describedBy}
+        aria-valuetext={text}
+        className="w-44 cursor-pointer accent-accent"
+        min={0}
+        max={MAX_SHAPE}
+        value={shown}
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          setDragged(next);
+          onChange(next);
+        }}
+        onBlur={() => setDragged(undefined)}
+        onPointerUp={() => setDragged(undefined)}
+      />
+      <span className="w-32 text-fg-muted">{text}</span>
+    </span>
+  );
+}
+
+/** Zones d'un style de design, en miniature ; suit `theme/tokens.css`. */
+const SKETCHES: Record<string, string> = {
+  flat: "border",
+  card: "m-0.5 rounded-sm border shadow-sm",
+  soft: "m-0.5 rounded-md",
+  outline: "m-0.5 rounded-xs border bg-transparent!",
+  sharp: "m-px border-2",
+};
+
+function StyleSketch({ style }: { style: string }) {
+  const zone = cn("border-fg-muted/60 bg-bg", SKETCHES[style]);
+  return (
+    <span aria-hidden className="flex h-14 w-24 overflow-hidden rounded-sm bg-bg-selected">
+      <span className={cn("w-1/3", zone)} />
+      <span className="flex flex-1 flex-col">
+        <span className={cn("h-1/3", zone)} />
+        <span className={cn("flex-1", zone)} />
+      </span>
+    </span>
+  );
+}

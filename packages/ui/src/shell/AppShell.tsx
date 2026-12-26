@@ -1,15 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { AutomationView } from "../automation/AutomationView";
+import { AgentConfirm, AutomationView, GitBar, GitQuestion, SettingsView } from "../advanced";
 import type { AppInfo, CollectionInfo, CoreError, IndexEntry } from "../bindings";
 import { collectionRef } from "../collections/store";
 import { useApp } from "../context";
+import { DesktopOnly, MoreDialog, useEssential } from "../essential";
 import { Icon, type IconName } from "../icons";
-import { GitBar } from "../git/GitBar";
 import { useSignal } from "../reactive";
 import { RequestView } from "../request/RequestView";
-import { AgentConfirm } from "../settings/AgentServer";
-import { GitQuestion } from "../git/GitQuestion";
-import { SettingsView } from "../settings/SettingsView";
+import { QuickSettings } from "../settings/QuickSettings";
 import { siteUrl } from "../site";
 import { zoneOf } from "../theme/fonts";
 import { TreePane } from "../tree/TreePane";
@@ -32,7 +30,7 @@ import { CommandPalette, type PaletteEntry } from "./CommandPalette";
 import { ACTIONS, actionOf, keymapWith, type Action, type KeyBinding } from "./keymap";
 import { createTabs, type Tab } from "./tabs";
 import { panelId, tabId, TabStrip } from "./TabStrip";
-import { ToolDialog, TOOLS, type Tool } from "./tools";
+import { ESSENTIAL_TOOLS, ToolDialog, TOOLS, type Tool } from "./tools";
 
 const ACTION_ICONS: Partial<Record<Action, IconName>> = {
   "tab.new": "action.new",
@@ -108,7 +106,6 @@ export function AppShell({
     collections,
     runs,
     automations,
-    features,
     language,
     environments,
     navigation,
@@ -116,6 +113,7 @@ export function AppShell({
   } = useApp();
   const editing = useSignal(environments.editing);
   const { t } = i18n;
+  const essential = useEssential();
   const [tabs] = useState(() => createTabs(initial.tabs));
   const list = useSignal(tabs.tabs);
   const activeKey = useSignal(tabs.active);
@@ -129,6 +127,8 @@ export function AppShell({
   const [rail, setRail] = useState(initial.rail);
   const [tool, setTool] = useState<Tool>();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /** Dialogues de la version web réduite. */
+  const [web, setWeb] = useState<"settings" | "more">();
   /** Dernière erreur de chaque action : la réussir l'efface. */
   const [failures, setFailures] = useState<ReadonlyMap<string, CoreError>>(new Map());
   const attempt = (action: string, done: Promise<unknown>) => {
@@ -274,7 +274,8 @@ export function AppShell({
     "zoom.out": zoom(-1),
     "zoom.reset": zoom(0),
     "window.new": () => attempt("window", transport.openWindow(null)),
-    "settings.open": () => tabs.open({ key: "settings", kind: "settings" }),
+    "settings.open": () =>
+      essential ? setWeb("settings") : tabs.open({ key: "settings", kind: "settings" }),
     "search.open": () => tabs.open({ key: "search", kind: "search" }),
     "split.toggle": () =>
       setSplit((s) => ({
@@ -285,16 +286,19 @@ export function AppShell({
   };
 
   const keymap = keymapWith(settings.get<KeyBinding[]>("shortcuts"));
+  // Un seul onglet du navigateur a le cœur : pas de seconde fenêtre.
+  if (essential) keymap["window.new"] = undefined;
   const label = (action: Action) => t(`action-${action.replace(".", "-")}`);
   const hint = (action: Action) =>
     keymap[action] ? `${label(action)} (${keymap[action]})` : label(action);
-  const openTool = (id: Tool) => features.guard(id, () => setTool(id));
   const openHelp = () =>
     attempt("help", transport.openExternal(siteUrl(language, "docs/getting-started/")));
   // Outils de la collection courante ; sans collection, il n'y a rien à ouvrir.
-  const tools = current && !current.missing ? TOOLS : [];
+  const tools = current && !current.missing ? (essential ? ESSENTIAL_TOOLS : TOOLS) : [];
   const entries: PaletteEntry[] = [
-    ...ACTIONS.filter((action) => action !== "palette.open").map((action) => ({
+    ...ACTIONS.filter(
+      (action) => action !== "palette.open" && !(essential && action === "window.new"),
+    ).map((action) => ({
       id: action,
       label: label(action),
       shortcut: keymap[action],
@@ -305,7 +309,7 @@ export function AppShell({
       id,
       label: t(text),
       icon,
-      run: () => openTool(id),
+      run: () => setTool(id),
     })),
     { id: "help", label: t("app-help"), icon: "app.help", run: openHelp },
   ];
@@ -396,7 +400,7 @@ export function AppShell({
             <Icon name="app.density" />
           </Button>
           <PanelButton
-            collectionId={current && !current.missing ? current.id : undefined}
+            collectionId={current && !current.missing && !essential ? current.id : undefined}
             hint={hint("panel.toggle")}
             label={label("panel.toggle")}
             open={panel.visible}
@@ -453,16 +457,16 @@ export function AppShell({
                 icon={icon}
                 label={t(text)}
                 text={rail}
-                onClick={() => openTool(id)}
+                onClick={() => setTool(id)}
               />
             ))}
           </div>
-          {transport.missing && (
+          {essential && (
             <RailButton
               icon="status.info"
-              label={t("feature-list-title")}
+              label={t("more-title")}
               text={rail}
-              onClick={() => features.show("all")}
+              onClick={() => setWeb("more")}
             />
           )}
           <RailButton icon="app.help" label={t("app-help")} text={rail} onClick={openHelp} />
@@ -520,7 +524,7 @@ export function AppShell({
                   isItem(tab) ? known.find((c) => c.id === collectionOf(tab))?.name : undefined
                 }
                 marker={(tab) => <TabMarker tab={tab} />}
-                movable={!transport.missing}
+                movable={!essential}
                 onNew={newTab}
               />
               {active ? (
@@ -561,7 +565,8 @@ export function AppShell({
                       />
                     </VariableScope>
                   )}
-                  {active.kind === "automation" && (
+                  {active.kind === "automation" && essential && <DesktopOnly />}
+                  {active.kind === "automation" && !essential && (
                     <VariableScope {...itemTarget(active.key)} runtime>
                       <AutomationView
                         collectionId={collectionOf(active)!}
@@ -617,7 +622,7 @@ export function AppShell({
           </div>
         )}
       </div>
-      {current && !current.missing && features.has("git") && (
+      {current && !current.missing && !essential && (
         <GitBar
           key={current.id}
           dialogOpen={tool === "git"}
@@ -635,8 +640,14 @@ export function AppShell({
           onClose={() => environments.edit(undefined)}
         />
       )}
-      <AgentConfirm />
-      <GitQuestion />
+      {!essential && (
+        <>
+          <AgentConfirm />
+          <GitQuestion />
+        </>
+      )}
+      {web === "settings" && <QuickSettings onClose={() => setWeb(undefined)} />}
+      {web === "more" && <MoreDialog onClose={() => setWeb(undefined)} />}
       {paletteOpen && <CommandPalette entries={entries} onClose={() => setPaletteOpen(false)} />}
     </div>
   );

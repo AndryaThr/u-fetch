@@ -1,13 +1,19 @@
-import { lazy, Suspense } from "react";
-import { CookieDialog } from "../cookies/CookieDialog";
-import { GitDialog } from "../git/GitDialog";
+import {
+  AssistantDialog,
+  CaptureDialog,
+  CookieDialog,
+  DiagnosticsDialog,
+  GitDialog,
+  LoadDialog,
+  PluginsDialog,
+  RunnerDialog,
+  SpecDialog,
+  TokensDialog,
+  WatchDialog,
+} from "../advanced";
 import { HistoryDialog } from "../history/HistoryDialog";
 import type { IconName } from "../icons";
-import { RunnerDialog } from "../runner/RunnerDialog";
-import { TokensDialog } from "../tokens/TokensDialog";
-import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
-import { WatchDialog } from "../watch/WatchDialog";
 
 /** Outils d'une collection, ouverts depuis le rail ou la palette. */
 const DIALOGS = {
@@ -19,12 +25,11 @@ const DIALOGS = {
   git: GitDialog,
   diagnostics: DiagnosticsDialog,
   watch: WatchDialog,
-  // Emporte l'éditeur YAML : chargé à l'ouverture.
-  specs: lazy(() => import("../specs/SpecDialog")),
-  load: lazy(() => import("../load/LoadDialog")),
-  capture: lazy(() => import("../capture/CaptureDialog")),
-  plugins: lazy(() => import("../plugins/PluginsDialog")),
-  assistant: lazy(() => import("../assistant/AssistantDialog")),
+  specs: SpecDialog,
+  load: LoadDialog,
+  capture: CaptureDialog,
+  plugins: PluginsDialog,
+  assistant: AssistantDialog,
 };
 export type Tool = keyof typeof DIALOGS;
 
@@ -44,6 +49,9 @@ export const TOOLS: readonly { id: Tool; icon: IconName; label: string }[] = [
   { id: "assistant", icon: "protocol.llm", label: "assistant-title" },
 ];
 
+/** Outils de la version web réduite. */
+export const ESSENTIAL_TOOLS = TOOLS.filter(({ id }) => id === "variables" || id === "history");
+
 export function ToolDialog({
   tool,
   collectionId,
@@ -54,9 +62,5 @@ export function ToolDialog({
   onClose(): void;
 }) {
   const Screen = DIALOGS[tool];
-  return (
-    <Suspense>
-      <Screen collectionId={collectionId} onClose={onClose} />
-    </Suspense>
-  );
+  return <Screen collectionId={collectionId} onClose={onClose} />;
 }

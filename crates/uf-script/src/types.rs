@@ -421,6 +421,22 @@ pub struct ScriptResult {
     pub visualizer: Option<Visualizer>,
 }
 
+impl ScriptResult {
+    /// Aucun moteur n'a pu exécuter le script.
+    pub(crate) fn unavailable() -> Self {
+        Self {
+            errors: vec![ScriptFailure {
+                code: "script-error".into(),
+                message: "script worker unavailable".into(),
+                origin: String::new(),
+                source: None,
+                line: None,
+            }],
+            ..Self::default()
+        }
+    }
+}
+
 fn next_request<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Option<String>>, D::Error> {

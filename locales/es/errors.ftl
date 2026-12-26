@@ -593,3 +593,5 @@ error-response-gone = Esta respuesta ya no se conserva: vuelva a enviar la solic
 error-response-incomplete = La respuesta está incompleta: no se ejecutaron ni scripts ni pruebas.
 error-response-saved-unread = La respuesta se escribió directamente en un archivo: los scripts y las pruebas se ejecutaron sin su cuerpo.
 error-response-too-large = La respuesta supera los 32 MB: los scripts y las pruebas se ejecutaron sin su cuerpo.
+error-desktop-only = Este elemento solo se envía desde la aplicación de escritorio.
+error-desktop-only-auth = La autenticación «{ $type }» solo está en la aplicación de escritorio: la petición no se envía sin ella.

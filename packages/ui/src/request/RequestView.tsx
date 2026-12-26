@@ -1,9 +1,11 @@
-import { lazy, Suspense, useEffect, useState, type KeyboardEvent } from "react";
-import type { CoreError, JsonValue } from "../bindings";
+import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
+import { DiagnosticsDialog, FieldBlameDialog, MatrixDialog, RealtimeView } from "../advanced";
+import type { CoreError, DesktopOnly as DesktopOnlyParts, JsonValue } from "../bindings";
 import { useApp } from "../context";
 import { EnvironmentSelect, ProtectedConfirm } from "../environments/EnvironmentSelect";
-import { FieldBlameDialog } from "../git/FieldBlameDialog";
+import { DesktopOnly, useEssential } from "../essential";
 import { Icon } from "../icons";
+import { useAnswer, useRevision, useSettled } from "../panel/hooks";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
 import { Pane } from "../ui/pane";
@@ -13,11 +15,9 @@ import { Menu, MenuItem } from "../ui/menu";
 import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
 import type { Protocol } from "../realtime/model";
 import type { RequestSplit } from "../uiState";
-import { DiagnosticsDialog } from "../variables/DiagnosticsDialog";
 import { SecretPromptDialog } from "../variables/SecretPromptDialog";
 import { VariablesDialog } from "../variables/VariablesDialog";
-import { MatrixDialog } from "./MatrixDialog";
-import { isLlm, isSubscription, type AnyRequestDraft } from "./model";
+import { isLlm, isRequest, isSubscription, type AnyRequestDraft } from "./model";
 import { ResponseDiffDialog } from "./ResponseDiffDialog";
 import { RequestBar, RequestTabs } from "./RequestEditor";
 import { ResponsePane } from "./ResponsePane";
@@ -25,7 +25,6 @@ import { UrlVariables } from "./UrlVariables";
 import { useDraft } from "./useRequest";
 import { ErrorText } from "../ui/notice";
 
-const RealtimeView = lazy(() => import("../realtime/RealtimeView"));
 /** Fichiers dont la requête s'ouvre comme une session (plan 41). */
 const SESSION = /\.(ws|sse|sio|grpc|mqtt|mcp)\.yaml$/;
 
@@ -46,20 +45,16 @@ export function RequestView({
   onSplitToggle(): void;
   onSplitResize(size: number): void;
 }) {
-  const {
-    i18n,
-    transport,
-    settings,
-    runs,
-    features,
-    environments: allEnvironments,
-    navigation,
-  } = useApp();
+  const { i18n, transport, settings, runs, environments: allEnvironments, navigation } = useApp();
   const { t } = i18n;
+  const essential = useEssential();
   const { path, draft, edit, save, saveState, saveError, loadError, missing } = useDraft(
     collectionId,
     requestId,
   );
+  const limits = useLimits(collectionId, path, draft);
+  /** Une authentification du bureau : rien ne part sans elle. */
+  const refused = Boolean(limits?.auth);
   const run = runs.get(collectionId, requestId);
   const { response, execId, reports, missingSecret, saving, notice } = useSignal(run.state);
   useSignal(settings.effective);
@@ -70,7 +65,7 @@ export function RequestView({
   const [comparing, setComparing] = useState(false);
   const [matrix, setMatrix] = useState(false);
   const [blamePath, setBlamePath] = useState<string>();
-  const showBlame = (field: string) => features.guard("git", () => setBlamePath(field));
+  const showBlame = essential ? undefined : setBlamePath;
   const [error, setError] = useState<CoreError>();
 
   if (!draft || !path) {
@@ -92,30 +87,23 @@ export function RequestView({
   }
 
   const protocol = isSubscription(draft) ? "graphql" : SESSION.exec(path)?.[1];
+  if (essential && (protocol || !isRequest(draft))) return <DesktopOnly />;
   if (protocol) {
     return (
-      <Suspense
-        fallback={
-          <p role="status" className="p-4 text-fg-muted">
-            {t("request-loading")}
-          </p>
-        }
-      >
-        <RealtimeView
-          protocol={protocol as Protocol}
-          collectionId={collectionId}
-          path={path}
-          run={run}
-          draft={draft}
-          edit={edit}
-          save={save}
-          saveState={saveState}
-          saveError={saveError}
-          split={split}
-          onSplitToggle={onSplitToggle}
-          onSplitResize={onSplitResize}
-        />
-      </Suspense>
+      <RealtimeView
+        protocol={protocol as Protocol}
+        collectionId={collectionId}
+        path={path}
+        run={run}
+        draft={draft}
+        edit={edit}
+        save={save}
+        saveState={saveState}
+        saveError={saveError}
+        split={split}
+        onSplitToggle={onSplitToggle}
+        onSplitResize={onSplitResize}
+      />
     );
   }
 
@@ -126,7 +114,7 @@ export function RequestView({
     run.send(path, draft, save);
   };
   const trySend = (save = false) => {
-    if (sending) return;
+    if (sending || refused) return;
     const ask = settings.get<boolean>("general.confirmations.sendProtected") !== false;
     if (environment?.protected && ask) setConfirming({ save });
     else sendNow(save);
@@ -162,18 +150,20 @@ export function RequestView({
               ["code", "action.code", "codegen-title"],
               ["diagnostics", "action.check", "diagnostics-title"],
             ] as const
-          ).map(([name, icon, label]) => (
-            <Button
-              key={name}
-              variant="ghost"
-              size="icon"
-              aria-label={t(label)}
-              title={t(label)}
-              onClick={() => (name === "code" ? navigation.showSection("code") : setDialog(name))}
-            >
-              <Icon name={icon} />
-            </Button>
-          ))}
+          )
+            .filter(([name]) => !essential || name !== "diagnostics")
+            .map(([name, icon, label]) => (
+              <Button
+                key={name}
+                variant="ghost"
+                size="icon"
+                aria-label={t(label)}
+                title={t(label)}
+                onClick={() => (name === "code" ? navigation.showSection("code") : setDialog(name))}
+              >
+                <Icon name={icon} />
+              </Button>
+            ))}
           <Button
             variant="ghost"
             size="icon"
@@ -184,15 +174,17 @@ export function RequestView({
           >
             <Icon name="action.compare" />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("matrix-open")}
-            title={t("matrix-open")}
-            onClick={() => setMatrix(true)}
-          >
-            <Icon name="action.matrix" />
-          </Button>
+          {!essential && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("matrix-open")}
+              title={t("matrix-open")}
+              onClick={() => setMatrix(true)}
+            >
+              <Icon name="action.matrix" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -214,6 +206,7 @@ export function RequestView({
               <Button
                 variant="primary"
                 className="h-9 min-w-28 rounded-r-none"
+                disabled={refused}
                 title={t("request-send-shortcut")}
                 onClick={() => trySend()}
               >
@@ -225,6 +218,7 @@ export function RequestView({
                   <Button
                     variant="primary"
                     className="h-9 rounded-l-none border-l border-l-bg px-1"
+                    disabled={refused}
                     aria-label={t("request-send-more")}
                     title={t("request-send-more")}
                   >
@@ -241,7 +235,11 @@ export function RequestView({
           )}
         </div>
         <UrlVariables collectionId={collectionId} path={path} url={draft.url ?? ""} />
-        <UnverifiedTls collectionId={collectionId} path={path} draft={draft} />
+        {essential ? (
+          <Limits limits={limits} />
+        ) : (
+          <UnverifiedTls collectionId={collectionId} path={path} draft={draft} />
+        )}
         <ErrorText error={[saveError, error]} />
       </Pane>
 
@@ -289,11 +287,13 @@ export function RequestView({
               onAccept: run.accept,
               onReceive: run.receive,
               onResume: run.resume,
-              onTimeout: () =>
-                navigation.goToField(collectionId, {
-                  itemId: requestId,
-                  field: "settings.timeoutMs",
-                }),
+              onTimeout: essential
+                ? undefined
+                : () =>
+                    navigation.goToField(collectionId, {
+                      itemId: requestId,
+                      field: "settings.timeoutMs",
+                    }),
             }}
             onContinue={({ text, calls }) =>
               edit((d) => {
@@ -313,7 +313,7 @@ export function RequestView({
               })
             }
             onAssertion={
-              isLlm(draft)
+              essential || isLlm(draft)
                 ? undefined
                 : (code) =>
                     edit((d) => {
@@ -324,7 +324,7 @@ export function RequestView({
                     })
             }
             onSchema={
-              isLlm(draft)
+              essential || isLlm(draft)
                 ? undefined
                 : (schema) =>
                     edit((d) => {
@@ -346,8 +346,11 @@ export function RequestView({
                 asked,
               )
             }
-            onSnapshot={(id, meta, name, ignore) =>
-              transport.snapshotSave(collectionId, path, name, id, meta as JsonValue, ignore)
+            onSnapshot={
+              essential
+                ? undefined
+                : (id, meta, name, ignore) =>
+                    transport.snapshotSave(collectionId, path, name, id, meta as JsonValue, ignore)
             }
           />
         </Panel>
@@ -400,6 +403,53 @@ export function RequestView({
         />
       )}
     </div>
+  );
+}
+
+/** Ce que le brouillon demande et que cette version ne sait pas faire, dossiers compris. */
+function useLimits(collectionId: string, path: string | undefined, draft?: AnyRequestDraft) {
+  const { transport } = useApp();
+  const essential = useEssential();
+  const settled = useSettled(draft, 200);
+  const revision = useRevision(collectionId);
+  const { value } = useAnswer(
+    useCallback(
+      () =>
+        essential && path && settled && isRequest(settled)
+          ? transport.requestDesktopOnly(collectionId, path, settled as unknown as JsonValue)
+          : Promise.resolve(undefined),
+      // La révision relance la question : un dossier parent a pu changer.
+      // oxlint-disable-next-line react-hooks/exhaustive-deps
+      [transport, essential, collectionId, path, settled, revision],
+    ),
+  );
+  return value;
+}
+
+function Limits({ limits }: { limits?: DesktopOnlyParts }) {
+  const { i18n } = useApp();
+  if (!limits?.auth && !limits?.scripts) return null;
+  const line = (text: string, blocking: boolean) => (
+    <p
+      role={blocking ? "alert" : "status"}
+      className={cn("flex items-start gap-1.5", blocking ? "text-danger" : "text-warning")}
+    >
+      <Icon name={blocking ? "status.error" : "status.info"} className="mt-0.5" />
+      {text}
+    </p>
+  );
+  return (
+    <>
+      {limits.auth &&
+        line(
+          i18n.error({
+            code: "desktop-only-auth",
+            args: { type: i18n.t(`auth-type-${limits.auth}`) },
+          }),
+          true,
+        )}
+      {limits.scripts && line(i18n.t("desktop-only-scripts"), false)}
+    </>
   );
 }
 

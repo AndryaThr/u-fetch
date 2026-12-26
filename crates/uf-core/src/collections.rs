@@ -21,6 +21,8 @@ use uf_store::file::{Item, ItemFile, Kind};
 use uf_store::storage::FsStorage;
 use uf_store::yaml;
 
+use crate::essential::ESSENTIAL;
+
 pub use uf_db::{CollectionRow, GlobalVariable, ItemKind, ItemRef};
 pub use uf_git::Progress;
 
@@ -168,8 +170,10 @@ fn write_item(storage: &FsStorage, path: &str, item: Item) -> Result<(), CoreErr
 /// commit initial.
 pub fn create(dir: &Path, name: &str) -> Result<Inspected, CoreError> {
     scaffold(dir, name)?;
-    uf_git::init(dir)?;
-    uf_git::commit_all(dir, INITIAL_COMMIT)?;
+    if !ESSENTIAL {
+        uf_git::init(dir)?;
+        uf_git::commit_all(dir, INITIAL_COMMIT)?;
+    }
     inspect(dir)
 }
 
@@ -442,6 +446,10 @@ impl Collections {
         let dir = Path::new(&row.path);
         if !dir.exists() {
             return Ok(false);
+        }
+        if ESSENTIAL {
+            // Sans git, impossible de le savoir : un dépôt mérite l'avertissement.
+            return Ok(dir.join(".git").exists());
         }
         uf_git::has_unpushed(dir)
     }

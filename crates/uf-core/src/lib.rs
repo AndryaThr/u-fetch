@@ -9,6 +9,7 @@ pub mod body;
 pub mod collections;
 pub mod contract;
 pub mod docs;
+pub mod essential;
 pub mod fonts;
 pub mod git_semantic;
 pub mod graphql;

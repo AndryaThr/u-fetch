@@ -1,8 +1,9 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 import type { CollectionInfo, CoreError, EntryKind, IndexEntry } from "../bindings";
+import { ItemHistoryDialog } from "../advanced";
 import { useApp } from "../context";
-import { ItemHistoryDialog } from "../git/ItemHistoryDialog";
+import { isEssential, useEssential } from "../essential";
 import { Icon, icons, type IconName } from "../icons";
 import { useSignal } from "../reactive";
 import { Button } from "../ui/button";
@@ -134,8 +135,9 @@ function Tree({
   openedId?: string;
   onOpenItem(entry: IndexEntry): void;
 }) {
-  const { i18n, transport, trees, settings, features, navigation } = useApp();
+  const { i18n, transport, trees, settings, navigation } = useApp();
   const { t } = i18n;
+  const essential = useEssential();
   const tree = trees.get(collection.id);
   const entries = useSignal(tree.entries);
   const issues = useSignal(tree.issues);
@@ -328,8 +330,8 @@ function Tree({
             </Button>
           }
         >
-          {CREATED.map((kind) => (
-            <MenuItem key={kind} onSelect={() => features.guard(kind, () => create(kind, null))}>
+          {CREATED.filter((kind) => !essential || isEssential(kind)).map((kind) => (
+            <MenuItem key={kind} onSelect={() => create(kind, null)}>
               <Icon name={iconOf(kind, false)} />
               {t(`tree-new-${kind}`)}
             </MenuItem>
@@ -338,10 +340,12 @@ function Tree({
             <Icon name="tree.new-folder" />
             {t("tree-new-folder")}
           </MenuItem>
-          <MenuItem onSelect={() => create("automation", null)}>
-            <Icon name="app.automation" />
-            {t("tree-new-automation")}
-          </MenuItem>
+          {!essential && (
+            <MenuItem onSelect={() => create("automation", null)}>
+              <Icon name="app.automation" />
+              {t("tree-new-automation")}
+            </MenuItem>
+          )}
         </Menu>
       </PaneHeader>
       <div className="p-2 pb-1">
@@ -470,6 +474,11 @@ function Tree({
                   ) : (
                     <span className="flex-1 truncate">{entry.name}</span>
                   )}
+                  {essential && !isEssential(entry.kind) && (
+                    <span className="shrink-0 rounded-full border border-border px-1.5 text-[0.85em] text-fg-muted">
+                      {t("desktop-only")}
+                    </span>
+                  )}
                   <span onClick={(e) => e.stopPropagation()}>
                     <Menu
                       open={menu === entry.path}
@@ -526,15 +535,12 @@ function Tree({
                         <Icon name="action.duplicate" />
                         {t("tree-duplicate")}
                       </MenuItem>
-                      <MenuItem
-                        onSelect={() =>
-                          (afterMenu.current = () =>
-                            features.guard("git", () => setVersions(entry)))
-                        }
-                      >
-                        <Icon name="app.history" />
-                        {t("git-item-history")}
-                      </MenuItem>
+                      {!essential && (
+                        <MenuItem onSelect={() => (afterMenu.current = () => setVersions(entry))}>
+                          <Icon name="app.history" />
+                          {t("git-item-history")}
+                        </MenuItem>
+                      )}
                       <MenuItem
                         className="text-danger"
                         onSelect={() => (afterMenu.current = () => remove(entry))}

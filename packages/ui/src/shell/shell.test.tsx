@@ -97,22 +97,6 @@ describe("coque", () => {
       "https://u-fetch.herilanto.com/docs/getting-started/",
     );
   });
-
-  it("explique une fonction que la version web n'a pas", async () => {
-    const context = setup({ missing: ["git", "plugins"] });
-    await openRequest(context);
-    expect(screen.queryByRole("contentinfo", { name: /Git status/ })).toBeNull();
-    await context.user.click(screen.getByRole("button", { name: "Git" }));
-    const dialog = await screen.findByRole("dialog", { name: "Git" });
-    expect(within(dialog).getByRole("alert").textContent).toContain("not available");
-    expect(within(dialog).getByRole("link").getAttribute("href")).toBe(
-      "https://u-fetch.herilanto.com/downloads/",
-    );
-    await context.user.click(within(dialog).getByRole("button", { name: /Everything/ }));
-    const all = await screen.findByRole("list", { name: "Limits of the web version" });
-    expect(within(all).getByText("Plugins")).toBeTruthy();
-    expect(within(all).queryByText("Load tests")).toBeNull();
-  });
 });
 
 describe("barre git", () => {

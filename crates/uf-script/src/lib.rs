@@ -5,10 +5,19 @@
 //! QuickJS par thread. La seule sortie réseau est `pm.sendRequest`, déléguée à
 //! l'hôte ([`ScriptHost`]).
 
+#[cfg(target_os = "wasi")]
+mod absent;
+#[cfg(not(target_os = "wasi"))]
 mod pool;
+#[cfg(not(target_os = "wasi"))]
 mod sandbox;
 mod types;
 
+#[cfg(target_os = "wasi")]
+use absent as sandbox;
+#[cfg(target_os = "wasi")]
+pub use absent::ScriptPool;
+#[cfg(not(target_os = "wasi"))]
 pub use pool::ScriptPool;
 pub use types::*;
 
@@ -48,9 +57,11 @@ impl ScriptHost for NoHost {
     }
 }
 
+#[cfg(not(target_os = "wasi"))]
 /// Pile des threads qui exécutent des scripts (QuickJS en garde 4 Mo pour lui).
 pub(crate) const STACK_SIZE: usize = 8 * 1024 * 1024;
 
+#[cfg(not(target_os = "wasi"))]
 /// Exécute un job hors pool, sur un thread dédié (pile suffisante) ; utile au
 /// CLI et aux tests.
 pub fn run_once(job: &ScriptJob, host: &std::sync::Arc<dyn ScriptHost>) -> ScriptResult {
@@ -61,16 +72,7 @@ pub fn run_once(job: &ScriptJob, host: &std::sync::Arc<dyn ScriptHost>) -> Scrip
             .spawn_scoped(scope, || sandbox::Sandbox::new().run(job, host));
         match worker.map(|handle| handle.join()) {
             Ok(Ok(result)) => result,
-            _ => ScriptResult {
-                errors: vec![ScriptFailure {
-                    code: "script-error".into(),
-                    message: "script worker unavailable".into(),
-                    origin: String::new(),
-                    source: None,
-                    line: None,
-                }],
-                ..ScriptResult::default()
-            },
+            _ => ScriptResult::unavailable(),
         }
     })
 }

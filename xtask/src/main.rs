@@ -53,7 +53,6 @@ fn main() -> ExitCode {
         Some("bench") => bench(&args[1..]),
         Some("e2e") => e2e::e2e(args.get(1).map(String::as_str)),
         Some("icons") => icons(),
-        Some("web-core") if args.iter().any(|arg| arg == "--test") => web_core::test_scripts(),
         Some("web-core") => web_core::web_core(),
         Some("package") => package::package(&args[1..]),
         Some("demo") => demo::install(&package::portable_dir()),

@@ -129,7 +129,7 @@ if (agent) {
 } else {
   await welcome(pairDirect);
   if (!crossOriginIsolated) await install().catch(console.error);
-  const { startCore, TAKEN } = await import("./transport-wasm");
+  const { coreFree, startCore, TAKEN } = await import("./transport-wasm");
   const seed = import.meta.env.DEV ? await (await import("./demo")).demo() : null;
   for (;;) {
     try {
@@ -145,10 +145,13 @@ if (agent) {
       });
       break;
     } catch (reason) {
-      if (reason !== TAKEN) console.error(reason);
-      const text = reason === TAKEN ? "web-core-taken" : "web-core-failed";
-      await notice("web-core-title", text, "web-agent-retry");
-      if (reason !== TAKEN) location.reload();
+      if (reason === TAKEN) {
+        await notice("web-core-title", "web-core-taken", "web-agent-retry", coreFree());
+        continue;
+      }
+      console.error(reason);
+      await notice("web-core-title", "web-core-failed", "web-agent-retry");
+      location.reload();
     }
   }
 }

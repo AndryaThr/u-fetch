@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/cli", "apps/desktop/src-tauri", "bench", "xtask"]
-exclude = ["examples/plugins", "vendor"]
+exclude = ["examples/plugins"]
 default-members = ["crates/*", "apps/cli", "apps/desktop/src-tauri"]
 
 [workspace.package]
@@ -38,8 +38,6 @@ uf-testkit = { path = "crates/uf-testkit" }
 curl = { version = "0.4", features = ["static-curl", "static-ssl", "http2", "ntlm", "poll_7_68_0"] }
 curl-sys = "0.4"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
-# libgit2 (GPLv2 avec exception de liaison), pour git dans le navigateur (plan 68).
-git2 = { version = "0.21", default-features = false, features = ["vendored-libgit2"] }
 memchr = "2"
 oxc_allocator = "0.164"
 oxc_ast = "0.164"
@@ -72,10 +70,6 @@ specta-serde = "0.0.16"
 specta-typescript = "0.0.16"
 tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.5", features = [] }
-
-# git2 ne connaît pas WASI : trois lignes ajoutées (vendor/git2/Cargo.toml les nomme).
-[patch.crates-io]
-git2 = { path = "vendor/git2" }
 
 # `ufetch` seul (plan 34) : un binaire à copier dans une image de CI.
 [profile.release-cli]

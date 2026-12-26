@@ -8,8 +8,6 @@
 #![cfg(target_os = "wasi")]
 #![allow(unsafe_code)]
 
-mod git;
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -68,12 +66,8 @@ fn passphrase(ask: Ask) -> Option<String> {
         Ask::Unlock { refused } => (false, refused),
     };
     let question = json!({ "kind": "passphrase", "create": create, "refused": refused });
-    question_page(question)?.as_str().map(str::to_owned)
-}
-
-/// Pose une question à la page ; `None` : l'utilisateur renonce.
-fn question_page(question: serde_json::Value) -> Option<serde_json::Value> {
-    CORE.get()?.session.ask(question)
+    let answer = CORE.get()?.session.ask(question)?;
+    answer.as_str().map(str::to_owned)
 }
 
 /// Démarre le cœur ; à appeler une fois, avant `uf_message`.
@@ -91,7 +85,6 @@ extern "C" fn uf_start() {
         uf_core::paths::data_dir().join("vault.json"),
         Box::new(passphrase),
     ));
-    uf_core::git::set_web(Arc::new(git::Remote::new(vault.clone(), question_page)));
     let app = uf_app::start_with(Arc::new(Nobody), vault);
     let session = Session::new(
         &app,

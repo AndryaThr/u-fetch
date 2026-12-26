@@ -593,3 +593,5 @@ error-response-gone = This response is no longer kept: send the request again.
 error-response-incomplete = The response is incomplete: neither scripts nor tests were run.
 error-response-saved-unread = The response was written straight to a file: scripts and tests ran without its body.
 error-response-too-large = The response is larger than 32 MB: scripts and tests ran without its body.
+error-desktop-only = This item is sent from the desktop app only.
+error-desktop-only-auth = The authentication “{ $type }” is only in the desktop app: the request is not sent without it.

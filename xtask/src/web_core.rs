@@ -1,6 +1,6 @@
 //! `cargo xtask web-core` : le cœur pour navigateur (plan 66), compilé en WASM.
 //!
-//! Le C du cœur (SQLite, QuickJS, libgit2, zlib) demande wasi-sdk : son clang et sa
+//! Le C du cœur (SQLite, zlib) demande wasi-sdk : son clang et sa
 //! bibliothèque C. `WASI_SDK_PATH` le désigne, sinon il est attendu dans
 //! `target/wasi/sdk`.
 
@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::{Result, command, require_tool, root};
+use crate::{Result, command, root};
 
 const TARGET: &str = "wasm32-wasip1-threads";
 /// Même version pour tous : le clang de Rust et celui du SDK doivent s'entendre.
@@ -41,18 +41,13 @@ fn cargo(args: &[&str]) -> std::result::Result<Command, String> {
     let sdk = sdk()?;
     let exe = if cfg!(windows) { ".exe" } else { "" };
     let sysroot = format!("--sysroot={}", slashes(&sdk.join("share/wasi-sysroot")));
-    let shim = slashes(&root().join("crates/uf-core-wasm/wasi"));
     let resources = fs::read_dir(sdk.join("lib/clang"))
         .map_err(|e| format!("lib/clang de wasi-sdk : {e}"))?
         .flatten()
         .next()
         .ok_or("lib/clang de wasi-sdk est vide")?
         .path();
-    let cflags = format!(
-        "{sysroot} -pthread -DSQLITE_THREADSAFE=1 \
-         -D_WASI_EMULATED_SIGNAL -DNO_MMAP -Wno-incompatible-pointer-types \
-         -isystem {shim} -include {shim}/shim.h"
-    );
+    let cflags = format!("{sysroot} -pthread -DSQLITE_THREADSAFE=1 -D_WASI_EMULATED_SIGNAL");
     let bindgen = format!(
         "{sysroot} -resource-dir={} -fvisibility=default",
         slashes(&resources)
@@ -95,32 +90,4 @@ pub fn web_core() -> Result {
     let size = fs::copy(&built, &wanted).map_err(|e| format!("{} : {e}", built.display()))?;
     println!("{} : {} Ko", wanted.display(), size / 1024);
     Ok(())
-}
-
-/// Suites des scripts (`pm-compat`, bac à sable) et du moteur des automatisations,
-/// telles que le navigateur les exécute.
-pub fn test_scripts() -> Result {
-    let hint = "wasmtime 36 (les versions récentes n'ont plus les fils WASI) : https://github.com/bytecodealliance/wasmtime/releases";
-    require_tool("wasmtime", &["--version"], hint)?;
-    // Les tests lisent leurs cas sous ce chemin, tel qu'il est écrit dans le code.
-    let tests = root().join("tests");
-    let seen = root()
-        .join("crates")
-        .join("uf-script")
-        .display()
-        .to_string()
-        + "/../../tests";
-    let runner = format!(
-        "wasmtime run -W threads=y -S threads=y --dir {}::{seen}",
-        slashes(&tests)
-    );
-    let status = cargo(&["test", "-p", "uf-script", "-p", "uf-runner"])?
-        .env("CARGO_TARGET_WASM32_WASIP1_THREADS_RUNNER", runner)
-        .status()
-        .map_err(|e| format!("cargo test : {e}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err("les scripts ne donnent pas les mêmes résultats en WASM".to_owned())
-    }
 }

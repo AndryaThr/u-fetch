@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { brotliCompressSync, constants } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type Rollup } from "vite";
 
 /** Icônes et manifeste de l'application installable (`cargo xtask icons`). */
 const PUBLIC = "../../assets/generated/pwa";
@@ -36,7 +36,33 @@ const headers = {
 };
 
 /**
- * Écrit `sw.js`, qui connaît tous les fichiers, la politique de la page, et le
+ * Fichiers que seuls les écrans du bureau chargent (plan 83) : la page ne les garde pas.
+ * Les `import()` de `advanced.tsx` disent lesquels ; un agent, lui, les sert à la demande.
+ */
+function desktopOnly(context: Rollup.PluginContext, bundle: Rollup.OutputBundle): Set<string> {
+  const chunks = Object.values(bundle).filter((file) => file.type === "chunk");
+  const advanced = [...context.getModuleIds()].find((id) => id.endsWith("/ui/src/advanced.tsx"));
+  const roots = new Set(context.getModuleInfo(advanced ?? "")?.dynamicallyImportedIds);
+  if (roots.size === 0) throw new Error("advanced.tsx : aucun écran du bureau trouvé");
+  const kept = new Set<string>();
+  const visit = (name: string) => {
+    const chunk = bundle[name];
+    if (kept.has(name) || !chunk) return;
+    kept.add(name);
+    if (chunk.type !== "chunk") return;
+    for (const next of chunk.imports) visit(next);
+    for (const next of chunk.dynamicImports) {
+      const target = bundle[next];
+      if (target?.type === "chunk" && roots.has(target.facadeModuleId ?? "")) continue;
+      visit(next);
+    }
+  };
+  for (const chunk of chunks) if (chunk.isEntry) visit(chunk.fileName);
+  return new Set(chunks.map((chunk) => chunk.fileName).filter((name) => !kept.has(name)));
+}
+
+/**
+ * Écrit `sw.js`, qui connaît les fichiers à garder, la politique de la page, et le
  * cœur compressé : `ufetch` ne garde que lui, et bien des hébergeurs le servent.
  */
 function offline(): Plugin {
@@ -58,11 +84,12 @@ function offline(): Plugin {
       handler(_options, bundle) {
         const frame = readFileSync("../../packages/ui/src/request/frame.html", "utf8");
         this.emitFile({ type: "asset", fileName: "frame.html", source: frame });
+        const skipped = desktopOnly(this, bundle);
         const files = [
           "./",
           "frame.html",
           ...[...Object.keys(bundle), ...readdirSync(PUBLIC)].filter(
-            (name) => name !== "index.html",
+            (name) => name !== "index.html" && !skipped.has(name),
           ),
         ];
         const worker = readFileSync("src/sw.js", "utf8");

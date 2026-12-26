@@ -4,7 +4,6 @@ import type { AppInfo } from "./bindings";
 import { createCollections } from "./collections/store";
 import { AppContext, type AppServices } from "./context";
 import { createEnvironments } from "./environments/store";
-import { createFeatures, FeatureNotice } from "./features";
 import { createI18n, negotiate } from "./i18n";
 import { createNavigation } from "./navigation";
 import { createSignal, derive, useSignal, watch, type Setter } from "./reactive";
@@ -45,7 +44,7 @@ function createRuntime(transport: Transport): Runtime {
   const settings = createSettings(transport);
   const agents = createAgents(transport, settings);
   // Un hôte réduit (la page web seule) reste sans transitions.
-  root.dataset.motion = transport.missing ? "off" : "on";
+  root.dataset.motion = transport.essential ? "off" : "on";
   const themes = createThemes(transport);
   const [systemFonts, setSystemFonts] = createSignal<readonly string[]>([]);
   const [systemLanguage, setSystemLanguage] = createSignal<string>();
@@ -80,7 +79,6 @@ function createRuntime(transport: Transport): Runtime {
     agents,
     themes,
     navigation: createNavigation(),
-    features: createFeatures(transport.missing),
     panes: createPanes((text) => void transport.uiStateSet(PANES_KEY, text).catch(ignore)),
     kept: createKept((text) => void transport.uiStateSet(PANEL_KEY, text).catch(ignore)),
     systemFonts,
@@ -152,7 +150,6 @@ export function App({ transport }: { transport: Transport }) {
         {initial && (
           <AppShell info={info} initial={initial} persist={!collection} collection={collection} />
         )}
-        <FeatureNotice />
       </div>
     </AppContext.Provider>
   );

@@ -9,30 +9,34 @@ The [web app](https://u-fetch.herilanto.com/app/) runs entirely in your browser:
 
 Only one tab at a time can open u-fetch.
 
-## What is missing
+## What the web version does
 
-These features are shown, but need the free [desktop app](../downloads.md). The **(i)** button at the bottom left lists them.
+The web version keeps to the essentials:
 
-- **Git**: open a repository, commit, synchronize.
-- **Plugins**.
-- **Capture proxy**.
-- **Load tests**.
-- **gRPC** and **MCP**.
+- collections and folders, HTTP requests with their parameters, headers and body;
+- **authentication**: none, Basic, Bearer, API key and OAuth 2;
+- variables and environments, response, history, search, import and export.
+
+Everything else is in the [desktop app](../downloads.md), free: automations, scripts and tests, real time, GraphQL, gRPC, SOAP, language models, MCP, load tests, capture, plugins, git, environment matrix, connection inspection and advanced settings. The **(i)** button at the bottom left recalls the list.
+
+A collection that uses these features opens all the same, and nothing in it is lost:
+
+- an item of another kind is marked “desktop only”, and its file does not change;
+- a request that has scripts or tests says so, and is sent without running them;
+- a request whose authentication is missing here is not sent, and says why.
 
 ## What a browser does not allow
 
 To lift these limits without the desktop app, connect the page to the `ufetch serve` agent, which runs on your computer, or to a team relay.
 
-| Function                                                   | Browser alone             | With a relay              | With the agent |
-| ---------------------------------------------------------- | ------------------------- | ------------------------- | -------------- |
-| API that does not allow browsers (CORS)                    | no                        | yes                       | yes            |
-| `Cookie`, `Host`, `Origin` and other reserved headers      | no                        | yes                       | yes            |
-| Client certificates, proxies, HTTP version, NTLM, Kerberos | no                        | no                        | yes            |
-| Detailed timings                                           | if the server allows it   | partial                   | yes            |
-| WebSocket, event streams                                   | without handshake headers | without handshake headers | yes            |
-| gRPC, MQTT over TCP, git over SSH                          | no                        | no                        | yes            |
+| Function                                                   | Browser alone           | With a relay | With the agent |
+| ---------------------------------------------------------- | ----------------------- | ------------ | -------------- |
+| API that does not allow browsers (CORS)                    | no                      | yes          | yes            |
+| `Cookie`, `Host`, `Origin` and other reserved headers      | no                      | yes          | yes            |
+| Client certificates, proxies, HTTP version, NTLM, Kerberos | no                      | no           | yes            |
+| Detailed timings                                           | if the server allows it | partial      | yes            |
 
-With the agent, every feature of the previous list comes back; with a relay, only git over HTTPS. The agent and the relay are described in [`ufetch serve`](cli/serve.md).
+With the agent, the page is the complete application. With a relay, it stays the web version: the relay only reaches the APIs that refuse browsers. Both are described in [`ufetch serve`](cli/serve.md).
 
 ## Secrets
 

@@ -12,15 +12,14 @@ specta = ["dep:specta", "dep:specta-typescript"]
 [dependencies]
 uf-soap.workspace = true
 uf-vars.workspace = true
-rquickjs = "0.15"
 serde.workspace = true
 serde_json.workspace = true
 specta = { workspace = true, optional = true }
 specta-typescript = { workspace = true, optional = true }
 
-# Version web (plan 66) : pas de liaisons C livrées pour les threads de WASI.
-[target.'cfg(target_os = "wasi")'.dependencies]
-rquickjs = { version = "0.15", features = ["bindgen"] }
+# La version web n'exécute pas les scripts (plan 83).
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+rquickjs = "0.15"
 
 [dev-dependencies]
 uf-store.workspace = true

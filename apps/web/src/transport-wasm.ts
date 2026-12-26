@@ -11,9 +11,6 @@ import { connectPage, type Connection, type Message } from "./page";
 const INITIAL_PAGES = 512;
 const MAX_PAGES = 16_384;
 
-/** Ce que la version web montre sans l'offrir (plan 78) ; l'agent, lui, offre tout. */
-const MISSING = ["git", "plugins", "capture", "load", "grpc", "mcp"] as const;
-
 /** Un seul cœur par navigateur : deux onglets abîmeraient les mêmes fichiers. */
 const LOCK = "u-fetch-core";
 /** `startCore` échoue avec cette valeur quand un autre onglet a le cœur. */
@@ -32,6 +29,9 @@ const reserve = () =>
       })
       .catch(() => resolve(false));
   });
+
+/** Attend que l'autre onglet rende le cœur, sans le prendre. */
+export const coreFree = () => navigator.locks.request(LOCK, { mode: "shared" }, () => {});
 
 /** Démarre le cœur dans cette page ; `blocked` : un serveur n'autorise pas cette page. */
 export async function startCore(relay: Relay | null, blocked: () => void): Promise<Connection> {
@@ -70,8 +70,8 @@ export async function startCore(relay: Relay | null, blocked: () => void): Promi
   let lastRead = 0;
   let uploads = 0;
   const { transport, receive, lose } = connectPage({
-    // Un relais d'équipe joint aussi les dépôts git.
-    missing: relay ? MISSING.filter((feature) => feature !== "git") : MISSING,
+    // Avec ou sans relais ; l'agent, lui, offre toute l'application.
+    essential: true,
     // Les réponses vont dans le stockage du site, dont la place est comptée.
     freeSpace: async () => {
       const { quota, usage } = await navigator.storage.estimate();

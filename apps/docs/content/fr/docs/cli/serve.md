@@ -40,7 +40,7 @@ ada 3f9c1d0b7a5e4c2f8d6b1a0e9c7f5d3b
 
 Chaque membre ouvre une fois `https://relais.example.com/#relay=<son jeton>` ; le navigateur le retient.
 
-- Le relais ne fait que transmettre des requêtes HTTP, y compris git en HTTPS. Il ne lance aucune commande, ne lit aucun fichier et ne détient aucun secret de l’équipe. WebSocket, gRPC et MQTT n’y passent pas.
+- Le relais ne fait que transmettre des requêtes HTTP. Il ne lance aucune commande, ne lit aucun fichier et ne détient aucun secret de l’équipe. WebSocket, gRPC et MQTT n’y passent pas.
 - Il ne joint que les hôtes de `--allowed-hosts`, redirections comprises. Un hôte sans port autorise 80 et 443.
 - Il écrit une ligne par requête : la date, le membre, la méthode, l’adresse sans ses paramètres et le résultat.
 - Il parle en HTTP simple. Placez un proxy HTTPS devant lui : sans HTTPS, les navigateurs refusent la version web, et les jetons ne doivent pas circuler en clair.

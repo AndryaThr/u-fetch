@@ -23,6 +23,7 @@ use uf_store::file::Item;
 use uf_vars::{Scope, ScopeKind, Value};
 
 use crate::collections::Collections;
+use crate::essential::ESSENTIAL;
 use crate::history::{HistoryPolicy, HistoryRecord};
 use crate::oauth::Session;
 use crate::realtime::Realtime;
@@ -545,7 +546,7 @@ impl Pipeline<'_> {
         let mut skip = false;
         let mut next_request = None;
         let mut outputs = Vec::new();
-        if context.scripts {
+        if context.scripts && !ESSENTIAL {
             let set = crate::scripts::collect(self.tree.storage(), path, item)?;
             if !set.is_empty() && !self.trusted() {
                 report(ScriptReport::blocked(Phase::PreRequest));
@@ -820,6 +821,11 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
         mut tail,
     } = input;
     let mut out = Completed::default();
+    if ESSENTIAL {
+        // Ni scripts, ni attentes, ni snapshots : rien à vérifier.
+        tail.checks = Checks::default();
+        tail.post = None;
+    }
     let unread = unreadable(meta);
     let checked = tail.post.is_some()
         || tail.checks.expect.is_some()
@@ -841,6 +847,7 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
     let interrupted = meta.partial.is_some();
     // Sans le body, seuls le statut, les headers et les temps se vérifient.
     let extra = match unread {
+        _ if ESSENTIAL => Vec::new(),
         None => validations(root, &tail.checks, meta, body),
         Some(_) => match &tail.checks.expect {
             Some(expect) if !interrupted => crate::assertion::validate_expect(expect, meta, &[]),
@@ -881,7 +888,10 @@ pub fn complete(input: Completion<'_>, report: &mut dyn FnMut(ScriptReport)) -> 
             let _ = db.cookies_save(&json);
         }
     }
-    if !interrupted && let Some(mut post) = tail.post.take() {
+    if !ESSENTIAL
+        && !interrupted
+        && let Some(mut post) = tail.post.take()
+    {
         let read = if unread.is_some() { &[][..] } else { body };
         let response = crate::scripts::response_view(meta, read);
         if let Some(result) = post.run.post(pool, response, &mut post.loaded) {

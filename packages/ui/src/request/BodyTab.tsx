@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { GraphqlPanel, LlmPanel, SoapPanel } from "../advanced";
 import { useApp } from "../context";
 import { Select } from "../ui/field";
 import { PathField } from "../ui/path-field";
@@ -18,13 +18,6 @@ import {
 } from "./model";
 import { TemplateEditor } from "./TemplateEditor";
 
-/** Éditeur et moteur GraphQL, chargés à la première requête GraphQL. */
-const GraphqlPanel = lazy(() => import("../graphql/GraphqlPanel"));
-/** Éditeur SOAP, chargé à la première requête SOAP. */
-const SoapPanel = lazy(() => import("../soap/SoapPanel"));
-/** Conversation LLM, chargée à la première requête LLM. */
-const LlmPanel = lazy(() => import("../llm/LlmPanel"));
-
 type Edit = (change: (draft: AnyRequestDraft) => AnyRequestDraft) => void;
 interface BodyProps<Draft> {
   collectionId: string;
@@ -43,7 +36,6 @@ export function BodyTab({
   /** Envoi dont la réponse est complète. */
   answeredId?: number;
 }) {
-  const { t } = useApp().i18n;
   if (isRequest(draft)) return <HttpBody {...props} draft={draft} />;
   const { collectionId, path, edit } = props;
   const panel = {
@@ -51,17 +43,9 @@ export function BodyTab({
     path,
     onChange: (patch: object) => edit((d) => ({ ...d, ...patch })),
   };
-  return (
-    <Suspense fallback={<p className="p-4 text-fg-muted">{t("request-loading")}</p>}>
-      {isSoap(draft) ? (
-        <SoapPanel {...panel} draft={draft} />
-      ) : isLlm(draft) ? (
-        <LlmPanel draft={draft} onChange={panel.onChange} />
-      ) : (
-        <GraphqlPanel {...panel} draft={draft} answeredId={answeredId} />
-      )}
-    </Suspense>
-  );
+  if (isSoap(draft)) return <SoapPanel {...panel} draft={draft} />;
+  if (isLlm(draft)) return <LlmPanel draft={draft} onChange={panel.onChange} />;
+  return <GraphqlPanel {...panel} draft={draft} answeredId={answeredId} />;
 }
 
 function HttpBody({ collectionId, path, draft, edit }: BodyProps<RequestDraft>) {

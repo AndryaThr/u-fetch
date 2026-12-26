@@ -1,4 +1,3 @@
-import type { Feature } from "../features";
 import type { IconName } from "../icons";
 
 /**
@@ -51,10 +50,3 @@ export function pageOf(path: string): PageId {
   if (NETWORK.test(path)) return "network";
   return CATEGORIES[path.split(".")[0]!] ?? "general";
 }
-
-/** Fonction dont une catégorie dépend : absente de l'hôte, ses réglages n'ont pas d'effet. */
-export const CATEGORY_FEATURE: Record<string, Feature> = {
-  git: "git",
-  mcpServer: "mcp",
-  captureProxy: "capture",
-};

@@ -33,6 +33,7 @@ export function ExportDialog({ collectionId, onClose }: { collectionId: string; 
   const [plugins, setPlugins] = useState<PluginChoice[]>([]);
   useEffect(() => {
     let live = true;
+    if (transport.essential) return;
     transport.pluginExporters(collectionId).then(
       (list) => live && setPlugins(list),
       () => live && setPlugins([]),

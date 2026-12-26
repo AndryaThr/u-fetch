@@ -102,7 +102,7 @@ pub(crate) fn cleanup(dir: &Path) {
 }
 
 /// Chemin tel que git le passe au shell : entre guillemets simples.
-#[cfg_attr(any(target_os = "wasi", feature = "builtin"), allow(dead_code))]
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
 pub(crate) fn editor_command(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");
     format!("'{}'", text.replace('\'', "'\\''"))

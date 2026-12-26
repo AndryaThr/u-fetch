@@ -40,7 +40,7 @@ ada 3f9c1d0b7a5e4c2f8d6b1a0e9c7f5d3b
 
 Cada miembro abre una vez `https://rele.example.com/#relay=<su token>`; el navegador lo recuerda.
 
-- El relé solo transmite peticiones HTTP, incluido git por HTTPS. No ejecuta ningún comando, no lee ningún archivo y no guarda ningún secreto del equipo. WebSocket, gRPC y MQTT no pasan por él.
+- El relé solo transmite peticiones HTTP. No ejecuta ningún comando, no lee ningún archivo y no guarda ningún secreto del equipo. WebSocket, gRPC y MQTT no pasan por él.
 - Solo alcanza los hosts de `--allowed-hosts`, incluidas las redirecciones. Un host sin puerto autoriza 80 y 443.
 - Escribe una línea por petición: la fecha, el miembro, el método, la dirección sin sus parámetros y el resultado.
 - Habla HTTP sin cifrar. Ponga un proxy HTTPS delante: sin HTTPS, los navegadores rechazan la versión web, y los tokens no deben circular en claro.

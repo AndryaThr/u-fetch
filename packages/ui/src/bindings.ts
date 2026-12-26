@@ -439,6 +439,14 @@ export type CoreError = {
 	args: { [key in string]: ErrorArg },
 };
 
+/**  Ce qu'une requête, dossiers compris, demande et que seul le bureau sait faire. */
+export type DesktopOnly = {
+	/**  Elle part sans exécuter ses scripts. */
+	scripts: boolean,
+	/**  Elle ne part pas : ce type d'authentification manque. */
+	auth?: string | null,
+};
+
 /**  Un problème signale dans un fichier de la collection. */
 export type Diagnostic = {
 	itemId: string,
@@ -2285,16 +2293,10 @@ export const createCommands = (invoke: Invoke) => ({
 	openWindow: (collection: string | null) => invoke("open_window", { collection }) as Promise<null>,
 	/** Paramètres effectifs, avec provenance et avertissements. */
 	settingsGet: () => invoke("settings_get", {  }) as Promise<Effective>,
-	/** JSON Schema des paramètres (`schemas/settings.schema.json`). */
-	settingsSchema: () => invoke("settings_schema", {  }) as Promise<string>,
 	/** Écrit une valeur dans une couche (`user` ou `collection`). */
 	settingsSet: (scope: Layer, path: string, value: JsonValue) => invoke("settings_set", { scope, path, value }) as Promise<Effective>,
 	/** Revient à la valeur héritée (`path` absent : toute la couche). */
 	settingsReset: (scope: Layer, path: string | null) => invoke("settings_reset", { scope, path }) as Promise<Effective>,
-	/** Remplace les paramètres utilisateur par un fichier YAML. */
-	settingsImport: (yaml: string) => invoke("settings_import", { yaml }) as Promise<Effective>,
-	/** Texte YAML canonique d'une couche. */
-	settingsExport: (scope: Layer) => invoke("settings_export", { scope }) as Promise<string>,
 	/**
 	 * Reçoit les paramètres effectifs à chaque modification du fichier utilisateur
 	 * (éditeur externe, autre fenêtre).
@@ -2304,31 +2306,8 @@ export const createCommands = (invoke: Invoke) => ({
 	themesList: () => invoke("themes_list", {  }) as Promise<ThemeInfo[]>,
 	/** Schéma résolu (`extends` appliqué) par son identifiant. */
 	themeGet: (name: string) => invoke("theme_get", { name }) as Promise<Theme>,
-	/** Écrit un schéma utilisateur `<config>/themes/<name>.yaml`. */
-	themeSave: (name: string, theme: Theme) => invoke("theme_save", { name, theme }) as Promise<ThemeInfo>,
-	/** Supprime un schéma utilisateur. */
-	themeDelete: (name: string) => invoke("theme_delete", { name }) as Promise<null>,
-	/** Texte YAML canonique d'un schéma résolu (export). */
-	themeExport: (name: string) => invoke("theme_export", { name }) as Promise<string>,
-	/** Importe un thème VS Code (JSON/JSONC) sans l'enregistrer. */
-	themeImportVscode: (json: string) => invoke("theme_import_vscode", { json }) as Promise<Theme>,
-	/** JSON Schema des schémas de couleurs (`schemas/theme.schema.json`). */
-	themeSchema: () => invoke("theme_schema", {  }) as Promise<string>,
 	/** Reçoit la liste des schémas à chaque changement du dossier `<config>/themes`. */
 	themesWatch: (onChange: (message: ThemeInfo[]) => void) => invoke("themes_watch", { onChange }) as Promise<null>,
-	pluginsList: (collectionId: string) => invoke("plugins_list", { collectionId }) as Promise<PluginInfo[]>,
-	/**
-	 * Fait choisir un paquet (ZIP ou `plugin.yaml`, ou un dossier) et dit ce qu'il
-	 * demande ; `None` si l'utilisateur annule.
-	 */
-	pluginPick: (folder: boolean) => invoke("plugin_pick", { folder }) as Promise<PluginOffer | null>,
-	/** Installe le paquet présenté, avec les permissions que l'utilisateur a vues. */
-	pluginInstall: (collectionId: string, granted: string[]) => invoke("plugin_install", { collectionId, granted }) as Promise<PluginInfo[]>,
-	/** Active ou non le plugin partout, ou dans cette collection seulement. */
-	pluginEnable: (collectionId: string, id: string, everywhere: boolean, enabled: boolean) => invoke("plugin_enable", { collectionId, id, everywhere, enabled }) as Promise<PluginInfo[]>,
-	pluginUninstall: (collectionId: string, id: string) => invoke("plugin_uninstall", { collectionId, id }) as Promise<PluginInfo[]>,
-	/** Formats d'export des plugins actifs dans cette collection. */
-	pluginExporters: (collectionId: string) => invoke("plugin_exporters", { collectionId }) as Promise<PluginChoice[]>,
 	/** Collections connues, avec branche et état sur disque. */
 	collectionsList: () => invoke("collections_list", {  }) as Promise<CollectionInfo[]>,
 	/** Crée une collection `name` dans `parent` (défaut : `general.collections.defaultFolder`). */
@@ -2352,30 +2331,8 @@ export const createCommands = (invoke: Invoke) => ({
 	 * dossier, à l'endroit choisi. `html-docs` : site de documentation (plan 56).
 	 */
 	collectionExport: (collectionId: string, folder: string | null, format: string) => invoke("collection_export", { collectionId, folder, format }) as Promise<ExportWritten | null>,
-	/** Spécifications de la collection et leurs liens (plan 53). */
-	specList: (collectionId: string) => invoke("spec_list", { collectionId }) as Promise<Specs>,
-	/** Texte d'une spécification. */
-	specRead: (collectionId: string, path: string) => invoke("spec_read", { collectionId, path }) as Promise<string>,
-	/** Enregistre une spécification, même incomplète. */
-	specSave: (collectionId: string, path: string, text: string) => invoke("spec_save", { collectionId, path, text }) as Promise<null>,
-	/** Lie une spécification à un dossier (absent : la collection), ou retire le lien. */
-	specLink: (collectionId: string, folder: string | null, spec: string | null) => invoke("spec_link", { collectionId, folder, spec }) as Promise<null>,
-	/** Relit le texte en cours d'édition d'une spécification. */
-	specCheck: (collectionId: string, path: string, text: string) => invoke("spec_check", { collectionId, path, text }) as Promise<SpecReport>,
-	/** Clés permises à un endroit du document, d'après sa version. */
-	specComplete: (text: string, path: string[]) => invoke("spec_complete", { text, path }) as Promise<SpecKey[]>,
-	/** Ce que la spécification changerait dans les requêtes. */
-	specSyncPreview: (collectionId: string, folder: string | null) => invoke("spec_sync_preview", { collectionId, folder }) as Promise<SpecChange[]>,
-	/** Applique les changements choisis. */
-	specSyncApply: (collectionId: string, folder: string | null, keys: string[]) => invoke("spec_sync_apply", { collectionId, folder, keys }) as Promise<SpecSynced>,
-	/** Spécification réécrite d'après les requêtes, sans l'enregistrer. */
-	specUpdate: (collectionId: string, folder: string | null) => invoke("spec_update", { collectionId, folder }) as Promise<SpecUpdate>,
 	/** Requête (brouillon JSON) d'une commande cURL collée dans la barre d'URL. */
 	curlToRequest: (text: string) => invoke("curl_to_request", { text }) as Promise<JsonValue>,
-	/** Clone `url` dans `parent` ; progression par `on_progress`, annulable. */
-	collectionClone: (url: string, parent: string | null, onProgress: (message: CloneProgress) => void) => invoke("collection_clone", { url, parent, onProgress }) as Promise<Added>,
-	/** Annule le clone (ou l'import) en cours. */
-	collectionCloneCancel: () => invoke("collection_clone_cancel", {  }) as Promise<void>,
 	/** Ajoute une collection existante. */
 	collectionAdd: (path: string) => invoke("collection_add", { path }) as Promise<Added>,
 	/** Vrai si supprimer les fichiers perdrait du travail non poussé. */
@@ -2386,11 +2343,6 @@ export const createCommands = (invoke: Invoke) => ({
 	collectionRelocate: (id: string, path: string) => invoke("collection_relocate", { id, path }) as Promise<CollectionInfo>,
 	/** Couleur, étiquettes et archivage d'une collection. */
 	collectionSet: (id: string, color: string | null, tags: string[], archived: boolean) => invoke("collection_set", { id, color, tags, archived }) as Promise<CollectionInfo>,
-	/**
-	 * Ajoute ou retire un favori ; renvoie le nouvel état.
-	 * Approuve (ou non) l'exécution des scripts d'une collection (plan 26).
-	 */
-	collectionTrust: (id: string, trusted: boolean) => invoke("collection_trust", { id, trusted }) as Promise<CollectionInfo>,
 	favoriteToggle: (item: ItemRef) => invoke("favorite_toggle", { item }) as Promise<boolean>,
 	/** Favoris, dans l'ordre de l'utilisateur. */
 	favoritesList: () => invoke("favorites_list", {  }) as Promise<ItemRef[]>,
@@ -2470,33 +2422,19 @@ export const createCommands = (invoke: Invoke) => ({
 	itemContext: (collectionId: string, path: string, request: JsonValue) => invoke("item_context", { collectionId, path, request }) as Promise<ItemContext>,
 	/** Automatisations, tests de charge et requêtes qui citent un élément. */
 	itemUsages: (collectionId: string, path: string) => invoke("item_usages", { collectionId, path }) as Promise<Usage[]>,
-	/** Notes d'équipe de la collection, avec leur auteur et leur date d'après git. */
-	notesList: (collectionId: string) => invoke("notes_list", { collectionId }) as Promise<NoteView[]>,
-	/** Écrit une note, une réponse, ou modifie une note existante. Renvoie son identifiant. */
-	noteSave: (collectionId: string, note: NoteEdit) => invoke("note_save", { collectionId, note }) as Promise<string>,
-	/** Supprime une note et ses réponses. */
-	noteDelete: (collectionId: string, id: string) => invoke("note_delete", { collectionId, id }) as Promise<null>,
-	/** Auteurs du dépôt, les plus actifs d'abord ; vide hors d'un dépôt. */
-	gitPeople: (collectionId: string) => invoke("git_people", { collectionId }) as Promise<string[]>,
 	/** Description en markdown d'un dossier (`null` : la collection). */
 	folderDocs: (collectionId: string, path: string | null) => invoke("folder_docs", { collectionId, path }) as Promise<string>,
 	/** Enregistre la description d'un dossier (`null` : la collection). */
 	folderDocsSave: (collectionId: string, path: string | null, docs: string) => invoke("folder_docs_save", { collectionId, path, docs }) as Promise<null>,
 	/** Ce brouillon vérifie-t-il le certificat du serveur ? Réglage hérité compris. */
 	requestVerifiesTls: (collectionId: string, path: string, request: JsonValue) => invoke("request_verifies_tls", { collectionId, path, request }) as Promise<boolean>,
+	/** Ce que la version web ne sait pas faire de ce brouillon. */
+	requestDesktopOnly: (collectionId: string, path: string, request: JsonValue) => invoke("request_desktop_only", { collectionId, path, request }) as Promise<DesktopOnly>,
 	/**
 	 * Envoie le brouillon `request` du fichier `path` ; rend l'`ExecId` aussitôt,
 	 * les événements arrivent par `on_event` et le body se lit par `uf://body/{id}`.
 	 */
 	requestSend: (collectionId: string, path: string, request: JsonValue, save: boolean, onEvent: (message: ExecEvent) => void, onScripts: (message: ScriptReport) => void) => invoke("request_send", { collectionId, path, request, save, onEvent, onScripts }) as Promise<number>,
-	/** Vérifie la syntaxe d'un script sans l'exécuter (éditeur, plan 26). */
-	scriptLint: (code: string, dialect: string) => invoke("script_lint", { code, dialect }) as Promise<ScriptDiagnostic[]>,
-	/** Traduit un script d'un dialecte à l'autre, à la demande (plan 35). */
-	scriptConvert: (code: string, from: string, to: string) => invoke("script_convert", { code, from, to }) as Promise<ScriptConverted>,
-	/** Code JavaScript d'une assertion sur une valeur de réponse (plan 27). */
-	assertionGenerate: (path: string, kind: string, value: JsonValue) => invoke("assertion_generate", { path, kind, value }) as Promise<string>,
-	/** Fige la réponse `exec_id` en snapshot commité pour la requête `path`. */
-	snapshotSave: (collectionId: string, path: string, name: string, execId: number, meta: JsonValue, ignore: string[]) => invoke("snapshot_save", { collectionId, path, name, execId, meta, ignore }) as Promise<string>,
 	/** Interrompt un envoi. */
 	requestCancel: (execId: number) => invoke("request_cancel", { execId }) as Promise<void>,
 	/** Reçoit en mémoire le gros fichier annoncé par `ExecEvent::Large`. */
@@ -2508,22 +2446,6 @@ export const createCommands = (invoke: Invoke) => ({
 	requestReceive: (execId: number, name: string) => invoke("request_receive", { execId, name }) as Promise<string | null>,
 	/** Demande la suite de la réponse interrompue `exec_id` ; rend le nouvel envoi. */
 	requestContinue: (execId: number, save: boolean, onEvent: (message: ExecEvent) => void, onScripts: (message: ScriptReport) => void) => invoke("request_continue", { execId, save, onEvent, onScripts }) as Promise<number>,
-	/**
-	 * Ouvre la session du brouillon `request` ; rend son identifiant aussitôt, les
-	 * nouvelles arrivent par `on_update`.
-	 */
-	realtimeOpen: (collectionId: string, path: string, request: JsonValue, replay: number | null, onUpdate: (message: LiveUpdate) => void) => invoke("realtime_open", { collectionId, path, request, replay, onUpdate }) as Promise<number>,
-	/** Envoie un message (`{ kind, value }`) ; rend son numéro dans le journal. */
-	realtimeSend: (session: number, message: JsonValue) => invoke("realtime_send", { session, message }) as Promise<number>,
-	realtimeClose: (session: number, code: number, reason: string) => invoke("realtime_close", { session, code, reason }) as Promise<null>,
-	/** Sessions archivées d'une requête, de la plus récente à la plus ancienne. */
-	realtimeArchive: (collectionId: string, itemId: string) => invoke("realtime_archive", { collectionId, itemId }) as Promise<ArchivedSession[]>,
-	/** Messages d'une session archivée, après le numéro `after`. */
-	realtimeEvents: (collectionId: string, id: number | null, after: number, limit: number) => invoke("realtime_events", { collectionId, id, after, limit }) as Promise<Event[]>,
-	/** Aligne les messages de deux sessions archivées. */
-	realtimeCompare: (collectionId: string, left: number | null, right: number | null) => invoke("realtime_compare", { collectionId, left, right }) as Promise<SequenceRow[]>,
-	/** Enregistre une session archivée (`jsonl`, `csv`, `har`) dans un fichier choisi. */
-	realtimeExport: (collectionId: string, id: number | null, format: string) => invoke("realtime_export", { collectionId, id, format }) as Promise<boolean>,
 	/** Auth effective (héritage résolu) et sa provenance pour l'onglet Auth. */
 	requestAuth: (collectionId: string, path: string, request: JsonValue) => invoke("request_auth", { collectionId, path, request }) as Promise<EffectiveAuth>,
 	/** Génère du code pour la requête résolue (ou avec ses variables laissées). */
@@ -2541,14 +2463,10 @@ export const createCommands = (invoke: Invoke) => ({
 	oauthTokenCancel: () => invoke("oauth_token_cancel", {  }) as Promise<void>,
 	/** Révoque un jeton enregistré auprès du serveur, puis l'oublie. */
 	oauthTokenRevoke: (collectionId: string, key: string) => invoke("oauth_token_revoke", { collectionId, key }) as Promise<null>,
-	/** Jetons OAuth 2 enregistrés d'une collection, sans leur valeur. */
-	oauthTokensList: (collectionId: string) => invoke("oauth_tokens_list", { collectionId }) as Promise<OAuthTokenInfo[]>,
 	/** Oublie un jeton enregistré, sans prévenir le serveur. */
 	oauthTokenDelete: (collectionId: string, key: string) => invoke("oauth_token_delete", { collectionId, key }) as Promise<boolean>,
 	/** Premiers résultats d'un filtre JSONPath sur le body d'une réponse (plan 17). */
 	responseJsonpath: (execId: number, expression: string) => invoke("response_jsonpath", { execId, expression }) as Promise<Matches>,
-	/** Schéma JSON déduit d'une réponse, pour l'attente `expect.schema` (plan 54). */
-	responseSchema: (execId: number) => invoke("response_schema", { execId }) as Promise<JsonValue>,
 	/** Page du tableau JSON d'une réponse (racine ou chemin JSONPath). */
 	responseTable: (execId: number, path: string | null, offset: number | null, limit: number | null) => invoke("response_table", { execId, path, offset, limit }) as Promise<TablePage>,
 	/**
@@ -2556,48 +2474,8 @@ export const createCommands = (invoke: Invoke) => ({
 	 * lisent ensuite par `uf://localhost/lines/{id}?start=&count=&view=`.
 	 */
 	responseLines: (execId: number, format: BodyFormat | null) => invoke("response_lines", { execId, format }) as Promise<LinesInfo>,
-	/** `data` et `errors` d'une réponse GraphQL (positions et chemins des erreurs). */
-	responseGraphql: (execId: number) => invoke("response_graphql", { execId }) as Promise<GraphqlParts | null>,
-	/**
-	 * Services du `.proto` choisi ou du schéma déjà donné par le serveur ; `null` :
-	 * inconnus. `reflect` demande le schéma au serveur.
-	 */
-	grpcDescribe: (collectionId: string, path: string, request: JsonValue, reflect: boolean) => invoke("grpc_describe", { collectionId, path, request, reflect }) as Promise<GrpcService[] | null>,
-	/** Exemple et schéma du message de la méthode choisie. */
-	grpcMessage: (collectionId: string, path: string, request: JsonValue) => invoke("grpc_message", { collectionId, path, request }) as Promise<GrpcMessage | null>,
-	/** Garde dans `protos/` le schéma donné par le serveur ; rend son chemin. */
-	grpcSaveSchema: (collectionId: string, path: string, request: JsonValue) => invoke("grpc_save_schema", { collectionId, path, request }) as Promise<string>,
-	/** Services, ports et opérations d'un WSDL de la collection. */
-	soapDescribe: (collectionId: string, wsdl: string) => invoke("soap_describe", { collectionId, wsdl }) as Promise<SoapDescription>,
-	/** Enveloppe d'exemple de l'opération choisie, avec ou sans ses éléments facultatifs. */
-	soapGenerate: (collectionId: string, path: string, request: JsonValue, optional: boolean) => invoke("soap_generate", { collectionId, path, request, optional }) as Promise<string>,
-	/** Écarts entre l'enveloppe et le schéma de l'opération. */
-	soapValidate: (collectionId: string, path: string, request: JsonValue) => invoke("soap_validate", { collectionId, path, request }) as Promise<SoapDiagnostic[]>,
-	/** Éléments, attributs et valeurs que l'éditeur propose dans l'enveloppe. */
-	soapHints: (collectionId: string, path: string, request: JsonValue) => invoke("soap_hints", { collectionId, path, request }) as Promise<SoapHint[]>,
-	/** Réindente un document XML sans toucher à ses balises. */
-	xmlFormat: (text: string) => invoke("xml_format", { text }) as Promise<string>,
 	/** Fault, arbre et JSON d'une réponse XML ; `null` si elle n'en est pas une. */
 	responseXml: (execId: number) => invoke("response_xml", { execId }) as Promise<XmlResponse | null>,
-	/** Octets, trames, connexion et certificats d'un envoi (plan 49). */
-	responseInspection: (execId: number) => invoke("response_inspection", { execId }) as Promise<Inspection | null>,
-	/**
-	 * SDL du schéma d'une requête GraphQL : son fichier `schema:` s'il est donné,
-	 * sinon introspection envoyée avec l'URL, les headers et l'auth de la requête
-	 * (action explicite de l'utilisateur).
-	 */
-	graphqlSchema: (collectionId: string, path: string, request: JsonValue) => invoke("graphql_schema", { collectionId, path, request }) as Promise<string>,
-	/**
-	 * Diagnostics GraphQL avant l'envoi : variables `{{…}}` rendues, puis requête et
-	 * variables vérifiées contre `schema` (SDL) s'il est donné.
-	 */
-	graphqlValidate: (collectionId: string, path: string, request: JsonValue, schema: string | null) => invoke("graphql_validate", { collectionId, path, request, schema }) as Promise<GraphqlDiagnostic[]>,
-	/** Champs cochés du constructeur visuel ; `null` si le texte est invalide ou vide. */
-	graphqlSelection: (query: string, operation: string | null) => invoke("graphql_selection", { query, operation }) as Promise<GraphqlSelection | null>,
-	/** Texte de la requête après une case cochée dans le constructeur visuel. */
-	graphqlEdit: (schema: string, query: string, operation: string | null, edit: GraphqlEdit) => invoke("graphql_edit", { schema, query, operation, edit }) as Promise<string>,
-	/** Enregistre un SDL dans `specs/` de la collection ; renvoie son chemin. */
-	graphqlSaveSchema: (collectionId: string, name: string, sdl: string) => invoke("graphql_save_schema", { collectionId, name, sdl }) as Promise<string>,
 	/**
 	 * Enregistre le body d'une réponse, tel que reçu ou mis en forme, dans un fichier
 	 * choisi par l'utilisateur.
@@ -2605,13 +2483,6 @@ export const createCommands = (invoke: Invoke) => ({
 	responseSave: (execId: number, name: string, format: BodyFormat | null) => invoke("response_save", { execId, name, format }) as Promise<boolean>,
 	/** Body mis en forme, en entier. */
 	responseFormatted: (execId: number, format: BodyFormat) => invoke("response_formatted", { execId, format }) as Promise<string>,
-	/** Abonne la fenêtre aux questions de git et de SSH. */
-	gitAskWatch: (onEvent: (message: GitAsk) => void) => invoke("git_ask_watch", { onEvent }) as Promise<void>,
-	/**
-	 * Réponse à la question `id` ; `null` annule l'opération. `keep` charge la clé dans
-	 * l'agent SSH.
-	 */
-	gitAskAnswer: (id: string, answer: string | null, keep: boolean) => invoke("git_ask_answer", { id, answer, keep }) as Promise<void>,
 	/**
 	 * Page reçue, complétée de ses images, styles et polices (plan 79). Sans `asked`,
 	 * seuls les sites choisis dans les paramètres sont chargés ; `null` pour les autres.
@@ -2634,8 +2505,6 @@ export const createCommands = (invoke: Invoke) => ({
 	 * (valeurs résolues) ; renvoie son chemin.
 	 */
 	historySave: (collectionId: string, id: number | null, parent: string | null, name: string) => invoke("history_save", { collectionId, id, parent, name }) as Promise<string>,
-	/** Diff texte entre deux entrées (réponses), pour la comparaison. */
-	historyDiff: (collectionId: string, a: number | null, b: number | null) => invoke("history_diff", { collectionId, a, b }) as Promise<string>,
 	/** Diff sémantique de deux réponses (plan 39) ; chaque changement part par le canal. */
 	responseDiff: (collectionId: string, a: ResponseRef, b: ResponseRef, ignores: string[], byId: boolean, onChange: (message: Change) => void) => invoke("response_diff", { collectionId, a, b, ignores, byId, onChange }) as Promise<DiffSummary>,
 	/** Chemins ignorés mémorisés pour la requête `item_id`. */
@@ -2644,6 +2513,167 @@ export const createCommands = (invoke: Invoke) => ({
 	responseDiffIgnoreAdd: (collectionId: string, itemId: string, path: string) => invoke("response_diff_ignore_add", { collectionId, itemId, path }) as Promise<string[]>,
 	/** Retire un chemin ignoré à la requête `item_id` et rend la liste à jour. */
 	responseDiffIgnoreRemove: (collectionId: string, itemId: string, path: string) => invoke("response_diff_ignore_remove", { collectionId, itemId, path }) as Promise<string[]>,
+	/** Ouvre une URL http(s) dans le navigateur du système (lien de forge). */
+	openExternal: (url: string) => invoke("open_external", { url }) as Promise<null>,
+	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
+	resolvePreview: (collectionId: string, path: string, template: string) => invoke("resolve_preview", { collectionId, path, template }) as Promise<TemplatePreview>,
+	/** Environnements, variables globales et portée collection. */
+	environmentsList: (collectionId: string) => invoke("environments_list", { collectionId }) as Promise<EnvironmentsState>,
+	/** Active un environnement (`None` : aucun). */
+	environmentActivate: (collectionId: string, id: string | null) => invoke("environment_activate", { collectionId, id }) as Promise<EnvironmentsState>,
+	/** Enregistre un environnement (créé si `path` est absent). */
+	environmentSave: (collectionId: string, environment: JsonValue, path: string | null) => invoke("environment_save", { collectionId, environment, path }) as Promise<EnvironmentsState>,
+	/** Supprime un environnement. */
+	environmentDelete: (collectionId: string, path: string) => invoke("environment_delete", { collectionId, path }) as Promise<EnvironmentsState>,
+	/** Change la valeur courante d'une variable (`scope`: `collection` ou `environment`). */
+	variableSetCurrent: (collectionId: string, scope: string, environmentId: string | null, name: string, value: string | null) => invoke("variable_set_current", { collectionId, scope, environmentId, name, value }) as Promise<EnvironmentsState>,
+	/** Remplace (ou crée) une variable globale dans la base globale. */
+	globalSet: (name: string, value: string, secret: boolean) => invoke("global_set", { name, value, secret }) as Promise<GlobalVariable[]>,
+	/** Supprime une variable globale. */
+	globalDelete: (name: string) => invoke("global_delete", { name }) as Promise<GlobalVariable[]>,
+	/** Enregistre un secret personnel dans le trousseau (jamais renvoyé en clair). */
+	secretSet: (collectionId: string, envId: string, name: string, value: string) => invoke("secret_set", { collectionId, envId, name, value }) as Promise<null>,
+	/** JSON Schema des paramètres (`schemas/settings.schema.json`). */
+	settingsSchema: () => invoke("settings_schema", {  }) as Promise<string>,
+	/** Remplace les paramètres utilisateur par un fichier YAML. */
+	settingsImport: (yaml: string) => invoke("settings_import", { yaml }) as Promise<Effective>,
+	/** Texte YAML canonique d'une couche. */
+	settingsExport: (scope: Layer) => invoke("settings_export", { scope }) as Promise<string>,
+	/** Écrit un schéma utilisateur `<config>/themes/<name>.yaml`. */
+	themeSave: (name: string, theme: Theme) => invoke("theme_save", { name, theme }) as Promise<ThemeInfo>,
+	/** Supprime un schéma utilisateur. */
+	themeDelete: (name: string) => invoke("theme_delete", { name }) as Promise<null>,
+	/** Texte YAML canonique d'un schéma résolu (export). */
+	themeExport: (name: string) => invoke("theme_export", { name }) as Promise<string>,
+	/** Importe un thème VS Code (JSON/JSONC) sans l'enregistrer. */
+	themeImportVscode: (json: string) => invoke("theme_import_vscode", { json }) as Promise<Theme>,
+	/** JSON Schema des schémas de couleurs (`schemas/theme.schema.json`). */
+	themeSchema: () => invoke("theme_schema", {  }) as Promise<string>,
+	pluginsList: (collectionId: string) => invoke("plugins_list", { collectionId }) as Promise<PluginInfo[]>,
+	/**
+	 * Fait choisir un paquet (ZIP ou `plugin.yaml`, ou un dossier) et dit ce qu'il
+	 * demande ; `None` si l'utilisateur annule.
+	 */
+	pluginPick: (folder: boolean) => invoke("plugin_pick", { folder }) as Promise<PluginOffer | null>,
+	/** Installe le paquet présenté, avec les permissions que l'utilisateur a vues. */
+	pluginInstall: (collectionId: string, granted: string[]) => invoke("plugin_install", { collectionId, granted }) as Promise<PluginInfo[]>,
+	/** Active ou non le plugin partout, ou dans cette collection seulement. */
+	pluginEnable: (collectionId: string, id: string, everywhere: boolean, enabled: boolean) => invoke("plugin_enable", { collectionId, id, everywhere, enabled }) as Promise<PluginInfo[]>,
+	pluginUninstall: (collectionId: string, id: string) => invoke("plugin_uninstall", { collectionId, id }) as Promise<PluginInfo[]>,
+	/** Formats d'export des plugins actifs dans cette collection. */
+	pluginExporters: (collectionId: string) => invoke("plugin_exporters", { collectionId }) as Promise<PluginChoice[]>,
+	/** Spécifications de la collection et leurs liens (plan 53). */
+	specList: (collectionId: string) => invoke("spec_list", { collectionId }) as Promise<Specs>,
+	/** Texte d'une spécification. */
+	specRead: (collectionId: string, path: string) => invoke("spec_read", { collectionId, path }) as Promise<string>,
+	/** Enregistre une spécification, même incomplète. */
+	specSave: (collectionId: string, path: string, text: string) => invoke("spec_save", { collectionId, path, text }) as Promise<null>,
+	/** Lie une spécification à un dossier (absent : la collection), ou retire le lien. */
+	specLink: (collectionId: string, folder: string | null, spec: string | null) => invoke("spec_link", { collectionId, folder, spec }) as Promise<null>,
+	/** Relit le texte en cours d'édition d'une spécification. */
+	specCheck: (collectionId: string, path: string, text: string) => invoke("spec_check", { collectionId, path, text }) as Promise<SpecReport>,
+	/** Clés permises à un endroit du document, d'après sa version. */
+	specComplete: (text: string, path: string[]) => invoke("spec_complete", { text, path }) as Promise<SpecKey[]>,
+	/** Ce que la spécification changerait dans les requêtes. */
+	specSyncPreview: (collectionId: string, folder: string | null) => invoke("spec_sync_preview", { collectionId, folder }) as Promise<SpecChange[]>,
+	/** Applique les changements choisis. */
+	specSyncApply: (collectionId: string, folder: string | null, keys: string[]) => invoke("spec_sync_apply", { collectionId, folder, keys }) as Promise<SpecSynced>,
+	/** Spécification réécrite d'après les requêtes, sans l'enregistrer. */
+	specUpdate: (collectionId: string, folder: string | null) => invoke("spec_update", { collectionId, folder }) as Promise<SpecUpdate>,
+	/** Clone `url` dans `parent` ; progression par `on_progress`, annulable. */
+	collectionClone: (url: string, parent: string | null, onProgress: (message: CloneProgress) => void) => invoke("collection_clone", { url, parent, onProgress }) as Promise<Added>,
+	/** Annule le clone (ou l'import) en cours. */
+	collectionCloneCancel: () => invoke("collection_clone_cancel", {  }) as Promise<void>,
+	/**
+	 * Ajoute ou retire un favori ; renvoie le nouvel état.
+	 * Approuve (ou non) l'exécution des scripts d'une collection (plan 26).
+	 */
+	collectionTrust: (id: string, trusted: boolean) => invoke("collection_trust", { id, trusted }) as Promise<CollectionInfo>,
+	/** Notes d'équipe de la collection, avec leur auteur et leur date d'après git. */
+	notesList: (collectionId: string) => invoke("notes_list", { collectionId }) as Promise<NoteView[]>,
+	/** Écrit une note, une réponse, ou modifie une note existante. Renvoie son identifiant. */
+	noteSave: (collectionId: string, note: NoteEdit) => invoke("note_save", { collectionId, note }) as Promise<string>,
+	/** Supprime une note et ses réponses. */
+	noteDelete: (collectionId: string, id: string) => invoke("note_delete", { collectionId, id }) as Promise<null>,
+	/** Auteurs du dépôt, les plus actifs d'abord ; vide hors d'un dépôt. */
+	gitPeople: (collectionId: string) => invoke("git_people", { collectionId }) as Promise<string[]>,
+	/** Vérifie la syntaxe d'un script sans l'exécuter (éditeur, plan 26). */
+	scriptLint: (code: string, dialect: string) => invoke("script_lint", { code, dialect }) as Promise<ScriptDiagnostic[]>,
+	/** Traduit un script d'un dialecte à l'autre, à la demande (plan 35). */
+	scriptConvert: (code: string, from: string, to: string) => invoke("script_convert", { code, from, to }) as Promise<ScriptConverted>,
+	/** Code JavaScript d'une assertion sur une valeur de réponse (plan 27). */
+	assertionGenerate: (path: string, kind: string, value: JsonValue) => invoke("assertion_generate", { path, kind, value }) as Promise<string>,
+	/** Fige la réponse `exec_id` en snapshot commité pour la requête `path`. */
+	snapshotSave: (collectionId: string, path: string, name: string, execId: number, meta: JsonValue, ignore: string[]) => invoke("snapshot_save", { collectionId, path, name, execId, meta, ignore }) as Promise<string>,
+	/**
+	 * Ouvre la session du brouillon `request` ; rend son identifiant aussitôt, les
+	 * nouvelles arrivent par `on_update`.
+	 */
+	realtimeOpen: (collectionId: string, path: string, request: JsonValue, replay: number | null, onUpdate: (message: LiveUpdate) => void) => invoke("realtime_open", { collectionId, path, request, replay, onUpdate }) as Promise<number>,
+	/** Envoie un message (`{ kind, value }`) ; rend son numéro dans le journal. */
+	realtimeSend: (session: number, message: JsonValue) => invoke("realtime_send", { session, message }) as Promise<number>,
+	realtimeClose: (session: number, code: number, reason: string) => invoke("realtime_close", { session, code, reason }) as Promise<null>,
+	/** Sessions archivées d'une requête, de la plus récente à la plus ancienne. */
+	realtimeArchive: (collectionId: string, itemId: string) => invoke("realtime_archive", { collectionId, itemId }) as Promise<ArchivedSession[]>,
+	/** Messages d'une session archivée, après le numéro `after`. */
+	realtimeEvents: (collectionId: string, id: number | null, after: number, limit: number) => invoke("realtime_events", { collectionId, id, after, limit }) as Promise<Event[]>,
+	/** Aligne les messages de deux sessions archivées. */
+	realtimeCompare: (collectionId: string, left: number | null, right: number | null) => invoke("realtime_compare", { collectionId, left, right }) as Promise<SequenceRow[]>,
+	/** Enregistre une session archivée (`jsonl`, `csv`, `har`) dans un fichier choisi. */
+	realtimeExport: (collectionId: string, id: number | null, format: string) => invoke("realtime_export", { collectionId, id, format }) as Promise<boolean>,
+	/** Jetons OAuth 2 enregistrés d'une collection, sans leur valeur. */
+	oauthTokensList: (collectionId: string) => invoke("oauth_tokens_list", { collectionId }) as Promise<OAuthTokenInfo[]>,
+	/** Schéma JSON déduit d'une réponse, pour l'attente `expect.schema` (plan 54). */
+	responseSchema: (execId: number) => invoke("response_schema", { execId }) as Promise<JsonValue>,
+	/** `data` et `errors` d'une réponse GraphQL (positions et chemins des erreurs). */
+	responseGraphql: (execId: number) => invoke("response_graphql", { execId }) as Promise<GraphqlParts | null>,
+	/**
+	 * Services du `.proto` choisi ou du schéma déjà donné par le serveur ; `null` :
+	 * inconnus. `reflect` demande le schéma au serveur.
+	 */
+	grpcDescribe: (collectionId: string, path: string, request: JsonValue, reflect: boolean) => invoke("grpc_describe", { collectionId, path, request, reflect }) as Promise<GrpcService[] | null>,
+	/** Exemple et schéma du message de la méthode choisie. */
+	grpcMessage: (collectionId: string, path: string, request: JsonValue) => invoke("grpc_message", { collectionId, path, request }) as Promise<GrpcMessage | null>,
+	/** Garde dans `protos/` le schéma donné par le serveur ; rend son chemin. */
+	grpcSaveSchema: (collectionId: string, path: string, request: JsonValue) => invoke("grpc_save_schema", { collectionId, path, request }) as Promise<string>,
+	/** Services, ports et opérations d'un WSDL de la collection. */
+	soapDescribe: (collectionId: string, wsdl: string) => invoke("soap_describe", { collectionId, wsdl }) as Promise<SoapDescription>,
+	/** Enveloppe d'exemple de l'opération choisie, avec ou sans ses éléments facultatifs. */
+	soapGenerate: (collectionId: string, path: string, request: JsonValue, optional: boolean) => invoke("soap_generate", { collectionId, path, request, optional }) as Promise<string>,
+	/** Écarts entre l'enveloppe et le schéma de l'opération. */
+	soapValidate: (collectionId: string, path: string, request: JsonValue) => invoke("soap_validate", { collectionId, path, request }) as Promise<SoapDiagnostic[]>,
+	/** Éléments, attributs et valeurs que l'éditeur propose dans l'enveloppe. */
+	soapHints: (collectionId: string, path: string, request: JsonValue) => invoke("soap_hints", { collectionId, path, request }) as Promise<SoapHint[]>,
+	/** Réindente un document XML sans toucher à ses balises. */
+	xmlFormat: (text: string) => invoke("xml_format", { text }) as Promise<string>,
+	/** Octets, trames, connexion et certificats d'un envoi (plan 49). */
+	responseInspection: (execId: number) => invoke("response_inspection", { execId }) as Promise<Inspection | null>,
+	/**
+	 * SDL du schéma d'une requête GraphQL : son fichier `schema:` s'il est donné,
+	 * sinon introspection envoyée avec l'URL, les headers et l'auth de la requête
+	 * (action explicite de l'utilisateur).
+	 */
+	graphqlSchema: (collectionId: string, path: string, request: JsonValue) => invoke("graphql_schema", { collectionId, path, request }) as Promise<string>,
+	/**
+	 * Diagnostics GraphQL avant l'envoi : variables `{{…}}` rendues, puis requête et
+	 * variables vérifiées contre `schema` (SDL) s'il est donné.
+	 */
+	graphqlValidate: (collectionId: string, path: string, request: JsonValue, schema: string | null) => invoke("graphql_validate", { collectionId, path, request, schema }) as Promise<GraphqlDiagnostic[]>,
+	/** Champs cochés du constructeur visuel ; `null` si le texte est invalide ou vide. */
+	graphqlSelection: (query: string, operation: string | null) => invoke("graphql_selection", { query, operation }) as Promise<GraphqlSelection | null>,
+	/** Texte de la requête après une case cochée dans le constructeur visuel. */
+	graphqlEdit: (schema: string, query: string, operation: string | null, edit: GraphqlEdit) => invoke("graphql_edit", { schema, query, operation, edit }) as Promise<string>,
+	/** Enregistre un SDL dans `specs/` de la collection ; renvoie son chemin. */
+	graphqlSaveSchema: (collectionId: string, name: string, sdl: string) => invoke("graphql_save_schema", { collectionId, name, sdl }) as Promise<string>,
+	/** Abonne la fenêtre aux questions de git et de SSH. */
+	gitAskWatch: (onEvent: (message: GitAsk) => void) => invoke("git_ask_watch", { onEvent }) as Promise<void>,
+	/**
+	 * Réponse à la question `id` ; `null` annule l'opération. `keep` charge la clé dans
+	 * l'agent SSH.
+	 */
+	gitAskAnswer: (id: string, answer: string | null, keep: boolean) => invoke("git_ask_answer", { id, answer, keep }) as Promise<void>,
+	/** Diff texte entre deux entrées (réponses), pour la comparaison. */
+	historyDiff: (collectionId: string, a: number | null, b: number | null) => invoke("history_diff", { collectionId, a, b }) as Promise<string>,
 	/** Remplace toute la liste des chemins ignorés de la requête `item_id`. */
 	responseDiffIgnoresSet: (collectionId: string, itemId: string, paths: string[]) => invoke("response_diff_ignores_set", { collectionId, itemId, paths }) as Promise<string[]>,
 	/**
@@ -2777,8 +2807,6 @@ export const createCommands = (invoke: Invoke) => ({
 	gitCommitUrl: (collectionId: string, commit: string) => invoke("git_commit_url", { collectionId, commit }) as Promise<string | null>,
 	/** Lien vers une branche ou un tag sur la forge. */
 	gitBranchUrl: (collectionId: string, branch: string) => invoke("git_branch_url", { collectionId, branch }) as Promise<string | null>,
-	/** Ouvre une URL http(s) dans le navigateur du système (lien de forge). */
-	openExternal: (url: string) => invoke("open_external", { url }) as Promise<null>,
 	/** Versions d'un élément, suivi par son identifiant. */
 	itemHistory: (collectionId: string, path: string, limit: number) => invoke("item_history", { collectionId, path, limit }) as Promise<FileVersion[]>,
 	/** Un élément dans deux versions ; sans `to`, la seconde est la copie de travail. */
@@ -2787,18 +2815,6 @@ export const createCommands = (invoke: Invoke) => ({
 	itemRestore: (collectionId: string, path: string, commit: string) => invoke("item_restore", { collectionId, path, commit }) as Promise<null>,
 	/** Historique d'un champ d'un élément, suivi par son identifiant (blame sémantique). */
 	fieldBlame: (collectionId: string, itemId: string, path: string) => invoke("field_blame", { collectionId, itemId, path }) as Promise<FieldVersion[]>,
-	/** Aperçu d'un gabarit : texte rendu et provenance de chaque variable. */
-	resolvePreview: (collectionId: string, path: string, template: string) => invoke("resolve_preview", { collectionId, path, template }) as Promise<TemplatePreview>,
-	/** Environnements, variables globales et portée collection. */
-	environmentsList: (collectionId: string) => invoke("environments_list", { collectionId }) as Promise<EnvironmentsState>,
-	/** Active un environnement (`None` : aucun). */
-	environmentActivate: (collectionId: string, id: string | null) => invoke("environment_activate", { collectionId, id }) as Promise<EnvironmentsState>,
-	/** Enregistre un environnement (créé si `path` est absent). */
-	environmentSave: (collectionId: string, environment: JsonValue, path: string | null) => invoke("environment_save", { collectionId, environment, path }) as Promise<EnvironmentsState>,
-	/** Supprime un environnement. */
-	environmentDelete: (collectionId: string, path: string) => invoke("environment_delete", { collectionId, path }) as Promise<EnvironmentsState>,
-	/** Change la valeur courante d'une variable (`scope`: `collection` ou `environment`). */
-	variableSetCurrent: (collectionId: string, scope: string, environmentId: string | null, name: string, value: string | null) => invoke("variable_set_current", { collectionId, scope, environmentId, name, value }) as Promise<EnvironmentsState>,
 	/** État des secrets d'équipe `age` (clé publique, destinataires, fichiers). */
 	teamState: (collectionId: string) => invoke("team_state", { collectionId }) as Promise<TeamState>,
 	/** Ajoute un destinataire aux secrets d'équipe et re-chiffre les fichiers `.age`. */
@@ -2807,12 +2823,6 @@ export const createCommands = (invoke: Invoke) => ({
 	teamRecipientRemove: (collectionId: string, nameOrKey: string) => invoke("team_recipient_remove", { collectionId, nameOrKey }) as Promise<TeamState>,
 	/** Écrit (ou retire) un secret d'équipe pour un environnement, chiffré pour tous. */
 	teamSecretSet: (collectionId: string, environmentPath: string, name: string, value: string | null) => invoke("team_secret_set", { collectionId, environmentPath, name, value }) as Promise<TeamState>,
-	/** Remplace (ou crée) une variable globale dans la base globale. */
-	globalSet: (name: string, value: string, secret: boolean) => invoke("global_set", { name, value, secret }) as Promise<GlobalVariable[]>,
-	/** Supprime une variable globale. */
-	globalDelete: (name: string) => invoke("global_delete", { name }) as Promise<GlobalVariable[]>,
-	/** Enregistre un secret personnel dans le trousseau (jamais renvoyé en clair). */
-	secretSet: (collectionId: string, envId: string, name: string, value: string) => invoke("secret_set", { collectionId, envId, name, value }) as Promise<null>,
 	/** Supprime un secret personnel du trousseau. */
 	secretDelete: (collectionId: string, envId: string, name: string) => invoke("secret_delete", { collectionId, envId, name }) as Promise<null>,
 	/** Vrai si le secret personnel existe dans le trousseau (sans le révéler). */

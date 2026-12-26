@@ -1,9 +1,7 @@
 //! Git : dépôt, historique, branches et changements d'une collection.
 //!
-//! Les fonctions parlent la langue de la CLI `git`. Sur un poste, c'est elle qui
-//! répond ([`cli`]) ; dans le navigateur, où aucun programme ne se lance, c'est
-//! `builtin`, qui comprend les mêmes arguments avec libgit2. La fonctionnalité
-//! `builtin` le met aussi sur un poste : les tests de la crate le vérifient ainsi.
+//! Les fonctions parlent la langue de la CLI `git`, qui répond ([`cli`]). La version
+//! web n'a pas git ([`absent`]).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,19 +10,16 @@ use std::sync::atomic::AtomicBool;
 
 use uf_model::CoreError;
 
-#[cfg(any(target_os = "wasi", feature = "builtin"))]
-mod builtin;
-#[cfg(any(target_os = "wasi", feature = "builtin"))]
-use builtin as backend;
-#[cfg(any(target_os = "wasi", feature = "builtin"))]
-pub use builtin::{HttpAnswer, HttpAsk, Web, set_web};
-#[cfg(not(any(target_os = "wasi", feature = "builtin")))]
+#[cfg(target_os = "wasi")]
+mod absent;
+#[cfg(target_os = "wasi")]
+use absent as backend;
+#[cfg(not(target_os = "wasi"))]
 mod cli;
-#[cfg(not(any(target_os = "wasi", feature = "builtin")))]
+#[cfg(not(target_os = "wasi"))]
 use cli as backend;
 
-// Le moteur intégré ne pose pas de question : seuls les types servent alors.
-#[cfg_attr(any(target_os = "wasi", feature = "builtin"), allow(dead_code))]
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
 pub mod askpass;
 pub mod conventional;
 pub mod forge;

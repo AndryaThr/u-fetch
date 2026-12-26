@@ -3,6 +3,9 @@
 //!
 //! Toute la logique vit dans `uf-core` ; ici on ne fait qu'exposer l'API à l'UI.
 
+// Le navigateur n'offre qu'une partie des commandes : le reste y est du code mort.
+#![cfg_attr(target_os = "wasi", allow(dead_code, unused_imports))]
+
 // `#[command]` désigne ce crate par son nom.
 extern crate self as uf_app;
 
@@ -10,21 +13,11 @@ extern crate self as uf_app;
 mod agents;
 #[cfg(target_os = "wasi")]
 mod agents {
-    //! Pas de serveur MCP dans un navigateur : rien à prévenir, rien à montrer.
-    use super::{App, Channel, command};
+    //! Pas de serveur MCP dans un navigateur : rien à prévenir.
+    use super::App;
 
     pub fn expose(_: &App) {}
     pub fn files_changed(_: &App) {}
-
-    #[command]
-    pub fn agent_server_sync() -> Option<()> {
-        None
-    }
-
-    #[command]
-    pub fn agent_server_watch(on_event: Channel<()>) {
-        drop(on_event);
-    }
 }
 mod asks;
 #[cfg(not(target_os = "wasi"))]
@@ -55,6 +48,7 @@ use uf_core::collections::{
     Added, CloneProgress, CollectionInfo, Collections, GlobalVariable, ImportReport, ItemRef,
 };
 use uf_core::db::{HistoryRow, LocalDb};
+use uf_core::essential::{self, DesktopOnly, ESSENTIAL};
 use uf_core::exec::cookies::{CookieDraft, CookieJar, CookieView};
 use uf_core::exec::realtime::{Event as RealtimeEvent, RealtimeEngine};
 use uf_core::exec::{ExecEvent, ExecId, HttpEngine};
@@ -782,6 +776,23 @@ async fn item_context(
     .await
 }
 
+/// Ce que la version web ne sait pas faire de ce brouillon.
+#[command]
+async fn request_desktop_only(
+    app: App,
+    collection_id: String,
+    path: String,
+    request: JsonValue,
+) -> Result<DesktopOnly, CoreError> {
+    blocking(move || {
+        let (tree, _) = open_tree(&app, &collection_id, None)?;
+        let item = item_from_json(&path, &request.0)?;
+        let settings = &app.state::<Settings>().store;
+        essential::desktop_only(tree.storage(), tree.root(), &path, &item, settings)
+    })
+    .await
+}
+
 /// Automatisations, tests de charge et requêtes qui citent un élément.
 #[command]
 async fn item_usages(
@@ -931,6 +942,10 @@ fn prepare_send(
     item: &uf_core::Item,
     channel: Option<&Channel<ScriptReport>>,
 ) -> Result<Prepared, CoreError> {
+    if ESSENTIAL {
+        let settings = &app.state::<Settings>().store;
+        essential::check(tree.storage(), tree.root(), path, item, settings)?;
+    }
     let context = SendContext {
         scripts: channel.is_some(),
         ..SendContext::default()
@@ -5256,6 +5271,7 @@ pub fn commands() -> Vec<Command> {
             vec![$($($name)::+::command()),*]
         };
     }
+    #[cfg_attr(target_os = "wasi", allow(unused_mut))]
     let mut commands = commands![
         app_info,
         ui_ready,
@@ -5263,26 +5279,12 @@ pub fn commands() -> Vec<Command> {
         palette_search,
         open_window,
         settings_get,
-        settings_schema,
         settings_set,
         settings_reset,
-        settings_import,
-        settings_export,
         settings_watch,
         themes_list,
         theme_get,
-        theme_save,
-        theme_delete,
-        theme_export,
-        theme_import_vscode,
-        theme_schema,
         themes_watch,
-        plugins::plugins_list,
-        plugins::plugin_pick,
-        plugins::plugin_install,
-        plugins::plugin_enable,
-        plugins::plugin_uninstall,
-        plugins::plugin_exporters,
         collections_list,
         collection_create,
         import_pick_file,
@@ -5291,24 +5293,12 @@ pub fn commands() -> Vec<Command> {
         import_fetch,
         import_apply,
         collection_export,
-        spec_list,
-        spec_read,
-        spec_save,
-        spec_link,
-        spec_check,
-        spec_complete,
-        spec_sync_preview,
-        spec_sync_apply,
-        spec_update,
         curl_to_request,
-        collection_clone,
-        collection_clone_cancel,
         collection_add,
         collection_unpushed,
         collection_remove,
         collection_relocate,
         collection_set,
-        collection_trust,
         favorite_toggle,
         favorites_list,
         favorites_reorder,
@@ -5342,29 +5332,15 @@ pub fn commands() -> Vec<Command> {
         request_implicit_headers,
         item_context,
         item_usages,
-        notes_list,
-        note_save,
-        note_delete,
-        git_people,
         folder_docs,
         folder_docs_save,
         request_verifies_tls,
+        request_desktop_only,
         request_send,
-        script_lint,
-        script_convert,
-        assertion_generate,
-        snapshot_save,
         request_cancel,
         request_accept,
         request_receive,
         request_continue,
-        realtime_open,
-        realtime_send,
-        realtime_close,
-        realtime_archive,
-        realtime_events,
-        realtime_compare,
-        realtime_export,
         request_auth,
         codegen,
         codegen_generators,
@@ -5372,12 +5348,80 @@ pub fn commands() -> Vec<Command> {
         oauth_token_obtain,
         oauth_token_cancel,
         oauth_token_revoke,
-        oauth_tokens_list,
         oauth_token_delete,
         response_jsonpath,
-        response_schema,
         response_table,
         response_lines,
+        response_xml,
+        response_save,
+        response_formatted,
+        response_page,
+        history_query,
+        history_get,
+        history_clear,
+        history_replay,
+        history_save,
+        response_diff,
+        response_diff_ignores,
+        response_diff_ignore_add,
+        response_diff_ignore_remove,
+        open_external,
+        resolve_preview,
+        environments_list,
+        environment_activate,
+        environment_save,
+        environment_delete,
+        variable_set_current,
+        global_set,
+        global_delete,
+        secret_set,
+        settings_schema,
+    ];
+    // Hors de la version web réduite (plan 83) : absentes du fichier que la page charge.
+    #[cfg(not(target_os = "wasi"))]
+    commands.extend(commands![
+        settings_import,
+        settings_export,
+        theme_save,
+        theme_delete,
+        theme_export,
+        theme_import_vscode,
+        theme_schema,
+        plugins::plugins_list,
+        plugins::plugin_pick,
+        plugins::plugin_install,
+        plugins::plugin_enable,
+        plugins::plugin_uninstall,
+        plugins::plugin_exporters,
+        spec_list,
+        spec_read,
+        spec_save,
+        spec_link,
+        spec_check,
+        spec_complete,
+        spec_sync_preview,
+        spec_sync_apply,
+        spec_update,
+        collection_clone,
+        collection_clone_cancel,
+        collection_trust,
+        notes_list,
+        note_save,
+        note_delete,
+        git_people,
+        script_lint,
+        script_convert,
+        assertion_generate,
+        snapshot_save,
+        realtime_open,
+        realtime_send,
+        realtime_close,
+        realtime_archive,
+        realtime_events,
+        realtime_compare,
+        realtime_export,
+        oauth_tokens_list,
+        response_schema,
         response_graphql,
         grpc_describe,
         grpc_message,
@@ -5387,28 +5431,15 @@ pub fn commands() -> Vec<Command> {
         soap_validate,
         soap_hints,
         xml_format,
-        response_xml,
         response_inspection,
         graphql_schema,
         graphql_validate,
         graphql_selection,
         graphql_edit,
         graphql_save_schema,
-        response_save,
-        response_formatted,
         asks::git_ask_watch,
         asks::git_ask_answer,
-        response_page,
-        history_query,
-        history_get,
-        history_clear,
-        history_replay,
-        history_save,
         history_diff,
-        response_diff,
-        response_diff_ignores,
-        response_diff_ignore_add,
-        response_diff_ignore_remove,
         response_diff_ignores_set,
         matrix_send,
         cookies_list,
@@ -5487,24 +5518,14 @@ pub fn commands() -> Vec<Command> {
         git_extras,
         git_commit_url,
         git_branch_url,
-        open_external,
         item_history,
         item_compare,
         item_restore,
         field_blame,
-        resolve_preview,
-        environments_list,
-        environment_activate,
-        environment_save,
-        environment_delete,
-        variable_set_current,
         team_state,
         team_recipient_add,
         team_recipient_remove,
         team_secret_set,
-        global_set,
-        global_delete,
-        secret_set,
         secret_delete,
         secret_status,
         collection_lint,
@@ -5532,10 +5553,6 @@ pub fn commands() -> Vec<Command> {
         watch_start,
         watch_stop,
         watch_history,
-    ];
-    // Ils écoutent un port : l'agent local les offre à la version web.
-    #[cfg(not(target_os = "wasi"))]
-    commands.extend(commands![
         mock::mock_start,
         mock::mock_stop,
         mock::mock_info,
@@ -5558,11 +5575,6 @@ pub fn commands() -> Vec<Command> {
         assistant::assistant_status,
         assistant::assistant_send,
         assistant::assistant_apply,
-    ]);
-    #[cfg(target_os = "wasi")]
-    commands.extend(commands![
-        agents::agent_server_sync,
-        agents::agent_server_watch
     ]);
     commands
 }
@@ -5588,6 +5600,7 @@ pub fn bindings() -> Result<String, Box<dyn std::error::Error>> {
         .register::<Converted>()
         .register::<CodegenOptions>()
         .register::<ItemRef>()
+        .register::<DesktopOnly>()
         .register::<CloneProgress>()
         .register::<TreeSnapshot>()
         .register::<SearchHit>()

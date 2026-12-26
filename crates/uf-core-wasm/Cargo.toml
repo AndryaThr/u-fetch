@@ -14,7 +14,6 @@ test = false
 doctest = false
 
 [target.'cfg(target_os = "wasi")'.dependencies]
-base64 = "0.22"
 uf-app.workspace = true
 uf-core.workspace = true
 serde_json.workspace = true

@@ -108,13 +108,29 @@ test("un dossier se renomme avec ce qu'il contient", async () => {
   ]);
 });
 
-test("une fonction absente s'explique, avec le lien de téléchargement", async () => {
+test("les fonctions du bureau tiennent en une entrée, avec le téléchargement", async () => {
   const { page } = w;
-  await page.getByRole("navigation").first().getByRole("button", { name: "Git" }).click();
-  const dialog = page.getByRole("dialog", { name: "Git" });
-  await dialog.getByRole("alert").waitFor();
+  const rail = page.getByRole("navigation").first();
+  assert.equal(await rail.getByRole("button", { name: "Git" }).count(), 0);
+  await rail.getByRole("button", { name: "More features in the desktop app" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Automations", { exact: true }).waitFor();
   const link = dialog.getByRole("link");
   assert.equal(await link.getAttribute("href"), "https://u-fetch.herilanto.com/downloads/");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+});
+
+test("le petit panneau de paramètres change le thème", async () => {
+  const { page } = w;
+  await page
+    .getByRole("navigation")
+    .first()
+    .getByRole("button", { name: /^Settings/ })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByText("Dark", { exact: true }).click();
+  await page.locator("html[data-mode=dark]").waitFor({ state: "attached" });
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
 });
@@ -142,6 +158,18 @@ test("aperçu d'une page : ce que CORS refuse est compté et expliqué", async (
   await page.getByText(/Some servers do not let this page read their files/).waitFor();
   const image = page.frameLocator('iframe[title="Preview"]').getByAltText("a");
   assert.equal(await image.evaluate((node) => node.naturalWidth), 7);
+});
+
+test("un second onglet attend, puis démarre quand le premier se ferme", async () => {
+  const { context, page } = w;
+  const second = await context.newPage();
+  await second.goto(page.url());
+  await second.getByText(/already open in another tab/).waitFor();
+  await page.goto("about:blank");
+  await second.getByText("Shop", { exact: true }).first().waitFor();
+  await second.close();
+  await page.goto(`http://127.0.0.1:${site.port}/app/`);
+  await page.getByText("Shop", { exact: true }).first().waitFor();
 });
 
 test("tout reste après la fermeture, même sans réseau", async () => {

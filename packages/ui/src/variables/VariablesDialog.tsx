@@ -7,6 +7,7 @@ import type {
   JsonValue,
   VariableView,
 } from "../bindings";
+import { TeamPanel } from "../advanced";
 import { useApp, useSecretType } from "../context";
 import { Icon } from "../icons";
 import type { VariableTarget } from "../environments/store";
@@ -18,7 +19,6 @@ import { Field, Input } from "../ui/field";
 import { CellCheck, CellInput, DataTable, RowsTable } from "../ui/table";
 import { Split } from "../ui/split";
 import { SecretInput } from "./SecretPromptDialog";
-import { TeamPanel } from "./TeamPanel";
 import { ErrorText } from "../ui/notice";
 
 interface VariableDraft {
@@ -156,7 +156,7 @@ export function VariablesDialog({
             <hr className="my-1.5 border-border" />
             {scope(COLLECTION, t("variables-collection"))}
             {scope(GLOBALS, t("variables-globals"))}
-            {scope(TEAM, t("team-title"))}
+            {!transport.essential && scope(TEAM, t("team-title"))}
           </nav>
           <div className="min-w-0 flex-1 overflow-auto pl-3">
             {(environment || selected === NEW) && (

@@ -1,6 +1,6 @@
-// Critère du plan 66 : le même dossier donne les mêmes résultats au runner et aux
-// automatisations, par le `ufetch` natif et par le cœur du navigateur. Et du plan 67 :
-// par l'agent aussi.
+// Le même dossier partout : le runner et les automatisations donnent les mêmes
+// résultats par le `ufetch` natif et par l'agent (plan 67) ; la page seule ouvre ce
+// dossier sans rien y perdre et dit ce qu'elle laisse au bureau (plan 83).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -16,8 +16,6 @@ let server;
 let w;
 let native;
 let files;
-/** Rapport du `ufetch` natif. */
-let expected;
 
 /** Dossier partagé : scripts, variables, sous-dossier, test en échec, automatisation. */
 const fixture = (url) => ({
@@ -89,6 +87,15 @@ outputs:
 `,
   "data/kinds.csv": "name,label\nodd,Impair\neven,Pair\n",
 });
+
+/** Requête dont l'authentification n'existe que sur le bureau. */
+const LOCKED = `format: 1
+id: LOCKED
+name: Locked
+method: GET
+url: "{{baseUrl}}/open/locked"
+auth: { type: digest, username: ada, password: p }
+`;
 
 const OUTPUTS = ["exports/items.csv", "exports/items.jsonl"];
 
@@ -171,21 +178,22 @@ after(async () => {
   erase(dir);
 });
 
-test("le runner rend le même rapport", async () => {
-  const { page } = w;
-  const run = await ufetch(
-    "run",
-    "shop",
-    "--trust",
-    "-r",
-    "json",
-    "--reporter-json-export",
-    "n.json",
-  );
-  assert.equal(run.code, 1, run.text);
-  expected = timeless(JSON.parse(readFileSync(join(dir, "n.json"), "utf8")));
-  assert.equal(expected.results.length, 3, run.text);
+/** Fichiers du dossier que la page a ouvert, tels qu'ils sont écrits. */
+const inPage = (page, names) =>
+  page.evaluate(async (all) => {
+    const top = await (await navigator.storage.getDirectory()).getDirectoryHandle("disk");
+    const read = async (name) => {
+      const parts = name.split("/");
+      let folder = top;
+      for (const part of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(part);
+      return (await (await folder.getFileHandle(parts.at(-1))).getFile()).text();
+    };
+    return Object.fromEntries(await Promise.all(all.map(async (n) => [n, await read(n)])));
+  }, names);
 
+test("la page ouvre le dossier, et marque ce qui reste au bureau", async () => {
+  const { page } = w;
+  files["collection/locked.req.yaml"] = LOCKED;
   await page.goto(`http://127.0.0.1:${site.port}/`);
   await enter(page);
   await page.getByRole("button", { name: "Add folder" }).waitFor();
@@ -206,31 +214,36 @@ test("le runner rend le même rapport", async () => {
   }, files);
   await page.getByRole("button", { name: "Add folder" }).click();
   await page.getByRole("button", { name: "Folder on this computer" }).click();
-  const found = await report(page);
-  assert.deepEqual(found, expected);
+  await page.getByText("Shop", { exact: true }).first().dblclick();
+  const item = page.getByRole("treeitem", { name: /Export/ });
+  await item.getByText("desktop only").waitFor();
+  await item.click();
+  await page.getByText(/opens in the desktop app/).waitFor();
 });
 
-test("l'automatisation écrit les mêmes fichiers", async () => {
+test("une requête part sans ses scripts, et le dit", async () => {
   const { page } = w;
-  const run = await ufetch("run", "shop/automations/export.auto.yaml", "--trust");
-  assert.equal(run.code, 0, run.text);
-  const expected = written("shop");
-  assert.equal(expected[0].trim().split(/\r?\n/).length, 26, expected[0]);
-
-  await automate(page);
-  const found = await page.evaluate(async (names) => {
-    const top = await (await navigator.storage.getDirectory()).getDirectoryHandle("disk");
-    const read = async (name) => {
-      const [folder, file] = name.split("/");
-      const handle = await (await top.getDirectoryHandle(folder)).getFileHandle(file);
-      return (await handle.getFile()).text();
-    };
-    return Promise.all(names.map(read));
-  }, OUTPUTS);
-  assert.deepEqual(found, expected);
+  await page.getByRole("treeitem", { name: /Login/ }).click();
+  await page.getByText(/sent without running them/).waitFor();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  // Le script aurait remplacé `user` : la variable part telle quelle.
+  await page.getByText("/open/login").last().waitFor();
+  assert.equal(await page.getByText(/ada-lovelace/).count(), 0);
 });
 
-test("le gabarit d'un script s'affiche, isolé de l'application", () => draw(w.page));
+test("une authentification du bureau bloque l'envoi", async () => {
+  const { page } = w;
+  await page.getByRole("treeitem", { name: /Locked/ }).click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "“Digest” is only in the desktop app" })
+    .waitFor();
+  assert.ok(await page.getByRole("button", { name: "Send", exact: true }).isDisabled());
+});
+
+test("aucun fichier n'a changé", async () => {
+  assert.deepEqual(await inPage(w.page, Object.keys(files)), files);
+});
 
 test("une connexion OAuth revient dans la page, et son jeton part", async () => {
   const { page, context } = w;
@@ -264,7 +277,23 @@ test("une connexion OAuth revient dans la page, et son jeton part", async () => 
   await page.getByText("Bearer jeton-oauth").first().waitFor();
 });
 
-test("par l'agent, le rapport et les fichiers sont encore les mêmes", async () => {
+test("par l'agent, le rapport et les fichiers sont ceux du natif", async () => {
+  const run = await ufetch(
+    "run",
+    "shop",
+    "--trust",
+    "-r",
+    "json",
+    "--reporter-json-export",
+    "n.json",
+  );
+  assert.equal(run.code, 1, run.text);
+  const expected = timeless(JSON.parse(readFileSync(join(dir, "n.json"), "utf8")));
+  assert.equal(expected.results.length, 3, run.text);
+  const automation = await ufetch("run", "shop/automations/export.auto.yaml", "--trust");
+  assert.equal(automation.code, 0, automation.text);
+  assert.equal(written("shop")[0].trim().split(/\r?\n/).length, 26);
+
   const home = join(dir, "agent");
   const agent = await serve(home);
   const browser = await visit(home, "en-US");

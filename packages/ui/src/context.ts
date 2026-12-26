@@ -2,7 +2,6 @@ import { createContext, useContext } from "react";
 import type { AutomationRuns } from "./automation/runs";
 import type { CollectionsStore } from "./collections/store";
 import type { EnvironmentsStore } from "./environments/store";
-import type { Features } from "./features";
 import type { I18n, Language } from "./i18n";
 import type { Agents } from "./settings/agents";
 import type { Settings } from "./settings/settings";
@@ -45,8 +44,6 @@ export interface AppServices {
   lookups: Lookups;
   /** Ouverture d'un élément depuis n'importe quel écran. */
   navigation: Navigation;
-  /** Ce que cet hôte offre ou non (version web). */
-  features: Features;
   /** Tailles des zones redimensionnables. */
   panes: Panes;
   /** Ce que le panneau latéral retient (brouillons de notes, réponses épinglées). */

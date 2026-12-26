@@ -60,17 +60,7 @@ impl ScriptPool {
             .send(Work { job, host, reply });
         match sent.ok().and_then(|()| answer.recv().ok()) {
             Some(result) => result,
-            None => {
-                let mut result = ScriptResult::default();
-                result.errors.push(crate::ScriptFailure {
-                    code: "script-error".into(),
-                    message: "script worker unavailable".into(),
-                    origin: String::new(),
-                    source: None,
-                    line: None,
-                });
-                result
-            }
+            None => ScriptResult::unavailable(),
         }
     }
 }

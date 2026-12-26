@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import type { CollectionInfo, IndexEntry } from "../bindings";
-import { AssistantChat } from "../assistant/AssistantChat";
+import { AssistantChat, GitSection, NotesSection } from "../advanced";
 import { useApp } from "../context";
+import { useEssential } from "../essential";
 import { Icon, type IconName } from "../icons";
 import { SECTIONS, type Section } from "../navigation";
 import { useSignal } from "../reactive";
@@ -10,12 +11,10 @@ import { Button } from "../ui/button";
 import { Empty } from "../ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { CodeSection } from "./CodeSection";
-import { GitSection } from "./GitSection";
 import { HistorySection } from "./HistorySection";
 import { useAnswer } from "./hooks";
 import { InfoSection } from "./InfoSection";
 import { openNotes } from "./notes";
-import { NotesSection } from "./NotesSection";
 
 const ICONS: Record<Section, IconName> = {
   info: "status.info",
@@ -133,20 +132,24 @@ function Content({
   onProject(): void;
   onClose(): void;
 }) {
-  const { i18n, trees, transport, features } = useApp();
+  const { i18n, trees, transport } = useApp();
+  const essential = useEssential();
   const { t } = i18n;
   const { id } = collection;
   const tree = trees.get(id);
   const entry = useSignal(tree.entries).find((one) => one.id === itemId);
   const notes = useSignal(tree.notes);
   const { value: assistant } = useAnswer(
-    useCallback(() => transport.assistantStatus(id), [transport, id]),
+    useCallback(
+      () => (essential ? Promise.resolve(undefined) : transport.assistantStatus(id)),
+      [transport, essential, id],
+    ),
   );
   const available: Record<Section, boolean> = {
     info: true,
-    notes: true,
-    code: hasCode(entry),
-    git: entry !== undefined && features.has("git"),
+    notes: !essential,
+    code: hasCode(entry) && (!essential || entry?.kind === "request"),
+    git: entry !== undefined && !essential,
     history: !entry || isRequestKind(entry.kind),
     assistant: assistant?.enabled ?? false,
   };

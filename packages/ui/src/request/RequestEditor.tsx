@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import type { CoreError, ImplicitHeader } from "../bindings";
+import { ScriptsTab, SettingsTab } from "../advanced";
 import { useApp } from "../context";
+import { useEssential } from "../essential";
 import { Icon } from "../icons";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
@@ -22,9 +24,7 @@ import {
   type RequestDraft,
   withDocs,
 } from "./model";
-import { ScriptsTab } from "./ScriptsTab";
 import { RichText } from "../richtext/RichText";
-import { SettingsTab } from "./SettingsTab";
 import { useRevealField } from "./useRevealField";
 import { fullUrl, listedParams, paramsFromUrl, syncPathParams, urlWithParams } from "./url";
 
@@ -202,7 +202,10 @@ export function RequestTabs({
   const editHttp = (change: (d: RequestDraft) => RequestDraft) =>
     edit((d) => (isRequest(d) ? change(d) : d));
 
-  const names = tabsOf(draft);
+  const essential = useEssential();
+  const names = tabsOf(draft).filter(
+    (name) => !essential || (name !== "scripts" && name !== "settings"),
+  );
   const [tab, setTab] = useState<string>(extra[0]?.name ?? names[0]!);
   const root = useRef<HTMLDivElement>(null);
   useRevealField(draft.id, names, setTab, root);

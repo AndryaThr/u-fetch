@@ -121,10 +121,17 @@ export async function ask(question: Question): Promise<string | null> {
 }
 
 /** Affiche un message que l'utilisateur doit valider. */
-export async function notice(title: string, text: string, action: string): Promise<void> {
+export async function notice(
+  title: string,
+  text: string,
+  action: string,
+  /** Referme l'avis de lui-même : il n'a plus lieu d'être. */
+  over?: Promise<unknown>,
+): Promise<void> {
   const { dialog, closed } = open(title, text, action, false);
   dialog.showModal();
-  await closed;
+  await (over ? Promise.race([closed, over]) : closed);
+  dialog.close();
 }
 
 /** Demande l'accord de l'utilisateur, par un geste. */

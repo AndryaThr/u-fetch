@@ -70,16 +70,6 @@ describe("écran des paramètres", () => {
     expect(screen.queryByLabelText("Default branch")).toBeNull();
   });
 
-  it("explique les réglages d'une fonction absente", async () => {
-    const { user, go } = await openSettings({ missing: ["git"] });
-    await go("Git");
-    expect(screen.queryByLabelText("Default branch")).toBeNull();
-    await user.click(
-      within(screen.getByRole("region", { name: "Git" })).getByRole("button", { name: "Git" }),
-    );
-    expect(await screen.findByRole("dialog", { name: "Git" })).toBeTruthy();
-  });
-
   it("n'a pas de défaut d'accessibilité", async () => {
     const { go, container } = await openSettings();
     await screen.findByRole("radiogroup", { name: "Color scheme" });

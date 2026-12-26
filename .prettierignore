@@ -8,8 +8,6 @@ docs/plans/
 crates/*/tests/canonical/
 # Corpus d'import (plan 22) : fichiers tels que les exportent les autres outils.
 crates/*/tests/corpus/
-# Copie d’une bibliothèque, gardée telle quelle.
-vendor/
 schemas/
 # Modèle : ses {{ }} ne sont pas du YAML
 crates/uf-plugin-sdk/template/
