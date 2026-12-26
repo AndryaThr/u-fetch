@@ -18,6 +18,7 @@ import { DataTable } from "../ui/table";
 import { Split } from "../ui/split";
 import { SecretInput } from "./SecretPromptDialog";
 import { TeamPanel } from "./TeamPanel";
+import { ErrorText } from "../ui/notice";
 
 interface VariableDraft {
   name?: string;
@@ -108,11 +109,7 @@ export function VariablesDialog({
           {t("variables-loading")}
         </p>
       )}
-      {error && (
-        <p role="alert" className="text-danger">
-          {i18n.error(error)}
-        </p>
-      )}
+      <ErrorText error={error} />
       {state && (
         <Split id="variables" size={208}>
           <nav aria-label={t("variables-scopes")} className="min-w-0 flex-1 overflow-auto pr-2">

@@ -208,7 +208,7 @@ export function AutomationView({
         {!!draft.inputs?.length && (
           <InputValues inputs={draft.inputs} values={inputs} onChange={setInputs} />
         )}
-        <ErrorText error={error ?? saveError} />
+        <ErrorText error={[saveError, error]} />
         {problem && steps.length > 0 && (
           <p role="status" className="flex items-center gap-1.5 text-warning">
             <Icon name="status.error" />

@@ -71,11 +71,11 @@ Aujourd'hui, la ligne vide d'ajout répète les titres des colonnes et se confon
 - [ ] Même composant pour les paramètres, les en-têtes, les formulaires et les variables.
 
 ## Lot D : erreurs
-- [ ] Le bandeau d'erreur se ferme avec un bouton ou Échap ; il disparaît aussi quand l'action réussit.
-- [ ] « Détails » ouvre une fenêtre : code, message technique, fichier ou adresse, cause d'origine, bouton de copie. Le bouton n'existe que si l'erreur apporte autre chose que son message.
-- [ ] Les secrets sont masqués dans les détails et dans la copie.
-- [ ] Plusieurs erreurs ne s'écrasent plus : la dernière s'affiche, avec le nombre des autres.
-- [ ] Même composant pour les erreurs des fenêtres et des volets.
+- [x] Le bandeau d'erreur se ferme avec un bouton ou Échap ; il disparaît aussi quand l'action réussit.
+- [x] « Détails » ouvre une fenêtre : code, message technique, fichier ou adresse, cause d'origine, bouton de copie. Le bouton n'existe que si l'erreur apporte autre chose que son message.
+- [x] Les secrets sont masqués dans les détails et dans la copie.
+- [x] Plusieurs erreurs ne s'écrasent plus : la dernière s'affiche, avec le nombre des autres.
+- [x] Même composant pour les erreurs des fenêtres et des volets.
 
 ## Lot E : format des réponses
 - [ ] Menu « Format » dans la barre de la réponse : indentation (2 ou 4 espaces, tabulation), retour à la ligne, numéros de ligne, tri des clés JSON, mise en forme automatique.

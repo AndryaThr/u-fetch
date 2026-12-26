@@ -46,6 +46,10 @@ export function Dialog({
           ref={(content) => {
             if (content) returnTargets.set(content, targets);
           }}
+          // Échap dans un bandeau d'erreur ferme le bandeau, pas le dialogue.
+          onEscapeKeyDown={(event) => {
+            if (document.activeElement?.closest("[data-notice]")) event.preventDefault();
+          }}
           // Sans `Radix.Trigger`, Radix ne sait pas à qui rendre le focus.
           onCloseAutoFocus={(event) => {
             event.preventDefault();

@@ -196,7 +196,7 @@ export default function SoapPanel({
         <p role="status" className="w-full text-fg-muted">
           {status()}
         </p>
-        <ErrorText error={error ?? unread} />
+        <ErrorText error={[unread, error]} />
       </div>
       {tool && (tool === "options" || description) && (
         <section

@@ -3,6 +3,7 @@ import type { CoreError, Diagnostic } from "../bindings";
 import { useApp } from "../context";
 import { Button } from "../ui/button";
 import { Dialog, DialogActions } from "../ui/dialog";
+import { ErrorText } from "../ui/notice";
 
 /** Diagnostics de la collection : variables non définies, secrets en clair… (plan 14). */
 export function DiagnosticsDialog({
@@ -24,11 +25,7 @@ export function DiagnosticsDialog({
 
   return (
     <Dialog title={t("diagnostics-title")} className="w-[min(760px,92vw)]" onClose={onClose}>
-      {error && (
-        <p role="alert" className="text-danger">
-          {i18n.error(error)}
-        </p>
-      )}
+      <ErrorText error={error} />
       {!error && !diagnostics?.length && (
         <p role="status" className="text-fg-muted">
           {t(diagnostics ? "diagnostics-empty" : "diagnostics-loading")}

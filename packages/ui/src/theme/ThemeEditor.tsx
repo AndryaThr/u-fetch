@@ -11,6 +11,7 @@ import { AppPreview } from "./AppPreview";
 import { DEFAULT_SCHEME, schemeOfFile, type Mode } from "./apply";
 import { contrastIssues, luminance } from "./contrast";
 import { schemeGroups, schemeOf, type SchemeGroup } from "./themes";
+import { ErrorText } from "../ui/notice";
 
 type Section = "colors" | "syntax";
 type Drafts = Partial<Record<Mode, Theme>>;
@@ -299,11 +300,7 @@ export function ThemeEditor({ onClose }: { onClose(): void }) {
         </div>
       )}
       {note && <p role="status">{note}</p>}
-      {themeError && (
-        <p role="alert" className="text-danger">
-          {i18n.error(themeError)}
-        </p>
-      )}
+      <ErrorText error={themeError} />
 
       {draft && (
         <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row-reverse">

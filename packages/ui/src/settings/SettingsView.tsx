@@ -20,6 +20,7 @@ import { Switch } from "../ui/switch";
 import { AgentServer } from "./AgentServer";
 import { CATEGORY_FEATURE, PAGES, pageOf, type PageId } from "./pages";
 import { fields, labelId, type Field } from "./settings";
+import { ErrorText } from "../ui/notice";
 
 /** Réglages dont la valeur tient toute la largeur, sous leur libellé. */
 const WIDE = new Set(["general.colorScheme", "general.style"]);
@@ -131,11 +132,7 @@ export function SettingsView({ collectionId }: { collectionId?: string }) {
       <Pane className="flex-1">
         {(error || (effective?.warnings.length ?? 0) > 0) && (
           <div className="flex shrink-0 flex-col gap-1 border-b border-border px-5 py-3">
-            {error && (
-              <p role="alert" className="text-danger">
-                {i18n.error(error)}
-              </p>
-            )}
+            <ErrorText error={error} />
             {effective?.warnings.map((warning, index) => (
               <p key={index} className="text-warning">
                 {i18n.error(warning)}

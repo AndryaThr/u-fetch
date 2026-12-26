@@ -213,7 +213,7 @@ export function GrpcPanel({
           {t("grpc-sample")}
         </Button>
         {mode && <p className="w-full text-fg-muted">{t(`grpc-mode-${mode}`)}</p>}
-        <ErrorText error={error ?? unread} />
+        <ErrorText error={[unread, error]} />
       </div>
       {(streaming || messages.length > 0) && (
         <div className={bar}>

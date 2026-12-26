@@ -23,6 +23,7 @@ import { RequestBar, RequestTabs } from "./RequestEditor";
 import { ResponsePane } from "./ResponsePane";
 import { UrlVariables } from "./UrlVariables";
 import { useDraft } from "./useRequest";
+import { ErrorText } from "../ui/notice";
 
 const RealtimeView = lazy(() => import("../realtime/RealtimeView"));
 /** Fichiers dont la requête s'ouvre comme une session (plan 41). */
@@ -131,7 +132,6 @@ export function RequestView({
     e.stopPropagation();
   };
   const stacked = split.orientation === "horizontal";
-  const shownError = error ?? saveError;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDown}>
@@ -214,11 +214,7 @@ export function RequestView({
         </div>
         <UrlVariables collectionId={collectionId} path={path} url={draft.url ?? ""} />
         <UnverifiedTls collectionId={collectionId} path={path} draft={draft} />
-        {shownError && (
-          <p role="alert" className="text-danger">
-            {i18n.error(shownError)}
-          </p>
-        )}
+        <ErrorText error={[saveError, error]} />
       </Pane>
 
       <PanelGroup

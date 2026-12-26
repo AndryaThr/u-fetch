@@ -48,6 +48,7 @@ import { OptionsForm } from "./OptionsForm";
 import { RealtimeScripts } from "./RealtimeScripts";
 import { Sessions } from "./Sessions";
 import { StompSubscriptions } from "./StompSubscriptions";
+import { ErrorText } from "../ui/notice";
 
 const TABS: Record<Protocol, readonly string[]> = {
   ws: ["message", "subscriptions", "params", "headers", "auth", "scripts", "options", "docs"],
@@ -300,11 +301,7 @@ export default function RealtimeView({
           )}
         </div>
         <UrlVariables collectionId={collectionId} path={path} url={address} />
-        {shownError && (
-          <p role="alert" className="text-danger">
-            {i18n.error(shownError)}
-          </p>
-        )}
+        <ErrorText error={[state.error, saveError, error]} />
         {shownError?.code === "mcp-untrusted" && (
           <Button className="self-start" onClick={approve}>
             {t("mcp-approve")}

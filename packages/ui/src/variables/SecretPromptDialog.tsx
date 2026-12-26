@@ -4,6 +4,7 @@ import { useApp } from "../context";
 import { Button } from "../ui/button";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Input } from "../ui/field";
+import { ErrorText } from "../ui/notice";
 
 /** Champ de secret, masqué tant qu'on ne demande pas à le voir. */
 export function SecretInput({
@@ -73,11 +74,7 @@ export function SecretPromptDialog({
       >
         <p>{t("variables-secret-prompt-body", { name })}</p>
         <SecretInput value={value} onChange={setValue} />
-        {error && (
-          <p role="alert" className="text-danger">
-            {i18n.error(error)}
-          </p>
-        )}
+        <ErrorText error={error} />
         <DialogActions>
           <Button onClick={onClose}>{t("collection-cancel")}</Button>
           <Button type="submit" variant="primary" disabled={!value || busy}>

@@ -5,6 +5,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogActions } from "../ui/dialog";
 import { Field, Select } from "../ui/field";
 import type { AnyRequestDraft } from "./model";
+import { ErrorText } from "../ui/notice";
 
 const INDENTS = ["2", "4", "8"] as const;
 
@@ -121,11 +122,7 @@ export function CodegenDialog({
           {t("codegen-loading")}
         </p>
       )}
-      {shown?.error && (
-        <p role="alert" className="text-danger">
-          {i18n.error(shown.error)}
-        </p>
-      )}
+      <ErrorText error={shown?.error} />
       {shown?.source !== undefined && (
         <pre
           data-zone="output"

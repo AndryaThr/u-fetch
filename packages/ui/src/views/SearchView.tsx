@@ -7,6 +7,7 @@ import { Button } from "../ui/button";
 import { Empty } from "../ui/empty";
 import { Input, Select } from "../ui/field";
 import { SearchReplace } from "./SearchReplace";
+import { ErrorText } from "../ui/notice";
 
 const MAX_HITS = 500;
 
@@ -116,11 +117,7 @@ export function SearchView({
             shown.hits.length === MAX_HITS &&
             ` ${t("search-truncated", { max: MAX_HITS })}`}
         </p>
-        {shown?.error && (
-          <p role="alert" className="p-4 text-danger">
-            {i18n.error(shown.error)}
-          </p>
-        )}
+        <ErrorText error={shown?.error} className="p-4" />
         {shown?.hits.length ? (
           <ul className="min-h-0 flex-1 overflow-auto p-2">
             {shown.hits.map((hit, index) => (

@@ -14,6 +14,7 @@ import { Input } from "../ui/field";
 import { Menu, MenuItem } from "../ui/menu";
 import { Method } from "../ui/method";
 import { visibleRows, type Row } from "./store";
+import { ErrorText } from "../ui/notice";
 
 /** Position « à la fin » pour `itemMove`. */
 const END = 2 ** 32 - 1;
@@ -310,7 +311,6 @@ function Tree({
   };
 
   const domId = `uf-tree-${collection.id}`;
-  const shownError = error ?? loadError;
 
   return (
     <Pane className="flex-1">
@@ -354,11 +354,7 @@ function Tree({
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
-      {shownError && (
-        <p role="alert" className="px-3 py-1 text-danger">
-          {i18n.error(shownError)}
-        </p>
-      )}
+      <ErrorText error={[loadError, error]} className="px-3 py-1" />
       {issues.length > 0 && (
         <p
           className="px-3 py-1 text-warning"

@@ -16,6 +16,7 @@ import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Pane } from "../ui/pane";
 import { Empty } from "../ui/empty";
+import { ErrorText } from "../ui/notice";
 import { Method } from "../ui/method";
 import { Panel, PanelGroup, PanelHandle } from "../ui/resizable";
 import { UI_STATE_KEY, type UiState } from "../uiState";
@@ -99,7 +100,19 @@ export function AppShell({
   const [rail, setRail] = useState(initial.rail);
   const [tool, setTool] = useState<Tool>();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [notice, setNotice] = useState<CoreError>();
+  /** Dernière erreur de chaque action : la réussir l'efface. */
+  const [failures, setFailures] = useState<ReadonlyMap<string, CoreError>>(new Map());
+  const attempt = (action: string, done: Promise<unknown>) => {
+    const settle = (error?: CoreError) =>
+      setFailures((map) => {
+        if (!error && !map.has(action)) return map;
+        const next = new Map(map);
+        next.delete(action);
+        if (error) next.set(action, error);
+        return next;
+      });
+    done.then(() => settle(), settle);
+  };
 
   useEffect(() => {
     if (!persist) return;
@@ -137,7 +150,7 @@ export function AppShell({
     tabs.open({ key: `${COLLECTION_TAB}${c.id}`, kind: "collection", title: c.name });
   const openCollection = (c: CollectionInfo) => {
     if (settings.get<string>("general.collections.openIn") === "new-window") {
-      transport.openWindow(c.id).catch((error: CoreError) => setNotice(error));
+      attempt("window", transport.openWindow(c.id));
     } else showCollection(c);
     collections.opened(collectionRef(c.id)).catch(ignore);
   };
@@ -172,7 +185,7 @@ export function AppShell({
     else fonts.zoom(zone, delta);
   };
   const toggleSetting = (path: string, value: string) =>
-    void settings.set(path, value).catch((error: CoreError) => setNotice(error));
+    attempt("settings", settings.set(path, value));
 
   const handlers: Record<Action, () => void> = {
     "palette.open": () => setPaletteOpen((open) => !open),
@@ -192,9 +205,7 @@ export function AppShell({
     "zoom.in": zoom(1),
     "zoom.out": zoom(-1),
     "zoom.reset": zoom(0),
-    "window.new": () => {
-      transport.openWindow(null).catch((error: CoreError) => setNotice(error));
-    },
+    "window.new": () => attempt("window", transport.openWindow(null)),
     "settings.open": () => tabs.open({ key: "settings", kind: "settings" }),
     "search.open": () => tabs.open({ key: "search", kind: "search" }),
     "split.toggle": () =>
@@ -210,11 +221,8 @@ export function AppShell({
   const hint = (action: Action) =>
     keymap[action] ? `${label(action)} (${keymap[action]})` : label(action);
   const openTool = (id: Tool) => features.guard(id, () => setTool(id));
-  const openHelp = () => {
-    transport
-      .openExternal(siteUrl(language, "docs/getting-started/"))
-      .catch((error: CoreError) => setNotice(error));
-  };
+  const openHelp = () =>
+    attempt("help", transport.openExternal(siteUrl(language, "docs/getting-started/")));
   // Outils de la collection courante ; sans collection, il n'y a rien à ouvrir.
   const tools = current && !current.missing ? TOOLS : [];
   const entries: PaletteEntry[] = [
@@ -270,7 +278,6 @@ export function AppShell({
   }, []);
 
   const dark = document.documentElement.dataset.mode === "dark";
-  const error = notice ?? collectionsError;
 
   return (
     <div className="uf-frame flex h-full flex-col">
@@ -312,15 +319,10 @@ export function AppShell({
         </div>
       </header>
 
-      {error && (
-        <p
-          role="alert"
-          className="flex items-center gap-2 border-b border-border bg-bg px-3 py-1.5 text-danger"
-        >
-          <Icon name="status.error" />
-          {i18n.error(error)}
-        </p>
-      )}
+      <ErrorText
+        error={[collectionsError, ...failures.values()]}
+        className="border-b border-border bg-bg px-3 py-1.5"
+      />
 
       <div className="uf-row flex min-h-0 flex-1">
         <nav

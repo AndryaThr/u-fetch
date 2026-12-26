@@ -34,6 +34,7 @@ import { ScriptFrame } from "./ScriptFrame";
 import { VirtualViewer } from "./VirtualViewer";
 import { VisualizerView } from "./VisualizerView";
 import { FaultView, XmlTree } from "./XmlResponse";
+import { ErrorDetails, ErrorText } from "../ui/notice";
 
 const ResponseEvents = lazy(() => import("../realtime/ResponseEvents"));
 const LlmReplyView = lazy(() => import("../llm/LlmReplyView"));
@@ -130,7 +131,9 @@ export function ResponsePane({
           )}
           {state.phase === "failed" && (
             <div role="alert" className="flex min-h-0 flex-1 flex-col">
-              <Empty illustration="offline" text={state.error ? error(state.error) : ""} />
+              <Empty illustration="offline" text={state.error ? error(state.error) : ""}>
+                {state.error && <ErrorDetails errors={[state.error]} />}
+              </Empty>
             </div>
           )}
         </>
@@ -366,11 +369,7 @@ function Done({
           <Icon name="action.export" />
         </Button>
       </PaneHeader>
-      {saveError && (
-        <p role="alert" className="px-3 py-2 text-danger">
-          {i18n.error(saveError)}
-        </p>
-      )}
+      <ErrorText error={saveError} className="px-3 py-2" />
       {toolsOpen && execId !== undefined && (
         <PathTools
           key={xpath}
