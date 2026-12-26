@@ -1,6 +1,6 @@
 # 73 : Déploiement de la version web
 
-**Phase** P8 · **Statut** à faire · **Dépend de** 66, 70, 71
+**Phase** P8 · **Statut** écrit, jamais lancé · **Dépend de** 66, 70, 71
 
 ## But
 Publier la version web (plans 66 à 68) sur le VPS et en bundle statique, sur le modèle de `deploy-docs.yml`.
@@ -18,3 +18,8 @@ Publier la version web (plans 66 à 68) sur le VPS et en bundle statique, sur le
 ## Critères d'acceptation
 - [ ] La version web est déployée automatiquement à chaque release et fonctionne hors ligne une fois installée (PWA).
 - [ ] Le bundle zip, servi par n'importe quel serveur statique, donne la même application.
+
+## Décisions (26/12/2026)
+- Déploiement par `deploy-site.yml`, avec le site (plan 71), sous `/app/`.
+- En-têtes : `deploy/nginx.conf`, que le serveur local des tests lit aussi. Pour une équipe, la page « Version web » de la documentation donne ceux de nginx et de Caddy, et la façon de cacher le feedback.
+- `apps/web/e2e/online.mjs <adresse>` contrôle une application en ligne : ouverture, isolation, manifeste, portée du service worker, rechargement sans réseau. Il passe sur la copie locale servie avec les en-têtes de `nginx.conf`.

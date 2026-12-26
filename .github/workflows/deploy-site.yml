@@ -1,0 +1,82 @@
+name: Deploy site
+
+# Réutilisable, appelé par Release : site, `/app/`, `/admin/` et u-fetch-api, construits
+# ensemble depuis la même étiquette. Une construction en échec n'atteint pas le serveur.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Étiquette à déployer
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  SITE: https://u-fetch.herilanto.com
+  DEPLOY_PATH: /var/www/u-fetch
+  DIST: apps/docs/dist
+
+jobs:
+  deploy:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    environment: production
+    concurrency:
+      group: vps
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/vps-ssh
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          port: ${{ secrets.VPS_PORT }}
+          user: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+
+      - name: Construire
+        run: |
+          # Les versions déjà publiées, que la page de téléchargement affiche.
+          ssh vps "cat '$DEPLOY_PATH/downloads/versions.json' 2>/dev/null || echo '{\"releases\":[]}'" > "$RUNNER_TEMP/versions.json"
+          cargo xtask web-core
+          # `build.mjs` vérifie les fichiers clés et chaque lien interne.
+          VERSIONS="$RUNNER_TEMP/versions.json" yarn site:build
+          cargo build --locked --profile release-cli -p u-fetch-api --target x86_64-unknown-linux-musl
+          for file in app/index.html app/sw.js admin/index.html; do
+            [ -s "$DIST/$file" ] || { echo "::error::$file manque"; exit 1; }
+          done
+
+      - name: Contrôler le serveur
+        run: |
+          ssh vps "command -v rsync >/dev/null" \
+            || { echo "::error::rsync manque sur le serveur"; exit 1; }
+          ssh vps "test -w '$DEPLOY_PATH' && test -w /srv/u-fetch-incoming" \
+            || { echo "::error::Dossier absent ou non accessible en écriture : voir deploy/README.md"; exit 1; }
+
+      # Avant le site, qui l'appelle ; revient seul à la version d'avant s'il ne répond pas.
+      - name: Serveur
+        run: |
+          rsync target/x86_64-unknown-linux-musl/release-cli/u-fetch-api vps:/srv/u-fetch-incoming/
+          ssh vps sudo -n /usr/local/sbin/u-fetch-update-api
+
+      - name: Site
+        run: |
+          # Paquets publiés : ni sauvegardés ici, ni remplacés, ni supprimés.
+          ssh vps "mkdir -p ~/u-fetch-backup && rsync -rlt --delete --exclude='/downloads/*/' --exclude=/downloads/versions.json --exclude=/.well-known/ '$DEPLOY_PATH/' ~/u-fetch-backup/"
+          rsync -rlt --omit-dir-times --delete-delay --delay-updates --exclude=/.well-known/ \
+            --exclude=/downloads/versions.json --filter='P /downloads/*/' \
+            "$DIST/" "vps:$DEPLOY_PATH/"
+
+      - name: Vérifier en ligne
+        run: |
+          for path in / /fr/ /es/ /docs/getting-started/ /downloads/ /downloads/versions.json /app/ /admin/ /api/health; do
+            curl --fail --silent --show-error --output /dev/null --retry 3 "$SITE$path" \
+              || { echo "::error::$path ne répond pas. Retour : ssh <vps> sh -s < deploy/restore-site.sh"; exit 1; }
+          done
+          node apps/web/e2e/online.mjs "$SITE"
+          echo "$(git describe --tags --always) déployé sur $SITE" >> "$GITHUB_STEP_SUMMARY"

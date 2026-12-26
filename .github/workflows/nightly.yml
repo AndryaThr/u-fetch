@@ -1,0 +1,57 @@
+name: Nightly
+
+# Chaque nuit où `main` a changé, ou à la main : fuzzing long et paquets non signés, à
+# prendre dans les artefacts de l'exécution. Rien n'est publié.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      any: ${{ steps.log.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: log
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          recent=$(git log --since='25 hours ago' --format=%h | head -n 1)
+          if [ -n "$recent" ] || [ "$EVENT" = workflow_dispatch ]; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  fuzz:
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # Une demi-heure par famille de parseurs.
+      - shell: bash
+        run: cargo xtask fuzz 1800 2>&1 | tee fuzz.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz
+          path: fuzz.log
+
+  package:
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      ref: ${{ github.sha }}

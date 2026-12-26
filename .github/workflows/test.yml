@@ -1,0 +1,80 @@
+name: Test
+
+# Les mêmes commandes `cargo xtask` qu'en local (plan 69) : aucun contrôle propre à la CI.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Une glibc ancienne : les paquets Linux y sont construits.
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo xtask check
+
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, part: --newman }
+          - { os: windows-latest, part: --web }
+          - { os: windows-latest, part: --desktop }
+          # Sans option : tout, avec le domaine Samba en conteneur.
+          - { os: ubuntu-22.04, part: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: cargo xtask e2e ${{ matrix.part }}
+
+  # Les deux versions sont mesurées à la suite sur la même machine : la référence du
+  # dépôt vient d'un autre ordinateur, et deux machines de GitHub diffèrent trop.
+  bench:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Référence, sur la branche visée
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          head=$(git rev-parse HEAD)
+          git checkout --force "$BASE"
+          yarn install --immutable
+          cargo xtask bench --save-baseline
+          cp bench/baseline/windows.json "$RUNNER_TEMP/baseline.json"
+          git checkout --force "$head"
+          yarn install --immutable
+          cp "$RUNNER_TEMP/baseline.json" bench/baseline/windows.json
+      - run: cargo xtask bench
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          path: bench/history/
+          if-no-files-found: ignore

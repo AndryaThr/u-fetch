@@ -1,0 +1,50 @@
+name: Accès SSH au VPS
+description: >
+  Pose la clé de déploiement et l'empreinte du serveur ; les étapes suivantes
+  emploient `ssh vps` et `rsync … vps:`.
+
+inputs:
+  host:
+    required: true
+  port:
+    required: false
+    default: "22"
+  user:
+    required: true
+  key:
+    description: Clé privée dédiée au déploiement.
+    required: true
+  known-hosts:
+    description: Empreinte du serveur (`ssh-keyscan`), vérifiée à la main une fois.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VPS_HOST: ${{ inputs.host }}
+        VPS_PORT: ${{ inputs.port }}
+        VPS_USER: ${{ inputs.user }}
+        VPS_SSH_KEY: ${{ inputs.key }}
+        VPS_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+          [ -n "${!name}" ] || { echo "::error::Secret absent : $name"; exit 1; }
+        done
+        umask 077
+        mkdir -p ~/.ssh
+        printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/u-fetch
+        printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/u-fetch-hosts
+        cat >> ~/.ssh/config <<EOF
+        Host vps
+          HostName $VPS_HOST
+          Port ${VPS_PORT:-22}
+          User $VPS_USER
+          IdentityFile ~/.ssh/u-fetch
+          IdentitiesOnly yes
+          BatchMode yes
+          StrictHostKeyChecking yes
+          UserKnownHostsFile ~/.ssh/u-fetch-hosts
+        EOF
+        ssh vps true

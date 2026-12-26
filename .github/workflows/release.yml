@@ -1,0 +1,82 @@
+name: Release
+
+# Lancé à la main seulement : Actions → Release → Run workflow.
+# - Sans étiquette : release-please tient à jour la demande de version (numéro et
+#   CHANGELOG, d'après les commits). Une fois celle-ci fusionnée, relancer crée
+#   l'étiquette, puis construit, essaie, publie et déploie cette version.
+# - Avec une étiquette existante : refait seulement ce qui est coché.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Étiquette existante (v0.2.0) ; vide pour release-please
+        required: false
+        default: ""
+      packages:
+        description: Construire et publier les paquets
+        type: boolean
+        default: true
+      site:
+        description: Déployer le site, l'application web, l'administration et son serveur
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: inputs.tag == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.release.outputs.release_created == 'true' && steps.release.outputs.tag_name || '' }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          # Une demande ouverte avec le jeton par défaut ne lance pas `test.yml`.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+
+  version:
+    needs: release-please
+    if: ${{ !cancelled() && (inputs.tag != '' || needs.release-please.outputs.tag != '') }}
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Étiquette refusée"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  packages:
+    needs: version
+    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.packages }}
+    uses: ./.github/workflows/package.yml
+    permissions:
+      contents: write
+      packages: write
+    with:
+      ref: ${{ needs.version.outputs.tag }}
+      publish: ${{ needs.version.outputs.tag }}
+    secrets: inherit
+
+  # Après les paquets : la page de téléchargement cite la nouvelle version.
+  site:
+    needs: [version, packages]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && inputs.site
+      && (needs.packages.result == 'success' || !inputs.packages) }}
+    uses: ./.github/workflows/deploy-site.yml
+    with:
+      ref: ${{ needs.version.outputs.tag }}
+    secrets: inherit

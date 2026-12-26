@@ -1,0 +1,37 @@
+name: Outils de u-fetch
+description: Rust, Node, wasi-sdk et paquets du système, comme dans CONTRIBUTING.md.
+
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+          librsvg2-dev libxdo-dev libkrb5-dev libssl-dev patchelf rpm musl-tools \
+          xvfb webkit2gtk-driver dbus-x11
+    # La version et les cibles viennent de rust-toolchain.toml.
+    - shell: bash
+      run: |
+        rustup show active-toolchain || rustup toolchain install
+        if [ "$RUNNER_OS" = Linux ]; then rustup target add x86_64-unknown-linux-musl; fi
+    - uses: Swatinem/rust-cache@v2
+    - shell: bash
+      run: corepack enable
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: yarn
+    - shell: bash
+      run: |
+        case "$RUNNER_OS" in Windows) os=windows ;; *) os=linux ;; esac
+        mkdir -p target/wasi/sdk
+        [ -f target/wasi/sdk/VERSION ] || curl --fail --silent --show-error --location \
+          "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-$os.tar.gz" |
+          tar -xz --strip-components=1 -C target/wasi/sdk
+    - shell: bash
+      run: yarn install --immutable
+    # Icônes et images dérivées, absentes du dépôt.
+    - shell: bash
+      run: cargo xtask icons
