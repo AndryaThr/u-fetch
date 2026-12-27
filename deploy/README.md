@@ -62,6 +62,13 @@ Créer l'environnement `production` (Settings → Environments), avec votre appr
 | `VPS_KNOWN_HOSTS` (facultatif, conseillé)          | sans lui, l'identité du serveur n'est pas vérifiée avant d'envoyer le mot de passe ; `ssh-keyscan -p <port> <adresse>`, à comparer à l'empreinte affichée sur le serveur |
 | `MINISIGN_KEY`, `MINISIGN_PASSWORD`                | facultatif, pour **Release** : sans clé, les sommes ne sont pas signées ; `minisign -G` ; ajouter `minisign.pub` à ce dossier, il sert aussi à vérifier la signature     |
 
+Le propriétaire garde la main sur chaque modification (réglages faits le 27/12/2026) :
+
+- **Settings → Rules**, règle `main` : ni suppression, ni force push ; seul l'administrateur met `main` à jour, fusions comprises ; une demande de fusion attend l'approbation du propriétaire (`.github/CODEOWNERS`), retirée par un nouveau push. L'administrateur passe outre et peut pousser directement. Règle `versions` : les étiquettes `v*` ne se déplacent ni ne se suppriment ; release-please peut en créer.
+- **Environnement `production`** : utilisable depuis `main` et les étiquettes `v*` seulement. Les secrets `VPS_*` sont au niveau du dépôt : les recréer dans l'environnement les réserverait aux tâches qui déploient.
+- **Actions** : seulement les actions de GitHub et celles des workflows (`Swatinem/rust-cache`, `anchore/sbom-action`, `googleapis/release-please-action`, `taiki-e/install-action`), à compléter avant d'en utiliser une autre ; approbation demandée avant tout workflow d'une demande de fusion externe.
+- **Sécurité** : détection des secrets avec blocage au push, alertes Dependabot, signalement privé des vulnérabilités.
+
 Dans Settings → Actions → General, autoriser GitHub Actions à créer des demandes de fusion : **Release** en a besoin. Ne pas rendre les contrôles de **Test** obligatoires sur `main` : une fusion attendrait qu'on les lance à la main.
 
 ## 3. Publier
