@@ -1,0 +1,3 @@
+# Toute modification de `main` passe par l'approbation du propriétaire (règle « main »
+# dans Settings → Rules) : une demande de fusion ne s'intègre pas sans elle.
+* @AndryaThr
