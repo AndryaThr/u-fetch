@@ -2,9 +2,13 @@
 
 ```yaml
 ufetch:
-  image: ghcr.io/example/ufetch:latest
+  image: alpine:3
+  variables:
+    UFETCH_VERSION: "0.1.0"
+  before_script:
+    - wget -qO- "https://u-fetch.herilanto.com/downloads/$UFETCH_VERSION/ufetch-cli-$UFETCH_VERSION-linux-x64-musl.tar.gz" | tar -xzf -
   script:
-    - ufetch run ./shop -e ci --reporter-junit-export junit.xml
+    - ./ufetch run ./shop -e ci --reporter-junit-export junit.xml
   artifacts:
     when: always
     reports:
@@ -14,4 +18,4 @@ ufetch:
       - .ufetch/
 ```
 
-Construya la imagen del CLI una vez (`docker build -f apps/cli/Dockerfile -t ufetch .`) o instale el binario en el job. Los secretos pasan por `--env-var-from-env nombre=VARIABLE`, nunca en un perfil.
+El job toma el comando de la [página de descargas](/downloads/): ajuste `UFETCH_VERSION` a la versión deseada. Los secretos pasan por `--env-var-from-env nombre=VARIABLE`, nunca en un perfil.

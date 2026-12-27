@@ -89,6 +89,10 @@ export async function build({ app = false, dist = DIST, releases = versions() } 
   // Liste des composants tiers, la même que dans les paquets.
   execFileSync("cargo", ["xtask", "licenses"], { cwd: ROOT, stdio: "ignore" });
   cpSync(join(ROOT, "target/package/THIRD-PARTY.txt"), join(dist, "third-party.txt"));
+  // Licences d'u-fetch, citées par la page des licences : le dépôt n'est pas public.
+  for (const name of ["LICENSE-MIT", "LICENSE-APACHE"]) {
+    cpSync(join(ROOT, name), join(dist, `${name}.txt`));
+  }
   cpSync(join(ROOT, "schemas"), join(dist, "schemas"), { recursive: true });
   if (app) {
     const web = join(ROOT, "apps", "web");

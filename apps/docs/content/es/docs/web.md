@@ -53,7 +53,7 @@ El proveedor le devuelve a `callback.html`, en la carpeta de la aplicación (`ht
 
 ## Alojarla usted mismo
 
-Cada versión incluye `u-fetch-web-<version>.zip`, en [GitHub](https://github.com/AndryaThr/u-fetch/releases): descomprímala en una carpeta de cualquier servidor web, con HTTPS. No hay nada más que ejecutar, y la página se aísla sola si su servidor no envía ninguna cabecera particular. Con estas, lo está desde la primera visita:
+Cada versión incluye `u-fetch-web-<version>.zip`, en la [página de descargas](/downloads/): descomprímala en una carpeta de cualquier servidor web, con HTTPS. No hay nada más que ejecutar, y la página se aísla sola si su servidor no envía ninguna cabecera particular. Con estas, lo está desde la primera visita:
 
 :::tabs
 

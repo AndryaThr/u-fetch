@@ -53,7 +53,7 @@ The provider sends you back to `callback.html`, in the folder of the app (`https
 
 ## Host it yourself
 
-Each version comes with `u-fetch-web-<version>.zip`, on [GitHub](https://github.com/AndryaThr/u-fetch/releases): unzip it into a folder of any web server, over HTTPS. There is nothing else to run, and the page isolates itself if your server sends no particular header. With these, it does so from the first visit:
+Each version comes with `u-fetch-web-<version>.zip`, on the [downloads page](/downloads/): unzip it into a folder of any web server, over HTTPS. There is nothing else to run, and the page isolates itself if your server sends no particular header. With these, it does so from the first visit:
 
 :::tabs
 

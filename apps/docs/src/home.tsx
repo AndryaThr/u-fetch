@@ -2,7 +2,7 @@ import { Icon, type IconName } from "@u-fetch/ui/icons";
 import { BrowserLimit, LocalData, RoundTrips } from "./art";
 import { ButtonLink, LINK, Shot } from "./layout";
 import { href } from "./pages";
-import { SHOTS, TEXT, type Lang } from "./text";
+import { REPOSITORY, SHOTS, TEXT, type Lang } from "./text";
 
 const PROTOCOLS: [IconName, string][] = [
   ["protocol.http", "HTTP"],
@@ -56,6 +56,9 @@ export function Home({ lang, size }: { lang: Lang; size: { width: number; height
               </ButtonLink>
               <ButtonLink url="/app/" large icon="action.external">
                 {site.app}
+              </ButtonLink>
+              <ButtonLink url={REPOSITORY} large icon="action.code">
+                {site.source}
               </ButtonLink>
             </div>
             <p className="bg-bg text-fg-muted">{text.note}</p>
@@ -221,6 +224,9 @@ export function Home({ lang, size }: { lang: Lang; size: { width: number; height
             </ButtonLink>
             <ButtonLink url={href(lang, "docs/getting-started.md")} large>
               {text.guide}
+            </ButtonLink>
+            <ButtonLink url={REPOSITORY} large icon="action.code">
+              {site.source}
             </ButtonLink>
           </div>
         </div>

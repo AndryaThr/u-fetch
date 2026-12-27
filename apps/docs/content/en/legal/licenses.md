@@ -2,7 +2,7 @@
 
 ## u-fetch
 
-u-fetch is published under the [MIT license](https://github.com/AndryaThr/u-fetch/blob/main/LICENSE-MIT) or the [Apache license, version 2.0](https://github.com/AndryaThr/u-fetch/blob/main/LICENSE-APACHE), at your choice. This site and its illustrations follow the same licenses.
+u-fetch is published under the [MIT license](/LICENSE-MIT.txt) or the [Apache license, version 2.0](/LICENSE-APACHE.txt), at your choice. This site and its illustrations follow the same licenses.
 
 ## Software contained in u-fetch
 

@@ -53,7 +53,7 @@ Le fournisseur renvoie vers `callback.html`, dans le dossier de l’application 
 
 ## L’héberger soi-même
 
-Chaque version est accompagnée de `u-fetch-web-<version>.zip`, sur [GitHub](https://github.com/AndryaThr/u-fetch/releases) : décompressez-la dans un dossier de n’importe quel serveur web, en HTTPS. Rien d’autre à lancer, et la page s’isole elle-même si votre serveur n’envoie aucun en-tête particulier. Avec ceux-ci, elle l’est dès la première visite :
+Chaque version est accompagnée de `u-fetch-web-<version>.zip`, sur la [page de téléchargement](/downloads/) : décompressez-la dans un dossier de n’importe quel serveur web, en HTTPS. Rien d’autre à lancer, et la page s’isole elle-même si votre serveur n’envoie aucun en-tête particulier. Avec ceux-ci, elle l’est dès la première visite :
 
 :::tabs
 
