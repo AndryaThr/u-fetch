@@ -5,11 +5,12 @@ Tout ce qui sert à publier u-fetch et son site. Aucun workflow ne part seul, ni
 - **Test** : tous les contrôles, sur la branche choisie ; avec une version de comparaison, le banc de performances aussi ;
 - **Nightly** : version d'essai de `main`, non signée, publiée sur le site ; les 7 plus récentes sont gardées. À cocher en plus : fuzzing long ;
 - **Release** : paquets d'une version officielle ;
+- **Windows** : paquets Windows seuls, d'une étiquette existante ou, sans étiquette, version d'essai de `main` ;
 - **Deploy site** : le site, `/app/`, `/admin/` et le serveur, de la branche choisie ou d'une étiquette. À cocher : site, serveur.
 
 Le site ne dépend pas des paquets : il se déploie quand on veut, même pendant une **Release**. Après une publication, **Release** et **Nightly** réécrivent seulement sa page de téléchargement, pour citer la nouvelle version.
 
-Windows et Linux sont construits, essayés et publiés séparément, chacun avec ses sommes (`SHA256SUMS-windows`, `SHA256SUMS-linux`) : si l'un échoue, l'autre est publié quand même. L'image du CLI a besoin des deux. **Re-run failed jobs** complète ensuite la version.
+Windows et Linux sont construits, essayés et publiés séparément, chacun avec ses sommes (`SHA256SUMS-windows`, `SHA256SUMS-linux`) : si l'un échoue, l'autre est publié quand même. **Re-run failed jobs** complète ensuite la version.
 
 | Fichier                                       | Rôle                                                                               |
 | --------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -60,7 +61,6 @@ Créer l'environnement `production` (Settings → Environments), avec votre appr
 | `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_PASSWORD` | comme pour TurboDL : adresse IP du VPS (pas le nom passé par Cloudflare), port SSH, utilisateur et mot de passe                                                          |
 | `VPS_KNOWN_HOSTS` (facultatif, conseillé)          | sans lui, l'identité du serveur n'est pas vérifiée avant d'envoyer le mot de passe ; `ssh-keyscan -p <port> <adresse>`, à comparer à l'empreinte affichée sur le serveur |
 | `MINISIGN_KEY`, `MINISIGN_PASSWORD`                | facultatif, pour **Release** : sans clé, les sommes ne sont pas signées ; `minisign -G` ; ajouter `minisign.pub` à ce dossier, il sert aussi à vérifier la signature     |
-| `WINGET_TOKEN`, et variable `WINGET_ID`            | après la première demande faite à la main avec `wingetcreate new`                                                                                                        |
 
 Dans Settings → Actions → General, autoriser GitHub Actions à créer des demandes de fusion : **Release** en a besoin. Ne pas rendre les contrôles de **Test** obligatoires sur `main` : une fusion attendrait qu'on les lance à la main.
 
@@ -68,7 +68,7 @@ Dans Settings → Actions → General, autoriser GitHub Actions à créer des de
 
 1. **Release**, sans étiquette : ouvre ou met à jour la demande de version.
 2. La relire, lancer **Test** sur sa branche, puis la fusionner.
-3. **Release** de nouveau : étiquette, paquets construits et essayés, publication sur GitHub, dans `ghcr.io` et sur le site.
+3. **Release** de nouveau : étiquette, paquets construits et essayés, publication sur GitHub et sur le site.
 4. **Deploy site**, avec cette étiquette : le site, `/app/`, `/admin/` et le serveur. Sans attendre la fin de **Release**.
 
 Au premier déploiement, créer ensuite le compte d'administration, sur le serveur. Le mot de passe est demandé sans être affiché, le second facteur est donné une seule fois :

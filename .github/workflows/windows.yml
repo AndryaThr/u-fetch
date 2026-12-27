@@ -1,0 +1,62 @@
+name: Windows
+
+# Lancé à la main seulement : Actions → Windows → Run workflow.
+# Paquets Windows seuls, construits, essayés et publiés comme par Release et Nightly
+# (`package.yml`), sans Linux.
+# - Avec une étiquette existante : ceux de cette version officielle ;
+# - Sans : version d'essai de `main`, nommée comme par Nightly.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Étiquette existante (v0.2.0) ; vide pour une version d'essai de main
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# Le groupe de Release ou de Nightly : jamais deux publications de la même version à la fois.
+concurrency:
+  group: ${{ inputs.tag != '' && 'release' || 'nightly' }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.version.outputs.ref }}
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+    steps:
+      - if: inputs.tag == ''
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$TAG" ]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Étiquette refusée"; exit 1; }
+            echo "ref=$TAG" >> "$GITHUB_OUTPUT"
+            echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+            echo "channel=release" >> "$GITHUB_OUTPUT"
+          else
+            base=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+            echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "version=$base-nightly.$(date -u +%Y%m%d).$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+            echo "channel=nightly" >> "$GITHUB_OUTPUT"
+          fi
+
+  packages:
+    needs: version
+    uses: ./.github/workflows/package.yml
+    permissions:
+      contents: write
+    with:
+      ref: ${{ needs.version.outputs.ref }}
+      version: ${{ needs.version.outputs.version }}
+      channel: ${{ needs.version.outputs.channel }}
+      linux: false
+    secrets: inherit

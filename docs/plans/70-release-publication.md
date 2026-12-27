@@ -10,12 +10,11 @@ Construire et publier les installeurs par GitHub Actions (release-please, workfl
 |---|---|---|
 | `release.yml` | manuel | release-please maintient la PR de version (numéro + CHANGELOG ; `release-please-config.json`, `.release-please-manifest.json`). À la publication : `package.yml` (canal `stable`), `deploy-docs.yml` (71), `deploy-web.yml` (73) |
 | `nightly.yml` | manuel | version `nightly` : `package.yml` (canal `nightly`) et `deploy-docs.yml` |
-| `package.yml` | réutilisable (`workflow_call`) | matrice Windows / Linux : `cargo xtask package` ; essais d'installation dans des tâches à part (`cargo xtask package --test-only` sous Windows) ; archives du CLI (dont musl) ; image Docker ; `SHA256SUMS`, signature minisign, SBOM CycloneDX (`cargo cyclonedx` + npm) ; publication |
+| `package.yml` | réutilisable (`workflow_call`) | matrice Windows / Linux : `cargo xtask package` ; essais d'installation dans des tâches à part (`cargo xtask package --test-only` sous Windows) ; archives du CLI (dont musl) ; `SHA256SUMS`, signature minisign, SBOM CycloneDX (`cargo cyclonedx` + npm) ; publication |
 
 ## Publication
 - GitHub Releases : artefacts du plan 24, archives du CLI (`ufetch-cli-<version>-windows-x64.zip`, `ufetch-cli-<version>-linux-x64-musl.tar.gz`), `SHA256SUMS`, `SHA256SUMS.minisig` (clé publique minisign publiée, comme `pub_key` dans turbodl), SBOM.
 - VPS : `downloads/<version>/` + mise à jour de `downloads/versions.json` (page de téléchargement, plan 25) ; `concurrency` (une publication à la fois), comme l'action `publish-downloads` de turbodl.
-- Image Docker du CLI : `ghcr.io/<org>/ufetch:<version>` (Alpine/musl et distroless).
 - Secrets : `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_KNOWN_HOSTS`, `VPS_PASSWORD` (mêmes noms et action `.github/actions/vps-ssh` que turbodl), clé minisign.
 - Linux construit sur `ubuntu-22.04`. Tests d'installation : NSIS et MSI silencieux sur runner Windows, deb/rpm dans conteneurs Debian, Ubuntu, Fedora.
 - SemVer : une version pour l'app et le CLI ; le format a sa propre version.
@@ -37,4 +36,4 @@ Fichiers : `release.yml`, `package.yml`, `release-please-config.json`, `apps/doc
 - **Ordre** : tout est construit, installé et mis à jour depuis la version précédente avant la première écriture vers l'extérieur ; `versions.json` est écrit en dernier.
 - **SBOM** : un seul fichier CycloneDX pour Rust et npm, tiré des fichiers de verrou.
 - **Version web** : `cargo xtask package` écrit aussi `u-fetch-web-<version>.zip`, sous Windows seulement ; elle ne dépend pas du système.
-- **Image du CLI** : l'interface qu'elle embarque vient de ce zip, donc de ce qui a été essayé.
+- **Image du CLI** : plus publiée dans `ghcr.io` (27/12/2026), pas utile. Le `Dockerfile` reste, pour `cargo xtask package --docker` et pour qui construit l'image lui-même.

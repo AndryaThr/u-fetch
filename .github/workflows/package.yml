@@ -1,10 +1,10 @@
 name: Package
 
-# Réutilisable, appelé par Release et Nightly : construit et essaie les paquets d'un commit
-# (`cargo xtask package`), puis les publie. Windows et Linux avancent chacun de leur côté :
-# construction, essais et publication (`publish.yml`). Si l'un échoue, l'autre est publié
-# quand même, et l'exécution reste en échec.
-# - `release` : version GitHub, image du CLI, téléchargements du site, sommes signées ;
+# Réutilisable, appelé par Release, Nightly et Windows : construit et essaie les paquets d'un
+# commit (`cargo xtask package`), puis les publie. Windows et Linux avancent chacun de leur
+# côté : construction, essais et publication (`publish.yml`). Si l'un échoue, l'autre est
+# publié quand même, et l'exécution reste en échec.
+# - `release` : version GitHub, téléchargements du site, sommes signées ;
 # - `nightly` : téléchargements du site seulement, non signés, les 7 plus récentes gardées.
 on:
   workflow_call:
@@ -21,6 +21,11 @@ on:
         description: release ou nightly
         required: true
         type: string
+      linux:
+        description: Construire, essayer et publier aussi les paquets Linux
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -45,6 +50,7 @@ jobs:
           compression-level: 0
 
   build-linux:
+    if: inputs.linux
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
@@ -186,55 +192,3 @@ jobs:
           (cd apps/docs/dist && rsync -rltR --omit-dir-times --delay-updates \
             assets downloads/index.html */downloads/index.html vps:/var/www/u-fetch/)
           curl --fail --silent --show-error --output /dev/null --retry 3 https://u-fetch.herilanto.com/downloads/
-
-  # Son interface web vient des paquets Windows, son binaire est celui de Linux : les essais
-  # des deux doivent réussir.
-  cli-image:
-    needs: [install-windows, upgrade-windows, install-linux]
-    if: inputs.channel == 'release'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      packages: write
-    env:
-      VERSION: ${{ inputs.version }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: packages-Windows
-          path: artifacts
-      - run: |
-          # L'interface web, embarquée dans `ufetch`, vient des paquets essayés plus haut.
-          mkdir -p apps/web/dist
-          unzip -q artifacts/*/"u-fetch-web-$VERSION.zip" -d apps/web/dist
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ufetch"
-          docker build --file apps/cli/Dockerfile --target alpine --tag "$image:$VERSION" .
-          docker build --file apps/cli/Dockerfile --target distroless --tag "$image:$VERSION-distroless" .
-          docker run --rm "$image:$VERSION" --version
-          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$image:$VERSION"
-          docker tag "$image:$VERSION" "$image:latest" && docker push "$image:latest"
-          docker push "$image:$VERSION-distroless"
-
-  # Après une première demande faite à la main (deploy/README.md).
-  winget:
-    needs: publish-windows
-    if: inputs.channel == 'release' && vars.WINGET_ID != ''
-    runs-on: windows-latest
-    steps:
-      - shell: pwsh
-        env:
-          VERSION: ${{ inputs.version }}
-          WINGET_ID: ${{ vars.WINGET_ID }}
-          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
-        run: |
-          $version = $env:VERSION
-          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
-          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$version/u-fetch-$version-setup.exe"
-          ./wingetcreate.exe update $env:WINGET_ID --version $version --urls $url --submit --token $env:WINGET_TOKEN
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }

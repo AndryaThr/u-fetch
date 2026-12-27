@@ -29,7 +29,8 @@ Installation, **mise à jour depuis la version précédente**, désinstallation 
 - [ ] La mise à jour intégrée, une fois activée, refuse un paquet mal signé.
 
 ## État (26/12/2026)
-- **Fait** dans `package.yml`, jamais lancé : `SHA256SUMS` signé par minisign, SBOM, essais d'installation, de mise à jour et de désinstallation (Windows, Debian, Ubuntu, Fedora), et mise à jour du manifeste winget une fois la première demande faite à la main.
+- **Fait** dans `package.yml`, jamais lancé : `SHA256SUMS` signé par minisign, SBOM, essais d'installation, de mise à jour et de désinstallation (Windows, Debian, Ubuntu, Fedora).
+- **winget** : la mise à jour du manifeste a été retirée de `package.yml` le 27/12/2026 ; rien n'est publié vers `microsoft/winget-pkgs`.
 - **Signature Windows** : la piste retenue est SignPath Foundation, gratuite pour un projet libre, sur dossier. Rien n'est écrit dans `package.yml` avant l'ouverture du compte : une étape jamais essayée laisserait croire que les paquets sont signés.
 - **Paquets Linux** : la signature minisign couvre les fichiers téléchargés. Une clé GPG n'apporte rien sans dépôt APT ou RPM, prévu plus tard.
 - **Mise à jour intégrée** : pas commencée. Elle demande une paire de clés dont la moitié privée vous appartient, et une version publiée pour essayer le refus d'un paquet mal signé. Le plan 80 promet par ailleurs que l'application n'envoie rien d'elle-même : la vérification devra être un choix explicite, et rejoindre la liste des connexions du plan 75 et la page de confidentialité.
