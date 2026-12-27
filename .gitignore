@@ -25,3 +25,5 @@ assets/generated/
 
 # Cœur WASM, construit par `cargo xtask web-core`
 /apps/web/src/core/*.wasm
+
+.env*
