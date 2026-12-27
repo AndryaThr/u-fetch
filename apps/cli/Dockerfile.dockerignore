@@ -4,12 +4,18 @@
 !Cargo.lock
 !rust-toolchain.toml
 !.cargo
+# Membres du workspace : cargo lit leur manifeste même pour `-p ufetch`.
+!apps/api
 !apps/cli
 !apps/desktop/src-tauri
 !bench
 !crates
-!locales
-!schemas
 !xtask
+# Lus à la compilation par les crates de `ufetch`.
+!apps/web/dist
+!locales
+!packages/ui/src/theme/schemes
+!schemas
+!wit
 **/target
 **/node_modules
